@@ -40,9 +40,10 @@ static void glyph(
     }
 }
 
+static const BoatUiCanvasOps ops = { .fill_rect = fill, .draw_texture = glyph };
+
 static Seen draw(const BoatUiFonts *fonts, int width, int height, const BoatQuayView *view)
 {
-    static const BoatUiCanvasOps ops = { .fill_rect = fill, .draw_texture = glyph };
     Seen seen = { .width = width, .height = height, .left = width, .top = height };
     BoatUiCanvas canvas
         = { .ops = &ops, .ctx = &seen, .fonts = fonts, .width = width, .height = height };
@@ -79,7 +80,15 @@ int main(void)
         .rows = { "MMMMMMMMMMMMMMMMMMMMMMM", "B", "C", "D", "E", "F" },
         .row_count = 6,
         .selected = 5 };
-    bool ok = !draw(&fonts, 320, 200, &(BoatQuayView) { 0 }).glyphs;
+    const BoatQuayNote notes[] = { { "LUNCH FOR GRYTHOLM", 0, true }, { "GUEST BOOK", 3, false } };
+    Seen book = { .width = 320, .height = 200, .left = 320, .top = 200 };
+    BoatUiCanvas page = { .ops = &ops, .ctx = &book, .fonts = &fonts, .width = 320, .height = 200 };
+    boat_quay_notes_draw(&page, 4, 30, notes, 0);
+    const bool empty = !book.glyphs && book.left == 320;
+    boat_quay_notes_draw(&page, 4, 30, notes, 2);
+    bool ok = empty && book.glyphs == letters(notes[0].text) + letters(notes[1].text) + 1
+        && book.left == 4 && book.right < 160
+        && !draw(&fonts, 320, 200, &(BoatQuayView) { 0 }).glyphs;
     const int sizes[][2] = { { 320, 200 }, { 640, 400 } };
     for (int i = 0; i < 2; ++i) {
         view.open = false;

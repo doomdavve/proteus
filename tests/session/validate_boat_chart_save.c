@@ -64,8 +64,8 @@ static void check_looking(void)
 static void check_file(const char *data)
 {
     char path[1100], folder[1024], moved[1100], backup[1200];
-    CHECK(!boat_chart_save_path(data, "lofoten", false, path, 4));
-    CHECK(boat_chart_save_path(data, "lofoten", false, path, sizeof(path)));
+    CHECK(!boat_world_file(data, "lofoten", false, BOAT_MADE_CHART, path, 4));
+    CHECK(boat_world_file(data, "lofoten", false, BOAT_MADE_CHART, path, sizeof(path)));
     boat_file_remove_save(path);
 
     boat_chart_open(&chart, extent, path, 100);
@@ -101,9 +101,9 @@ static void check_file(const char *data)
     boat_made_worlds_delete(folder, "stora-vik");
     boat_made_worlds_delete(folder, "ny-vik");
     CHECK(boat_made_worlds_add(folder, "STORA VIK", "pack", 4) == BOAT_MADE_OK);
-    CHECK(boat_chart_save_path(data, "stora-vik", true, path, sizeof(path)));
-    CHECK(boat_chart_save_path(data, "ny-vik", true, moved, sizeof(moved)));
-    CHECK(!boat_chart_save_path(data, "../vik", true, backup, sizeof(backup)));
+    CHECK(boat_world_file(data, "stora-vik", true, BOAT_MADE_CHART, path, sizeof(path)));
+    CHECK(boat_world_file(data, "ny-vik", true, BOAT_MADE_CHART, moved, sizeof(moved)));
+    CHECK(!boat_world_file(data, "../vik", true, BOAT_MADE_CHART, backup, sizeof(backup)));
     for (int n = 0; n < 2; ++n) { // Twice, for a backup.
         boat_chart_open(&chart, extent, path, 0);
         boat_chart_look(&chart, (BoatVec2) { 1000.f * n, 0 }, 1);

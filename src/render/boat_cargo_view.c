@@ -399,3 +399,13 @@ BoatColor boat_cargo_view_lit(
     color.b = (unsigned char)(color.b * boat_clamp(brightness * light->cpu_tint.z, 0, 1));
     return color;
 }
+
+void boat_cargo_view_parcel(BoatModel *m, const Boat *boat)
+{
+    const BoatVec3 at = { 0, .95f, .75f };
+    const BoatColor string = { 112, 72, 38, 255 };
+    boat_model_begin(m);
+    boat_box(m, boat, at, (BoatVec3) { .62f, .44f, .52f }, (BoatColor) { 205, 152, 86, 255 });
+    boat_box(m, boat, at, (BoatVec3) { .64f, .46f, .07f }, string);
+    boat_box(m, boat, at, (BoatVec3) { .07f, .46f, .54f }, string);
+}

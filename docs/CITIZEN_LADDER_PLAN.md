@@ -1,11 +1,12 @@
 # Citizen ladder: becoming part of the harbour
 
 **State** — The ladder moves to Lofoten and to ordinary free boating (the user, 2026-12-28). LE1, the chart that
-remembers, is accepted by the user; LE2, calling at a village, is implemented. CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
-**Open** — The user's play of LE2.
+remembers, is accepted by the user; so is LE2, calling at a village. LE3, the first
+favours, is implemented. CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
+**Open** — The user's play of LE3.
 **Done when** — In Lofoten a player finds villages, does favours, is known there and earns a better boat; all of it
 survives quitting; and the user finds it fun.
-**Next** — LE3, the first favours.
+**Next** — LE4, villages that remember you.
 
 ## Lofoten first (decided 2026-12-28)
 
@@ -29,8 +30,8 @@ favours until the first boat is earned, switching boats at a quay, plugin conten
 | Step | Result | What a package gets | Status |
 | --- | --- | --- | --- |
 | LE1 | The chart starts as blank paper, fills in where you sail, and remembers | Nothing: it is the same everywhere | Done; the user played it on 2026-12-28: "It works!" |
-| LE2 | Lie still at a village dock and a small menu opens. Pack worlds, which refuse packages today, run one | Events for calling, leaving and choosing; commands for the menu's rows | Implemented 2026-12-28; the user's play is open |
-| LE3 | Five or six favours with a reason and a joke, parcels aboard, and standing per village, saved | Places by name or by kind of village, a parcel, saved state | Pending |
+| LE2 | Lie still at a village dock and a small menu opens. Pack worlds, which refuse packages today, run one | Events for calling, leaving and choosing; commands for the menu's rows | Done; the user played it on 2026-12-28: "Works!" |
+| LE3 | Five or six favours with a reason and a joke, parcels aboard, and standing per village, saved | A notebook, a parcel aboard, what the boat does to it, regard, and saved state | Implemented 2026-12-28; the user's play is open |
 | LE4 | Villages remember you: people wave sooner and Pip mentions it | Standing that the scene and the radio can read | Pending |
 | LE5 | Enough favours earn a bigger boat; change boats at a quay | The CL1a boat catalogue, unlocking and switching | Pending |
 | LE6 | Close: the contract moves to a spec, and leftovers are placed or dropped | | Pending |
@@ -78,10 +79,44 @@ stranger in Skerry Reach. Windows, Linux and the browser build were not run.
 
 Limits:
 
-- The keys themselves have only been tested below the window: `--ashore` opened the talk in the captures.
 - It needs a keyboard. Touch play and the browser version have no calls.
-- The villagers forget: their state lasts for the session. Saving it belongs to LE3.
 - The people in the talk are not yet the figures that walk about in the village.
+
+The user, after playing: "It rewarding to get an assignment (find a village by name in a general direction)." So a favour
+gives a name and a rough direction, never a marker, an arrow or a distance.
+
+### LE3: the first favours
+
+**CAN I HELP?** gets a favour. Eight are written for Lofoten and told once each:
+
+| From | To | What |
+| --- | --- | --- |
+| Saltvik | Grytholm | Lunch for a cook |
+| Grytholm | Skarvik | Soup, hot for five minutes |
+| Nordvag | Skarvik and back | What do they say of the cod? The truth and the lie please different people |
+| Skarvik | Kyrkvik | Tar that nobody ordered |
+| Kyrkvik | Hamnholm | A wedding cake that a leap makes lower |
+| Hamnholm | Any three and back | A cat |
+| Gasthamn | Any three and back | Names for the guest book |
+| Fiskelage | Saltvik | A bill from 1996 |
+
+After those, and in every other generated world, small favours of seven kinds go to a random inhabited village, without
+end. A favour cannot be failed: late or broken only pleases less. Each village's regard goes from 0 to 5, and from 3
+they greet you as a friend. The state counts finished favours, for LE5.
+
+The mechanics are in [the plugin API](PLUGIN_API.md#places-and-the-quay-menu), the words in
+[`plugins/village-favours`](../plugins/village-favours/) and the file in
+[made worlds](PROCEDURAL_WORLD.md#the-players-favours).
+
+Checked 2026-12-28 on macOS (M1 Max, Debug): all 716 tests of the full lane; `boat_calls` takes every favour to its end,
+through saving, a late soup, a dropped cake and a village that has gone; and GPU captures of the parcel aboard, the
+notebook and a delivery. Windows, Linux and the browser build were not run.
+
+Limits:
+
+- Whether five minutes are right for the soup, and 0.4 s for a leap, is for play to judge.
+- The parcel looks the same whatever it is, including the cat and the goose.
+- Regard changes only the greeting so far. LE4 and LE5 give it consequences.
 
 ## The Gothenburg ladder (November 2026)
 

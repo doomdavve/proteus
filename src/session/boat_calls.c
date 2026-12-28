@@ -74,6 +74,44 @@ bool boat_calls_start(BoatCalls *calls, const BoatPluginRevision *revision,
     return true;
 }
 
+static const unsigned char magic[4] = { 'F', 'A', 'V', '1' };
+
+size_t boat_calls_encode(const BoatCalls *calls, unsigned char *out, size_t capacity)
+{
+    size_t size = 0;
+    if (!calls->revision || capacity < sizeof(magic)
+        || !boat_plugin_objective_encode(
+            &calls->objective, out + sizeof(magic), capacity - sizeof(magic), &size))
+        return 0;
+    memcpy(out, magic, sizeof(magic));
+    return sizeof(magic) + size;
+}
+
+bool boat_calls_decode(BoatCalls *calls, const unsigned char *bytes, size_t size)
+{
+    static BoatPluginObjective next; // Large.
+    const int64_t most = INT64_C(1) << 50;
+    if (!calls->revision || size <= sizeof(magic) || memcmp(bytes, magic, sizeof(magic))
+        || !boat_plugin_objective_decode(bytes + sizeof(magic), size - sizeof(magic), &next)
+        || !next.initialized || !next.places_enabled || next.timers_enabled || next.work_enabled
+        || next.music_control_enabled || next.tick < 0 || next.tick > most || next.acknowledged < 0
+        || next.acknowledged > most || !next.rng || !next.generation)
+        return false;
+    const unsigned version = calls->revision->manifest.state_version;
+    BoatPluginDiagnostic d = { 0 };
+    if (next.state_version != version
+        && (next.state_version > version || next.generation == UINT32_MAX
+            || boat_plugin_objective_migrate(&next, calls->revision->source,
+                   calls->revision->source_size, version, next.generation + 1, false, next.tick, &d)
+                != BOAT_PLUGIN_OK))
+        return false;
+    next.quarantined = false; // An error lasts for the session that had it.
+    calls->objective = next;
+    calls->sequence = next.acknowledged;
+    calls->seconds = (double)next.tick / TICKS;
+    return true;
+}
+
 static void dispatch(BoatCalls *calls, const char *kind, const char *id)
 {
     BoatPluginEvent *event = &calls->events[calls->event_count++];
@@ -85,7 +123,8 @@ static void dispatch(BoatCalls *calls, const char *kind, const char *id)
         fprintf(stderr, "Package %s stopped: %s\n", calls->revision->manifest.id, d.message);
         calls->revision = NULL;
         calls->open = false;
-    }
+    } else
+        ++calls->changes;
     calls->event_count = 0;
 }
 
@@ -95,12 +134,36 @@ static float outside(const BoatCalls *calls, int place, BoatVec2 position)
     return hypotf(position.x - p.x, position.y - p.y) - calls->circles[place].radius;
 }
 
-void boat_calls_update(
-    BoatCalls *calls, BoatVec2 position, float speed, const BoatExplored *explored, double seconds)
+const BoatPluginHud *boat_calls_aboard(const BoatCalls *calls)
+{
+    for (unsigned i = 0; calls->revision && i < calls->objective.hud_count; ++i)
+        if (!strcmp(calls->objective.hud[i].id, BOAT_CALLS_ABOARD))
+            return &calls->objective.hud[i];
+    return NULL;
+}
+
+// What the boat does to a parcel. Without one nobody asks.
+static void handle(BoatCalls *calls, BoatMotionState motion, double seconds)
+{
+    const bool capsized = motion == BOAT_CAPSIZED, told = calls->air < 0;
+    calls->air = motion != BOAT_AIRBORNE ? 0 : told ? -1 : calls->air + seconds;
+    const bool over = capsized && !calls->capsized, leapt = calls->air >= BOAT_CALLS_LEAP;
+    calls->capsized = capsized;
+    if (leapt)
+        calls->air = -1;
+    if ((over || leapt) && boat_calls_aboard(calls))
+        dispatch(calls, over ? "boat.capsized" : "boat.leapt", BOAT_CALLS_ABOARD);
+}
+
+void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMotionState motion,
+    const BoatExplored *explored, double seconds)
 {
     if (!calls->revision || !(seconds > 0) || !isfinite(position.x) || !isfinite(position.y))
         return;
     calls->seconds += seconds;
+    handle(calls, motion, seconds);
+    if (!calls->revision)
+        return;
     if (calls->at >= 0) {
         if (outside(calls, calls->at, position) <= BOAT_CALLS_AWAY)
             return;
@@ -178,7 +241,7 @@ bool boat_calls_input(BoatCalls *calls, BoatCallsInput input)
     quay = boat_calls_quay(calls);
     if (!quay || !strcmp(id, "bye"))
         calls->open = false;
-    else if (calls->selected >= quay->row_count)
+    else if (calls->selected >= quay->row_count || strcmp(id, quay->rows[calls->selected].id))
         calls->selected = 0;
     return true;
 }

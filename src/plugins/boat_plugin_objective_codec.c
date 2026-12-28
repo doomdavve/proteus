@@ -73,7 +73,8 @@ bool boat_plugin_objective_encode(
         return false; // Never write what decode would refuse.
     unsigned char flags = (unsigned char)((objective->timers_enabled ? 1u : 0u)
         | (objective->work_enabled ? 2u : 0u) | (objective->initialized ? 4u : 0u)
-        | (objective->quarantined ? 8u : 0u) | (objective->music_control_enabled ? 16u : 0u));
+        | (objective->quarantined ? 8u : 0u) | (objective->music_control_enabled ? 16u : 0u)
+        | (objective->places_enabled ? 32u : 0u));
     size_t at = 0;
     if (!objective_put_uint(out, capacity, &at, (uint64_t)flags, 1)
         || !objective_put_uint(out, capacity, &at, (uint64_t)objective->state_version, 4)
@@ -250,7 +251,7 @@ bool boat_plugin_objective_decode(
         return false;
     size_t at = 0;
     uint64_t flags = 0, state_version = 0, generation = 0, rng = 0, acknowledged = 0, tick = 0;
-    if (!objective_read_uint(bytes, size, &at, 1, &flags) || (flags & ~UINT64_C(31))
+    if (!objective_read_uint(bytes, size, &at, 1, &flags) || (flags & ~UINT64_C(63))
         || !objective_read_uint(bytes, size, &at, 4, &state_version)
         || !objective_read_uint(bytes, size, &at, 4, &generation)
         || !objective_read_uint(bytes, size, &at, 4, &rng)
@@ -264,6 +265,7 @@ bool boat_plugin_objective_decode(
     next.initialized = (flags & 4) != 0;
     next.quarantined = (flags & 8) != 0;
     next.music_control_enabled = (flags & 16) != 0;
+    next.places_enabled = (flags & 32) != 0;
     next.state_version = (unsigned)state_version;
     next.generation = (uint32_t)generation;
     next.rng = (uint32_t)rng;
@@ -358,6 +360,7 @@ uint64_t boat_plugin_objective_digest(const BoatPluginObjective *objective)
         hash_bytes(&hash, "places", 6);
         hash_bytes(&hash, quay->who, sizeof(quay->who));
         hash_bytes(&hash, quay->text, sizeof(quay->text));
+        hash_integer(&hash, quay->regard);
         hash_integer(&hash, quay->row_count);
         for (unsigned i = 0; i < quay->row_count; ++i) {
             hash_bytes(&hash, quay->rows[i].id, sizeof(quay->rows[i].id));

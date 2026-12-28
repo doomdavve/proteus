@@ -3,6 +3,7 @@
 
 // Calling at the places of a generated world: notices a boat that lies still by one, and lets a
 // package with objective.places say who is there. No drawing, input or files.
+#include "core/boat.h"
 #include "core/boat_explored.h"
 #include "core/boat_generated_world.h"
 #include "plugins/boat_plugin_revision.h"
@@ -11,6 +12,9 @@
 #define BOAT_CALLS_PLACES 32
 #define BOAT_CALLS_STILL 1.0f // Metres a second or less...
 #define BOAT_CALLS_SECONDS 1.0 // ...for this long.
+#define BOAT_CALLS_LEAP .4 // Seconds clear of the water that a parcel notices.
+#define BOAT_CALLS_ABOARD "aboard" // The HUD row of what lies in the boat.
+#define BOAT_CALLS_BYTES (BOAT_PLUGIN_STATE_BYTES + 4096)
 #define BOAT_CALLS_AWAY 20.0f // Metres outside the place's circle that end a call.
 
 typedef struct {
@@ -26,6 +30,9 @@ typedef struct {
     unsigned event_count;
     int64_t sequence;
     double seconds, still; // Played, and lain still beside NEAR.
+    double air; // Seconds since the boat left the water; negative once told.
+    bool capsized;
+    unsigned changes; // Advances when there is something new to keep.
     int near, at; // The place beside the boat and the one called at, or -1.
     bool eager; // Set by the caller after the start: go ashore at once at every call.
     bool open; // The menu is on the screen.
@@ -36,9 +43,17 @@ typedef struct {
 // goes on without it.
 bool boat_calls_start(BoatCalls *calls, const BoatPluginRevision *revision,
     const BoatGeneratedWorld *world, BoatPluginDiagnostic *diagnostic);
+// Everything that outlives the session: the package's state, its notebook and its clock. Zero when
+// OUT is too small.
+size_t boat_calls_encode(const BoatCalls *calls, unsigned char *out, size_t capacity);
+// Take such a record over after boat_calls_start, through the package's migrate when it has a newer
+// state version. False, changing nothing, when that cannot be done.
+bool boat_calls_decode(BoatCalls *calls, const unsigned char *bytes, size_t size);
 // SECONDS of play with the boat at POSITION. EXPLORED may be NULL: then everything is seen.
-void boat_calls_update(
-    BoatCalls *calls, BoatVec2 position, float speed, const BoatExplored *explored, double seconds);
+void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMotionState motion,
+    const BoatExplored *explored, double seconds);
+// What lies in the boat, or NULL.
+const BoatPluginHud *boat_calls_aboard(const BoatCalls *calls);
 // The menu of the place called at, open or not, or NULL.
 const BoatPluginQuay *boat_calls_quay(const BoatCalls *calls);
 const char *boat_calls_place(const BoatCalls *calls); // Its name, or NULL.

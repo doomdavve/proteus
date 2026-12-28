@@ -44,10 +44,12 @@ typedef struct {
 
 #define BOAT_PLUGIN_QUAY_TEXT 161
 #define BOAT_PLUGIN_QUAY_ROWS 6
+#define BOAT_PLUGIN_REGARD 5
 
 // What is said on a quay and what can be answered. Empty TEXT and no rows: nothing.
 typedef struct {
     char who[BOAT_PLUGIN_TEXT], text[BOAT_PLUGIN_QUAY_TEXT];
+    unsigned regard; // How well the speaker thinks of the player, 0..BOAT_PLUGIN_REGARD.
     struct {
         char id[BOAT_PLUGIN_TEXT], label[BOAT_PLUGIN_TEXT];
     } rows[BOAT_PLUGIN_QUAY_ROWS];
@@ -78,9 +80,10 @@ typedef struct {
     // record intent in COMMANDS; the host validates and applies them before it commits the
     // batch, and keeps the previous checkpoint if it cannot.
     bool work_enabled;
-    // Host grant (objective.places): context.places, and quay.say {who, text}, quay.row {id, label}
-    // and quay.close {}. A batch with any of them replaces QUAY whole. QUAY is presentation: it is
-    // in the digest but not in the byte codec, since a boat that resumes calls anew.
+    // Host grant (objective.places): context.places, and quay.say {who, text, regard?}, quay.row
+    // {id, label} and quay.close {}. A batch with any of them replaces QUAY whole. QUAY is
+    // presentation: it is in the digest but not in the byte codec, since a boat that resumes calls
+    // anew.
     bool places_enabled;
     BoatPluginQuay quay;
     bool music_control_enabled; // Host capability grant (music.control); scripts cannot change it.

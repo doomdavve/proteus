@@ -1,21 +1,9 @@
 #include "session/boat_chart_save.h"
 
 #include "platform/boat_file.h"
-#include "session/boat_made_worlds.h"
 
 #include <stdio.h>
 #include <string.h>
-
-bool boat_chart_save_path(
-    const char *data_directory, const char *id, bool made, char *path, size_t size)
-{
-    char folder[1024];
-    if (made)
-        return boat_made_worlds_folder(data_directory, folder, sizeof(folder))
-            && boat_made_worlds_chart(folder, id, path, size);
-    const int count = snprintf(path, size, "%s/%s" BOAT_MADE_CHART, data_directory, id);
-    return count > 0 && (size_t)count < size;
-}
 
 static bool load(BoatChartSave *chart, const char *path)
 {
@@ -48,13 +36,7 @@ static void write_chart(BoatChartSave *chart)
 {
     static unsigned char bytes[BOAT_EXPLORED_BYTES];
     const size_t size = boat_explored_encode(&chart->explored, bytes, sizeof(bytes));
-    char folder[1100];
-    snprintf(folder, sizeof(folder), "%s", chart->path);
-    char *slash = strrchr(folder, '/');
-    if (slash)
-        *slash = 0;
-    const bool ok = size && (!slash || !folder[0] || boat_file_make_directories(folder))
-        && boat_file_write_atomic(chart->path, bytes, size);
+    const bool ok = size && boat_file_write_save(chart->path, bytes, size);
     if (ok)
         chart->kept = chart->explored.count;
     else if (!chart->failed)

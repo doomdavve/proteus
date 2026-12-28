@@ -720,7 +720,8 @@ static int quay_menu(void)
 {
     static const char script[]
         = "local g\n"
-          "local function say(t) return {kind='quay.say',generation=g,who='AGDA',text=t} end\n"
+          "local function say(t) return {kind='quay.say',generation=g,who='AGDA',text=t,regard=4} "
+          "end\n"
           "local function row(i) return {kind='quay.row',generation=g,id=i,label='L'} end\n"
           "return {init=function(c) return {}, {} end,"
           "update=function(c,s) g=c.generation;"
@@ -741,12 +742,21 @@ static int quay_menu(void)
                   BOAT_PLUGIN_OBJECTIVE_UPDATE, tick, NULL, 0, places, 2, &diagnostic)
             == BOAT_PLUGIN_OK);
         if (tick <= 24) // It stays until something else is said.
-            CHECK(!strcmp(o.quay.who, "AGDA") && !strcmp(o.quay.text, "Hm.")
+            CHECK(o.quay.regard == 4 && !strcmp(o.quay.who, "AGDA") && !strcmp(o.quay.text, "Hm.")
                 && o.quay.row_count == 2 && !strcmp(o.quay.rows[1].id, "b")
                 && boat_plugin_objective_digest(&o) != empty);
         else
             CHECK(!o.quay.row_count && strlen(o.quay.text) == (tick == 36 ? 160 : 0));
     }
+
+    // The record keeps the grant, and not the menu.
+    static unsigned char bytes[BOAT_PLUGIN_STATE_BYTES + 4096];
+    size_t size = 0;
+    BoatPluginObjective kept;
+    o.state_version = 1; // As every package's; the fixture leaves it unset.
+    CHECK(boat_plugin_objective_encode(&o, bytes, sizeof(bytes), &size)
+        && boat_plugin_objective_decode(bytes, size, &kept));
+    CHECK(kept.places_enabled && kept.tick == 48 && !kept.quay.text[0]);
 
     static const char *const wrong[] = {
         "{kind='quay.say',generation=c.generation,who='A',text=('x'):rep(161)}",
@@ -764,6 +774,8 @@ static int quay_menu(void)
         "{kind='quay.say',generation=c.generation,who='A',text='x'},"
         "{kind='quay.say',generation=c.generation,who='A',text='y'}",
         "{kind='quay.close',generation=c.generation,id='x'}",
+        "{kind='quay.say',generation=c.generation,who='A',text='x',regard=6}",
+        "{kind='quay.say',generation=c.generation,who='A',text='x',regard='x'}",
         "table.unpack(rows)",
     };
     for (unsigned i = 0; i <= sizeof(wrong) / sizeof(*wrong); ++i) {

@@ -623,6 +623,8 @@ system and GPU, for example `Window: SDL cocoa, SDL_GPU metal / Apple M1 Max`.
 ./build/wake_velocity --no-audio --world lofoten --start HAMNHOLM --ashore --frames 200 --frame-capture build/ashore.png
 ```
 
+With `--data-dir` such runs also share one memory of [favours](PROCEDURAL_WORLD.md#the-players-favours).
+
 The chart of a generated world [remembers](PROCEDURAL_WORLD.md#the-players-chart) where you have been. To look at one
 built up by scripted runs, give them a folder of their own:
 

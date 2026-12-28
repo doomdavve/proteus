@@ -6,11 +6,15 @@ press **E** and somebody has something to say.
 The game runs this package by itself in every solo session of a generated world. `--plugin` refuses it, and the browser
 version leaves it out.
 
-- `PEOPLE` has one person for each of Lofoten's villages: who they are, their greeting and their news.
-- `STRANGERS` speak in every place that `PEOPLE` does not name. The same place always gets the same one.
-- `directions` finds the nearest inhabited place that is not on the player's chart yet.
+- `modules/people.lua` has one person for each of Lofoten's villages: who they are, how they greet a stranger and a
+  friend, and their news. `strangers` speak in every place without a line there; the same place always gets the same one.
+- `modules/favours.lua` has what they ask. `stories` are told once, where their villages exist; `small` ones never end.
+- `main.lua` has the rules: what a favour needs, what late and broken mean, regard, and directions.
 - A place without residents has a note on its door.
 
+To add a story, copy one that carries, asks or makes rounds, and give it an `id` of its own. A saved game remembers
+stories by `id`, so renaming one lets it be told again. Rebuild to see it: the game holds a copy of the package.
+
 Text is printable ASCII, up to 160 characters; a row's label has up to 23. A longer one stops the package, and
-`validate_boat_calls` goes through every villager's news to catch that. The contract is in
+`validate_boat_calls` goes through the news and every story to catch that. The contract is in
 [the plugin API](../../docs/PLUGIN_API.md#places-and-the-quay-menu).

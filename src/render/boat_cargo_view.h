@@ -46,4 +46,8 @@ WaterfrontLighting boat_cargo_view_work_lighting(WaterfrontLighting light);
 BoatColor boat_cargo_view_lit(
     const WaterfrontLighting *light, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatColor color);
 
+// The tied parcel behind the cabin of the player's own boat, as the whole mesh M in renderer
+// coordinates.
+void boat_cargo_view_parcel(BoatModel *m, const Boat *boat);
+
 #endif

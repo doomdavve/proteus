@@ -206,6 +206,19 @@ bool boat_file_write_atomic(const char *path, const void *bytes, size_t size)
     return ok;
 }
 
+bool boat_file_write_save(const char *path, const void *bytes, size_t size)
+{
+    char folder[1100];
+    if (!path || strlen(path) >= sizeof(folder))
+        return false;
+    snprintf(folder, sizeof(folder), "%s", path);
+    char *slash = strrchr(folder, '/');
+    if (slash)
+        *slash = 0;
+    return (!slash || !folder[0] || boat_file_make_directories(folder))
+        && boat_file_write_atomic(path, bytes, size);
+}
+
 bool boat_file_set_aside(const char *path, const char *suffix)
 {
     char aside[1100];

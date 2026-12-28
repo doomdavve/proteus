@@ -28,6 +28,8 @@ bool boat_file_read_prefix(const char *path, unsigned char *out, size_t capacity
 // Write PATH.tmp, move a current PATH to PATH.bak, then move the temporary file into place.
 // A failure leaves the previous PATH (or, mid-swap, PATH.bak) and removes the temporary file.
 bool boat_file_write_atomic(const char *path, const void *bytes, size_t size);
+// The same, making the folders that lead to PATH first.
+bool boat_file_write_save(const char *path, const void *bytes, size_t size);
 // Rename PATH to PATH+SUFFIX, replacing an older one. False when PATH is not there.
 bool boat_file_set_aside(const char *path, const char *suffix);
 // Rename FROM to TO in one step. False, changing nothing, when TO is there already.

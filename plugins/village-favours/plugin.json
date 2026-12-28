@@ -4,6 +4,7 @@
   "api": 1,
   "kind": "free",
   "entry": "main.lua",
+  "modules": ["people", "favours"],
   "location": "archipelago",
   "capabilities": ["free.define", "objective.places"],
   "state_version": 1

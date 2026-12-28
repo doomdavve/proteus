@@ -1103,6 +1103,14 @@ What the player has seen of a generated world is a grid of at most 256 x 256 cel
 - A damaged file is set aside as `NAME.rejected`, and the backup before it is used.
 - Runs with `--demo` or `--frames` start blank and write nothing unless `--data-dir DIR` says where.
 
+### The player's favours
+
+What the [people](PLUGIN_API.md#places-and-the-quay-menu) of a generated world remember, and the favour in hand, are in
+`lofoten.favours` beside [the chart](#the-players-chart), under the same rules for made worlds, scripted runs and
+damaged files. [boat_calls_save](../src/session/boat_calls_save.h) writes it whenever something was said or happened to
+a parcel. The file is `FAV1` followed by the package's objective checkpoint. One from an older state version goes
+through the package's `migrate`, and one that cannot is set aside.
+
 ### Made worlds
 
 The worlds a player has made are packs in the folder `worlds` beside the saves, one file each. On macOS that is

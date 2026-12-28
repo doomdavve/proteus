@@ -17,6 +17,7 @@
 #include "plugins/boat_plugin_catalog.h"
 #include "plugins/boat_plugin_io.h"
 #include "render/boat_archipelago_view.h"
+#include "render/boat_cargo_view.h"
 #include "render/boat_course_hud.h"
 #include "render/boat_course_view.h"
 #include "render/boat_hud.h"
@@ -28,8 +29,9 @@
 #include "render/boat_voyage_view.h"
 #include "scenery/boat_scenery.h"
 #include "scenery/boat_water_atlas.h"
-#include "session/boat_calls.h"
+#include "session/boat_calls_save.h"
 #include "session/boat_chart_save.h"
+#include "session/boat_made_worlds.h"
 #include "session/boat_radio_log.h"
 #include "session/boat_replay.h"
 #include "session/boat_session.h"
@@ -718,6 +720,7 @@ typedef struct {
     WakeCommand *command;
     WakeConsole *console;
     BoatCalls *calls; // Going ashore in a generated world.
+    BoatCallsSave *calls_save;
     bool plugin_active, networked;
 #ifdef PROTEUS_BOAT_NET
     WakeRoom *net;
@@ -813,6 +816,7 @@ typedef struct {
     BoatPresentation playback_presentation;
     BoatWorld playback_world;
     BoatViewProps archipelago_light;
+    BoatModel parcel; // What the player carries for somebody.
     bool archipelago_cycle;
     BoatReplayFlag playback_flag, ghost_flag;
     BoatFlag ghost_cloth;
@@ -1639,6 +1643,11 @@ static void prepare_view(WakePlay *play, const WakeControls *controls, const Wak
         scene->archipelago_light = boat_archipelago_lighting(scene->live.time);
         scene->live.props = &scene->archipelago_light;
     }
+    if (boat_calls_aboard(play->calls)) {
+        boat_cargo_view_parcel(&scene->parcel, &scene->live.boat);
+        scene->archipelago_light.solids = &scene->parcel.mesh;
+        scene->live.props = &scene->archipelago_light;
+    }
 #ifdef PROTEUS_BOAT_NET
     if (net) {
         scene->live.skin = wake_room_skin(net->client.slot); // Every client agrees.
@@ -1800,8 +1809,9 @@ static bool render_hud(
         boat_chart_look(&display->chart, view->boat.position, wake_app_now());
     if (frame->active)
         boat_calls_update(play->calls, view->boat.position,
-            hypotf(view->boat.velocity.x, view->boat.velocity.y), display->minimap.explored,
-            fminf(app_window.frame_time, .1f));
+            hypotf(view->boat.velocity.x, view->boat.velocity.y), view->boat.motion_state,
+            display->minimap.explored, fminf(app_window.frame_time, .1f));
+    boat_calls_keep(play->calls_save, play->calls);
     display->minimap.time = view->time;
     display->minimap.clock += frame->active ? fminf(app_window.frame_time, .1f) : 0;
     const BoatImage *chart = boat_minimap_compose(&display->minimap, display->minimap_mode,
@@ -1820,10 +1830,21 @@ static bool render_hud(
             .text = quay->text,
             .row_count = quay->row_count,
             .selected = play->calls->selected,
+            .regard = quay->regard,
             .open = play->calls->open };
         for (unsigned i = 0; i < quay->row_count; ++i)
             talk.rows[i] = quay->rows[i].label;
         boat_quay_view_draw(&hud_canvas, hw, hh, &talk);
+    }
+    if (play->calls->revision && !(quay && play->calls->open) && !controls->menu.open
+        && !controls->help_visible) {
+        const BoatPluginObjective *book = &play->calls->objective;
+        BoatQuayNote notes[BOAT_PLUGIN_HUD];
+        for (unsigned i = 0; i < book->hud_count; ++i)
+            notes[i] = (BoatQuayNote) { .text = book->hud[i].label,
+                .value = (long long)book->hud[i].value,
+                .aboard = !strcmp(book->hud[i].id, BOAT_CALLS_ABOARD) };
+        boat_quay_notes_draw(&hud_canvas, 4, 30, notes, book->hud_count);
     }
 #ifdef PROTEUS_BOAT_NET
     if (net)
@@ -2315,6 +2336,26 @@ static bool init_session(WakePlay *play)
     return true;
 }
 
+// Where the player's file with EXTENSION for a generated world is, or "". Only interactive play
+// writes to the game's own folder unasked: a scripted run keeps things only below --data-dir, and a
+// pack named by its file has no name to keep them under.
+static void world_file(
+    const WakeLaunchOptions *options, const char *extension, char *path, size_t size)
+{
+    char data[1024] = "";
+    const bool plain = !options->demo && !options->demo_idle && !options->frame_limit;
+    if (options->data_dir)
+        snprintf(data, sizeof(data), "%s", options->data_dir);
+    else if (!plain || !boat_file_data_directory(data, sizeof(data)))
+        data[0] = 0;
+    const char *id = options->pack_world ? options->world_id : options->location->name;
+    const bool made = id && !strncmp(id, WAKE_WORLDS_MADE, strlen(WAKE_WORLDS_MADE));
+    if (!data[0] || !id
+        || !boat_world_file(
+            data, made ? id + strlen(WAKE_WORLDS_MADE) : id, made, extension, path, size))
+        path[0] = 0;
+}
+
 // Who lives in a generated world comes from a bundled package. Without it the world is only quiet.
 // Touch has no key to go ashore with yet, and the browser's catalogue leaves the package out: no
 // Lua runs beside the game there.
@@ -2324,13 +2365,16 @@ static void open_calls(WakePlay *play)
     static bool decoded;
     const BoatGeneratedWorld *world = boat_generated_world(play->options->location->map);
     *play->calls = (BoatCalls) { .near = -1, .at = -1 };
+    *play->calls_save = (BoatCallsSave) { 0 };
     const BoatPluginCatalogEntry *entry = boat_plugin_catalog_find("proteus.village-favours");
     if (!world || !entry || touch_screen || play->networked || play->options->demo)
         return;
     BoatPluginDiagnostic d = { 0 };
     if (!decoded)
         decoded = boat_plugin_catalog_decode(entry, &revision, &d);
-    if (!decoded || !boat_calls_start(play->calls, &revision, world, &d))
+    char path[1100];
+    world_file(play->options, BOAT_MADE_FAVOURS, path, sizeof(path));
+    if (!decoded || !boat_calls_open(play->calls_save, play->calls, &revision, world, path, &d))
         fprintf(stderr, "Nobody to call on: %s\n", d.message);
     play->calls->eager = play->options->ashore;
 }
@@ -2617,6 +2661,11 @@ static bool prepare_scene(WakePlay *play, WakeScene *scene)
         scene->archipelago_light = boat_archipelago_lighting(scene->live.time);
         scene->live.props = &scene->archipelago_light;
     }
+    if (boat_calls_aboard(play->calls)) {
+        boat_cargo_view_parcel(&scene->parcel, &scene->live.boat);
+        scene->archipelago_light.solids = &scene->parcel.mesh;
+        scene->live.props = &scene->archipelago_light;
+    }
     if (scene->view == &scene->playback)
         scene->playback.skin = options->skin;
     if (options->verbose && options->screenshot && options->pack_world)
@@ -2715,25 +2764,13 @@ static bool capture_gpu(
         && wake_sdl_host_end_capture(app_host, options->screenshot);
 }
 
-// The chart of a generated world starts blank and remembers. Only interactive play writes to the
-// game's own folder unasked: a scripted run keeps its chart only below --data-dir, and a pack named
-// by its file has no name to keep one under.
+// The chart of a generated world starts blank and remembers.
 static void open_chart(const WakeLaunchOptions *options, WakeDisplay *display)
 {
     if (!boat_minimap_ready(&display->minimap) || !boat_generated_world(options->location->map))
         return;
-    char data[1024] = "", path[1100] = "";
-    const bool plain = !options->demo && !options->demo_idle && !options->frame_limit;
-    if (options->data_dir)
-        snprintf(data, sizeof(data), "%s", options->data_dir);
-    else if (!plain || !boat_file_data_directory(data, sizeof(data)))
-        data[0] = 0;
-    const char *id = options->pack_world ? options->world_id : options->location->name;
-    const bool made = id && !strncmp(id, WAKE_WORLDS_MADE, strlen(WAKE_WORLDS_MADE));
-    if (data[0] && id
-        && !boat_chart_save_path(
-            data, made ? id + strlen(WAKE_WORLDS_MADE) : id, made, path, sizeof(path)))
-        path[0] = 0;
+    char path[1100];
+    world_file(options, BOAT_MADE_CHART, path, sizeof(path));
     boat_chart_open(&display->chart, display->minimap.extent, path, wake_app_now());
     display->minimap.explored = &display->chart.explored;
 }
@@ -2998,6 +3035,7 @@ static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, Obje
     static WakeWork work;
     static WakeBridge bridge;
     static BoatCalls calls;
+    static BoatCallsSave calls_save;
 
     WakePlay play = { .session = session,
         .options = options,
@@ -3007,6 +3045,7 @@ static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, Obje
         .plugin = &plugin,
         .bridge = &bridge,
         .calls = &calls,
+        .calls_save = &calls_save,
         .console = &console,
         .command = &command };
 #ifdef PROTEUS_BOAT_NET

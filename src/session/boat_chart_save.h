@@ -14,12 +14,8 @@ typedef struct {
     bool failed; // The last write; reported once.
 } BoatChartSave;
 
-// The file of the world ID below DATA_DIRECTORY: beside the pack for one the player made (MADE),
-// where renaming and deleting it (boat_made_worlds.h) find the chart too.
-bool boat_chart_save_path(
-    const char *data_directory, const char *id, bool made, char *path, size_t size);
-// Start on the chart of EXTENT (simulation X/Z) with what PATH, or else its backup, has seen. PATH
-// may be NULL or "". A damaged file is set aside.
+// Start on the chart of EXTENT (simulation X/Z) with what PATH (boat_world_file), or else its
+// backup, has seen. PATH may be NULL or "". A damaged file is set aside.
 void boat_chart_open(BoatChartSave *chart, BoatRect extent, const char *path, double now);
 // Look round from POSITION at NOW seconds, and write when it is time.
 void boat_chart_look(BoatChartSave *chart, BoatVec2 position, double now);

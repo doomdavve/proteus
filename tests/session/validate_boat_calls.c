@@ -1,6 +1,8 @@
 // Calling at a place: when the boat counts as lying there, and the bundled villagers' talk.
+#include "platform/boat_file.h"
 #include "plugins/boat_plugin_catalog.h"
-#include "session/boat_calls.h"
+#include "session/boat_calls_save.h"
+#include "session/boat_made_worlds.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -29,7 +31,7 @@ static BoatCalls calls;
 static void lie(BoatVec2 at, float speed, double seconds)
 {
     for (double t = 0; t < seconds; t += .05)
-        boat_calls_update(&calls, at, speed, &explored, .05);
+        boat_calls_update(&calls, at, speed, BOAT_WATERBORNE, &explored, .05);
 }
 
 static void press(BoatCallsInput input) { CHECK(boat_calls_input(&calls, input)); }
@@ -56,8 +58,34 @@ static void check_calling(void)
     CHECK(calls.open);
     lie((BoatVec2) { 95, 0 }, 3, .1);
     CHECK(!boat_calls_place(&calls) && !boat_calls_quay(&calls) && !calls.open);
-    boat_calls_update(&calls, (BoatVec2) { NAN, 0 }, 0, &explored, 1);
-    boat_calls_update(&calls, (BoatVec2) { 0, 0 }, 0, &explored, -1);
+    boat_calls_update(&calls, (BoatVec2) { NAN, 0 }, 0, BOAT_WATERBORNE, &explored, 1);
+    boat_calls_update(&calls, (BoatVec2) { 0, 0 }, 0, BOAT_WATERBORNE, &explored, -1);
+}
+
+// Choose the row ID of the open menu with the keys.
+static void choose(const char *id)
+{
+    const BoatPluginQuay *quay = boat_calls_quay(&calls);
+    CHECK(quay && calls.open);
+    unsigned row = 0;
+    while (row < quay->row_count && strcmp(quay->rows[row].id, id))
+        ++row;
+    if (row == quay->row_count)
+        fprintf(stderr, "no row %s: %s\n", id, quay->text);
+    CHECK(row < quay->row_count);
+    while (calls.selected != row)
+        press((BoatCallsInput) { .down = true });
+    press((BoatCallsInput) { .confirm = true });
+    CHECK(calls.revision); // Still running.
+}
+
+static bool offered(const char *id)
+{
+    const BoatPluginQuay *quay = boat_calls_quay(&calls);
+    for (unsigned i = 0; quay && i < quay->row_count; ++i)
+        if (!strcmp(quay->rows[i].id, id))
+            return true;
+    return false;
 }
 
 static void check_talk(void)
@@ -67,26 +95,24 @@ static void check_talk(void)
     boat_explored_look(&explored, (BoatVec2) { 0 });
     lie((BoatVec2) { 0 }, 0, 1.2);
     const BoatPluginQuay *quay = boat_calls_quay(&calls);
-    CHECK(quay && !strcmp(quay->who, "AGDA, LIGHTHOUSE KEEPER") && quay->row_count == 3);
+    CHECK(quay && !strcmp(quay->who, "AGDA, LIGHTHOUSE KEEPER") && quay->row_count == 4);
     char said[BOAT_PLUGIN_QUAY_TEXT];
     memcpy(said, quay->text, sizeof(said));
 
     press((BoatCallsInput) { .toggle = true });
     press((BoatCallsInput) { .up = true });
-    CHECK(calls.selected == 2);
+    CHECK(calls.selected == 3);
     press((BoatCallsInput) { .down = true });
     CHECK(calls.selected == 0);
-    press((BoatCallsInput) { .confirm = true }); // News, and other news the next time.
+    choose("news"); // And other news the next time, without moving the choice.
     CHECK(calls.open && strcmp(said, quay->text));
     memcpy(said, quay->text, sizeof(said));
     press((BoatCallsInput) { .confirm = true });
     CHECK(strcmp(said, quay->text));
-    press((BoatCallsInput) { .down = true });
-    press((BoatCallsInput) { .confirm = true }); // Where to go: the nearest that is not seen.
+    choose("where"); // The nearest that is not seen.
     CHECK(strstr(quay->text, "Nordvag") && strstr(quay->text, "north-east"));
-    press((BoatCallsInput) { .down = true });
-    press((BoatCallsInput) { .confirm = true });
-    CHECK(!calls.open && boat_calls_quay(&calls)); // Goodbye. One may still go back.
+    choose("bye");
+    CHECK(!calls.open && boat_calls_quay(&calls)); // One may still go back.
     press((BoatCallsInput) { .toggle = true });
     press((BoatCallsInput) { .back = true });
     CHECK(!calls.open);
@@ -97,9 +123,8 @@ static void check_talk(void)
     boat_explored_look(&explored, places[1].position);
     boat_explored_look(&explored, places[2].position);
     lie(places[2].position, 0, 1.2);
-    CHECK(calls.open && quay->row_count == 3 && !strcmp(boat_calls_place(&calls), "HOLMEN"));
-    press((BoatCallsInput) { .down = true });
-    press((BoatCallsInput) { .confirm = true });
+    CHECK(calls.open && !strcmp(boat_calls_place(&calls), "HOLMEN"));
+    choose("where");
     CHECK(strstr(quay->text, "every place"));
     // Nobody lives here.
     lie((BoatVec2) { 3000, 0 }, 9, .1);
@@ -107,36 +132,239 @@ static void check_talk(void)
     CHECK(!strcmp(quay->who, "A NOTE ON THE DOOR") && quay->row_count == 1);
 }
 
+// The eight villages of Lofoten in a row, and three strangers.
+static const char *const names[] = { "SALTVIK", "HAMNHOLM", "KYRKVIK", "NORDVAG", "GRYTHOLM",
+    "SKARVIK", "GASTHAMN", "FISKELAGE", "X", "Y", "Z" };
+enum { SALTVIK, HAMNHOLM, KYRKVIK, NORDVAG, GRYTHOLM, SKARVIK, GASTHAMN, FISKELAGE, X, Y, NAMES };
+static BoatArchipelagoPlace every[NAMES + 1];
+static BoatArchipelagoResident inhabitants[NAMES + 1];
+static BoatGeneratedWorld all;
+
+static void go(int place)
+{
+    lie((BoatVec2) { 0, 5000 }, 20, .1);
+    CHECK(calls.revision && !calls.open);
+    lie(every[place].position, 0, 1.2);
+    CHECK(calls.open && !strcmp(boat_calls_place(&calls), names[place]));
+}
+
+static void take(int place)
+{
+    go(place);
+    choose("help");
+    choose("yes");
+    choose("bye");
+}
+
+static const char *aboard(void)
+{
+    const BoatPluginHud *row = boat_calls_aboard(&calls);
+    return row ? row->label : "";
+}
+
+// Quit and come back.
+static void sleep_on_it(void)
+{
+    static unsigned char bytes[BOAT_CALLS_BYTES];
+    const size_t size = boat_calls_encode(&calls, bytes, sizeof(bytes));
+    CHECK(size && !boat_calls_encode(&calls, bytes, size - 1));
+    CHECK(boat_calls_encode(&calls, bytes, sizeof(bytes)) == size);
+    CHECK(boat_calls_start(&calls, &revision, &all, NULL) && !calls.objective.hud_count);
+    CHECK(!boat_calls_decode(&calls, bytes, size - 1) && !boat_calls_decode(&calls, bytes, 3));
+    CHECK(boat_calls_decode(&calls, bytes, size));
+    calls.eager = true;
+}
+
+static void check_favours(void)
+{
+    const BoatPluginQuay *quay = &calls.objective.quay;
+    CHECK(boat_calls_start(&calls, &revision, &all, NULL));
+    calls.eager = true;
+
+    // Carry: refused, taken, given up, taken again, and delivered after a night's sleep.
+    go(SALTVIK);
+    choose("help");
+    CHECK(strstr(quay->text, "Grytholm"));
+    choose("no");
+    CHECK(!aboard()[0]);
+    choose("help");
+    choose("yes");
+    CHECK(!strcmp(aboard(), "LUNCH FOR GRYTHOLM") && strstr(quay->text, "Go west"));
+    choose("bye");
+    press((BoatCallsInput) { .toggle = true });
+    choose("give_up");
+    CHECK(!aboard()[0] && offered("help"));
+    take(SALTVIK);
+    sleep_on_it();
+    CHECK(!strcmp(aboard(), "LUNCH FOR GRYTHOLM"));
+    go(X); // The wrong place.
+    CHECK(!offered("business") && !offered("help"));
+    choose("remind");
+    CHECK(strstr(quay->text, "Grytholm? Go east"));
+    go(GRYTHOLM);
+    CHECK(quay->regard == 0 && offered("business"));
+    choose("business");
+    CHECK(strstr(quay->text, "To a cook") && quay->regard == 1 && !aboard()[0]);
+    go(SALTVIK);
+    CHECK(quay->regard == 2);
+
+    // While it is hot, and not.
+    for (int late = 0; late < 2; ++late) {
+        CHECK(boat_calls_start(&calls, &revision, &all, NULL));
+        calls.eager = true;
+        take(GRYTHOLM);
+        for (int i = 0; late && i < 3010; ++i)
+            boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 9, BOAT_WATERBORNE, &explored, .1);
+        go(SKARVIK);
+        choose("business");
+        CHECK(!strstr(quay->text, late ? "acceptable" : "Cold"));
+        go(GRYTHOLM);
+        CHECK(quay->regard == (late ? 1u : 2u));
+    }
+
+    // Gently: a hop does nothing, a leap once is enough.
+    take(KYRKVIK);
+    for (int i = 0; i < 3; ++i) {
+        boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 9, BOAT_AIRBORNE, &explored, .3);
+        boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 9, BOAT_LANDING, &explored, .1);
+    }
+    CHECK(!strcmp(aboard(), "WEDDING CAKE"));
+    const int64_t told = calls.sequence;
+    for (int i = 0; i < 9; ++i)
+        boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 9, BOAT_AIRBORNE, &explored, .1);
+    CHECK(!strcmp(aboard(), "WEDDING CAKE, LOWER") && calls.sequence == told + 1);
+    for (int i = 0; i < 9; ++i)
+        boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 0, BOAT_CAPSIZED, &explored, .1);
+    CHECK(calls.sequence == told + 2);
+    go(HAMNHOLM);
+    choose("business");
+    CHECK(strstr(quay->text, "bungalow"));
+
+    // Ask, and come home with an answer. A lie pays better.
+    for (int lie_to_her = 0; lie_to_her < 2; ++lie_to_her) {
+        CHECK(boat_calls_start(&calls, &revision, &all, NULL));
+        calls.eager = true;
+        take(NORDVAG);
+        CHECK(!aboard()[0] && calls.objective.hud_count == 1);
+        go(NORDVAG);
+        CHECK(!offered("business"));
+        go(SKARVIK);
+        choose("business");
+        CHECK(strstr(quay->text, "Plaster"));
+        choose("remind");
+        CHECK(strstr(quay->text, "Nordvag?"));
+        sleep_on_it();
+        go(NORDVAG);
+        choose("business");
+        choose(lie_to_her ? "lie" : "truth");
+        CHECK(quay->regard == (lie_to_her ? 3u : 1u) && !calls.objective.hud_count);
+    }
+    go(SALTVIK);
+    go(NORDVAG); // A friend.
+    CHECK(strstr(quay->text, "touch the cod"));
+
+    // Rounds: three others, each once, and home.
+    static const int homes[] = { HAMNHOLM, GASTHAMN };
+    for (int n = 0; n < 2; ++n) {
+        take(homes[n]);
+        static const int asked[] = { SALTVIK, SALTVIK, X, Y };
+        for (int i = 0; i < 4; ++i) {
+            go(asked[i]);
+            CHECK(offered("business") == (i != 1));
+            if (i != 1)
+                choose("business");
+        }
+        go(FISKELAGE);
+        CHECK(!offered("business"));
+        CHECK(n ? boat_calls_aboard(&calls)->value == 3 : !strcmp(aboard(), "CAT, DISPLEASED"));
+        go(homes[n]);
+        choose("business");
+        CHECK(!aboard()[0] && !calls.objective.hud_count);
+    }
+
+    // The rest of the stories, so that every one has been told to its end.
+    static const int carried[][2]
+        = { { SKARVIK, KYRKVIK }, { FISKELAGE, SALTVIK }, { KYRKVIK, HAMNHOLM } };
+    CHECK(boat_calls_start(&calls, &revision, &all, NULL));
+    calls.eager = true;
+    for (int n = 0; n < 3; ++n) {
+        take(carried[n][0]);
+        go(carried[n][1]);
+        choose("business");
+        CHECK(!aboard()[0] && !strstr(quay->text, "bungalow"));
+    }
+
+    // Small favours never end, and regard does.
+    for (int n = 0; n < 40; ++n) {
+        take(X);
+        CHECK(aboard()[0]);
+        int to = 0;
+        while (to < NAMES + 1 && !offered("business"))
+            go(to++);
+        choose("business");
+        CHECK(!aboard()[0]);
+    }
+    go(X);
+    CHECK(quay->regard == BOAT_PLUGIN_REGARD);
+
+    // The world was baked again without the village that waits.
+    CHECK(boat_calls_start(&calls, &revision, &all, NULL));
+    calls.eager = true;
+    take(FISKELAGE);
+    CHECK(aboard()[0]);
+    snprintf(calls.places[SALTVIK].name, sizeof(calls.places[SALTVIK].name), "Q");
+    go(X);
+    CHECK(!aboard()[0] && offered("help"));
+}
+
 // Every line of every villager is short enough for the contract: a longer one stops the package.
 static void check_everyone(void)
 {
-    static const char *const names[] = { "SALTVIK", "HAMNHOLM", "KYRKVIK", "NORDVAG", "GRYTHOLM",
-        "SKARVIK", "GASTHAMN", "FISKELAGE", "X", "Y", "Z" };
-    enum { NAMES = sizeof(names) / sizeof(*names) };
-    static BoatArchipelagoPlace every[NAMES];
-    static BoatArchipelagoResident people[NAMES];
-    for (int i = 0; i < NAMES; ++i) {
-        every[i] = (BoatArchipelagoPlace) { names[i], { (float)i * 1000, 0 }, 70 };
-        people[i].start = (BoatVec3) { (float)i * 1000, 0, 0 };
-    }
-    const BoatGeneratedWorld all
-        = { .places = every, .place_count = NAMES, .residents = people, .resident_count = NAMES };
     CHECK(boat_calls_start(&calls, &revision, &all, NULL));
     calls.eager = true;
-    for (int i = 0; i < NAMES; ++i) {
-        lie(every[i].position, 0, 1.2);
-        lie(every[i].position, 0, .1);
-        for (int n = 0; n < 8; ++n) {
-            CHECK(calls.open);
-            press((BoatCallsInput) { .confirm = true, .down = n == 6 });
-        }
-        lie((BoatVec2) { 0, 5000 }, 0, .1);
-        CHECK(calls.revision && !calls.open);
+    for (int i = 0; i <= NAMES; ++i) {
+        if (i == NAMES)
+            continue;
+        go(i);
+        for (int n = 0; n < 6; ++n)
+            choose("news");
+        choose("where");
+        choose("help");
     }
 }
 
-int main(void)
+static void check_file(const char *folder)
 {
+    static BoatCallsSave save;
+    char path[1100], backup[1200], rejected[1200];
+    CHECK(boat_world_file(folder, "lofoten", false, BOAT_MADE_FAVOURS, path, sizeof(path)));
+    snprintf(backup, sizeof(backup), "%s.bak", path);
+    snprintf(rejected, sizeof(rejected), "%s.rejected", path);
+    boat_file_remove_save(path);
+    CHECK(boat_calls_open(&save, &calls, &revision, &all, path, NULL));
+    calls.eager = true;
+    boat_calls_keep(&save, &calls);
+    CHECK(!boat_file_exists(path)); // Nothing has happened yet.
+    take(SALTVIK);
+    boat_calls_keep(&save, &calls);
+    CHECK(boat_file_exists(path));
+    go(X);
+    boat_calls_keep(&save, &calls);
+    CHECK(boat_calls_open(&save, &calls, &revision, &all, path, NULL) && aboard()[0]);
+    // Damaged: the backup still has the lunch.
+    CHECK(boat_file_write_atomic(path, "FAV1 what", 9));
+    CHECK(boat_calls_open(&save, &calls, &revision, &all, path, NULL));
+    CHECK(boat_file_exists(rejected) && aboard()[0]);
+    boat_calls_keep(&save, &calls);
+    CHECK(boat_file_exists(path));
+    // Without a file they still talk.
+    CHECK(boat_calls_open(&save, &calls, &revision, &all, NULL, NULL) && !aboard()[0]);
+    boat_calls_keep(&save, &calls);
+}
+
+int main(int argc, char **argv)
+{
+    CHECK(argc == 2);
     world = (BoatGeneratedWorld) { .places = places,
         .place_count = sizeof(places) / sizeof(*places),
         .residents = residents,
@@ -147,8 +375,19 @@ int main(void)
     CHECK(boat_explored_init(&explored, (BoatRect) { -8000, -8000, 16000, 16000 }));
     check_calling();
     check_talk();
+    for (int i = 0; i <= NAMES; ++i) { // SALTVIK is the easternmost.
+        every[i] = (BoatArchipelagoPlace) { names[i], { (float)i * 1000, 0 }, 70 };
+        inhabitants[i].start = (BoatVec3) { (float)i * 1000, 0, 0 };
+    }
+    all = (BoatGeneratedWorld) { .places = every,
+        .place_count = NAMES + 1,
+        .residents = inhabitants,
+        .resident_count = NAMES + 1 };
     check_everyone();
+    check_favours();
+    check_file(argv[1]);
     boat_plugin_revision_release(&revision);
-    puts("calls: lying still, leaving, the talk, directions, strangers and every line passed");
+    puts("calls: lying still, leaving, the talk, directions, strangers, favours and their file "
+         "passed");
     return 0;
 }

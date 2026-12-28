@@ -34,7 +34,9 @@ corner map, and the deathmatch rearview mirror is hidden while the chart is open
 While a boat [calls](PLUGIN_API.md#places-and-the-quay-menu) at a place in a generated world, a sign with its name and
 **E GO ASHORE** stands in the lower left corner, beside the instruments. **E** opens the talk at the top of the picture:
 who speaks, the place, what they say and the answers. Up and down choose, **Enter** answers, **E** or **Escape** closes
-it. Meanwhile the helm is released and the world keeps moving. The pause menu and the help hide both. The view is
+it. Meanwhile the helm is released and the world keeps moving. Five studs on the frame show the village's regard.
+Below the location's name, the **notebook** has a line for each promise and, with a small parcel, for what lies in the
+boat; it steps aside while the talk is open. The pause menu and the help hide all of it. The view is
 [`boat_quay_view.c`](../src/render/boat_quay_view.c) and draws with the menus' colours.
 
 ### Cartoon chart

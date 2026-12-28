@@ -273,7 +273,7 @@ static void quay_command(
         lua_pop(L, 1);
         const char *key = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : "";
         if (strcmp(key, "kind") && strcmp(key, "generation")
-            && !(say && (!strcmp(key, "who") || !strcmp(key, "text")))
+            && !(say && (!strcmp(key, "who") || !strcmp(key, "text") || !strcmp(key, "regard")))
             && !(row && (!strcmp(key, "id") || !strcmp(key, "label"))))
             invalid_field(L, t, path, "unknown command field");
     }
@@ -283,6 +283,14 @@ static void quay_command(
         command_text(L, t, command, "who", quay->who);
         bounded_text(L, t, command, "text", quay->text, sizeof(quay->text),
             "quay.say text requires 1..160 printable ASCII characters");
+        lua_getfield(L, command, "regard");
+        if (!lua_isnil(L, -1)) {
+            if (!lua_isinteger(L, -1) || lua_tointeger(L, -1) < 0
+                || lua_tointeger(L, -1) > BOAT_PLUGIN_REGARD)
+                invalid_field(L, t, path, "quay.say regard must be an integer from 0 to 5");
+            quay->regard = (unsigned)lua_tointeger(L, -1);
+        }
+        lua_pop(L, 1);
     } else if (row) {
         if (quay->row_count == BOAT_PLUGIN_QUAY_ROWS)
             invalid_field(L, t, path, "quay row capacity exceeded");

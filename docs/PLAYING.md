@@ -164,8 +164,14 @@ Look for the two rows of stilt cabins, drying racks and the lane up to the hills
 
 **Call on people.** In Lofoten, Skerry Reach and your own worlds, lie still at a village and a sign shows who you can
 visit. Press **E** to go ashore, choose with the arrows and **Enter**, and leave with **Escape** or by sailing off.
-Ask for news, or where to go: they know which villages are missing from your chart. This needs a keyboard, and the
-browser version does not have it.
+Ask for news, or where to go: they know which villages are missing from your chart.
+
+**Do a favour.** Ask **CAN I HELP?** and somebody has something to be fetched, carried or found out. They tell you the
+village and roughly which way it lies; finding it is up to you. The notebook at the top left has what you carry or
+promised, and a parcel lies in the boat. Some things go cold and some must not jump the waves. **WHERE WAS I GOING?**, in any village,
+points the way from there. You have one favour at a time, and whoever asked can take it back. The studs on the talk's
+frame show how well a village likes you. Everything is remembered by itself, and there is always another
+favour. Villages need a keyboard, and the browser version does not have them.
 
 **Your own worlds.** Choose **SINGLE PLAYER → NEW WORLD** to pull a new archipelago out of the sea. Pick
 its name, seed, mountains and villages, then **MAKE IT**. The chart shows the real work while you wait:

@@ -1,0 +1,89 @@
+-- What people ask. A favour in STORIES is asked once, and only in a world that has its villages.
+--   Carry:  to, aboard; warm = seconds until it is cold, or gentle = true for no leaps.
+--   Ask:    to, note, question, answers: what the player reports decides who is pleased.
+--   Rounds: rounds = how many other villages to call at, and then home again.
+-- Labels have at most 23 characters, and texts 160.
+return {
+  stories = {
+    { id = "lunch", from = "SALTVIK", to = "GRYTHOLM", aboard = "LUNCH FOR GRYTHOLM",
+      ask = "My brother is the cook in Grytholm. Take him this lunch. He has soup, but he will not say what is in it.",
+      row = "HERE IS YOUR LUNCH",
+      done = "He sent lunch. To a cook. ...It is good. Do not tell him I said that. Tell him I said Hm." },
+
+    { id = "soup", from = "GRYTHOLM", to = "SKARVIK", aboard = "HOT SOUP FOR SKARVIK", warm = 300,
+      ask = "Old Halvard in Skarvik says he does not like soup. Bring him some. Quickly, while it is hot!",
+      row = "SOUP, STILL HOT",
+      done = "Hm. ...Hm! Tell them it was acceptable. No. Tell them nothing. Is there more?",
+      spoiled_row = "SOUP, NO LONGER HOT",
+      spoiled = "Cold. Good. Hot soup is showing off. Tell them I did not like it, but slowly." },
+
+    { id = "cod", from = "NORDVAG", to = "SKARVIK", note = "ASK SKARVIK ABOUT COD",
+      ask = "They talk about my cod in Skarvik. Find out what they say. I will not be angry. I will only remember it.",
+      row = "WHAT ABOUT THE COD?",
+      question = "The cod? Plaster. I know plaster. My cousin made it. Now you will go and tell her, I suppose.",
+      back = "ABOUT THE COD...",
+      report = "Well? What do they say in Skarvik?",
+      answers = {
+        { id = "truth", label = "THEY SAY IT IS PLASTER",
+          says = "Plaster! ...It is plaster in the middle. The ends are cod. You are honest. I do not like it, but I respect it.",
+          regard = { NORDVAG = 1, SKARVIK = 2 } },
+        { id = "lie", label = "THEY ADMIRE IT",
+          says = "I knew it! I shall send him a photograph. Framed. Two photographs!",
+          regard = { NORDVAG = 3 } } } },
+
+    { id = "tar", from = "SKARVIK", to = "KYRKVIK", aboard = "TAR FOR KYRKVIK",
+      ask = "The church in Kyrkvik wants tar. It does not know that yet. Give it to the vicar.",
+      row = "TAR, FROM SKARVIK",
+      done = "Tar. He sends it every year. We thank him, and paint the church white. Then he sails past and says Hm." },
+
+    { id = "cake", from = "KYRKVIK", to = "HAMNHOLM", aboard = "WEDDING CAKE", gentle = true,
+      ask = "A wedding cake, for Hamnholm! Four floors. Do not jump the waves. Drive as if it were a cake.",
+      row = "ONE WEDDING CAKE",
+      done = "Four floors! And the little couple still standing. That is more than I expected of either of them.",
+      spoiled_row = "ONE... WEDDING PIE",
+      spoiled = "It had four floors when it left? Now it is a bungalow. We will say it is modern.",
+      hurt_label = "WEDDING CAKE, LOWER" },
+
+    { id = "cat", from = "HAMNHOLM", rounds = 3, note = "FIND AGDA'S CAT",
+      ask = "The cat went off with a boat again. Grey, one ear, proud. Ask in the villages. She likes to be asked for.",
+      row = "HAVE YOU SEEN A CAT?",
+      says = { "Grey, one ear? She was here. She ate, complained and left. We thought she was from the council.",
+        "Oh yes. She slept in the good chair for two days. Nobody dared to sit. Then she took another boat.",
+        "That is your cat? Take her. Please. She has been managing us since Monday." },
+      found = "CAT, DISPLEASED",
+      back = "I BROUGHT THE CAT",
+      done = "There you are, you terrible animal! ...The cat, I mean. You are wonderful. She will be gone by Friday." },
+
+    { id = "book", from = "GASTHAMN", rounds = 3, aboard = "GUEST BOOK", counted = true,
+      ask = "The guest book has one name in it, and it is mine. Take it round. Three names, from three villages!",
+      row = "SIGN THE BOOK, PLEASE",
+      says = { "Is it a contract? No? Then I sign. Nice book. I put that I enjoyed the breakfast.",
+        "Who is this first name, seven times? Oh. I will write large, to help him.",
+        "I will sign for the dog too. He was very fond of the idea." },
+      back = "THREE NAMES!",
+      done = "Three guests! Four, with the dog! We are nearly full. I must find out about towels." },
+
+    { id = "bill", from = "FISKELAGE", to = "SALTVIK", aboard = "A BILL FOR SALTVIK",
+      ask = "Tore in Saltvik owes me for a herring. From 1996. Give him this bill, and look sad.",
+      row = "A BILL, I AM AFRAID",
+      done = "One herring! I sent that herring back! ...Fine. I will pay. In herring. Next year." }
+  },
+
+  -- Asked for ever, everywhere, of anybody: { label, asked, thanked }. Both take the other village's name.
+  small = {
+    { "MITTENS", function(to) return "My sister in " .. to .. " is cold. She is always cold. Take her these mittens. All seven." end,
+      function() return "Seven mittens. She still thinks I have a friend with one hand." end },
+    { "A CHAIR", function(to) return "This chair belongs in " .. to .. ". It has been here since a party in 1974." end,
+      function() return "The chair! We have been standing since 1974. Sit down. No, not you. Well, you too." end },
+    { "A GOOSE", function(to) return "Take this goose to " .. to .. ". Do not look it in the eye." end,
+      function() return "There he is. You looked him in the eye, did you not. I am sorry. He will write to you now." end },
+    { "A LETTER", function(to) return "A letter for " .. to .. ". The postman has gone fishing. He took the other letters as bait." end,
+      function() return "A letter! It says that somebody is coming with a letter. How exciting." end },
+    { "A CLOCK", function(to) return "They keep asking the time in " .. to .. ". Give them this clock. It is right twice a day." end,
+      function() return "At last. Half past four. It has always felt like half past four here." end },
+    { "JAM", function(to) return "Cloudberry jam for " .. to .. ". One jar. If there are two when you get there, do not open the other." end,
+      function() return "Jam! From them? We must have done something right. Or they want the ladder back." end },
+    { "AN ANCHOR", function(to) return "They have lost their anchor in " .. to .. ". Take ours. Drive before it changes its mind." end,
+      function() return "An anchor! Now we only need to find the boat. It left without one. That is how it left." end }
+  }
+}
