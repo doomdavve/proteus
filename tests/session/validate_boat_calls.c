@@ -369,6 +369,87 @@ static void check_everyone(void)
     }
 }
 
+static int summoned(const char *text) { return strstr(text, "message for you") != NULL; }
+
+static void check_bigger_boat(void)
+{
+    const BoatPluginQuay *quay = &calls.objective.quay;
+    CHECK(revision.free.boat_count == 1 && !strcmp(revision.free.boats[0].id, "plan_b"));
+    CHECK(boat_calls_start(&calls, &revision, &all, NULL));
+    calls.eager = true;
+    // Four favours are not enough, and the fifth is: the word is waiting at the next place.
+    static const int carried[][2] = { { SKARVIK, KYRKVIK }, { FISKELAGE, SALTVIK },
+        { KYRKVIK, HAMNHOLM }, { SALTVIK, GRYTHOLM }, { GRYTHOLM, SKARVIK } };
+    for (int n = 0; n < 5; ++n) {
+        go(X);
+        CHECK(!summoned(quay->text) && !offered("boat"));
+        go(GASTHAMN);
+        CHECK(!offered("boat"));
+        take(carried[n][0]);
+        go(carried[n][1]);
+        choose("business");
+    }
+    go(Y);
+    CHECK(summoned(quay->text) && !strcmp(note("seek"), "LOOK FOR GASTHAMN") && note("way")[0]);
+    choose("where");
+    CHECK(strstr(quay->text, "Gasthamn?"));
+    sleep_on_it();
+    go(X);
+    CHECK(!summoned(quay->text) && !offered("boat")); // Once is enough, but they still know.
+    choose("where");
+    CHECK(strstr(quay->text, "Gasthamn?"));
+    go(GASTHAMN);
+    choose("boat");
+    CHECK(strstr(quay->text, "PLAN B") && !boat_calls_boat(&calls));
+    choose("no");
+    choose("boat");
+    choose("take");
+    CHECK(boat_calls_boat(&calls) == &revision.free.boats[0] && offered("boat"));
+
+    // No room for her there: they stay in the old one, and may ask again.
+    boat_calls_refuse_boat(&calls, "");
+    CHECK(!boat_calls_boat(&calls) && strstr(quay->text, "farther out") && calls.open);
+    choose("boat");
+    CHECK(boat_calls_boat(&calls));
+    boat_calls_refuse_boat(&calls, NULL);
+    choose("boat");
+
+    // She is remembered, and carries what the small one cannot. Not while something is aboard.
+    sleep_on_it();
+    CHECK(boat_calls_boat(&calls));
+    static const int heavy[][2] = { { GASTHAMN, KYRKVIK }, { SALTVIK, HAMNHOLM },
+        { KYRKVIK, GRYTHOLM }, { NORDVAG, GASTHAMN } };
+    static const char *const loads[]
+        = { "PIANO FOR KYRKVIK", "COW FOR HAMNHOLM", "BELL FOR GRYTHOLM", "THE COD FOR GASTHAMN" };
+    for (int n = 0; n < 4; ++n) {
+        take(heavy[n][0]);
+        CHECK(!strcmp(aboard(), loads[n]));
+        press((BoatCallsInput) { .toggle = true });
+        CHECK(!offered("boat"));
+        go(heavy[n][1]);
+        choose("business");
+        CHECK(!aboard()[0]);
+    }
+    take(X); // And then sofas for ever.
+    CHECK(aboard()[0] && !strstr(aboard(), "MITTENS"));
+    press((BoatCallsInput) { .toggle = true });
+    choose("give_up");
+    choose("boat"); // Back to the own one, also when that is refused.
+    CHECK(!boat_calls_boat(&calls));
+    boat_calls_refuse_boat(&calls, "plan_b");
+    CHECK(boat_calls_boat(&calls));
+    choose("boat");
+    CHECK(!boat_calls_boat(&calls));
+    // There was no room for her where the next session began.
+    choose("boat");
+    lie((BoatVec2) { 0, 5000 }, 20, .1);
+    sleep_on_it();
+    boat_calls_refuse_boat(&calls, "");
+    CHECK(calls.revision && !boat_calls_boat(&calls) && !boat_calls_quay(&calls));
+    go(X);
+    CHECK(offered("boat"));
+}
+
 // As many places as there may be, with everybody a friend: what is told at once must fit a batch.
 static void check_crowd(void)
 {
@@ -461,6 +542,7 @@ int main(int argc, char **argv)
         .resident_count = NAMES + 1 };
     check_everyone();
     check_favours();
+    check_bigger_boat();
     check_crowd();
     check_file(argv[1]);
     boat_plugin_revision_release(&revision);

@@ -273,6 +273,10 @@ def schema():
     # A race, free or match definition may carry the same authored scene envelope.
     race = object_schema({**race["properties"], "scene": scene}, required=race["required"])
     free = object_schema({**free["properties"], "scene": scene}, required=("version",))
+    free["properties"]["boats"] = {
+        "type": "array", "minItems": 1, "maxItems": 8,
+        "items": {"type": "object", "required": ["id", "model"]},
+        "description": "Entries as in scene.work.boats; needs objective.places"}
     free["properties"]["marks"]["description"] = "P5a room objective marks; needs objective.hud"
     match = object_schema({"version": {"const": 1}, "rules": match_rules, "combat": combat,
                            "scene": scene}, required=("version", "rules", "combat"))
@@ -350,9 +354,10 @@ def schema():
                     "kinds": {"hud.set": ["label", "value"], "hud.remove": [],
                               "timer.set": ["tick"], "timer.cancel": [],
                               "quay.say": ["who", "text"], "quay.row": ["label"], "quay.close": [],
-                              "place.set": []}},
+                              "place.set": [], "boat.take": []}},
                 "command_constraints": ["Generation must equal context.generation",
                     "Quay commands require objective.places; quay.say and quay.close take no id",
+                    "boat.take requires objective.places; id is one of free.boats, or own",
                     "place.set requires objective.places; id is one of context.places; optional "
                     "regard 0..5 and radio 1..64 characters",
                     "Timer commands require objective.timers; tick > context.tick",

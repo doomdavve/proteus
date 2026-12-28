@@ -846,6 +846,40 @@ static int place_standing(void)
     return 0;
 }
 
+// boat.take names the boat the package wants the player in; "own" is their own.
+static int village_boat(void)
+{
+    static const char script[]
+        = "return {init=function(c) return {}, {} end,update=function(c,s) local t={};"
+          " if c.tick<36 then t[1]={kind='boat.take',generation=c.generation,"
+          "id=c.tick==12 and 'plan_b' or 'own'} end return s,t end}";
+    BoatPluginObjective o = fresh();
+    o.places_enabled = true;
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 12, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(!strcmp(o.boat, "plan_b"));
+    const uint64_t digest = boat_plugin_objective_digest(&o);
+    snprintf(o.boat, sizeof(o.boat), "plan_c");
+    CHECK(boat_plugin_objective_digest(&o) != digest);
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 24, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(!o.boat[0]);
+    static const char *const wrong[] = { "", "id=1", "id='a',at=1",
+        "id='a'},{kind='boat.take',generation=c.generation,id='b'", "id='a'" };
+    for (unsigned i = 0; i < 5; ++i) {
+        char source[512];
+        snprintf(source, sizeof(source),
+            "return {init=function(c) return {}, {{kind='boat.take',generation=c.generation,%s}} "
+            "end,update=function(c,s) return s,{} end}",
+            wrong[i]);
+        o = fresh();
+        o.places_enabled = i < 4; // The last one is right, but not granted.
+        CHECK(step(&o, source, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_SCHEMA);
+        CHECK(!o.boat[0]);
+    }
+    CHECK(strstr(diagnostic.message, "objective.places"));
+    return 0;
+}
+
 static int music_requests(void)
 {
     static const char cue31[] = "c234567890123456789012345678901";
@@ -974,6 +1008,7 @@ static const TestCase cases[] = {
     TEST_CASE(music_control_capabilities),
     TEST_CASE(quay_menu),
     TEST_CASE(place_standing),
+    TEST_CASE(village_boat),
     TEST_CASE(music_requests),
     TEST_CASE(work_commands),
     TEST_CASE(supply_commands),

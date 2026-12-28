@@ -175,6 +175,11 @@ frame show how well a village likes you. Where they know you, people wave from f
 they tell you how your last favour turned out, and friends also know which village is next to the one you seek. Everything is remembered by itself, and there is always another
 favour. Villages need a keyboard, and the browser version does not have them.
 
+**Get a bigger boat.** After five favours, word goes round that the harbour master in Gasthamn has a boat for you; in
+worlds without a Gasthamn, ask where you have friends. PLAN B is slower than the speedboat and carries what it cannot:
+people have been saving things up. In any village, **MY OLD BOAT, PLEASE** and **MY BIG BOAT, PLEASE** change boats, when
+you have nothing aboard and there is room where you lie. The game remembers which one you are in.
+
 **Your own worlds.** Choose **SINGLE PLAYER → NEW WORLD** to pull a new archipelago out of the sea. Pick
 its name, seed, mountains and villages, then **MAKE IT**. The chart shows the real work while you wait:
 coasts are tried and rejected, villages move in and boats learn their routes. It takes about 15 seconds,

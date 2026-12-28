@@ -4,6 +4,7 @@
 --   Rounds: rounds = how many other villages to call at, and then home again.
 -- AFTER, SPOILED_AFTER: what they say of it the next time we call, by village. PIP is the radio's
 -- remark on arriving with it, at most 64 characters.
+-- BIG ones need the bigger boat, and are asked only of somebody who has come in her.
 -- Labels have at most 23 characters, and texts 160.
 return {
   stories = {
@@ -94,7 +95,59 @@ return {
       done = "One herring! I sent that herring back! ...Fine. I will pay. In herring. Next year.",
       pip = "Saltvik. Look sad, skipper. Sadder. Good.",
       after = { FISKELAGE = "He paid! In herring. The same herring, I think. I know that look.",
-        SALTVIK = "You have not brought another bill? Then sit down. The coffee is free. I checked." } }
+        SALTVIK = "You have not brought another bill? Then sit down. The coffee is free. I checked." } },
+
+    { id = "piano", from = "GASTHAMN", to = "KYRKVIK", big = true, aboard = "PIANO FOR KYRKVIK",
+      ask = "The piano must go to the vicar. I play it every night. That is why the guests have not come, says my wife.",
+      row = "SOMEBODY ORDER A PIANO?",
+      done = "A piano! We had an organ, but it went to sea. Put it where the moss is. It will like the moss.",
+      pip = "Kyrkvik. The piano has been humming since we left.",
+      after = { GASTHAMN = "It is so quiet now. I sing instead. Still no guests. I do not understand it.",
+        KYRKVIK = "We sang to the piano on Sunday. All five of us. The gulls left before the end." } },
+
+    { id = "cow", from = "SALTVIK", to = "HAMNHOLM", big = true, aboard = "COW FOR HAMNHOLM",
+      ask = "The cow is going to Hamnholm for a holiday. She likes to stand and look forward. If she moos, turn left.",
+      row = "YOUR COW, MADAM",
+      done = "Rosa! She comes every year. She takes the room with the view. The cat has already complained.",
+      pip = "Hamnholm. The cow wants to know if there is breakfast.",
+      after = { SALTVIK = "Rosa sent a card. It is a leaf. She is having a lovely time.",
+        HAMNHOLM = "The cow climbs the lighthouse stairs. Up is easy. We are thinking about down." } },
+
+    { id = "bell", from = "KYRKVIK", to = "GRYTHOLM", big = true, aboard = "BELL FOR GRYTHOLM",
+      ask = "We have prayed for the bell, and it is still flat. The cook in Grytholm wants it. Do not ask what for.",
+      row = "ONE BELL, FLAT",
+      done = "Turn it over! There! The biggest soup pot in the north. And when dinner is ready, we hit it.",
+      pip = "Grytholm. We are ringing. It is not me.",
+      after = { KYRKVIK = "It is peaceful without the bell. Nobody knows when to come. Nobody comes. Very peaceful.",
+        GRYTHOLM = "The soup tastes a little of hymns. People take their hats off to it." } },
+
+    { id = "exhibition", from = "NORDVAG", to = "GASTHAMN", big = true, gentle = true,
+      aboard = "THE COD FOR GASTHAMN",
+      ask = "The cod is going on tour! To Gasthamn. NO jumping. It is very old, and it is very... dry. Do not ask why.",
+      row = "PRESENTING: THE COD",
+      done = "The cod! In my harbour! I shall sell tickets. I shall buy the first one, to start the queue.",
+      pip = "Gasthamn. The cod travels better than you do.",
+      after = { NORDVAG = "Everybody there has seen it? Both of them? It is a sensation!",
+        GASTHAMN = "I have looked at the cod for days. I think it is a little bit plaster. I bought another ticket." },
+      spoiled_row = "THE COD, IN TWO PARTS",
+      spoiled = "It has... opened. Is that newspaper inside? From 1974? Now I have a cod AND something to read.",
+      spoiled_after = { NORDVAG = "They say it fell apart from pride. I believe that. I have glue.",
+        GASTHAMN = "I put the front at one end of the harbour and the back at the other. BIGGEST COD IN THE WORLD." },
+      hurt_label = "THE COD, IN TWO PARTS" }
+  },
+
+  -- Asked for ever of whoever has the bigger boat, as SMALL below.
+  bulky = {
+    { "A SOFA", function(to) return "The sofa goes to " .. to .. ". My uncle is asleep on it. He will not notice." end,
+      function() return "The sofa! And uncle! We sent him away in the spring, on that same sofa." end },
+    { "HALF A HOUSE", function(to) return "Half a house, for " .. to .. ". They have the other half. We could not agree." end,
+      function() return "The other half! Now we have two doors and can stop speaking to each other properly." end },
+    { "A SMALLER BOAT", function(to) return "Take this boat to " .. to .. ". In your boat. No, it floats very well. That is not the point." end,
+      function() return "Our boat! It arrives by boat. It has always been lazy." end },
+    { "ROCKS", function(to) return "They want rocks in " .. to .. ". They have rocks. They want ours. Do not ask me, I sell rocks." end,
+      function() return "Lovely rocks. Put them with the other rocks. No, a little to the left." end },
+    { "A SNOWMAN", function(to) return "This snowman is for " .. to .. ". There is no hurry. There is a little hurry." end,
+      function() return "Is it a bucket, a carrot and a scarf? It is just like the one last year. Thank you." end }
   },
 
   -- Asked for ever, everywhere, of anybody: { label, asked, thanked }. Both take the other village's name.

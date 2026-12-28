@@ -11,7 +11,9 @@ version leaves it out.
   `looks` finish "Look for ...", and `pip`, `known` and `friendly` are the radio's words, up to 64 characters.
 - `modules/favours.lua` has what they ask. `stories` are told once, where their villages exist; `small` ones never end.
   A story's `after` is what each village says of it the next time you call, and `pip` the radio's remark on arrival.
-- `main.lua` has the rules: what a favour needs, what late and broken mean, regard, and directions.
+  `big` stories and `bulky` favours are asked of somebody who comes in the bigger boat.
+- `modules/boats.lua` has the bigger boat: her size, colours, name and handling.
+- `main.lua` has the rules: what a favour needs, what late and broken mean, regard, directions, and who gets the boat (`EARNED`, `GIVER`).
 - A place without residents has a note on its door.
 
 To add a story, copy one that carries, asks or makes rounds, and give it an `id` of its own. A saved game remembers

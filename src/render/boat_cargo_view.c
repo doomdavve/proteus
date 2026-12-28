@@ -9,7 +9,8 @@
 
 static float coordinate(BoatVec3 p, int axis) { return axis == 0 ? p.x : axis == 1 ? p.y : p.z; }
 
-static int clip(const BoatVec3 *input, int count, BoatVec3 *output, int axis, float edge, bool lower)
+static int clip(
+    const BoatVec3 *input, int count, BoatVec3 *output, int axis, float edge, bool lower)
 {
     int used = 0;
     BoatVec3 a = input[count - 1];
@@ -76,8 +77,8 @@ bool boat_cargo_decal(BoatModel *out, const Mesh3D *receivers, BoatVec3 cargo,
         if (!mask.a) {
             float gap = cargo.y - BOAT_CARGO_HALF - q[0].y;
             float factor = boat_lerp(.32f, .6f, boat_clamp(gap / 4, 0, 1));
-            BoatColor albedo
-                = rest_water || !triangle.color.a ? (BoatColor) { 45, 79, 104, 255 } : triangle.color;
+            BoatColor albedo = rest_water || !triangle.color.a ? (BoatColor) { 45, 79, 104, 255 }
+                                                               : triangle.color;
             color = (BoatColor) { (uint8_t)(albedo.r * factor), (uint8_t)(albedo.g * factor),
                 (uint8_t)(albedo.b * factor), 255 };
         }
@@ -276,7 +277,8 @@ size_t boat_cargo_view_scene(const BoatCargoView *v, BoatModel *m)
         box(m, (BoatVec3) { 0, .05f, -.405f }, (BoatVec3) { .18f, .45f, .025f }, yellow);
         BoatMat4 rotation = boat_mat4_rotate_xyz(c->rotation);
         for (size_t i = start; i < m->mesh.triangle_count * 3; ++i)
-            m->vertices[i] = boat_vec3_add(c->position, boat_vec3_transform(m->vertices[i], rotation));
+            m->vertices[i]
+                = boat_vec3_add(c->position, boat_vec3_transform(m->vertices[i], rotation));
         if (c->state == BOAT_CARGO_SECURED) {
             for (int side = -1; side <= 1; side += 2)
                 boat_model_beam(m, boat_pose_attachment(b, (BoatVec3) { side * 1.2f, .78f, .65f }),
@@ -328,7 +330,8 @@ static bool site_camera_clear(const BoatCargoView *v, BoatVec3 p)
             return false;
         BoatVec3 a = boat_cargo_site_point(crane, (BoatVec3) { -4, 5.5f, 3 });
         BoatVec3 b = boat_cargo_tip(crane), axis = boat_vec3_sub(b, a);
-        float t = boat_clamp(boat_vec3_dot(boat_vec3_sub(p, a), axis) / boat_vec3_len_sqr(axis), 0, 1);
+        float t
+            = boat_clamp(boat_vec3_dot(boat_vec3_sub(p, a), axis) / boat_vec3_len_sqr(axis), 0, 1);
         if (boat_vec3_dist(p, boat_vec3_add(a, boat_vec3_scale(axis, t))) <= .6f)
             return false;
     }
@@ -400,12 +403,34 @@ BoatColor boat_cargo_view_lit(
     return color;
 }
 
-void boat_cargo_view_parcel(BoatModel *m, const Boat *boat)
+void boat_cargo_view_boat(
+    BoatModel *m, const Boat *boat, const BoatCargoWorkboat *workboat, bool parcel)
 {
-    const BoatVec3 at = { 0, .95f, .75f };
     const BoatColor string = { 112, 72, 38, 255 };
+    BoatVec3 at = { 0, .95f, .75f };
+    float size = 1;
     boat_model_begin(m);
-    boat_box(m, boat, at, (BoatVec3) { .62f, .44f, .52f }, (BoatColor) { 205, 152, 86, 255 });
-    boat_box(m, boat, at, (BoatVec3) { .64f, .46f, .07f }, string);
-    boat_box(m, boat, at, (BoatVec3) { .07f, .46f, .54f }, string);
+    if (workboat) {
+        static BoatModel hull; // Large; view evaluation is single-threaded.
+        static BoatModelSpec made;
+        if (!hull.mesh.triangle_count || !boat_model_spec_equal(&made, &workboat->visual)) {
+            boat_model_generate(&hull, workboat->visual);
+            made = workboat->visual;
+        }
+        for (size_t i = 0; i < hull.mesh.triangle_count; ++i) {
+            const Triangle3D t = hull.mesh.triangles[i];
+            boat_model_triangle(m, boat_pose_attachment(boat, hull.vertices[t.vertices[0]]),
+                boat_pose_attachment(boat, hull.vertices[t.vertices[1]]),
+                boat_pose_attachment(boat, hull.vertices[t.vertices[2]]), t.color);
+        }
+        size = workboat->visual.beam / 1.5f; // As much more as there is room for.
+        at = (BoatVec3) { 0, workboat->visual.freeboard + .22f * size,
+            workboat->visual.length * .28f };
+    }
+    if (!parcel)
+        return;
+    boat_box(m, boat, at, (BoatVec3) { .62f * size, .44f * size, .52f * size },
+        (BoatColor) { 205, 152, 86, 255 });
+    boat_box(m, boat, at, (BoatVec3) { .64f * size, .46f * size, .07f * size }, string);
+    boat_box(m, boat, at, (BoatVec3) { .07f * size, .46f * size, .54f * size }, string);
 }

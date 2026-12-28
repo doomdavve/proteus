@@ -159,6 +159,27 @@ void boat_calls_begin(BoatCalls *calls)
     calls->changes = changes; // Nothing to keep.
 }
 
+const BoatSceneWorkBoat *boat_calls_boat(const BoatCalls *calls)
+{
+    const char *wanted = calls->objective.boat;
+    for (unsigned i = 0; calls->revision && wanted[0] && i < calls->revision->free.boat_count; ++i)
+        if (!strcmp(calls->revision->free.boats[i].id, wanted))
+            return &calls->revision->free.boats[i];
+    return NULL;
+}
+
+void boat_calls_refuse_boat(BoatCalls *calls, const char *id)
+{
+    if (!calls->revision)
+        return;
+    char wanted[BOAT_PLUGIN_TEXT];
+    snprintf(wanted, sizeof(wanted), "%s",
+        calls->objective.boat[0] ? calls->objective.boat : BOAT_PLUGIN_OWN_BOAT);
+    memset(calls->objective.boat, 0, sizeof(calls->objective.boat));
+    snprintf(calls->objective.boat, sizeof(calls->objective.boat), "%s", id ? id : "");
+    dispatch(calls, "boat.refused", wanted);
+}
+
 static float outside(const BoatCalls *calls, int place, BoatVec2 position)
 {
     const BoatVec2 p = calls->circles[place].position;

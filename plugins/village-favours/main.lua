@@ -1,9 +1,11 @@
 -- Who you meet when you call at a place in a generated world, what they say and what they ask for.
--- The game reports world.opened, place.called, place.left, quay.select, and boat.leapt or
--- boat.capsized with something aboard. modules/people.lua and modules/favours.lua hold the words.
+-- The game reports world.opened, place.called, place.left, quay.select, boat.refused, and boat.leapt
+-- or boat.capsized with something aboard. modules/people.lua and modules/favours.lua hold the words.
 local people, favours = require("people"), require("favours")
+local boats = require("boats")
 local SECOND = 120 -- Ticks.
 local FRIEND, MOST = 3, 5 -- Regard.
+local EARNED, GIVER = 5, "GASTHAMN" -- So many favours, and somebody there has a boat for you.
 local WINDS = { "north", "north-east", "east", "south-east", "south", "south-west", "west",
                 "north-west" }
 local SHORT = { "N", "N-E", "E", "S-E", "S", "S-W", "W", "N-W" }
@@ -77,12 +79,13 @@ local function unseen(places, from)
   return best
 end
 
--- What a job asks for: a story, or a small favour made up to look like one.
+-- What a job asks for: a story, or a small (or BULKY) favour made up to look like one.
 local function favour(job)
   for _, f in ipairs(favours.stories) do
     if f.id == job.id then return f end
   end
-  local small = favours.small[job.small or 1] or favours.small[1]
+  local kind = job.bulky and favours.bulky or favours.small
+  local small = kind[job.small or 1] or kind[1]
   local label = small[1] .. " FOR " .. job.to
   return { id = job.id, from = job.from, to = job.to, small = true,
            aboard = #label <= 23 and label or small[1], ask = small[2](shown(job.to)),
@@ -91,22 +94,24 @@ end
 
 -- What the people of a place want next, as { id, from, to, small }.
 local function wish(c, s, at)
-  for _, f in ipairs(favours.stories) do
-    if f.from == at and not s.done[f.id] and (not f.to or lived_in(c.places, f.to)) then
-      local others = 0
-      for _, p in ipairs(c.places) do
-        if p.name ~= at and p.people > 0 then others = others + 1 end
-      end
-      if others >= (f.rounds or 1) then return { id = f.id, from = at, to = f.to } end
-    end
-  end
   local others = {}
   for _, p in ipairs(c.places) do
     if p.name ~= at and p.people > 0 then others[#others + 1] = p.name end
   end
+  local function story(big)
+    for _, f in ipairs(favours.stories) do
+      if f.from == at and not s.done[f.id] and (f.big or false) == big
+        and (not f.to or lived_in(c.places, f.to)) and #others >= (f.rounds or 1) then
+        return { id = f.id, from = at, to = f.to }
+      end
+    end
+  end
+  local told = s.boat and story(true) or story(false)
+  if told then return told end
   if #others == 0 then return end
-  return { id = "small", from = at, to = others[c.random() % #others + 1],
-           small = c.random() % #favours.small + 1 }
+  local bulky = s.boat and true or nil
+  return { id = "small", from = at, to = others[c.random() % #others + 1], bulky = bulky,
+           small = c.random() % #(bulky and favours.bulky or favours.small) + 1 }
 end
 
 local function please(s, name, much)
@@ -159,7 +164,34 @@ local function lost_interest(t)
   forget(t, "way")
 end
 
+-- Whether a bigger boat waits for the player, and where: nil for wherever they have a friend.
+local function earned(t)
+  local s = t.s
+  if s.fleet or s.count < EARNED or s.job then return false end
+  return true, lived_in(t.c.places, GIVER) and GIVER or nil
+end
+
+local function boat_here(t)
+  local waits, where = earned(t)
+  return waits and (where == t.s.at or not where and (t.s.regard[t.s.at] or 0) >= FRIEND)
+end
+
+-- The word goes round that somebody has a boat to give away: the text, or nil when there is none.
+local function summons(t)
+  local s = t.s
+  local waits, giver = earned(t)
+  if not waits or not giver or giver == s.at or s.summoned then return end
+  s.summoned = true
+  direct(t, find(t.c.places, giver), true)
+  return "There is a message for you! From " .. shown(giver)
+    .. ". The harbour master has a boat, and nobody to blame for it. Go and see him."
+end
+
 local function directions(t)
+  local waits, giver = earned(t)
+  if waits and giver and giver ~= t.s.at then
+    return summons(t) or direct(t, find(t.c.places, giver), true)
+  end
   local to = unseen(t.c.places, find(t.c.places, t.s.at))
   if not to then
     lost_interest(t)
@@ -200,6 +232,11 @@ local function say(t, text, rows)
   local here = business(t)
   if here then row("business", here) end
   if not job then row("help", "CAN I HELP?") end
+  if boat_here(t) then
+    row("boat", "ABOUT A BOAT...")
+  elseif s.fleet and not job then
+    row("boat", s.boat and "MY OLD BOAT, PLEASE" or "MY BIG BOAT, PLEASE")
+  end
   row("news", "ANY NEWS?")
   if not job then
     row("where", "WHERE SHOULD I GO?")
@@ -241,7 +278,7 @@ local function accept(t)
   local offer = s.offer
   s.offer = nil
   local f = favour(offer)
-  s.job = { id = offer.id, from = offer.from, to = offer.to, small = offer.small,
+  s.job = { id = offer.id, from = offer.from, to = offer.to, small = offer.small, bulky = offer.bulky,
             since = t.c.tick, visited = {}, calls = 0 }
   if f.aboard then hud(t, "aboard", f.aboard) end
   if f.note then hud(t, "note", f.note) end
@@ -333,6 +370,29 @@ local function show(t)
   end
 end
 
+-- The game may still say no: see boat.refused.
+local function change_boat(t, id, text)
+  local s = t.s
+  s.before = s.boat
+  s.boat = id
+  t.out[#t.out + 1] = { kind = "boat.take", generation = t.c.generation, id = id or "own" }
+  say(t, text)
+end
+
+local function about_a_boat(t)
+  if not t.s.fleet then
+    if not boat_here(t) then return end
+    say(t, "Everybody talks about you. So: a boat! PLAN B. Room for a cow. Do not ask about plan A. Fetch and change her in any village.",
+      { { id = "take", label = "I WILL TAKE HER" }, { id = "no", label = "NOT TODAY" } })
+  elseif t.s.job then
+    return
+  elseif t.s.boat then
+    change_boat(t, nil, "Your little boat! We kept it dry. On the inside. Mostly.")
+  else
+    change_boat(t, boats[1].id, "Here she comes. Mind the wheelhouse, it was on sale.")
+  end
+end
+
 local function called(t, name)
   local s, places = t.s, t.c.places
   s.at = name
@@ -350,7 +410,8 @@ local function called(t, name)
     }
     return
   end
-  greet(t)
+  local message = not s.recalled and summons(t)
+  if message then say(t, message) else greet(t) end
 end
 
 local function selected(t, id)
@@ -371,6 +432,12 @@ local function selected(t, id)
     end
     say(t, favour(s.offer).ask,
       { { id = "yes", label = "I WILL DO IT" }, { id = "no", label = "NOT TODAY" } })
+  elseif id == "boat" then
+    about_a_boat(t)
+  elseif id == "take" and boat_here(t) then
+    s.fleet = true
+    change_boat(t, boats[1].id,
+      "She is yours! Heavy things go behind the wheelhouse. Heavy people too. Ask around, they have been saving things up.")
   elseif id == "yes" and s.offer then
     accept(t)
   elseif id == "no" then
@@ -409,11 +476,12 @@ local function look_after(t)
 end
 
 return {
-  free = { version = 1 },
+  free = { version = 1, boats = boats },
   -- HEARD news and REGARD by place, stories DONE, favours COUNTed, the JOB in hand, what is on
   -- OFFER, and the place the boat is AT. CALLS counts visits, RECALL holds what a place will say of
   -- the last favour (RECALLED while it does), SEEK is the place in the notebook, and SHOWN what
-  -- place.set has told. All of these may be missing: they are younger than some saves.
+  -- place.set has told. SUMMONED: they know of the bigger boat; FLEET: they have her; BOAT: the
+  -- one they are in, nil for their own, and BEFORE the one before that. All of these may be missing: they are younger than some saves.
   init = function(c)
     return { heard = {}, regard = {}, done = {}, count = 0 }, {}
   end,
@@ -426,6 +494,12 @@ return {
         called(t, e.id)
       elseif e.kind == "world.opened" then
         s.shown = {} -- Nobody has been told yet.
+        if s.boat then
+          t.out[#t.out + 1] = { kind = "boat.take", generation = c.generation, id = s.boat }
+        end
+      elseif e.kind == "boat.refused" then
+        if e.id == "own" then s.boat = s.before else s.boat = nil end
+        say(t, "Not here, there is no room to change. Lie still a little farther out, and ask again.")
       elseif e.kind == "place.left" then
         s.at, s.recalled, closed = nil, nil, true
       elseif e.kind == "quay.select" then

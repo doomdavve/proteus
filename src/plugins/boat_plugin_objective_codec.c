@@ -374,6 +374,8 @@ uint64_t boat_plugin_objective_digest(const BoatPluginObjective *objective)
             hash_integer(&hash, s->regard);
             hash_bytes(&hash, s->radio, sizeof(s->radio));
         }
+        if (objective->boat[0])
+            hash_bytes(&hash, objective->boat, sizeof(objective->boat));
     }
     if (objective->timers_enabled) {
         hash_bytes(&hash, "timers", 6);

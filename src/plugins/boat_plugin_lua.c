@@ -1460,10 +1460,12 @@ static bool optional_positive(
     return true;
 }
 
-static bool scene_work_boats(lua_State *L, Vm *vm, int work, BoatSceneDefinition *s)
+// The optional list PARENT.boats of the table at OWNER.
+static bool work_boats(lua_State *L, Vm *vm, int owner, const char *parent,
+    BoatSceneWorkBoat boats[BOAT_SCENE_WORK_BOATS], unsigned *count)
 {
     char at[64];
-    int type = field(L, work, "boats", "scene.work", at);
+    int type = field(L, owner, "boats", parent, at);
     if (type == LUA_TNIL) {
         lua_pop(L, 1);
         return true;
@@ -1485,9 +1487,9 @@ static bool scene_work_boats(lua_State *L, Vm *vm, int work, BoatSceneDefinition
     if (length < 1 || length > BOAT_SCENE_WORK_BOATS)
         return reject(vm, at, "must list 1 to %d boats, not %llu", BOAT_SCENE_WORK_BOATS,
             (unsigned long long)length);
-    s->work_boat_count = (unsigned)length;
+    *count = (unsigned)length;
     for (unsigned i = 0; i < length; ++i) {
-        BoatSceneWorkBoat *b = &s->work_boats[i];
+        BoatSceneWorkBoat *b = &boats[i];
         *b = (BoatSceneWorkBoat) { .engines = -1 };
         char path[64], model[24], sub_at[64];
         element(path, sizeof(path), at, i + 1);
@@ -1686,7 +1688,7 @@ static bool scene_work(lua_State *L, Vm *vm, int scene, BoatSceneDefinition *s)
         lua_pop(L, 1);
     }
     s->work_boat = BOAT_SCENE_WORKBOAT_FLAT_DECK;
-    if (!scene_work_boats(L, vm, work, s))
+    if (!work_boats(L, vm, work, "scene.work", s->work_boats, &s->work_boat_count))
         return false;
     char boat_at[64];
     int boat = field(L, work, "boat", "scene.work", boat_at);
@@ -1989,7 +1991,7 @@ static int decode_match(lua_State *L)
 }
 
 static const char *const FREE_ROOT[] = { "free", "init", "update", "migrate", "music", NULL };
-static const char *const FREE[] = { "version", "scene", "marks", NULL };
+static const char *const FREE[] = { "version", "scene", "marks", "boats", NULL };
 static const char *const MARK[] = { "id", "name", "x", "z", "radius", NULL };
 
 // P5a: optional free.marks, a list numbered from 1 without gaps.
@@ -2075,6 +2077,8 @@ static int decode_free(lua_State *L)
     if (!read_scene(L, vm, free, &d->scene, &d->has_scene))
         return 0;
     if (!free_marks(L, vm, free, d))
+        return 0;
+    if (!work_boats(L, vm, free, "free", d->boats, &d->boat_count))
         return 0;
     lua_getfield(L, 2, "music");
     d->has_music = !lua_isnil(L, -1);

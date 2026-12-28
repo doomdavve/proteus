@@ -98,6 +98,8 @@ typedef struct {
     BoatPluginQuay quay;
     BoatPluginStanding standings[BOAT_PLUGIN_STANDINGS]; // Only places with something set.
     unsigned standing_count;
+    char boat[BOAT_PLUGIN_TEXT]; // By boat.take {id}: one of free.boats, or "" for the own boat.
+                                 // As STANDINGS, not in the codec. The host may refuse it.
     bool music_control_enabled; // Host capability grant (music.control); scripts cannot change it.
     uint32_t rng;
     int64_t acknowledged, tick;

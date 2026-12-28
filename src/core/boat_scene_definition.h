@@ -282,6 +282,10 @@ const char *boat_scene_workboat_name(BoatSceneWorkboat b);
 bool boat_scene_workboat_from_name(const char *name, BoatSceneWorkboat *b);
 const char *boat_scene_work_model_name(BoatSceneWorkModel model);
 bool boat_scene_work_model_from_name(const char *name, BoatSceneWorkModel *model);
+// A list of such boats that stands by itself; LIST is its path in the diagnostic.
+bool boat_scene_work_boats_validate(const BoatSceneWorkBoat *boats, unsigned count,
+    const char *list, BoatSceneDiagnostic *diagnostic);
+uint64_t boat_scene_work_boats_digest(const BoatSceneWorkBoat *boats, unsigned count);
 int boat_scene_find_work_boat(const BoatSceneDefinition *scene, const char *id);
 // Resolved visual spec for a plugin-declared work boat (non-flat_deck models use boat_model).
 BoatModelSpec boat_scene_work_boat_spec(const BoatSceneWorkBoat *boat);

@@ -58,6 +58,11 @@ void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMot
     const BoatExplored *explored, double seconds);
 // What lies in the boat, or NULL.
 const BoatPluginHud *boat_calls_aboard(const BoatCalls *calls);
+// The boat the package wants the player in, or NULL for the player's own.
+const BoatSceneWorkBoat *boat_calls_boat(const BoatCalls *calls);
+// It cannot be had here: the player stays in the boat ID (NULL or "": the own one), and the
+// package hears boat.refused.
+void boat_calls_refuse_boat(BoatCalls *calls, const char *id);
 // What each place makes of the player. Borrowed from CALLS, until its next update or input.
 BoatStandings boat_calls_standings(const BoatCalls *calls);
 // The menu of the place called at, open or not, or NULL.

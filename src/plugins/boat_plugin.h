@@ -160,6 +160,8 @@ typedef struct {
 // PD1: a free-boating session definition. It selects the location and nothing else; the
 // engine's registered default content applies, exactly as an absent subsystem does.
 // PD3: an optional authored scene, which also fixes the location.
+#define BOAT_PLUGIN_OWN_BOAT "own" // The boat the player came in, never in free.boats.
+
 typedef struct {
     BoatPluginManifest manifest;
     bool migrates; // SV1i: an optional work-site job migrate callback.
@@ -169,6 +171,9 @@ typedef struct {
     // P5a: marks for the package's room objective (count zero when absent). A package with marks
     // has init/update and no work sites; it runs only in rooms.
     BoatMarkSet marks;
+    // free.boats: what a package with objective.places can put the player in (boat.take).
+    BoatSceneWorkBoat boats[BOAT_SCENE_WORK_BOATS];
+    unsigned boat_count;
     uint64_t digest;
 } BoatPluginFree;
 

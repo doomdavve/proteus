@@ -63,6 +63,7 @@
 #include "wake_velocity/wake_velocity_sound.h"
 #include "wake_velocity/wake_velocity_work.h"
 #include "wake_velocity/wake_velocity_worlds.h"
+#include "wake_velocity/wake_village_boat.h"
 #ifdef PROTEUS_BOAT_NET
 #include "room/boat_server.h"
 #include "wake_velocity/wake_velocity_host.h"
@@ -721,6 +722,7 @@ typedef struct {
     WakeConsole *console;
     BoatCalls *calls; // Going ashore in a generated world.
     BoatCallsSave *calls_save;
+    WakeVillageBoat *village_boat;
     bool plugin_active, networked;
 #ifdef PROTEUS_BOAT_NET
     WakeRoom *net;
@@ -750,6 +752,24 @@ static bool local_eligible(const WakePlay *play)
         || (play->plugin->host.kind == BOAT_PLUGIN_KIND_VOYAGE && play->session->voyage_route);
 }
 #endif
+
+// Change to the boat a village lets the player have, or back, and step the camera with it.
+static void follow_village_boat(WakePlay *play)
+{
+    const BoatVec2 before = wake_village_boat_camera(play->village_boat);
+    if (!wake_village_boat_update(play->village_boat, play->calls, play->session))
+        return;
+    const BoatVec2 step = boat_vec2_sub(wake_village_boat_camera(play->village_boat), before);
+    WakeLaunchOptions *options = play->options;
+    options->camera_default.distance += step.x;
+    options->camera_default.height += step.y;
+    if (!options->camera_distance_set)
+        options->camera_settings.distance
+            = fmaxf(8, fminf(48, options->camera_settings.distance + step.x));
+    if (!options->camera_height_set)
+        options->camera_settings.height
+            = fmaxf(4, fminf(36, options->camera_settings.height + step.y));
+}
 
 typedef struct {
     BoatMenu menu;
@@ -816,7 +836,7 @@ typedef struct {
     BoatPresentation playback_presentation;
     BoatWorld playback_world;
     BoatViewProps archipelago_light;
-    BoatModel parcel; // What the player carries for somebody.
+    BoatModel aboard; // What the player carries for somebody, and the boat somebody let them have.
     bool archipelago_cycle;
     BoatReplayFlag playback_flag, ghost_flag;
     BoatFlag ghost_cloth;
@@ -1608,6 +1628,20 @@ static void update_audio(
             && (!session->runs.playing || !session->runs.paused));
 }
 
+static void show_village_boat(const WakePlay *play, WakeScene *scene)
+{
+    const BoatCargoWorkboat *boat = wake_village_boat_shown(play->village_boat);
+    const bool aboard = boat_calls_aboard(play->calls);
+    if (!scene->archipelago_cycle && scene->live.props == &scene->archipelago_light)
+        scene->live.props = NULL; // From the frame before.
+    if (!boat && !aboard)
+        return;
+    boat_cargo_view_boat(&scene->aboard, &scene->live.boat, boat, aboard);
+    scene->archipelago_light.solids = &scene->aboard.mesh;
+    scene->archipelago_light.hide_player = boat;
+    scene->live.props = &scene->archipelago_light;
+}
+
 static void prepare_view(WakePlay *play, const WakeControls *controls, const WakeDisplay *display,
     WakeAudio *audio, WakeFrame *frame)
 {
@@ -1644,11 +1678,7 @@ static void prepare_view(WakePlay *play, const WakeControls *controls, const Wak
         scene->live.props = &scene->archipelago_light;
     }
     scene->live.standings = boat_calls_standings(play->calls);
-    if (boat_calls_aboard(play->calls)) {
-        boat_cargo_view_parcel(&scene->parcel, &scene->live.boat);
-        scene->archipelago_light.solids = &scene->parcel.mesh;
-        scene->live.props = &scene->archipelago_light;
-    }
+    show_village_boat(play, scene);
 #ifdef PROTEUS_BOAT_NET
     if (net) {
         scene->live.skin = wake_room_skin(net->client.slot); // Every client agrees.
@@ -1812,6 +1842,7 @@ static bool render_hud(
         boat_calls_update(play->calls, view->boat.position,
             hypotf(view->boat.velocity.x, view->boat.velocity.y), view->boat.motion_state,
             display->minimap.explored, fminf(app_window.frame_time, .1f));
+    follow_village_boat(play);
     boat_calls_keep(play->calls_save, play->calls);
     display->minimap.time = view->time;
     display->minimap.clock += frame->active ? fminf(app_window.frame_time, .1f) : 0;
@@ -2463,6 +2494,11 @@ static bool configure_play(WakePlay *play)
         session->handling = &boat_handling_cabin;
     else if (!options->connect_to && options->skin == BOAT_SKIN_GRODAN)
         session->handling = &boat_handling_grodan;
+    *play->village_boat = (WakeVillageBoat) { 0 };
+    if (play->calls->revision) {
+        wake_village_boat_open(play->village_boat, session);
+        follow_village_boat(play); // The one they had the last time.
+    }
     if (play->objects)
         object_study_reset(play->objects, session, options->object_crossing, options->object_life,
             options->object_height);
@@ -2667,11 +2703,7 @@ static bool prepare_scene(WakePlay *play, WakeScene *scene)
         scene->live.props = &scene->archipelago_light;
     }
     scene->live.standings = boat_calls_standings(play->calls);
-    if (boat_calls_aboard(play->calls)) {
-        boat_cargo_view_parcel(&scene->parcel, &scene->live.boat);
-        scene->archipelago_light.solids = &scene->parcel.mesh;
-        scene->live.props = &scene->archipelago_light;
-    }
+    show_village_boat(play, scene);
     if (scene->view == &scene->playback)
         scene->playback.skin = options->skin;
     if (options->verbose && options->screenshot && options->pack_world)
@@ -3042,6 +3074,7 @@ static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, Obje
     static WakeBridge bridge;
     static BoatCalls calls;
     static BoatCallsSave calls_save;
+    static WakeVillageBoat village_boat;
 
     WakePlay play = { .session = session,
         .options = options,
@@ -3052,6 +3085,7 @@ static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, Obje
         .bridge = &bridge,
         .calls = &calls,
         .calls_save = &calls_save,
+        .village_boat = &village_boat,
         .console = &console,
         .command = &command };
 #ifdef PROTEUS_BOAT_NET

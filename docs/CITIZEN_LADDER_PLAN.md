@@ -2,11 +2,11 @@
 
 **State** — The ladder moves to Lofoten and to ordinary free boating (the user, 2026-12-28). LE1, the chart that
 remembers, is accepted by the user; so are LE2, calling at a village, and LE3, the first favours. LE4, villages
-that remember you, is implemented. CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
-**Open** — The user's play of LE4.
+that remember you, and LE5, a bigger boat for enough favours, are implemented. CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
+**Open** — The user's play of LE5. They went on to LE5 without a verdict on LE4.
 **Done when** — In Lofoten a player finds villages, does favours, is known there and earns a better boat; all of it
 survives quitting; and the user finds it fun.
-**Next** — LE5, a bigger boat for enough favours.
+**Next** — LE6, the closing step, after the user has played LE5.
 
 ## Lofoten first (decided 2026-12-28)
 
@@ -33,7 +33,7 @@ favours until the first boat is earned, switching boats at a quay, plugin conten
 | LE2 | Lie still at a village dock and a small menu opens. Pack worlds, which refuse packages today, run one | Events for calling, leaving and choosing; commands for the menu's rows | Done; the user played it on 2026-12-28: "Works!" |
 | LE3 | Five or six favours with a reason and a joke, parcels aboard, and standing per village, saved | A notebook, a parcel aboard, what the boat does to it, regard, and saved state | Done; the user played it on 2026-12-28: "I tested village favours and it works" |
 | LE4 | Villages remember you: people wave sooner and Pip mentions it | `place.set`: standing that the scene and the radio can read | Implemented 2026-12-28; the user's play is open |
-| LE5 | Enough favours earn a bigger boat; change boats at a quay | The CL1a boat catalogue, unlocking and switching | Pending |
+| LE5 | Enough favours earn a bigger boat; change boats at a quay | `free.boats` with the fields of CL1a's catalogue, `boat.take` and `boat.refused` | Implemented 2026-12-28; the user's play is open |
 | LE6 | Close: the contract moves to a spec, and leftovers are placed or dropped | | Pending |
 
 Each step is played before the next is called good. LE2 names its events and commands in
@@ -137,6 +137,27 @@ as it is.
 Checked 2026-12-28 on macOS (M1 Max, Debug): all 717 tests of the full lane, run in two halves; a play-through of seven
 stories in the real Lofoten by a helper program, whose texts were read; and a GPU capture of Pip's welcome and the
 notebook in Hamnholm. Windows, Linux and the browser build were not run.
+
+### LE5: a bigger boat
+
+- **Earning her.** After five favours the next village has a message: the harbour master in Gasthamn has a boat. She is
+  free, as decided. In a world without a Gasthamn, any village where the player has a friend offers her.
+- **PLAN B** is a 9.4 m working boat at about 24 knots, against about 40 for the speedboat. She turns like the
+  cabin boat. The parcel is tied behind her wheelhouse and is larger there.
+- **What she is for** is carrying: a piano, a cow, a church bell and the plaster cod, and after those an endless supply of
+  sofas and half houses. The stories for the small boat wait until it is taken out again.
+- **Changing** is a row in any village's talk, with nothing aboard. The game refuses while the boat moves or has no room,
+  and the villagers then say to lie farther out. The boat is saved, and taken again when the world opens.
+- The rules, texts and handling are in the package. C validates, checks for room, and applies and draws the boat.
+
+Deferred to LE6 to place or drop: the boat that is not in use is not seen at a quay; every parcel looks the same, even the
+cow; one favour at a time; money.
+
+Checked 2026-12-28 on macOS (M1 Max, Debug): all 724 tests of the full lane, run in two halves, and the related ones again
+after a last camera change; `validate_village_boat` sails her under the local authority; a helper program played the
+five favours, the offer and the four big stories in the real Lofoten, and the texts were read; and captures, a GPU one at
+rest with the piano aboard and a CPU one under way. Not checked: changing boats and sailing her by hand, Windows, Linux
+and the browser build.
 
 Limits:
 

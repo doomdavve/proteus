@@ -185,6 +185,7 @@ bool boat_cargo_reset_sites_boat(BoatCargoSandbox *sandbox, const BoatCargoWorkb
 const BoatCargoWorkboat *boat_cargo_workboat(unsigned preset);
 // Resolve a plugin-declared boat from SCENE's work_boats[] (or fallback to flat_deck).
 BoatCargoWorkboat boat_cargo_workboat_from_scene(const BoatSceneDefinition *scene, unsigned index);
+BoatCargoWorkboat boat_cargo_workboat_from(const BoatSceneWorkBoat *boat);
 BoatCargoWorkboat boat_cargo_scene_start_boat(const BoatSceneDefinition *scene);
 // Return a BoatHandling bound to WB's hull for boat_step_handling().
 BoatHandling boat_cargo_handling(const BoatCargoWorkboat *wb);

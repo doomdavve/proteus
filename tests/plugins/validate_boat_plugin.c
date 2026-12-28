@@ -3245,6 +3245,46 @@ static int free_objective(void)
     return 0;
 }
 
+#define VILLAGE_MANIFEST                                                                           \
+    "{ \"id\": \"test.village\", \"name\": \"Village\", \"api\": 1, \"kind\": \"free\", "          \
+    "\"entry\": \"main.lua\", \"location\": \"archipelago\", \"capabilities\": "                   \
+    "[\"free.define\", \"objective.places\"], \"state_version\": 1 }"
+
+// LE5: free.boats, in the form of scene.work.boats, for a package that speaks for places.
+static int free_boats(void)
+{
+    static BoatPluginFree free;
+    static const struct {
+        const char *manifest, *boats, *field;
+    } cases[] = {
+        { VILLAGE_MANIFEST, "{ id = 'big', model = 'workboat', length = 9 }", NULL },
+        { VILLAGE_MANIFEST, "{ id = 'big', model = 'workboat', length = 99 }",
+            "free.boats[1].length" },
+        { VILLAGE_MANIFEST, "{ id = 'big', model = 'raft' }", "free.boats[1].model" },
+        { VILLAGE_MANIFEST, "{ id = 'own', model = 'skiff' }", "free.boats" },
+        { VILLAGE_MANIFEST, "", "free.boats" },
+        { JOB_MANIFEST(JOB_GRANT), "{ id = 'big', model = 'workboat' }", "free.boats" },
+    };
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        char source[1024];
+        snprintf(source, sizeof(source),
+            "return { " JOB_CALLBACKS " free = { version = 1, %s boats = { %s } } }",
+            i == 5 ? "scene = { version = 3, " JOB_WORK " }," : "", cases[i].boats);
+        const BoatPluginBundle b
+            = { cases[i].manifest, strlen(cases[i].manifest), source, strlen(source) };
+        BoatPluginDiagnostic d;
+        const BoatPluginStatus status = boat_plugin_load_free(&b, NULL, &free, &d);
+        if (cases[i].field) {
+            show("invalid boats", &d);
+            CHECK(status == BOAT_PLUGIN_SCHEMA && !strcmp(d.field, cases[i].field));
+        } else {
+            CHECK(status == BOAT_PLUGIN_OK && free.boat_count == 1 && free.digest);
+            CHECK(!strcmp(free.boats[0].id, "big") && free.boats[0].length == 9);
+        }
+    }
+    return 0;
+}
+
 // P5a: free.marks for a room objective. The bundled hunt loads, validates on the outer map and
 // survives the worker's wire; invalid marks report their field; rooms and solo refuse it.
 #define HUNT_MANIFEST JOB_MANIFEST("\"free.define\", \"objective.hud\"")
@@ -3768,6 +3808,7 @@ static const TestCase cases[] = {
     TEST_CASE(tours),
     TEST_CASE(work_sites),
     TEST_CASE(free_objective),
+    TEST_CASE(free_boats),
     TEST_CASE(marks),
     TEST_CASE(hunt_objective),
     TEST_CASE(music_assets_and_wire),

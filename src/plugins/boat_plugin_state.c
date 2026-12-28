@@ -356,6 +356,26 @@ static void place_command(
     }
 }
 
+// boat.take: the host decides whether there is room for it, and says boat.refused if not.
+static void boat_command(lua_State *L, Transition *t, int command, const char *path)
+{
+    if (!t->next.places_enabled)
+        invalid_field(L, t, path, "boat.take requires objective.places");
+    lua_pushnil(L);
+    while (lua_next(L, command)) {
+        lua_pop(L, 1);
+        const char *key = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : "";
+        if (strcmp(key, "kind") && strcmp(key, "generation") && strcmp(key, "id"))
+            invalid_field(L, t, path, "unknown command field");
+    }
+    char id[BOAT_PLUGIN_TEXT] = { 0 };
+    command_text(L, t, command, "id", id);
+    if (!strcmp(id, BOAT_PLUGIN_OWN_BOAT))
+        id[0] = 0;
+    memset(t->next.boat, 0, sizeof(t->next.boat));
+    memcpy(t->next.boat, id, strlen(id));
+}
+
 static void command_music_id(
     lua_State *L, Transition *t, int table, const char *cmd_path, const char *key, char *out)
 {
@@ -421,9 +441,9 @@ static void commands(lua_State *L, Transition *t, int list)
         bool music = !strcmp(kind, "music.request");
         bool closing = !strcmp(kind, "quay.close");
         bool quay = closing || !strcmp(kind, "quay.say") || !strcmp(kind, "quay.row");
-        bool place = !strcmp(kind, "place.set");
+        bool place = !strcmp(kind, "place.set"), take = !strcmp(kind, "boat.take");
         if (kind_len != strlen(kind)
-            || (!timer && !remove && !work && !music && !quay && !place
+            || (!timer && !remove && !work && !music && !quay && !place && !take
                 && strcmp(kind, "hud.set"))) {
             snprintf(field_path, sizeof(field_path), "%s.kind", cmd_path);
             invalid_field(L, t, field_path, "unsupported command kind");
@@ -450,10 +470,15 @@ static void commands(lua_State *L, Transition *t, int list)
         snprintf(intent->kind, sizeof(intent->kind), "%s", kind);
         intent->generation = t->next.generation;
         lua_pop(L, 1);
-        if (quay || place) {
+        if (quay || place || take) {
             touched[i][0] = 0;
-            space[i] = place ? 8 : 7;
-            if (place) {
+            space[i] = take ? 9 : place ? 8 : 7;
+            if (take) {
+                for (unsigned j = 0; j < i; ++j)
+                    if (space[j] == 9)
+                        invalid_field(L, t, cmd_path, "one boat.take per batch");
+                boat_command(L, t, command, cmd_path);
+            } else if (place) {
                 place_command(L, t, command, cmd_path, touched[i]);
                 for (unsigned j = 0; j < i; ++j)
                     if (space[j] == 8 && !strcmp(touched[j], touched[i]))
@@ -757,6 +782,7 @@ static BoatPluginStatus step(BoatPluginObjective *objective, const char *source,
         memset(t.next.hud, 0, sizeof(t.next.hud));
         t.next.quay = (BoatPluginQuay) { 0 };
         t.next.standing_count = 0;
+        memset(t.next.boat, 0, sizeof(t.next.boat));
         memset(t.next.standings, 0, sizeof(t.next.standings));
     }
     BoatPluginStatus status = boat_plugin_lua_transition(source, size, limits,

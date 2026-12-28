@@ -42,7 +42,7 @@ add_executable(wake_velocity wake_velocity.c wake_velocity_options.c wake_veloci
   wake_velocity_sound.c wake_velocity_sound.h
   wake_velocity_music_platform.h wake_velocity_assets.h
   wake_velocity_lighting_review.c wake_velocity_lighting_review.h
-  wake_velocity_work.h wake_velocity_worlds.h wake_velocity_app.h
+  wake_velocity_work.h wake_velocity_worlds.h wake_velocity_app.h wake_village_boat.h
   wake_velocity_controls.h
   boat_title.c
   ${PROJECT_SOURCE_DIR}/src/platform/cli_usage.c wake_velocity_performance.c
@@ -57,7 +57,7 @@ target_sources(wake_velocity PRIVATE wake_velocity_harbour.c wake_velocity_harbo
   wake_velocity_harbour_ui.c
   wake_velocity_sdl.c wake_velocity_sdl.h wake_sdl_host.c wake_sdl_host.h
   wake_title_view.c wake_title_view.h wake_cpu_mirror.c wake_cpu_mirror.h
-  wake_velocity_work.c wake_velocity_worlds.c
+  wake_velocity_work.c wake_velocity_worlds.c wake_village_boat.c
   wake_velocity_app.c wake_console_bridge.c
   wake_velocity_controls.c wake_touch_controls.c wake_touch_controls.h
   wake_window_sdl.c wake_window.h)

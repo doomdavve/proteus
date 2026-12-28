@@ -1836,7 +1836,24 @@ BoatPluginStatus boat_plugin_decode_free(const BoatPluginManifest *manifest,
         && !candidate.marks.count)
         return diagnose(d, BOAT_PLUGIN_SCHEMA, manifest->entry, "init/update",
             "free objectives require scene.work sites or free.marks");
+    if (data->boat_count) {
+        if (!manifest->places)
+            return diagnose(d, BOAT_PLUGIN_SCHEMA, manifest->entry, "free.boats",
+                "requires the objective.places capability");
+        BoatSceneDiagnostic check;
+        if (!boat_scene_work_boats_validate(data->boats, data->boat_count, "free.boats", &check))
+            return diagnose(
+                d, BOAT_PLUGIN_SCHEMA, manifest->entry, check.field, "%s", check.message);
+        for (unsigned i = 0; i < data->boat_count; ++i)
+            if (!strcmp(data->boats[i].id, BOAT_PLUGIN_OWN_BOAT))
+                return diagnose(d, BOAT_PLUGIN_SCHEMA, manifest->entry, "free.boats",
+                    "the id \"own\" is the player's own boat");
+        candidate.boat_count = data->boat_count;
+        memcpy(candidate.boats, data->boats, sizeof(candidate.boats));
+    }
     candidate.digest = candidate.scene_digest;
+    if (candidate.boat_count)
+        candidate.digest ^= boat_scene_work_boats_digest(candidate.boats, candidate.boat_count);
     if (candidate.marks.count)
         candidate.digest ^= boat_marks_digest(&candidate.marks);
     *out = candidate;

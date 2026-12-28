@@ -444,7 +444,7 @@ compatibility and error behavior. This does not provide a room save or authority
 
 `["free.define", "objective.places"]` with location `archipelago` lets a package speak for the people of a generated
 world. It returns `init` and `update`, and optionally `migrate`, under the [objective contract](#objective-transactions-p31--p32), and
-has no work, marks or scene. [`boat_calls`](../src/session/boat_calls.h) runs it, and
+may declare [boats](#places-and-the-quay-menu), but no work, marks or scene. [`boat_calls`](../src/session/boat_calls.h) runs it, and
 [`plugins/village-favours`](../plugins/village-favours/) is the reference and the only one that the game runs. It runs in
 every native solo session of Lofoten, Skerry Reach and made worlds, separately from any `--package`. `--plugin` refuses
 such a package.
@@ -460,8 +460,9 @@ until the boat is more than 20 m outside the circle.
 | `quay.select` | The chosen row's `id` |
 | `boat.leapt` | `aboard`: the boat was clear of the water for 0.4 s, once per leap |
 | `boat.capsized` | `aboard`: the boat went over |
+| `boat.refused` | The `id` of the `boat.take` that was not possible |
 
-The boat's own events only come while something lies aboard. Unlike a job or a voyage, the package is only called when
+`boat.leapt` and `boat.capsized` only come while something lies aboard. Unlike a job or a voyage, the package is only called when
 one of these happens, on the next multiple of 12 ticks. `context.tick` counts play in this world, over all sessions.
 
 `context.places` lists up to 32 places as `{ name, east, north, people, seen }`: whole metres, how many residents live
@@ -474,14 +475,22 @@ latest call. Names differ from world to world, so a package needs something to s
 | `quay.row` | `id`, `label` (1–23 each) | An answer, up to 6, in order; IDs differ |
 | `quay.close` | None | Nobody is there; the batch's only quay command |
 | `place.set` | `id` (one of `context.places`), optional `regard` (0–5) and `radio` (1–64 characters) | How that place stands to the player, replacing what was set for it. Better regard makes its residents wave and hop sooner; `radio` is what [Pip](RADIO.md#small-talk) says on the way in, instead of words of his own |
+| `boat.take` | `id`: one of `free.boats`, or `own` for the boat the player came in; once in a batch | The boat the player sails from now on. See below |
 | `hud.set`, `hud.remove` | As [elsewhere](#objective-transactions-p31--p32) | A line of the player's notebook. A value of 0 is not shown. Lines are in the order of their IDs. The row `aboard` is a parcel, which also lies in the boat |
 
 All text is printable ASCII. A batch with any quay command replaces the whole menu; one without leaves it. The player
 sees a sign while there is something said, goes ashore with **E**, and chooses with the arrows and **Enter**. The row
 `bye` closes the menu after its event. Leaving closes it too.
 
-The menu and what `place.set` told are in the objective digest, and are not in the encoded checkpoint: a boat that
-resumes calls anew, and `world.opened` is the time to tell the standings again. State, notebook, random
+**Boats.** `free = { version = 1, boats = { ... } }` declares up to eight boats that the package may put the player in. An
+entry has the fields, ranges and validation of [`scene.work.boats`](#work-sites-s1a); the id `own` is reserved.
+`boat.take` changes boat where the player lies, keeping position and heading. It is refused, with `boat.refused`, when
+the boat makes more than 1.5 m/s, is not afloat, or when the new hull would touch something there. The player then
+stays in the boat they had. The change is hull, handling, look and camera distance; the package decides who may have
+which boat, and when. The bundled package asks for it only at a quay with nothing aboard.
+
+The menu, the boat and what `place.set` told are in the objective digest, and are not in the encoded checkpoint: a boat
+that resumes calls anew, and `world.opened` is the time to tell the standings and take the boat again. State, notebook, random
 numbers and clock are kept in [the world's favours file](PROCEDURAL_WORLD.md#the-players-favours), so a package that changes
 its state raises `state_version` and returns `migrate`. An error stops the package for the session, with a line on the terminal,
 and the boat sails on.
