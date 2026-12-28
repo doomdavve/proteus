@@ -9,6 +9,11 @@ add_executable(terrain_bake terrain_bake.c)
 target_link_libraries(terrain_bake PRIVATE proteus_worldgen)
 target_compile_options(terrain_bake PRIVATE ${PROTEUS_WARNINGS})
 
+# Whole worlds from a seed, without Python.
+add_executable(world_make world_make.c)
+target_link_libraries(world_make PRIVATE proteus_world_write proteus_file proteus_host_clock)
+target_compile_options(world_make PRIVATE ${PROTEUS_WARNINGS})
+
 # Native code for the Python world bake (tools/route_search.py and tools/worldgen.py load it).
 function(add_bake_library name)
   add_library(${name} SHARED ${ARGN})

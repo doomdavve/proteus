@@ -66,3 +66,9 @@ target_include_directories(validate_world_traffic PRIVATE ${CMAKE_SOURCE_DIR}/te
 target_compile_options(validate_world_traffic PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME world_traffic COMMAND validate_world_traffic)
 set_tests_properties(world_traffic PROPERTIES LABELS "cpu")
+
+add_executable(validate_world_make tests/worldgen/validate_world_make.c)
+target_link_libraries(validate_world_make PRIVATE proteus_world_write)
+target_compile_options(validate_world_make PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME world_make COMMAND validate_world_make)
+set_tests_properties(world_make PROPERTIES LABELS "cpu")

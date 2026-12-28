@@ -798,6 +798,33 @@ class LofotenBake(BakeCase):
         points, words = world['mesh']['vertices'], world['mesh']['triangles']
         water = {i for n in range(3) for i in words[n:world['mesh']['water'] * 4:4]}
         self.assertEqual({points[3 * i + 1] for i in water}, {0})
+        self.check_native_world(world)
+
+    def check_native_world(self, world):
+        # The program that makes worlds without Python gives the same one.
+        subprocess.run([os.environ['PROTEUS_WORLD_MAKE'], '--quiet', '--output', self.root, str(world['seed'])],
+                       check=True, stdout=subprocess.DEVNULL)
+        made = world_pack.read_bytes((self.root / f'{world["seed"]}.pack').read_bytes())
+        self.assertEqual(made.keys(), world.keys())
+        for key in made.keys() - {'sha256', 'scenery'}:     # those differ with the compressor
+            self.assert_close(made[key], world[key], key)
+
+    def assert_close(self, a, b, where):
+        # Python writes some positions with nine digits, which can round to the next 32-bit float.
+        if a == b:
+            return
+        self.assertEqual(type(a), type(b), where)
+        if isinstance(a, float):
+            self.assertLessEqual(abs(a - b), 1.2e-7 * abs(a), where)
+        elif isinstance(a, dict):
+            self.assertEqual(a.keys(), b.keys(), where)
+            for key in a:
+                self.assert_close(a[key], b[key], f'{where}.{key}')
+        else:
+            self.assertIsInstance(a, (list, tuple), where)
+            self.assertEqual(len(a), len(b), where)
+            for n, pair in enumerate(zip(a, b)):
+                self.assert_close(*pair, f'{where}[{n}]')
 
     def test_preview_base(self):
         self.check_pack(self.generate('lofoten.json', '--legacy-terrain'), BASE)
