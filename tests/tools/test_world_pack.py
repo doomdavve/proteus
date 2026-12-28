@@ -534,27 +534,25 @@ class FromBake(unittest.TestCase):
     """archipelago_pack over a stub bake: what it fills, and that timings do not reach it."""
 
     def build(self, diag):
-        timed = types.SimpleNamespace(total=1200, pieces=[types.SimpleNamespace(
-            kind='L', p0=(0, 0), p1=(30.1, 0), length=30.1, ticks=1000, dwell_ticks=200)])
-        service = types.SimpleNamespace(id="trip", vessel="ferry", berth="a_visit", kind="visitor",
-                                        dock_piece=0, start=0, repeat=2400, runs=9, later=[],
-                                        timed=timed)
-        craft = types.SimpleNamespace(kind="ferry", id="trip")
+        fleet = archipelago_pack.fleet
+        piece = fleet.Piece(0, dwell_ticks=200)
+        piece.shape.line = fleet.Line(0, 0, 30.1, 0, 1000, 1 / fleet.TICKS, 5.8, 2.8)
+        craft = types.SimpleNamespace(
+            id="trip", vessel="ferry", berth="a_visit", ferry=True, dock_piece=0, start=0, repeat=2400, runs=9,
+            calls=[("a_visit", 0)], pieces=[piece], total=1200, look=("WORKBOAT", (1, 2, 3), (4, 5, 6), (7, 8, 9)))
+        gulls = dict(id="gulls", x=14.181683826627701, z=1.0, count=3, seed=1, radius=24, height=9, follow=-1)
         world = types.SimpleNamespace(
             seed=24, spawn=(-0.0, -150.00001), spawn_heading=math.pi, water_count=2,
-            bounds=(-32, -16, 64, 48), voyage=dict(crafts=[craft]), services=[service], diag=diag,
+            bounds=(-32, -16, 64, 48), diag=diag,
+            traffic=types.SimpleNamespace(crafts=[craft], flocks=[gulls]),
             windows=[dict(position=[.1, 2, 3], normal=[0, 0, 1], width=1.1, height=1.5, seed=3)],
             deck_sea=lambda: [((0.0, 0, 0.0), (0.0, 0, 8.0), (8.0, 0, 0.0))])
         berths = [dict(id="a_visit", recipe="WORKBOAT", mooring="PONTOON", free=True, x=.1, z=.2,
                        heading=.3, hull=(1, 2, 3), trim=(4, 5, 6), deck=.9, ties=[(1, 2), (3, 4)])]
         entry = dict(start=[4.0, 5.0], heading_degrees=-90.0)
-        with mock.patch.object(archipelago_pack.fleet, "vessels_of",
-                               lambda crafts: [("ferry", "WORKBOAT", (1, 2, 3), (4, 5, 6), (7, 8, 9))]):
-            made = archipelago_pack.world_pack_of(
-                world, scenery(), berths, [("HOME", (0.0, 0.0), 65, None), ("FAR", [4.0, 5.0], 70, entry)],
-                (3, 2, [0, 1, 2, 3, 4, 5]),
-                [dict(id="gulls", x=14.181683826627701, z=1.0, count=3, seed=1, radius=24, height=9,
-                      follow=-1)])
+        made = archipelago_pack.world_pack_of(
+            world, scenery(), berths, [("HOME", (0.0, 0.0), 65, None), ("FAR", [4.0, 5.0], 70, entry)],
+            (3, 2, [0, 1, 2, 3, 4, 5]))
         return pack.write_bytes(made)
 
     def test_it_states_the_headers_values(self):
@@ -571,6 +569,8 @@ class FromBake(unittest.TestCase):
         self.assertEqual([s["name"] for s in world["starts"]], ["FAR"])
         self.assertAlmostEqual(world["starts"][0]["heading"], -math.pi / 2, 6)
         self.assertEqual(world["route_pieces"][0]["shape"], (0.0, 0.0, 30.1, 0.0, 0.0))
+        self.assertEqual(world["vessels"][0]["trim"], (7, 8, 9, 255))
+        self.assertEqual((world["services"][0]["berth"], world["services"][0]["later_count"]), ("a_visit", 0))
 
     def test_timings_do_not_reach_the_pack(self):
         ticks = iter(range(10**6))

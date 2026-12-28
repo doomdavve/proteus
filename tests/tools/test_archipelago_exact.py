@@ -19,13 +19,13 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests/tools")]
 import archipelago_atlas_bake as atlas_bake  # noqa: E402
 import archipelago_exact as exact  # noqa: E402
 import archipelago_settlements as settle  # noqa: E402
-import archipelago_voyages as voyages  # noqa: E402
 import generate_archipelago as gen  # noqa: E402
 import map_pack  # noqa: E402
+import native_voyages as voyages  # noqa: E402
 import route_search  # noqa: E402
 import water_mesh  # noqa: E402
 

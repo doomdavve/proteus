@@ -19,7 +19,6 @@ import hashlib
 import itertools
 import json
 import math
-import time
 import shutil
 import struct
 from pathlib import Path
@@ -30,7 +29,6 @@ import coast_navigation as navigation
 import map_pack
 import generate_archipelago as gen
 import archipelago_settlements as settle
-import archipelago_voyages as voyages
 import archipelago_fleet as fleet
 import archipelago_pack
 import native_terrain
@@ -474,19 +472,14 @@ class AtlasWorld(gen.World):
     def berth_records(self):
         """Stable berth table: id, recipe, pose, mooring, ties, colours; visitors first per site."""
         out = []
-        for plan in self.planner.plans:
-            slug = plan.name.lower()
-            visits = 0
-            for n, b in enumerate(sorted(plan.berths, key=lambda b: (not b['visitor'], b['recipe'] != 'WORKBOAT'))):
-                recipe = b['recipe']
-                visits += bool(b['visitor'])
-                hull, trim = b['paint']
-                out.append(dict(id=(f"{slug}_visit" if visits == 1 else f"{slug}_dock") if b['visitor']
-                                else f"{slug}_{n:02d}",
-                                site=plan.name, recipe=recipe, x=b['x'], z=b['z'], heading=b['heading'],
-                                free=b['visitor'], ties=b['ties'], deck=b['deck'], hull=hull, trim=trim,
-                                mooring='QUAY' if plan.role == 'fishing' and recipe == 'WORKBOAT'
-                                else 'PONTOON'))
+        for ident, settlement, n in fleet.berths(self.laid):
+            plan = self.planner.plans[settlement]
+            b = plan.berths[n]
+            hull, trim = b['paint']
+            out.append(dict(id=ident, site=plan.name, recipe=b['recipe'], x=b['x'], z=b['z'], heading=b['heading'],
+                            free=b['visitor'], ties=b['ties'], deck=b['deck'], hull=hull, trim=trim,
+                            mooring='QUAY' if plan.role == 'fishing' and b['recipe'] == 'WORKBOAT'
+                            else 'PONTOON'))
         return out
 
     # --- shore distance on the emitted mesh -----------------------------------------------
@@ -574,40 +567,23 @@ class AtlasWorld(gen.World):
             return self._write(output)
 
     def plan_voyages(self, berths):
-        """Set the spawn, the voyages and their timetable; returns the scene lines and the gull flocks."""
-        if self.geography:
-            # G2b geography-only bake: the final mesh, dressing and sites, but no spawn proof,
-            # voyages or gulls (the pilot's seed-5 specifics); the game spawns at the origin.
-            self.find_spawn()
-            self.voyage, self.timetable = None, []
-            return [], []
-        # G4b: every dressed seed gets generated voyages from its discovered sites.
+        """Set the spawn and plan the traffic; returns its scene lines. A recipe's own craft adds to BERTHS."""
         with DIAG.stage('sites'):
             self.find_spawn()
+        self.traffic = None
+        if self.geography:
+            return []
         with DIAG.stage('voyages'):
-            began = time.time()
-            self.voyage = fleet.plan_world(self, berths)
-            kept, services, period, runs, least = fleet.schedule_fleet(
-                self.voyage['crafts'], self.voyage['drops'])
-            self.voyage['crafts'] = kept
-            for key in ('fishers', 'leisure'):
-                self.voyage[key] = [c for c in self.voyage[key] if c in kept]
-            for plan in self.planner.plans:
-                if self.is_saltvik(plan):
-                    nearest = saltvik.fishing_run(plan, self.planner, berths, self.voyage,
-                                                  services, period, runs)
-                    if nearest[0] < least[0]:
-                        least = nearest
-            self.timetable = fleet.timetable(services)
-            print(f'voyages planned in {time.time() - began:.0f} s', flush=True)
-            self.services, self.period, self.runs, self.least = services, period, runs, least
-            flocks = fleet.gull_flocks(self, self.voyage)
-            scene = fleet.c_scene(services, fleet.vessels_of(self.voyage['crafts']), flocks)
-            return scene, flocks
+            rounds = [saltvik.fishing_round(n, plan, self.planner) for n, plan in enumerate(self.planner.plans)
+                      if self.is_saltvik(plan)]
+            self.traffic = fleet.Traffic(self.laid, [p.name for p in self.planner.plans],
+                                         [(berth['id'], round_) for berth, round_ in rounds])
+            berths += [berth for berth, _ in rounds]
+            return self.traffic.scene()
 
     def _write(self, output):
         output.mkdir(parents=True, exist_ok=True)
-        # The mesh is final and the voyages wait for their workers, so the pack is written meanwhile.
+        # The mesh is final, so it is written while the traffic is planned.
         with fleet.beside(map_pack.write, output, "archipelago", "tools/generate_archipelago.py",
                           self.vertices, self.triangles, self.terrain_end,
                           f"enum {{ archipelago_navigation_triangles = {self.water_count} }};\n",
@@ -615,7 +591,7 @@ class AtlasWorld(gen.World):
             places = self.named_places()
             cols, rows, values = self.ground_table()
             berths = self.berth_records()
-            scene, flocks = self.plan_voyages(berths)
+            scene = self.plan_voyages(berths)
         blob = (output / "scenery.bin").read_bytes()
         if self.recipe is not None and self.recipe.native_range_v2:
             blob, values = native_terrain.bake_range(self, blob, (cols, rows, values))
@@ -688,7 +664,7 @@ class AtlasWorld(gen.World):
             pack = archipelago_pack.world_pack_of(
                 self, blob, berths, [home] + [(name, entry['approach'], ARRIVAL_M[role], entry)
                                               for name, role, entry in places],
-                (cols, rows, values), flocks)
+                (cols, rows, values))
             (output / world_pack.FILE).write_bytes(world_pack.write_bytes(pack))
         named = [{"name": self.planner.plans[0].name, "role": self.spawn_role, "position": [0.0, 0.0],
                   "arrival_radius_m": 65, "heading_degrees": 0.0}]
@@ -717,8 +693,6 @@ class AtlasWorld(gen.World):
                   "max_plinth_m": round(self.max_plinth, 2)}
         if hasattr(self, 'boulder_counts'):
             counts["boulders"] = self.boulder_counts
-        voyage_doc = None if self.geography or self.voyage is None else fleet.manifest_block(
-            self.voyage, self.services, self.period, self.runs, self.least, self.timetable)
         manifest = {
             "name": "Skerry Reach (coast atlas pilot)", "location": "archipelago",
             "recipe": f"{gen.RECIPE}-atlas", "generator": "tools/generate_archipelago.py",
@@ -731,7 +705,7 @@ class AtlasWorld(gen.World):
                       "heading_radians": round(self.spawn_heading, 4),
                       "clear_run_m": self.spawn_run, "role": self.spawn_role,
                       "note": "faces the village; the place SALTVIK is the origin"},
-            "voyages": voyage_doc,
+            "voyages": self.traffic and self.traffic.manifest(),
             "scenery_sha256": hashlib.sha256(blob).hexdigest(),
             "water_header_sha256": hashlib.sha256(header.encode()).hexdigest(),
             "counts": counts, "places": named,
@@ -778,7 +752,7 @@ class AtlasWorld(gen.World):
         # Diagnostics are for people: nothing above reads them, and no header or pack does.
         manifest["diagnostics"] = DIAG.block(
             dropped_sites=manifest["site_discovery"]["dropped"],
-            voyage_drops=voyage_doc["drops"] if voyage_doc else [],
+            voyage_drops=self.traffic.drops if self.traffic else [],
             result={"status": "ok", "geography_only": bool(self.geography),
                     "triangles": len(self.triangles), "berths": len(berths),
                     "scenery_sha256": manifest["scenery_sha256"],
