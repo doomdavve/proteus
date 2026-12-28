@@ -3,7 +3,7 @@
 The story behind Lofoten's villages. It is what the game's favours, texts and village changes are to be based on. The
 prose comes first; [what the game takes from it](#what-the-game-takes-from-it) follows. It gives everything away.
 
-**State** — Second draft, 2026-12-28, after a review that the user passed on. None of it is implemented beyond the
+**State** — Second draft, 2026-12-28, after a review that the user passed on, with the user's Halvard. None of it is implemented beyond the
 favours that [the citizen ladder](CITIZEN_LADDER_PLAN.md) lists. The user asked for it: "please flesh out the story in
 prose so that we can then base the game on it".
 
@@ -28,8 +28,17 @@ at. Ingrid put it down by the kitchen, in the shade, and said to the cook: "Take
 
 The cook took care of the cod.
 
-It was the best soup there has ever been. People wept. Old Halvard from Skarvik, who was not old yet but had started
-practising, ate seven bowls and said so. He used the word "good". There are witnesses.
+It was the best soup there has ever been. People wept. Old Halvard from Skarvik ate seven bowls and said that it was
+good. There are witnesses, and they still talk about it, because of who said it.
+
+Old Halvard cannot lie. He has tried, and it does not work. Once a bride asked him if she looked beautiful. Everybody
+held their breath. Halvard thought about it for a long time, and said that it was a very nice dress. Another time the
+vicar asked him if he had enjoyed the sermon. "The end," said Halvard. So people have learned not to ask him things, and
+Halvard has learned to say "Hm" instead. "Hm" is not a lie. It is not the truth either. It has saved him a great deal of
+trouble.
+
+Nor is he old. He is the same age as Tore in Saltvik. But he had started practising, so as to be good at it when the
+time came, and people had begun to call him Old Halvard, to encourage him.
 
 They danced on the jetties until the lamp ran out. Somebody rang the bell for more soup, with the ladle, and it has been
 a little flat since. In the small hours they shook hands and promised each other to do it again every year. Then they
@@ -51,11 +60,12 @@ had already told everybody how long it was. So she sent for a man who was good w
 middle, with chicken wire and the week's newspaper. She has polished it ever since. She was never angry about the cod.
 She is ashamed of the plaster.
 
-**Old Halvard** had the plasterer for a cousin, and seven bowls of his neighbour's prize fish inside him. He is an
-honest man, and it has been a great strain. He tells anybody who asks that the cod is plaster. It is half a confession.
-He is waiting for somebody to ask the other half, which is where the real one went. Nobody has. Ingrid's people threw
-him in the harbour instead, and he swam home. And if anybody offers him soup, he says that he does not like soup,
-because he does not trust his face. The cook was very hurt.
+**Old Halvard** had eaten seven bowls of that soup before he understood what was in it. Then his own cousin, who does
+plaster, was sent for to mend the cod. So he knows everything, and he cannot lie, and it has been a great strain. When
+somebody in Nordvag asked him what he thought of the cod, he said that it was plaster. They threw him in the harbour,
+and he swam home. Nobody has asked him what became of the real one. If they did, he would have to tell them. So he stays
+away from soup, because somebody might ask him if it is good, and then why he looks like that. "No soup," he says, and
+nothing more. People have decided that he does not like it. The cook was very hurt.
 
 **Tore** in Saltvik is the cook's brother. He said, at the table, in front of everybody: "It tastes of cod." He only
 meant it kindly. His brother went white, and has hardly spoken to him since. Tore has thought about it every day, and
@@ -191,17 +201,23 @@ He sees the letter in your hand, and he puts the rod down.
 That is one invitation, which smells of herring. The other six come out of the box under his bed, somewhat read. You
 take all seven round. They are several decades late, and they are the most welcome thing that you have ever had aboard.
 
-It loosens tongues.
+It loosens tongues. It also makes you think of a question that nobody has ever put to the one man who cannot lie.
 
-The cook takes you behind the pot and confesses to the cod. He asks you to tell Ingrid, because he does not dare. When
-you tell her, she laughs until she has to sit down, in the good chair, without thinking about it. She has always known.
-She thought that *he* must be laughing at *her*.
+"What became of the real cod?" you ask.
+
+"I ate it," says Halvard. "Seven bowls."
+
+He breathes out. He stands up quite straight, and looks about forty. Then he remembers, and holds his back.
+
+The cook takes you behind the pot and confesses to the rest of it. He asks you to tell Ingrid, because he does not dare.
+When you tell her, she laughs until she has to sit down, in the good chair, without thinking about it. She has always
+known. She thought that *he* must be laughing at *her*.
 
 Ragna listens to all of it. Then she takes down the book from 1974, finds the line, and writes in the margin: *plaster,
 40 kg*. She blots it. She has not looked so well in years.
 
-Halvard, told that the secret is out, is silent for so long that you think he has not heard. Then he asks whether that
-means he may like soup.
+Halvard, when he hears that Ingrid laughed, is silent for so long that you think he has not understood. Then he asks
+whether that means he may have soup.
 
 Agda tells you about the coat and the lamp. And so you have to ask the harbour master, and he goes red. He never saw any
 lamp. He was not looking where he was going at all. He had let go of the wheel, because it was such a beautiful evening,
@@ -235,14 +251,19 @@ Tore tastes the soup. It goes quiet. He looks at his brother.
 
 "Yes," says the cook. "It does." And he gives him some more.
 
-The last one to come is Halvard. He has rowed, a long way behind the others, so that nobody should think that he was
-with them. He has brought tar. He walks along the longest jetty, past all the boats, looks at the table, and finds the
-chair that somebody has painted his name on. He sits down. They put a bowl in front of him, and nobody looks. Everybody
-is very busy not looking.
+The last one to come is Halvard. He has rowed the whole way, a long way behind the others, so that nobody should think
+that he was with them. He has brought tar. Somebody remarks that he is not even out of breath, and he sighs, and holds
+his back. He walks slowly along the longest jetty, past all the boats, looks at the table, and finds the chair that
+somebody has painted his name on. He sits down. They put a bowl in front of him, and nobody looks. Everybody is very
+busy not looking.
 
 He eats it all. He puts down the spoon.
 
 "Good," says Halvard.
+
+And it must be true.
+
+Later there is dancing on the jetties, and Halvard dances. He is very good. For one evening he forgets to be old.
 
 And Pip, who has a chair of his own, and a bowl, and no arms, says nothing at all.
 
@@ -303,7 +324,7 @@ and Gasthamn's many jetties. All the favours of LE3 and LE5 fit into chapters 4 
 | --- | --- | --- | --- | --- |
 | Grytholm | The cook | Soup and nobody to eat it | He cooked the cod | Ingrid's laugh; Halvard's "good" |
 | Nordvag | Big Ingrid | What they say about the cod | The plaster | The cook's confession |
-| Skarvik | Old Halvard | Nothing. "Hm" | Seven bowls of his neighbour's fish; he only ever tells the plaster half | Being allowed to like soup |
+| Skarvik | Old Halvard | Nothing. "Hm" | He ate the cod, seven bowls of it, and cannot lie if anybody asks | Being asked, and then being allowed soup |
 | Saltvik | Tore | His brother | "It tastes of cod" | Saying it again |
 | Fiskelage | Ragna | One unpaid herring | The weight in her book | A line in the margin: plaster, 40 kg |
 | Kyrkvik | The vicar | The bell, the gulls | His blessing sank PLAN A | Hearing who let go of the wheel |
@@ -326,12 +347,16 @@ and Gasthamn's many jetties. All the favours of LE3 and LE5 fit into chapters 4 
 
 - Dry, kind and short: at most 160 characters at a time, and never an explanation of the joke.
 - No secret is told before the player has had a fair chance to guess it.
-- The player's own choices are remembered. Who told Ingrid the truth about "plaster", and who broke the cod, hears about it
-  at the table.
+- The player's own choices are remembered. Who told Ingrid the truth about "plaster", and who broke the cod, hears about
+  it at the table.
+- Halvard never says anything that is not true. He is blunt about harmless things from the first visit on, so that players
+  have learned it before the question about the cod matters. Others call him old; he never does.
 - Nobody says which year it is now. The salt remark in chapter 3 is all that is said of anybody's age.
 - A player who only wants to sail can ignore all of it, and nothing is ever lost or too late.
 
 ### Open
 
+- Three lines in the game make Halvard bend the truth, and change when he is built: the cook's "says he does not like
+  soup"; over the cold soup, his own "Tell them I did not like it"; and afterwards "No. I was not asking."
 - Batvik, Segelhamn and Lugnvik have one resident each, and Badhus and Nothus have none. They are free for more.
 - Skerry Reach and the worlds that players make have no story. This one is Lofoten's own.
