@@ -140,8 +140,8 @@ no bake directory; see [bake and start diagnostics](procedural/README.md#bake-an
 
 `--recipe PATH` (only with `--coast-atlas-seed`) reads a world recipe: a JSON file, for one seed
 (then a mismatch is an error) or without a `seed` for any, with optional inland `relief`, `stamps`,
-`village_shelf_m`, a land `palette` of height bands, `shore` bands (which no shipped recipe uses), `shore_rough`, `boulders` and
-`ocean` (`tools/world_recipe.py` validates it strictly;
+`village_shelf_m`, a land `palette` of height bands, `shore` bands (which no shipped recipe uses), `shore_rough`, `boulders`,
+`layout` (below) and `ocean` (`tools/world_recipe.py` validates it strictly;
 `tools/recipes/lofoten.json` is the example, `lofoten-tw1.json` the same seed without stamps, `lofoten-tw2.json` without sea cliffs). Relief is added above the plain heights only inland and away from role sites, so the
 shoreline, water, sites and navigation do not change. Without a recipe the bake is as before; with
 one, `manifest.json["world_recipe"]` holds its name and the SHA-256 of its bytes.
@@ -150,6 +150,12 @@ angles (median, and share of bearings above 3 degrees) of each bake from two set
 from the first: open water at least 300 m from land (farthest-point sampling of the water cells) and
 the spawn and named starts. A bake with other land cells is refused. Pass `--shore-step 8`
 when comparing with the shipped bakes: the bake function's own default is 16.
+
+**Settlement layouts.** Settlements are planned from the seed, so a change to the planner's rules moves them.
+A recipe with a seed may name a `layout` instead, a file beside it in `tools/recipes/` with every house, shed,
+dock, berth and footway. [Lofoten's](../tools/recipes/lofoten-layout.json) keeps Saltvik, the cabin and the
+berths that the game knows by name where they are. `"saltvik"` and `"homestead"` require a layout.
+`lofoten-tw1.json` and `lofoten-tw2.json` have none and are planned.
 
 **Lofoten range.** The native title's LOFOTEN and `--world lofoten` load the range
 directly from the registered pack. The scene and ground already include the v2 terrain.
@@ -248,8 +254,7 @@ docks.
 [water_check](../src/worldgen/water_check.h) then finds the shore edges and the separate bodies of water
 of an atlas bake, or says where the mesh is unsound, and finds slivers to drop.
 [water_map](../src/worldgen/water_map.h) answers which body of water holds a point and how far the shore
-is; the site, berth and voyage checks ask it. Python decides where the docks go, and which sites to
-give up when a check fails.
+is; the site, berth and voyage checks ask it.
 
 [land_map](../src/worldgen/land_map.h) gives the height of the finished land at a point, facet by facet, for
 buildings, paths and feet, and where a line crosses its edges.
@@ -257,13 +262,61 @@ buildings, paths and feet, and where a line crosses its edges.
 **Settlement geometry.** [site_ground](../src/worldgen/site_ground.h) answers the planner's questions about
 the land before any mesh exists: heights and slopes, whether a rectangle is dry, wet or level enough, whether it
 keeps clear of what stands there, whether a footway can run straight between two points, the distance to
-the coast on a local grid, and which straight runs of coast fit a wharf, best first. Python
-([archipelago_settlements.py](../tools/archipelago_settlements.py)) draws the random numbers and
-decides what to build and in which order.
+the coast on a local grid, and which straight runs of coast fit a wharf, best first.
+
+**Settlements.** [settle](../src/worldgen/settle.h) decides what to build on that ground: the start's harbour
+first, then the other sites, best first, until each role's quota is full. Docks must leave the coarse routes
+free, and a site whose wharf or houses do not fit is given up with a reason. Every settlement has its own stream of
+[random numbers](../src/worldgen/world_random.h), so giving one up does not redraw the others.
+[boulders](../src/worldgen/boulders.h) places rocks along the shore, clear of all that.
+
+**The whole world.** [world_lay](../src/worldgen/world_lay.h) takes the bare terrain and the sites, and returns the
+finished mesh with its settlements, windows and water. It settles the world, cuts the docks, checks the result and
+[draws](../src/worldgen/world_draw.h) docks, buildings, yards, footways and boulders. It checks that:
+
+- the water is sound. If not, the docks of each wharf are cut again as one ribbon; if that fails too, the site
+  nearest the fault is given up;
+- the start is in the largest body of water, 18 m from shore, with 60 m of open water ahead;
+- each building stands on land with at most 4 m of relief below it, and each moored boat floats 0.3 m clear in the
+  player's water. Those that do not are left out;
+- each harbour can be reached from the start and, but for boathouses, has 18 m to the shore and room for a turn
+  nearby. Otherwise the site is given up;
+- the mesh has at most 690,000 faces. Otherwise some boathouses are left out.
+
+After giving something up it settles the world again, at most seven times. Every step is in the result's list of
+events, from which the bake writes its diagnostics.
+[world_lay.py](../tools/world_lay.py) calls it. A recipe with a `layout` hands over its settlements instead, which are
+neither changed nor drawn: the bake then draws them in the same order with Lofoten's own details
+([saltvik.py](../tools/saltvik.py), [lofoten_homestead.py](../tools/lofoten_homestead.py)) among them.
 
 The bake loads this C, from the water mesh on, as the shared library `worldgen` through
 [worldgen.py](../tools/worldgen.py), from `build/` or the path in `PROTEUS_WORLDGEN`. The game does not call
 it yet.
+
+<a id="native-worlds"></a>
+**Worlds without Python.** [world_make](../src/worldgen/world_make.h) runs all of it in one call: coast, terrain, settlements,
+traffic, mountains and the [sea around](../src/worldgen/world_ocean.h). It takes a [style](../src/worldgen/world_style.h) and a
+seed. The one style, `world_style_lofoten`, is
+[generated](../tools/compile_world_style.py) from `tools/recipes/lofoten-style.json` when the library is built. A style can
+hold any recipe that is not tied to one coast: no stamps, layout, fixed ridges or seed of its own. `world_style_choose` gives
+it a player's choices: no, low (300 m) or high (640 m) mountains, and few, some or many villages.
+
+When any step fails, not only the coast, the seed's next candidate is tried, up to 48. The caller can also refuse a
+finished world. It is told how far the work is, can stop it, and can look at the unfinished world after each step. The Python bake tries seven candidates, for a refused coast
+only, so some seeds that it gives up make a world here. A seed that it does bake gives the same world, but for the last bit
+of some berth, rope and window positions, which Python writes with nine digits.
+
+[boat_world_write](../src/scenery/boat_world_write.h) makes the [world pack](#world-pack-format). Its mesh is compressed by
+the vendored `sdefl` at level 2, about 2 % larger than Python's.
+`boat_world_write_checked` also loads the pack as the game would and refuses a world that the game would not take.
+The program [world_make](../tools/world_make.c) does both and writes `SEED.pack`. `--mountains none|low|high` and
+`--villages few|some|many` are the choices:
+
+```sh
+cmake --build build --target world_make
+./build/world_make --output build/worlds 5 21
+./build/wake_velocity --world-pack build/worlds/21.pack
+```
 
 **Routes.** Every dressed atlas bake plans its voyages with the core route search,
 [boat_route_search](../src/core/boat_route_search.h): a clearance chart of the water, an A*
@@ -277,10 +330,25 @@ the shore and the hulls at rest, and lists the ways out of and into a berth.
 berth to berth or out to a point and home, within a limit on searches. All are C, take a loaded game map as well (`boat_route_chart_create_map`), and give the same answer on every call.
 The bake loads them as the shared library `route_search` through
 [route_search.py](../tools/route_search.py), from `build/` or the path in `PROTEUS_ROUTE_SEARCH`.
-Which craft sail where, and when, is decided in Python
-([archipelago_fleet.py](../tools/archipelago_fleet.py)). The game can plan voyages on a loaded map
+The game can plan voyages on a loaded map
 but does not do so yet. Planning one can take a second on Lofoten when many routes fail, so it
 does not fit within a frame.
+
+**Traffic.** [world_traffic](../src/worldgen/traffic.h) decides which craft sail a finished world, and when. Nothing in it
+is random. There are at most six:
+
+- a ferry from the first village that can reach another, calling at up to three, always the nearest next, and home. A
+  village without a safe leg is left out, as is the last call of a run over 45 minutes or 96 path pieces;
+- a boat from each fishing harbour to open water 1.4 to 2.4 km out, as far from the middle of the map as it can get,
+  and back within 30 minutes. Two boats' grounds are 500 m apart;
+- two leisure craft from marinas to a site 0.5 to 5.2 km away and back within 25 minutes, to boathouses first.
+
+Each voyage is swept with the whole hull, again once all craft lie in their berths. All repeat on one period of at least
+25 minutes for four hours. Each craft starts at the earliest moment that keeps it 150 m from the others under way;
+one that comes within 100 m is left out. Whoever is left out is recorded in the manifest with the reason. Gulls
+follow the fishing boat and circle its harbour, the first village and a boathouse.
+A recipe can hand in a craft of its own that makes two half circles from its berth, as Lofoten's fishing skiff
+does. [archipelago_fleet.py](../tools/archipelago_fleet.py) calls all this for the bake.
 
 Every atlas bake, whatever its seed, recipe and shore step, takes its heights, uncut mesh and land colours from
 [the native atlas pass](../src/worldgen/terrain_atlas.h) and [terrain_surface](../src/worldgen/terrain_surface.h).
@@ -304,8 +372,8 @@ land face. Field-only sidecar exports use `ATL1`.
 
 Python validates the recipe, prepares the atlas and sites and coordinates the bake.
 It retains shoreline segments for boulders. The [native water mesh](#water-mesh) then
-cuts docks from the uncut surface. Python also dresses the world, checks
-navigation, plans voyages and writes the headers, manifest and pack.
+cuts docks from the uncut surface, and [world_lay](../src/worldgen/world_lay.h) dresses the world and
+[world_traffic](../src/worldgen/traffic.h) plans its voyages. Python checks navigation and writes the headers, manifest and pack.
 
 The [adapter](../tools/native_terrain.py) applies the [range replay](../src/worldgen/terrain_mesh.h)
 once to the rounded mesh and ground grid after dressing and voyage planning. The local
@@ -484,8 +552,7 @@ python3 tools/compare_terrain.py build/lofoten-base build/lofoten-range
 **Experimental native mountain.** [The Lofoten trial](NATIVE_TERRAIN_PLAN.md) uses a separate
 [recipe](../tools/recipes/lofoten-native.json) with `native_mountain_v1`. Its `at` is a 16 m
 lattice point in simulation metres, `radius_m` is 400 and `height_m` is in 1..655.35.
-The trial uses seed 22 and shore step 8. The name stays `lofoten` to preserve the boulder
-seed. The [v1 field](../src/worldgen/terrain_field.h) raises the post-stamp surface towards
+The trial uses seed 22 and shore step 8. The [v1 field](../src/worldgen/terrain_field.h) raises the post-stamp surface towards
 a 590 m summit at (1472, 592). A broken shoulder runs towards −X. Three gullies cross the
 face, bent by seeded noise, and the short +X flank leaves the fjord open. Existing terrain
 can fill the cuts. Protection ends abruptly at the mask edge, so a steep wall can form there.
@@ -546,7 +613,7 @@ cp tests/worldgen/lofoten-base/world.pack tests/worldgen/lofoten-base/water_atla
 Export the missing inputs separately from the original Lofoten pack. Both exports
 require `terrain_bake`. The exporter validates the pack and both readers require the
 original content digest
-`aa13ddafd15f0ad727bb4246ecc86cd8bc1f7648a4a7cc9e624135738cc2fdae`.
+`5e62d47f5aca236af7de3c9e2699a1260597d48d508dbc1353aa2d41c2d89a59`.
 The baked range rejects both preview formats.
 
 ```sh
@@ -665,7 +732,7 @@ buildings, wharves and footways stand on the ground they were planned on. Only t
 32 m ground table (gulls, chase camera) does not see the knobs. Boulders sit on the roughened ground.
 
 **Boulders** (`boulders`, optional) scatter clusters of low-poly rocks along the shoreline
-(`tools/world_boulders.py`): `every_m` (2..1000) is the mean shoreline distance between clusters,
+([boulders](../src/worldgen/boulders.h)): `every_m` (2..1000) is the mean shoreline distance between clusters,
 `size_m` [smallest, largest] the rock radius (0.2..6 m), `rgb` the dry granite and `tone` (0..64,
 default 0) a per-rock shift. A cluster holds one to five rocks, most within a couple of metres of the
 waterline on either side; rocks in the water stand on -0.35 m so they break the surface and have a darker
@@ -675,7 +742,7 @@ beaches (up to three times as many clusters) and leaves others almost bare. On a
 settlement obstacle (buildings, docks, moored hulls, keep-outs) and footway. They are drawn last, as
 render-only scenery: water, collision, places, life and every earlier triangle are those of the same
 recipe without `boulders`, and the counts gain `boulders` (`placed`, `drawn`, `triangles`). If they
-would take the bake past its 690k-triangle target, every k-th rock is left out (`drawn` < `placed`),
+would take the bake past its 690k-triangle target, some are left out evenly (`drawn` < `placed`),
 so they never cost a boathouse.
 
 The generator begins with connected passages and destinations, varies island contours and
@@ -967,8 +1034,8 @@ repository registers one world, `lofoten`: `assets/worlds/lofoten/world.pack`, b
 [Reproducing and comparing worlds](#reproducing-and-comparing-worlds). Rebake it and copy its
 `world.pack` when the recipe or the generator changes, then rebake its water atlas sidecar with
 `./build/water_atlas_bake --pack assets/worlds/lofoten/world.pack --out assets/worlds/lofoten/water_atlas.bin`
-(the `water_atlas_lofoten` test fails until it matches). The game offers a pack from this list only,
-and loads another file only when it is named with `--world-pack`.
+(the `water_atlas_lofoten` test fails until it matches). The game offers packs from this list and
+the player's [made worlds](#made-worlds), and loads another file only when it is named with `--world-pack`.
 
 A pack may have a `water_atlas.bin` beside it, in the format of the mapped locations' atlases
 (`src/scenery/boat_water_atlas.h`, 4 m texels for a pack). `boat_world_pack_load` reads it when
@@ -1001,6 +1068,69 @@ chop and the shore contact line read it. `tools/world_registry.py` packages it w
 
 Packages are made with `tools/world_registry.py`, which copies the registry and its packs. It refuses
 a missing or invalid pack, and any build configured with `PROTEUS_ARCHIPELAGO_BAKE_DIR`.
+
+### Made worlds
+
+The worlds a player has made are packs in the folder `worlds` beside the saves, one file each. On macOS that is
+`~/Library/Application Support/Proteus/worlds`. The file's name is the world's name: STORA VIK is
+`stora-vik.pack`. There is no index, so a file copied in or removed by hand is simply there or gone.
+[boat_made_worlds](../src/session/boat_made_worlds.h) lists, names, renames and deletes them.
+
+- A name has 1 to 23 letters (A to Z), digits and single spaces. Names that Windows keeps for devices, such as CON, are
+  refused. Files with other names are ignored. Adding or renaming never replaces a world.
+- A new world gets a place name made from its seed, such as TINDHOLMEN for seed 5, with a number when that is taken.
+- The folder keeps 64. The registry's limit of eight does not count them.
+- The title [makes them](#new-world) on its NEW WORLD page.
+- The title lists them on PLACE after the registry's, by name. It reads the folder at start and each time SINGLE PLAYER is
+  opened. Only the headers are read; entering a world checks its pack like any other.
+- The id is `made/` and the file's name without `.pack`, so it can never be a registered world's. `--world` takes it, and
+  the title remembers it.
+- The WORLD row renames the chosen world, or deletes it after a question. Touch can only delete. A deleted world cannot
+  be brought back, but its seed and choices make it again with the same build.
+- A damaged pack, or one of another format version, stays on PLACE with a hint that says so, because it can only be
+  deleted from there.
+- They play Lofoten's music, and are free boating like every pack world.
+- They have no water atlas yet, so their water uses the shaders' fallback.
+
+`world_make --made` puts worlds there from the command line:
+
+```sh
+./build/world_make --made 5
+./build/world_make --made --name "Stora Vik" 21
+./build/wake_velocity --world made/stora-vik
+```
+
+<a id="new-world"></a>
+### Making one from the title
+
+NEW WORLD under SINGLE PLAYER has a name, a seed from 1 to 999999, MOUNTAINS and VILLAGES. The page opens with a random
+seed and the name that belongs to it; the name follows the seed until the player types one. The same seed and choices give the
+same world. The pack does not record the choices. A name that is taken and a full folder are found before the work starts.
+
+[wake_world_job](../apps/wake_velocity/wake_world_job.h) makes the world on a thread of its own. Its last step loads the world
+on the core's tables, so nothing may open or leave a world until the job is closed. Giving up ends the job with its current step,
+within a second or two. The finished world is stored and chosen at once, before the film is over, so closing the window then
+does not lose it. When the film ends, or on Enter, the world is played. Escape stays in the title.
+
+[wake_world_film](../apps/wake_velocity/wake_world_film.h) shows the work. After each step the job copies a small picture of the
+real state, a shot, and hands it to the drawing thread:
+
+| Shown | From the generator |
+| --- | --- |
+| Islands rise from the sea; a refused coast is stamped and sinks | Each candidate's heights and its reason |
+| The chart turns | The quarter turns that give the start open water ahead |
+| Colours sweep over it | The terrain's heights and the style's colours |
+| Yellow rings, dotted lines | The surveyed sites, and the routes docks must leave free |
+| Houses drop in, one at a time | The settlements, in the order they were placed |
+| Boats trace their voyages | The traffic's paths |
+| Mountains rise and the view widens | The finished mesh with its range and sea |
+
+- Every shot stays up long enough to be seen, so the film of a world without refused coasts takes about 15 s even when the
+  work takes 4 s. Refused coasts go by faster the more of them wait. When the work is slower, the film waits on the last shot.
+- The bar shows the film's own shares, never goes back and is full only when the world has passed.
+- The sayings under the chart are chosen by the step that is shown. They claim nothing about the world.
+- Time comes from the caller. The film never reads a clock.
+- The browser build has no threads, so it does not offer NEW WORLD.
 
 ### Limits
 

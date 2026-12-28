@@ -30,12 +30,12 @@ def opaque(color):
     return (*color, 255)
 
 
-def world_pack_of(world, scenery, berths, places, ground, flocks):
+def world_pack_of(world, scenery, berths, places, ground):
     """The pack dict of AtlasWorld WORLD, whose spawn, windows and voyages are final. SCENERY: the
     scenery.bin bytes. PLACES: [(name, position, arrival radius, None or a named_places entry)],
-    home first. GROUND: ground_table(). FLOCKS: gull_flocks()."""
+    home first. GROUND: ground_table()."""
     columns, rows, samples = ground
-    crafts, services = world.voyage["crafts"], world.services
+    crafts = world.traffic.crafts
     out = dict(
         seed=world.seed, recipe=gen.RECIPE, scenery=scenery, ground=samples,
         world=dict(coast_recipe=atlas.RECIPE, life_version=world_pack.SCENE_VERSION,
@@ -57,33 +57,31 @@ def world_pack_of(world, scenery, berths, places, ground, flocks):
                            strict=True)) for b in berths],
         deck_sea=[dict(a=a, b=b, c=c, color=opaque(gen.WATER)) for a, b, c in world.deck_sea()],
         routes=[], route_pieces=[],
-        vessels=[dict(NO_LOOK, id=ident, recipe=world_pack.BERTH_RECIPES.index(recipe),
-                      reserved=(0, 0, 0), hull=opaque(hull), deck=opaque(deck), trim=opaque(trim))
-                 for ident, recipe, hull, deck, trim in fleet.vessels_of(crafts)],
+        vessels=[dict(NO_LOOK, id=c.vessel, recipe=world_pack.BERTH_RECIPES.index(c.look[0]), reserved=(0, 0, 0),
+                      **dict(zip(('hull', 'deck', 'trim'), map(opaque, c.look[1:]), strict=True))) for c in crafts],
         services=[], windows=[
             dict(position=tuple(f9(v) for v in w["position"]), normal=tuple(f9(v) for v in w["normal"]),
                  width=f9(w["width"]), height=f9(w["height"]), seed=w["seed"]) for w in world.windows],
         flocks=[dict(id=f["id"], recipe=0, implicit_cues=1, reserved=(0, 0), x=f17(f["x"]),
                      z=f17(f["z"]), count=f["count"], seed=f["seed"], phase=0.0,
                      radius=float(f["radius"]), height=float(f["height"]), rate=map_pack.f32(".15"),
-                     follow_actor=f["follow"], first_cue=0, cue_count=0) for f in flocks])
-    for s in services:
-        pieces = s.timed.pieces
+                     follow_actor=f["follow"], first_cue=0, cue_count=0) for f in world.traffic.flocks])
+    for c in crafts:
         out["routes"].append(dict(
-            id=s.id, shape=world_pack.OPEN_PATH, recipe=world_pack.CRAFT.index("WORKBOAT"),
-            retain=0xFF, loop=0, speed=5.0, accel=1.0, phase=0.0, period=s.timed.total / fleet.TICKS,
-            first=len(out["route_pieces"]), count=len(pieces), first_stop=0, stop_count=0))
-        for p in pieces:
-            kind, shape, speed, accel = fleet.piece_values(p)
+            id=c.id, shape=world_pack.OPEN_PATH, recipe=world_pack.CRAFT.index("WORKBOAT"),
+            retain=0xFF, loop=0, speed=5.0, accel=1.0, phase=0.0, period=c.total / fleet.TICKS,
+            first=len(out["route_pieces"]), count=len(c.pieces), first_stop=0, stop_count=0))
+        for p in c.pieces:
+            shape, t = p.values(), p.timed
             out["route_pieces"].append(dict(
-                kind=world_pack.PIECES.index(kind), reserved=0, shape=tuple(shape) + (0.0,) * (5 - len(shape)),
-                duration=p.ticks, tick_seconds=world_pack.TICK_SECONDS, max_speed=speed,
-                max_acceleration=accel, dwell=p.dwell_ticks))
-        later = list(s.later) + [("", 0)] * (3 - len(s.later))
+                kind=world_pack.PIECES.index(p.name), reserved=0, shape=shape + (0.0,) * (5 - len(shape)),
+                duration=t.ticks, tick_seconds=t.tick_seconds, max_speed=t.max_speed,
+                max_acceleration=t.max_acceleration, dwell=p.dwell_ticks))
+        later = c.calls[1:] + [("", 0)] * (4 - len(c.calls))
         out["services"].append(dict(
-            id=s.id, vessel=s.vessel, berth=s.berth, route=s.id,
-            kind=world_pack.SERVICES.index("VISITOR" if s.kind == "visitor" else "RESIDENT"),
-            dock_piece=s.dock_piece, start_tick=s.start, repeat_ticks=s.repeat, runs=s.runs,
-            later_count=len(s.later), later_berth_1=later[0][0], later_berth_2=later[1][0],
+            id=c.id, vessel=c.vessel, berth=c.berth, route=c.id,
+            kind=world_pack.SERVICES.index("VISITOR" if c.ferry else "RESIDENT"),
+            dock_piece=c.dock_piece, start_tick=c.start, repeat_ticks=c.repeat, runs=c.runs,
+            later_count=len(c.calls) - 1, later_berth_1=later[0][0], later_berth_2=later[1][0],
             later_berth_3=later[2][0], later_pieces=tuple(piece for _, piece in later)))
     return out

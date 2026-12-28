@@ -121,7 +121,9 @@ class RegistryTest(unittest.TestCase):
         header = (ROOT / "apps/wake_velocity/wake_velocity_worlds.h").read_text()
         self.assertIn(f"#define WAKE_WORLDS {registry.LIMIT} ", header)
         for (name, most, _), member in zip(registry.FIELDS, ("id", "title", "path", "description")):
-            self.assertIn(f"char {member}[{most + 1}];", header, name)
+            # An id has more room, for the "made/" of a made world.
+            limit = f"#define WAKE_WORLDS_ID {most + 1} " if member == "id" else f"char {member}[{most + 1}];"
+            self.assertIn(limit, header, name)
 
     def test_recipes_use_it(self):
         """Both recipes check before they make anything."""

@@ -30,6 +30,8 @@ bool boat_file_read_prefix(const char *path, unsigned char *out, size_t capacity
 bool boat_file_write_atomic(const char *path, const void *bytes, size_t size);
 // Rename PATH to PATH+SUFFIX, replacing an older one. False when PATH is not there.
 bool boat_file_set_aside(const char *path, const char *suffix);
+// Rename FROM to TO in one step. False, changing nothing, when TO is there already.
+bool boat_file_rename(const char *from, const char *to);
 // Remove PATH and PATH.bak. True when neither remains.
 bool boat_file_remove_save(const char *path);
 // Names in DIRECTORY that start with PREFIX and end with SUFFIX, sorted, at most CAPACITY of

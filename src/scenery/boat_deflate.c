@@ -10,7 +10,13 @@
 
 unsigned char *boat_deflate(const void *data, size_t data_size, size_t *out_size)
 {
-    if (!out_size || (data_size && !data) || data_size > (size_t)INT_MAX / 2)
+    return boat_deflate_level(data, data_size, SDEFL_LVL_MAX, out_size);
+}
+
+unsigned char *boat_deflate_level(const void *data, size_t data_size, int level, size_t *out_size)
+{
+    if (level < SDEFL_LVL_MIN || level > SDEFL_LVL_MAX || !out_size || (data_size && !data)
+        || data_size > (size_t)INT_MAX / 2)
         return NULL;
     if (!data_size) {
         // sdeflate emits zero bytes for empty input; return a valid final empty fixed block.
@@ -31,7 +37,7 @@ unsigned char *boat_deflate(const void *data, size_t data_size, size_t *out_size
         free(state);
         return NULL;
     }
-    int len = sdeflate(state, out, data, (int)data_size, SDEFL_LVL_MAX);
+    int len = sdeflate(state, out, data, (int)data_size, level);
     free(state);
     if (len <= 0) {
         free(out);

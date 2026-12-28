@@ -1,8 +1,8 @@
 #include "worldgen/water_mesh.h"
 
-#include <math.h>
+#include "worldgen/mesh_face.h"
+
 #include <stdlib.h>
-#include <string.h>
 
 enum { BUCKET = 16, BUCKET_LIMIT = 1 << 24, POLYGON = 32 };
 
@@ -10,12 +10,6 @@ typedef struct {
     void *at;
     size_t count, capacity;
 } List;
-
-// A face as the mesh holds it. One without area keeps its vertices but is not drawn.
-typedef struct {
-    SurfacePoint p[3];
-    bool solid;
-} MeshFace;
 
 typedef struct {
     double t;
@@ -82,15 +76,6 @@ static bool add_point(List *list, SurfacePoint point)
 
 static int bucket(double v) { return (int)floor(v / BUCKET); }
 
-// The double nearest to V rounded to four decimals, ties to even, like Python's round(v, 4).
-static double round4(double v)
-{
-    double low = floor(v * 1e4), over = fma(v, 1e4, -(low + 0.5));
-    if (over > 0 || (over == 0 && fmod(low, 2) != 0))
-        ++low;
-    return copysign(low / 1e4, v);
-}
-
 // Compensated, like Python's sum().
 static double mean(double a, double b, double c)
 {
@@ -101,21 +86,6 @@ static double mean(double a, double b, double c)
         sum = t;
     }
     return (sum + lost) / 3;
-}
-
-static bool same(SurfacePoint a, SurfacePoint b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
-
-static MeshFace mesh_face(SurfaceFace face)
-{
-    MeshFace out;
-    for (int i = 0; i < 3; ++i)
-        out.p[i]
-            = (SurfacePoint) { round4(-face.p[i].x), round4(face.p[i].y), round4(face.p[i].z) };
-    SurfacePoint a = out.p[0], b = out.p[1], c = out.p[2];
-    double area = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z);
-    bool flat = a.y == 0 && b.y == 0 && c.y == 0;
-    out.solid = !same(a, b) && !same(b, c) && !same(a, c) && !(flat && fabs(area) < 1e-7);
-    return out;
 }
 
 static Buckets reach(
@@ -167,10 +137,10 @@ static bool collect(const Sea *sea, size_t b, List *out)
                 SurfacePoint p = faces[f].p[i];
                 if (point_bucket(t, p) != b)
                     continue;
-                p = (SurfacePoint) { round4(p.x), 0, round4(p.z) };
+                p = (SurfacePoint) { mesh_round(p.x), 0, mesh_round(p.z) };
                 const SurfacePoint *known = out->at;
                 size_t at = first;
-                while (at < out->count && !same(known[at], p))
+                while (at < out->count && !mesh_same(known[at], p))
                     ++at;
                 if (at == out->count && !add_point(out, p))
                     return false;
@@ -564,8 +534,8 @@ static bool cut_faces(const WaterTerrain *t, const WaterCutter *cutters, Cut *cu
             next = swap;
         }
         const SurfaceFace *made = pieces->at, *whole = &t->water[k];
-        if (pieces->count == 1 && same(made->p[0], whole->p[0]) && same(made->p[1], whole->p[1])
-            && same(made->p[2], whole->p[2]))
+        if (pieces->count == 1 && mesh_same(made->p[0], whole->p[0])
+            && mesh_same(made->p[1], whole->p[1]) && mesh_same(made->p[2], whole->p[2]))
             continue;
         Range *range = add(&cut->ranges, sizeof(*range));
         if (!range)
@@ -589,20 +559,11 @@ typedef struct {
     size_t mask;
 } Indexer;
 
-static uint64_t mix(uint64_t hash, double v)
-{
-    uint64_t bits;
-    v += 0.0; // -0 equals 0.
-    memcpy(&bits, &v, sizeof(bits));
-    hash = (hash ^ bits) * UINT64_C(0x9E3779B97F4A7C15);
-    return hash ^ hash >> 32;
-}
-
 static uint32_t vertex(Indexer *x, SurfacePoint p)
 {
-    size_t at = mix(mix(mix(0, p.x), p.y), p.z) & x->mask;
+    size_t at = mesh_hash(p) & x->mask;
     for (; x->table[at]; at = (at + 1) & x->mask)
-        if (same(x->mesh->vertices[x->table[at] - 1], p))
+        if (mesh_same(x->mesh->vertices[x->table[at] - 1], p))
             return x->table[at] - 1;
     x->mesh->vertices[x->mesh->vertex_count++] = p;
     x->table[at] = (uint32_t)x->mesh->vertex_count;

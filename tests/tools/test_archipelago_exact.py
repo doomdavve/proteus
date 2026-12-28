@@ -19,13 +19,13 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests/tools")]
 import archipelago_atlas_bake as atlas_bake  # noqa: E402
 import archipelago_exact as exact  # noqa: E402
 import archipelago_settlements as settle  # noqa: E402
-import archipelago_voyages as voyages  # noqa: E402
 import generate_archipelago as gen  # noqa: E402
 import map_pack  # noqa: E402
+import native_voyages as voyages  # noqa: E402
 import route_search  # noqa: E402
 import water_mesh  # noqa: E402
 
@@ -176,15 +176,6 @@ class Reading(unittest.TestCase):
         self.assertEqual(exact.Frame(manifest).sim((576, 4080)), (3744, 592))    # full turn
         manifest['atlas']['quarter_turns_clockwise'] = 1
         self.assertEqual(exact.Frame(manifest).sim((0, 0)), (4320 - 5984, 4672))
-
-    def test_bake_drops_zero_area_slivers_only(self):
-        vertices = [(0, 0, 0), (1, 0, 0), (0, 0, 1), (.5, 0, 0), (.25, 0, 0), (5, 3, 5)]
-        triangles = [((0, 1, 2), 'a'), ((0, 3, 4), 'sliver'), ((3, 1, 2), 'b'), ((0, 2, 5), 'land')]
-        world = types.SimpleNamespace(vertices=vertices, triangles=triangles, water_count=3,
-                                      terrain_end=4)
-        atlas_bake.AtlasWorld.drop_slivers(world)
-        self.assertEqual([t[1] for t in world.triangles], ['a', 'b', 'land'])
-        self.assertEqual((world.water_count, world.terrain_end, world.sliver_triangles), (2, 3, 1))
 
 
 def plain_search(router, start, goal, thr, relax=130.0, blocked=(), relax_start=None, relax_goal=None):

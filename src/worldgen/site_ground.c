@@ -1,8 +1,8 @@
 #include "worldgen/site_ground.h"
 
 #include "core/boat_route_math.h"
+#include "worldgen/site_samples.h"
 
-#include <math.h>
 #include <stdlib.h>
 
 enum { SHORE_LIMIT = 4096, COAST_REACH = 30 };
@@ -100,39 +100,10 @@ bool site_rects_hold(const SiteRect *rects, size_t count, double x, double z, do
     return false;
 }
 
-// The samples of a rectangle, first along its own z axis.
-typedef struct {
-    SiteRect rect;
-    int columns, rows, i, j;
-} Samples;
-
-static Samples samples(SiteRect r, double step, double pad)
-{
-    r.half_x += pad;
-    r.half_z += pad;
-    return (Samples) { r, (int)fmax(1, ceil(2 * r.half_x / step)),
-        (int)fmax(1, ceil(2 * r.half_z / step)), 0, 0 };
-}
-
-static bool next_sample(Samples *s, AtlasPoint *p)
-{
-    if (s->i > s->columns)
-        return false;
-    SiteRect r = s->rect;
-    double u = -r.half_x + 2 * r.half_x * s->i / s->columns;
-    double v = -r.half_z + 2 * r.half_z * s->j / s->rows;
-    *p = (AtlasPoint) { r.x + r.c * u - r.s * v, r.z + r.s * u + r.c * v };
-    if (++s->j > s->rows) {
-        s->j = 0;
-        ++s->i;
-    }
-    return true;
-}
-
 bool site_dry(const SiteGround *g, SiteRect rect, double floor, double step, double pad)
 {
     AtlasPoint p;
-    for (Samples s = samples(rect, step, pad); next_sample(&s, &p);)
+    for (SiteSamples s = site_samples(rect, step, pad); site_next_sample(&s, &p);)
         if (!(site_height(g, p.x, p.z) > floor))
             return false;
     return true;
@@ -141,7 +112,7 @@ bool site_dry(const SiteGround *g, SiteRect rect, double floor, double step, dou
 bool site_wet(const SiteGround *g, SiteRect rect, double depth, double step, double pad)
 {
     AtlasPoint p;
-    for (Samples s = samples(rect, step, pad); next_sample(&s, &p);)
+    for (SiteSamples s = site_samples(rect, step, pad); site_next_sample(&s, &p);)
         if (!(site_height(g, p.x, p.z) <= -depth))
             return false;
     return true;
@@ -152,7 +123,7 @@ void site_relief(const SiteGround *g, SiteRect rect, double step, double *low, d
     AtlasPoint p;
     *low = INFINITY;
     *high = -INFINITY;
-    for (Samples s = samples(rect, step, 0); next_sample(&s, &p);) {
+    for (SiteSamples s = site_samples(rect, step, 0); site_next_sample(&s, &p);) {
         double h = site_surface(g, p.x, p.z);
         *low = fmin(*low, h);
         *high = fmax(*high, h);
@@ -302,7 +273,7 @@ double site_shore_least(const SiteShore *shore, SiteRect rect, double step, doub
 {
     double least = INFINITY;
     AtlasPoint p;
-    for (Samples s = samples(rect, step, pad); next_sample(&s, &p);)
+    for (SiteSamples s = site_samples(rect, step, pad); site_next_sample(&s, &p);)
         least = fmin(least, site_shore_at(shore, p.x, p.z));
     return least;
 }

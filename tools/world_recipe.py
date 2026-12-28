@@ -5,7 +5,7 @@ A recipe is a JSON object that belongs to one atlas seed, or without a seed to a
 generated land (never near the shore or the settlement shelves), placed stamps (peaks, ridges and
 cliffs, some of them straight into the sea, see src/worldgen/terrain_atlas.c), the land palette as height bands and
 shore bands (rock, wet rock and weed by height and distance from the shoreline) and boulders at the
-waterline (world_boulders.py). Parsing is strict: unknown keys, wrong types, non-finite numbers, peaks beyond the u16
+waterline (src/worldgen/boulders.c). Parsing is strict: unknown keys, wrong types, non-finite numbers, peaks beyond the u16
 centimetre ground limit and unsorted bands are errors with one line each. A Recipe is immutable
 and is passed to every AtlasWorld the bake builds."""
 import hashlib
@@ -14,11 +14,12 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
+LAYOUTS = Path(__file__).resolve().parent / "recipes"
 GROUND_LIMIT_M = 655.35   # u16 centimetres
 TOP_M = 64.0              # the plain relief cap (archipelago_atlas_bake.TOP_M) the extra adds to
 KEYS = {"name", "version", "seed", "relief", "stamps", "village_shelf_m", "palette", "shore",
         "boulders", "shore_rough", "native_mountain_v1", "native_range_v2", "saltvik", "homestead",
-        "ocean"}
+        "ocean", "layout"}
 RELIEF_KEYS = {"gain_m", "onset_m", "ramp_m", "base", "noise", "ridge", "noise_cells", "ridge_cells"}
 STAMP_KEYS = {            # key -> required
     "peak": {"kind": True, "at": True, "height_m": True, "radius_m": True, "rough": False,
@@ -113,12 +114,13 @@ class Recipe:
     stamps: tuple = ()
     village_shelf_m: float = 0.0   # extra gentle ground round village sites, for relief and stamps
     shore: tuple = ()         # ((below_m, within_m, (r, g, b), tone), ...): the first that fits wins
-    boulders: Boulders = None  # rocks at the waterline (world_boulders.py), or None
+    boulders: Boulders = None  # rocks at the waterline (src/worldgen/boulders.c), or None
     shore_rough: ShoreRough = None  # knobbly land near the shoreline, or None
     native_mountain_v1: Stamp = None  # experimental Lofoten overlay after the ordinary stamps
     native_range_v2: NativeRange = None  # a mountain range on the rounded mesh and ground grid
     saltvik: bool = False
     ocean: bool = False       # open sea round the map, with a perimeter (world_ocean.py)
+    layout: str = None        # a file beside the recipes with fixed settlements, or None: planned
     homestead: bool = False   # the cabin and jetty at the foot of the Saltvik massif
 
     def color(self, y):
@@ -389,11 +391,17 @@ def _build(doc, digest):
     homestead = doc.get("homestead", False)
     if not isinstance(homestead, bool) or (homestead and not lofoten):
         raise RecipeError("homestead must be a boolean and requires seed 22 and native_range_v2 when enabled")
+    layout = doc.get("layout")
+    if "layout" in doc and (seed is None or not isinstance(layout, str) or not (LAYOUTS / layout).is_file()
+                            or Path(layout).name != layout):
+        raise RecipeError("layout must name a file in tools/recipes and requires a seed")
+    if (saltvik or homestead) and not layout:
+        raise RecipeError("saltvik and homestead need a layout")
     ocean = doc.get("ocean", False)
     if not isinstance(ocean, bool):
         raise RecipeError("ocean must be a boolean")
     return Recipe(name, seed, relief, bands, digest, stamps, shelf, shore, boulders,
-                  shore_rough, mountain, native_range, saltvik=saltvik, homestead=homestead,
+                  shore_rough, mountain, native_range, saltvik=saltvik, layout=layout, homestead=homestead,
                   ocean=ocean)
 
 

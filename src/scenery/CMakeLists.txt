@@ -14,7 +14,7 @@ target_compile_definitions(proteus_boat_scenery INTERFACE
 target_compile_options(proteus_boat_scenery PRIVATE ${PROTEUS_WARNINGS})
 # Integer code every byte of a world pack passes through.
 if(PROTEUS_OPTIMIZE_TESTS)
-  set_source_files_properties(boat_inflate.c boat_sha256.c PROPERTIES COMPILE_OPTIONS
+  set_source_files_properties(boat_inflate.c boat_deflate.c boat_sha256.c PROPERTIES COMPILE_OPTIONS
     "$<$<AND:$<CONFIG:Debug>,$<C_COMPILER_ID:AppleClang,Clang,GNU>>:-O2>")
 endif()
 
@@ -22,3 +22,9 @@ endif()
 add_library(proteus_boat_deflate STATIC boat_deflate.c boat_deflate.h)
 target_include_directories(proteus_boat_deflate PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_compile_options(proteus_boat_deflate PRIVATE ${PROTEUS_WARNINGS})
+
+# Writes the worlds of worldgen/world_make.h as world packs.
+add_library(proteus_world_write STATIC boat_world_write.c boat_world_write.h)
+target_link_libraries(proteus_world_write PUBLIC proteus_boat_scenery proteus_worldgen
+  PRIVATE proteus_boat_deflate)
+target_compile_options(proteus_world_write PRIVATE ${PROTEUS_WARNINGS})

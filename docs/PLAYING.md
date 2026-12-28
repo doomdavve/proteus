@@ -158,6 +158,17 @@ on **DAY** (the default) to watch the sky change from noon onward. Other lightin
 choices fix the sky while the clock and the crew’s schedule keep running.
 Look for the two rows of stilt cabins, drying racks and the lane up to the hillside homes.
 
+**Your own worlds.** Choose **SINGLE PLAYER → NEW WORLD** to pull a new archipelago out of the sea. Pick
+its name, seed, mountains and villages, then **MAKE IT**. The chart shows the real work while you wait:
+coasts are tried and rejected, villages move in and boats learn their routes. It takes about 15 seconds,
+or longer when many coasts are refused. **Enter** hurries it and, once the world is ready, sets sail.
+**Escape** gives up, or stays in the title when the world is ready. On a touch screen, tap to hurry and tap the bottom line to give up; a tap on
+NAME or SEED draws another. The same seed and choices always make the same world. The browser version
+cannot make worlds.
+
+Worlds you have made follow LOFOTEN on PLACE. With one chosen, the WORLD row
+gives it another name, or deletes it once you have answered YES. A deleted world does not come back.
+
 **At the edge of Lofoten.** You can sail around the islands in open water.
 A line of linked floats with taller orange lights marks the limit. The sea
 continues to the horizon beyond it. Approach at an angle to glide along the

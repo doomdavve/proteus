@@ -294,7 +294,7 @@ unlike this colour step. Boulders can be placed as dressing along the shoreline 
 ## TW4a-2 result (2026-12-03)
 
 **Change.** A recipe may hold `boulders` ([spec](PROCEDURAL_WORLD.md)); `lofoten.json` has
-`every_m` 30, `size_m` [0.45, 2.2], `rgb` (150, 146, 138), `tone` 24. `tools/world_boulders.py` walks the
+`every_m` 30, `size_m` [0.45, 2.2], `rgb` (150, 146, 138), `tone` 24. `tools/world_boulders.py` (now `src/worldgen/boulders.c`) walks the
 shoreline segments that `land_shoreline` gathers (each with its land triangle, whose plane gives inland
 and the ground's rise), places clusters of one to five rocks across the waterline, thins or thickens them
 by a 150 m density field (beaches and bare stretches), keeps them 6 m from the planner's obstacles and
@@ -625,7 +625,7 @@ a step towards baking in the game. The C replaces the Python; tests keep plain P
   cases of `lofoten_bake` run side by side. Other platforms were not run.
 
 - [Settlement geometry](PROCEDURAL_WORLD.md#water-mesh), 2026-12-26: shore grids, frontage search, ground
-  and overlap checks, in `src/worldgen/site_ground.c`. The planner's rules and random draws stay in Python.
+  and overlap checks, in `src/worldgen/site_ground.c`. The planner's rules and random draws stayed in Python until WB3 of the world builder plan.
   The same five bakes are unchanged. Planning Lofoten once took 0.34 s under the profiler, from 4.7 s;
   the `lofoten` stages sum to 23.4 s, from 32.1 s before the water mesh, side by side. All 704 tests
   passed on macOS (Debug).

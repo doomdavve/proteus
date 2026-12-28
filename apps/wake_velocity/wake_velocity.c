@@ -627,6 +627,14 @@ static bool enter_world(const char *id, const char *file, const char *terrain)
     if (id) {
         WakeWorlds *worlds = registry();
         world = wake_worlds_find(worlds, id);
+        // The title has listed the made worlds; --world has not.
+        char data[1024], folder[1024];
+        if (!world && !strncmp(id, WAKE_WORLDS_MADE, strlen(WAKE_WORLDS_MADE))
+            && boat_replay_data_directory(data, sizeof(data))
+            && boat_made_worlds_folder(data, folder, sizeof(folder))) {
+            wake_worlds_made(worlds, folder);
+            world = wake_worlds_find(worlds, id);
+        }
         if (!world || !world->offered || !wake_worlds_path(worlds, world, path, sizeof(path))) {
             if (world)
                 snprintf(session_failure, sizeof(session_failure), "World %s is not offered: %s.",
@@ -643,7 +651,7 @@ static bool enter_world(const char *id, const char *file, const char *terrain)
         draw_loading(text);
     } else
         fprintf(stderr, "Loading world %s.\n", file ? file : id);
-    if (id)
+    if (id && !world->made)
         wake_assets_need_world(path);
     if (wake_world_enter(
             world, file ? file : path, terrain, session_failure, sizeof(session_failure)))
@@ -3077,6 +3085,7 @@ static int title_start(int argc, char **argv)
     BoatTitleSettings settings;
     boat_title_defaults(&settings);
     settings.worlds = registry();
+    boat_title_list_worlds(&settings);
     const char *place = argv[2];
     const BoatWorldDefinition *location = boat_location_find(place);
     bool known = location != NULL;
@@ -3225,6 +3234,8 @@ int main(int argc, char **argv)
     boat_title_load(&settings, registry());
     settings.touch = touch_screen;
     BoatTitleCapture capture_options = { 0 };
+    const char *capture_world = NULL;
+    double capture_time = 2.5;
     if (capture) {
         for (int i = 4; i < argc; ++i) {
             if (!strcmp(argv[i], "--graphics"))
@@ -3268,14 +3279,36 @@ int main(int argc, char **argv)
                 capture_options.solo = true;
             } else if (!strcmp(argv[i], "--data-dir") && i + 1 < argc)
                 settings.data_dir = argv[++i];
+            else if (!strcmp(argv[i], "--world") && i + 1 < argc)
+                capture_world = argv[++i];
+            else if (!strcmp(argv[i], "--make"))
+                capture_options.make = true;
+            else if (!strcmp(argv[i], "--film") && i + 1 < argc) {
+                capture_options.film = true;
+                capture_time = strtod(argv[++i], NULL);
+                if (!(capture_time >= 0 && capture_time <= 600)) {
+                    fprintf(stderr, "--title --screenshot: --film takes 0 to 600 seconds.\n");
+                    return 1;
+                }
+            } else if (!strcmp(argv[i], "--seed") && i + 1 < argc)
+                capture_options.seed = (unsigned)strtoul(argv[++i], NULL, 10);
             else {
                 fprintf(stderr, "--title --screenshot: unknown option %s.\n", argv[i]);
                 return 1;
             }
         }
     }
+    if (capture_world) {
+        boat_title_list_worlds(&settings); // Of --data-dir, if that was given.
+        capture_options.solo = true;
+        if (!boat_title_select_world(&settings, capture_world)) {
+            fprintf(stderr, "--title --screenshot: unknown world %s.\n", capture_world);
+            return 1;
+        }
+    }
     if (capture)
-        return boat_title_screenshot(&settings, 2.5, argv[3], argc > 4 ? &capture_options : NULL)
+        return boat_title_screenshot(
+                   &settings, capture_time, argv[3], argc > 4 ? &capture_options : NULL)
             ? 0
             : 1;
     int title_scale = boat_resolution_window_scale(settings.resolution);

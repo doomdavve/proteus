@@ -2,6 +2,7 @@
   "name": "lofoten",
   "version": 1,
   "seed": 22,
+  "layout": "lofoten-layout.json",
   "native_mountain_v1": {"at": [1472, 592], "radius_m": 400, "height_m": 590},
   "relief": {
     "gain_m": 90, "onset_m": 4, "ramp_m": 24,

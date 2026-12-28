@@ -213,6 +213,11 @@ bool boat_file_set_aside(const char *path, const char *suffix)
         && move_file(path, aside);
 }
 
+bool boat_file_rename(const char *from, const char *to)
+{
+    return !boat_file_exists(to) && move_file(from, to);
+}
+
 bool boat_file_remove_save(const char *path)
 {
     char backup[1100];
