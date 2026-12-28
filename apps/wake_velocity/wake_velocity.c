@@ -2890,8 +2890,8 @@ static int run_session(int argc, char **argv)
         return run_trace(&options);
     session_verbose = options.verbose;
 
-    // Static storage keeps the ~370 KB capture ring and the music player off Windows'
-    // 1 MB main-thread stack. A title launch starts a fresh session each time.
+    // Keep the ~370 KB capture ring and the music player off the stack.
+    // Each launch from the title starts a fresh session.
     static WakeProfiling profile;
     static WakeAudio audio;
     memset(&profile, 0, sizeof(profile));

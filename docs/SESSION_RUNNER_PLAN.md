@@ -1,17 +1,18 @@
 # Wake Velocity session runner
 
-Local refactor from a29b93df. S1 through S3 complete. Next is S4.
+Complete locally, S1 through S4, from a29b93df. No implementation steps remain.
 Done when the runner shows the lifecycle, launch parsing and frame phases have explicit
-owners, and the Debug build and full suite pass.
-Defers all [open loops](README.md#open-loops), including graphics qualification and
-world builder work. Keep the title argument adapter and existing CLI behaviour.
+owners, and the Debug build and full suite pass. These checks passed on macOS.
+The [session contract](ARCHITECTURE.md#wake-velocity-session-lifecycle) retains the title
+argument adapter and existing CLI behaviour. The [open loops](README.md#open-loops),
+including graphics qualification and world builder work, remain separate.
 
 ## Steps
 
 - S1 complete. Renamed `study` to `run_session` and extracted launch options and validation.
 - S2 complete. Grouped state by lifetime and separated frame input, update, view, drawing and presentation.
 - S3 complete. Separated startup, capture and shutdown stages with one session cleanup path.
-- S4 Verify the full build and suite and close with the session contract in the owning spec.
+- S4 complete. Verified the full build and suite and documented the session lifecycle.
 
 ## Verification
 
@@ -36,3 +37,20 @@ save fixture at 14 s and a 1 s Lofoten harbour trace completed. The muted hidden
 demo recorded samples 0 through 7 with Metal outside the sandbox. AppleClang reported
 146,144 bytes of static stack use for run_session on arm64. Windows, live room joins,
 interactive play and audio playback remain unverified. Full verification remains for S4.
+
+2026-12-28, S4, macOS arm64 Debug. Reviewed launch data lifetimes, tick and save order,
+room readiness and teardown against a29b93df. Corrected the stack comment because the
+MSVC game target sets an 8 MB stack. Clang syntax checks passed with `WAKE_JOIN_ONLY`
+and separately without `PROTEUS_BOAT_NET`. The changed C and headers passed clang-format.
+
+`cmake --build build -j` succeeded. The sandbox blocked 17 network tests. With local
+networking available, `ctest --preset full` passed all 703 tests.
+
+With `--no-audio` and `--time 3`, CPU captures for basin, outer, a clock offset with
+Grodan, idle demo, course and Working Harbour matched the original PNGs byte for byte.
+The Metal outer capture also matched. Inspected both locations on CPU and outer on Metal.
+Ran the windowed Metal demo and joined a loopback outer room with waves for 120 frames
+each, both muted. The server recorded one join, one departure and no timeouts.
+
+The optional GPU test suite was off. No physical input, audio playback, multi-machine
+play, other platforms or user acceptance verified.
