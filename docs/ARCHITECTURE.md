@@ -107,6 +107,24 @@ invariants on every build:
 - **`plugin_shared`** (`check_plugin_shared.py`): keeps package copies of shared Lua modules in
   sync with `plugins/_shared`.
 
+## Wake Velocity session lifecycle
+
+The title translates its settings into [command-line arguments](COMMAND_LINE.md).
+Both the title and direct launches call `run_session` in `apps/wake_velocity/wake_velocity.c`.
+The parser in `wake_velocity_options.c` handles defaults and validation. The argument strings and
+`WakeLaunchOptions` stay in place until the session returns because the options borrow
+strings and a hosted room's endpoint lives inside the options.
+
+Sessions run one at a time. The runner prepares world resources before the simulation
+and its views. Scripted screenshots bypass the live loop. Each live frame samples input,
+processes plugin requests, updates the simulation or replay, flushes pending saves,
+prepares the view and audio, draws and presents. A room client sends READY only after
+the first successful presentation.
+
+On exit the runner stops simulation and audio, closes the session and its views, then
+releases the worlds and scenery they borrow. It closes a window it created and leaves
+the title's window open for the next launch.
+
 ## Runtime backends
 
 Everything runs on SDL3 and `SDL_GPU`, with SunVox music. Nothing fetches, builds or links raylib,
