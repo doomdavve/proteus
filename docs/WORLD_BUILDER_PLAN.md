@@ -1,12 +1,12 @@
 # World builder
 
-**State** — All steps done 2026-12-28, on a local branch. The title makes a world from a name, a seed, mountains and
+**State** — All steps done 2026-12-28. The user on making a world: "Wow, that's amazing!" The title makes a world from a name, a seed, mountains and
 villages, shows the real work as an animated chart, stores the world and plays it. The spec is in
 [Procedural world](PROCEDURAL_WORLD.md#new-world).
-**Open** — The user's look at the film in motion, and a try with a real keyboard. See [Later](#later) for what was left out.
+**Open** — Nothing that holds up the plan. See [Later](#later) for what was left out.
 **Done when** — The title makes a new Lofoten-like world from a few choices, without Python, behind a
 progress bar of 15 to 30 s, then plays it. Made worlds are kept, named and can be deleted.
-**Next** — The user's review, then a pull request.
+**Next** — Merge. Then a plan of its own for the look of maps and villages in the game; see [Later](#later).
 
 The user's decisions, 2026-12-27:
 
@@ -62,6 +62,8 @@ stage: "no spawn facing the village".
 - A water atlas for made worlds. `water_atlas_bake` takes 36 s for seed 21 (Debug, one thread) and only one atlas can lie in a
   folder, so they use the shaders' fallback.
 - Styles other than Lofoten, and the coast's shape as a choice.
+- **The film's look in the game.** The user finds the chart "almost better than the game itself" and wants its qualities in
+  the real maps and villages (2026-12-28). It has no plan yet.
 - Making worlds in the browser, which needs a build with threads.
 - The seed and choices of a made world, shown in the title. The pack records only the seed.
 
@@ -245,7 +247,7 @@ vein of Claude Code's. The film is drawn from copies of the generator's real sta
 Checked: the thread's world has the same bytes as one made directly at the same time, and the job and film are clean with thread,
 address and undefined-behaviour sanitizers. Scripted keys go through the page with a stand-in for the work. Stills of the film
 through the GPU view were looked at in low, high and touch layouts. The browser build compiles, without NEW WORLD, and was not run.
-Not tried: the page with a real keyboard, and the film in motion.
+Not tried by the agent: the page with a real keyboard, and the film in motion.
 
 All 711 tests of the full lane and the 11 of world generation passed side by side on macOS (Debug). One world with low mountains
 and many villages was entered in a GPU still. Other platforms were not run.
