@@ -1,11 +1,12 @@
 # World builder
 
-**State** — Started 2026-12-27. `world_make` makes a checked world pack from a seed in about 4 s, without
-Python. The title lists, renames and deletes made worlds, but does not make them yet.
-**Open** — WB8.
+**State** — All steps done 2026-12-28, on a local branch. The title makes a world from a name, a seed, mountains and
+villages, shows the real work as an animated chart, stores the world and plays it. The spec is in
+[Procedural world](PROCEDURAL_WORLD.md#new-world).
+**Open** — The user's look at the film in motion, and a try with a real keyboard. See [Later](#later) for what was left out.
 **Done when** — The title makes a new Lofoten-like world from a few choices, without Python, behind a
 progress bar of 15 to 30 s, then plays it. Made worlds are kept, named and can be deleted.
-**Next** — WB8, making a world from the title.
+**Next** — The user's review, then a pull request.
 
 The user's decisions, 2026-12-27:
 
@@ -40,8 +41,8 @@ Python stayed the caller until WB6, so every step could be checked with whole ba
   `tools/world_make.c`. Python remains for recipes, reviews and the shipped map.
 - [x] WB7. Made worlds: a folder beside the saves, names, a list longer than the registry's eight, and
   deletion, in `src/session/boat_made_worlds.c` and the title's WORLD row.
-- [ ] WB8. The title page: a few choices, a progress bar, then the world. Close with a spec in
-  [Procedural world](PROCEDURAL_WORLD.md).
+- [x] WB8. The title page: a few choices, a progress bar, then the world, in `wake_world_job.c`, `wake_world_film.c` and
+  the title's NEW WORLD. The spec is in [Procedural world](PROCEDURAL_WORLD.md#new-world).
 
 ## Failures to retry
 
@@ -60,7 +61,9 @@ stage: "no spawn facing the village".
   coast needs a style that gathers land along one axis; the range placer can then follow it.
 - A water atlas for made worlds. `water_atlas_bake` takes 36 s for seed 21 (Debug, one thread) and only one atlas can lie in a
   folder, so they use the shaders' fallback.
-- Styles other than Lofoten: coast shape and the number of villages as recipe settings.
+- Styles other than Lofoten, and the coast's shape as a choice.
+- Making worlds in the browser, which needs a build with threads.
+- The seed and choices of a made world, shown in the title. The pack records only the seed.
 
 Deferred by this plan: the browser build, rooms and courses in made worlds, G5j seed selection, and the
 TW4 and TW5 steps of the [themed worlds plan](THEMED_WORLDS_PLAN.md).
@@ -227,3 +230,19 @@ one ran 240 frames of the windowed demo. Not tried by hand: the title's rename a
 The branch took in the session runner refactor (`origin/main`, #283) first. After that all 11 tests of the world generation
 lane and 709 of the full lane's 710 passed side by side on macOS (Debug). `world_registry` failed because it looked for the id's
 old size in a header; it passed alone once its check named the new constant. Other platforms were not run.
+
+### WB8. A world from the title, 2026-12-28
+
+The user asked for "a progress bar with extra all", with an animation that mimics what the code is doing and status lines in the
+vein of Claude Code's. The film is drawn from copies of the generator's real state, not from a script of its own.
+
+- `world_make` gained a `watch` call after each step. The worlds do not change: seed 5 has the same bytes as before.
+- A seed now has 48 candidates instead of 24, since the title rolls seeds up to 999999. About one candidate in four gives a world.
+- Seeds 1 to 30 all gave a world with no mountains and few villages (at most 9.8 s of work), and with low mountains and many
+  villages (at most 16.1 s), three at a time, Debug.
+- The film of seed 11, whose first coast is refused, takes 16.1 s.
+
+Checked: the thread's world has the same bytes as one made directly at the same time, and the job and film are clean with thread,
+address and undefined-behaviour sanitizers. Scripted keys go through the page with a stand-in for the work. Stills of the film
+through the GPU view were looked at in low, high and touch layouts. The browser build compiles, without NEW WORLD, and was not run.
+Not tried: the page with a real keyboard, and the film in motion.

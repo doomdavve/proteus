@@ -518,11 +518,15 @@ They leave automatic fallback enabled and have no effect on Classic.
 ./build/wake_velocity --no-audio --title --screenshot build/graphics.png --graphics --resolution 2x
 ./build/wake_velocity --title --screenshot build/title-save.png --content working-harbour --data-dir build/work-profile --save-mode new --ask
 ./build/wake_velocity --no-audio --title --screenshot build/title-world.png --world made/stora-vik --ask
+./build/wake_velocity --no-audio --title --screenshot build/new-world.png --make --seed 5
+./build/wake_velocity --no-audio --title --screenshot build/making.png --film 6 --seed 11
 ./build/wake_velocity --renderer cpu --replay build/my-run.run --screenshot build/replay.png --time 5
 ```
 
 Title captures follow the saved RESOLUTION unless overridden by `--resolution low|2x|high`.
 With `--world ID` the capture has that place chosen, and `--ask` then opens a made world's delete question.
+`--make` captures the NEW WORLD page. `--film SECONDS` makes the world of `--seed N` (5 without it), stores nothing, and
+captures the film of it after that long.
 Use `--graphics` to capture GRAPHICS or `--nordic` for its Nordic submenu. Desktop captures are 320×200 at LOW
 and 1280×800 at 2X or HIGH.
 

@@ -298,17 +298,19 @@ it yet.
 traffic, mountains and the [sea around](../src/worldgen/world_ocean.h). It takes a [style](../src/worldgen/world_style.h) and a
 seed. The one style, `world_style_lofoten`, is
 [generated](../tools/compile_world_style.py) from `tools/recipes/lofoten-style.json` when the library is built. A style can
-hold any recipe that is not tied to one coast: no stamps, layout, fixed ridges or seed of its own.
+hold any recipe that is not tied to one coast: no stamps, layout, fixed ridges or seed of its own. `world_style_choose` gives
+it a player's choices: no, low (300 m) or high (640 m) mountains, and few, some or many villages.
 
-When any step fails, not only the coast, the seed's next candidate is tried, up to 24. The caller can also refuse a
-finished world. It is told how far the work is and can stop it. The Python bake tries seven candidates, for a refused coast
+When any step fails, not only the coast, the seed's next candidate is tried, up to 48. The caller can also refuse a
+finished world. It is told how far the work is, can stop it, and can look at the unfinished world after each step. The Python bake tries seven candidates, for a refused coast
 only, so some seeds that it gives up make a world here. A seed that it does bake gives the same world, but for the last bit
 of some berth, rope and window positions, which Python writes with nine digits.
 
 [boat_world_write](../src/scenery/boat_world_write.h) makes the [world pack](#world-pack-format). Its mesh is compressed by
 the vendored `sdefl` at level 2, about 2 % larger than Python's.
-The program [world_make](../tools/world_make.c) does both, loads each pack as the game would and refuses a world that
-the game would not take. It writes `SEED.pack`:
+`boat_world_write_checked` also loads the pack as the game would and refuses a world that the game would not take.
+The program [world_make](../tools/world_make.c) does both and writes `SEED.pack`. `--mountains none|low|high` and
+`--villages few|some|many` are the choices:
 
 ```sh
 cmake --build build --target world_make
@@ -1078,12 +1080,13 @@ The worlds a player has made are packs in the folder `worlds` beside the saves, 
   refused. Files with other names are ignored. Adding or renaming never replaces a world.
 - A new world gets a place name made from its seed, such as TINDHOLMEN for seed 5, with a number when that is taken.
 - The folder keeps 64. The registry's limit of eight does not count them.
+- The title [makes them](#new-world) on its NEW WORLD page.
 - The title lists them on PLACE after the registry's, by name. It reads the folder at start and each time SINGLE PLAYER is
   opened. Only the headers are read; entering a world checks its pack like any other.
 - The id is `made/` and the file's name without `.pack`, so it can never be a registered world's. `--world` takes it, and
   the title remembers it.
 - The WORLD row renames the chosen world, or deletes it after a question. Touch can only delete. A deleted world cannot
-  be brought back, but its seed makes it again with the same build.
+  be brought back, but its seed and choices make it again with the same build.
 - A damaged pack, or one of another format version, stays on PLACE with a hint that says so, because it can only be
   deleted from there.
 - They play Lofoten's music, and are free boating like every pack world.
@@ -1096,6 +1099,38 @@ The worlds a player has made are packs in the folder `worlds` beside the saves, 
 ./build/world_make --made --name "Stora Vik" 21
 ./build/wake_velocity --world made/stora-vik
 ```
+
+<a id="new-world"></a>
+### Making one from the title
+
+NEW WORLD under SINGLE PLAYER has a name, a seed from 1 to 999999, MOUNTAINS and VILLAGES. The page opens with a random
+seed and the name that belongs to it; the name follows the seed until the player types one. The same seed and choices give the
+same world. The pack does not record the choices. A name that is taken and a full folder are found before the work starts.
+
+[wake_world_job](../apps/wake_velocity/wake_world_job.h) makes the world on a thread of its own. Its last step loads the world
+on the core's tables, so nothing may open or leave a world until the job is closed. Giving up ends the job with its current step,
+within a second or two. The finished world is stored and chosen at once, before the film is over, so closing the window then
+does not lose it. When the film ends, or on Enter, the world is played. Escape stays in the title.
+
+[wake_world_film](../apps/wake_velocity/wake_world_film.h) shows the work. After each step the job copies a small picture of the
+real state, a shot, and hands it to the drawing thread:
+
+| Shown | From the generator |
+| --- | --- |
+| Islands rise from the sea; a refused coast is stamped and sinks | Each candidate's heights and its reason |
+| The chart turns | The quarter turns that give the start open water ahead |
+| Colours sweep over it | The terrain's heights and the style's colours |
+| Yellow rings, dotted lines | The surveyed sites, and the routes docks must leave free |
+| Houses drop in, one at a time | The settlements, in the order they were placed |
+| Boats trace their voyages | The traffic's paths |
+| Mountains rise and the view widens | The finished mesh with its range and sea |
+
+- Every shot stays up long enough to be seen, so the film of a world without refused coasts takes about 15 s even when the
+  work takes 4 s. Refused coasts go by faster the more of them wait. When the work is slower, the film waits on the last shot.
+- The bar shows the film's own shares, never goes back and is full only when the world has passed.
+- The sayings under the chart are chosen by the step that is shown. They claim nothing about the world.
+- Time comes from the caller. The film never reads a clock.
+- The browser build has no threads, so it does not offer NEW WORLD.
 
 ### Limits
 

@@ -27,6 +27,8 @@ playground for iterating on effects, timing, audio, and presentation.
 ## Layout
 
 - `apps/wake_velocity/wake_velocity.c`: the boating game's command line, title, application loop and presentation.
+- `apps/wake_velocity/wake_world_job.[ch]`, `wake_world_film.[ch]`: the title's NEW WORLD: the thread that makes a
+  world and the animation of its real steps.
 - `apps/wake_velocity/wake_sdl_host.[ch]`: the game's one window, `SDL_GPU` device and fonts, shared by the title
   (`boat_title.c`, `wake_title_view.[ch]`) and the sessions (`wake_velocity_sdl.[ch]`); input and window state reach
   the game through `wake_window.h`.

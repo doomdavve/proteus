@@ -740,7 +740,10 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
   `--image PACK OUT.png`.
 - `boat_made_worlds` (quick) checks the folder of the player's worlds in the build tree: names, listing, adding,
   renaming, deleting, a full folder and suggested names. `boat_title_settings` renames and deletes one through the title,
-  by scripted keys and by touch.
+  by scripted keys and by touch. It also goes through NEW WORLD with a stand-in for the work: typing, a taken name,
+  giving up, staying in the title and a seed without a world.
+- `world_job` (slow) makes a world on the title's thread while the test makes the same one, compares their bytes, stops two others,
+  and runs the film of it on given seconds with a canvas that only counts.
 - `wake_worlds.<case>` (registry, entering, ten re-entries, A/B switching, refused leave, made worlds),
   `wake_world_title` (the title's launches through the game's session function) and `wake_world_cli`
   (options and refusals) use the same fixture packs and the CPU renderer. `world_registry` tests
