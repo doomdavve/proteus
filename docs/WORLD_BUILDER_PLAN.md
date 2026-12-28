@@ -246,3 +246,6 @@ Checked: the thread's world has the same bytes as one made directly at the same 
 address and undefined-behaviour sanitizers. Scripted keys go through the page with a stand-in for the work. Stills of the film
 through the GPU view were looked at in low, high and touch layouts. The browser build compiles, without NEW WORLD, and was not run.
 Not tried: the page with a real keyboard, and the film in motion.
+
+All 711 tests of the full lane and the 11 of world generation passed side by side on macOS (Debug). One world with low mountains
+and many villages was entered in a GPU still. Other platforms were not run.
