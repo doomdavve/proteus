@@ -471,6 +471,21 @@ BoatRouteVoyageResult boat_route_voyage_trip(BoatRouteHarbour *harbour, const Bo
     return result;
 }
 
+bool boat_route_voyage_piece(const BoatRoundPiece *pieces, const BoatRouteVoyage *v, size_t n,
+    double speed, uint64_t dwell_ticks, BoatRoutePathPiece *out)
+{
+    bool docking = n < v->leave || n >= v->enter;
+    if (!boat_round_piece_path(&pieces[n],
+            docking            ? BOAT_ROUTE_VOYAGE_DOCK_SPEED
+                : n == v->turn ? speed * TURN_SPEED
+                               : speed,
+            out))
+        return false;
+    if (n == (v->turn < v->count ? v->turn : v->count - 1))
+        out->dwell_ticks = dwell_ticks;
+    return true;
+}
+
 bool boat_route_voyage_path(const BoatRoundPiece *pieces, const BoatRouteVoyage *v, double speed,
     uint64_t dwell_ticks, BoatRoutePath *path)
 {
@@ -478,13 +493,8 @@ bool boat_route_voyage_path(const BoatRoundPiece *pieces, const BoatRouteVoyage 
         return false;
     *path = (BoatRoutePath) { .count = (unsigned)v->count };
     for (size_t i = 0; i < v->count; ++i)
-        if (!boat_round_piece_path(&pieces[i],
-                i < v->leave || i >= v->enter ? BOAT_ROUTE_VOYAGE_DOCK_SPEED
-                    : i == v->turn            ? speed * TURN_SPEED
-                                              : speed,
-                &path->pieces[i]))
+        if (!boat_route_voyage_piece(pieces, v, i, speed, dwell_ticks, &path->pieces[i]))
             return false;
-    path->pieces[v->turn < v->count ? v->turn : v->count - 1].dwell_ticks = dwell_ticks;
     uint64_t total;
     return boat_route_path_validate(path, &total);
 }
