@@ -889,11 +889,22 @@ static int second_world(void)
         CHECK(test_color_equal(test_image_pixel(&marked_copy, (int)floorf(p.x), (int)floorf(p.y)),
             (BoatColor) { 30, 32, 36, 255 }));
     }
+    unsigned foreign = 0;
     for (size_t i = 0; i < a->place_count; ++i) {
         BoatVec2 p = boat_minimap_project(&chart, BOAT_MINIMAP_CHART, a->places[i].position);
+        bool covered = false; // By the house or the name of one of B's own, or by the boat.
+        for (size_t k = 0; k <= b.place_count; ++k) {
+            BoatVec2 own = boat_minimap_project(&chart, BOAT_MINIMAP_CHART,
+                k < b.place_count ? b_places[k].position : (BoatVec2) { 0, 0 });
+            covered = covered || (fabsf(p.x - own.x) < 24 && fabsf(p.y - own.y) < 18);
+        }
+        if (covered)
+            continue;
+        ++foreign;
         CHECK(!test_color_equal(test_image_pixel(&marked_copy, (int)floorf(p.x), (int)floorf(p.y)),
             (BoatColor) { 30, 32, 36, 255 }));
     }
+    CHECK(foreign > 0);
     // Zero places, and a count whose array is NULL, mark nothing.
     const BoatArchipelagoPlace *own_places = b.places;
     const size_t own_count = b.place_count;

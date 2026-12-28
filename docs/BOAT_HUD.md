@@ -15,7 +15,7 @@ the same; standalone primitive reviews without UI assets keep built-in 3×5 fall
 
 ## Minimap, 2026-10-28
 
-Every mapped location (`river`, `outer`), solo or in a room, has a north-up nautical chart of
+Every mapped location, solo or in a room, has a north-up map. `outer` has a nautical chart of
 the whole map. It is baked once from the map triangles (4×4 samples per pixel) and composed each
 frame on the CPU at scene resolution, then uploaded and drawn before integer scaling. Baking
 both layers of both maps takes about 40 ms in Debug.
@@ -28,6 +28,30 @@ version that opened in the corner on the `outer` voyage and was solo-only, then 
 (2026-10-28) for it to be available on `N` everywhere with off as the default. In rooms the
 map shows only the own boat and landmarks (no rivals, no voyage); the roster moves below the
 corner map, and the deathmatch rearview mirror is hidden while the chart is open.
+
+### Cartoon chart
+
+Generated worlds, such as Lofoten, Skerry Reach and the worlds you make, have a cartoon chart after the
+[film of a world being made](PROCEDURAL_WORLD.md#new-world) instead of the paper chart below.
+
+- Land has a few flat tones by height with a lit side. Surf runs along every shore and the sea glints. The
+  shades of the sea show distance from land, not depth.
+- Places stand as houses (at least 100 windows within 350 m), a marina with a mast (at least four berths) or a small
+  boathouse, on the land side of their approach. They bounce into place when the map opens.
+- The ferry, fishing boats and cruisers are where they are in the world at that moment, with their wakes.
+  Moored ones are small.
+- The orange arrow is you, with a yellow track of where you have been. Off the chart it waits at the edge.
+- The large chart names the nearest place in yellow and the others in white where there is room. It sits at the
+  top of the screen, clear of the radio's caption. The widest water is worth watching.
+
+`--map corner|chart` starts with the map open. To review a chart without a window:
+
+```sh
+./build/validate_boat_minimap --world-pack assets/worlds/lofoten/world.pack --mode chart --time 300 --clock 14 --screenshot build/chart.png --scale 3
+```
+
+`--time` places the craft and `--clock` runs the surf and the rest. Code:
+[`boat_minimap_cartoon.c`](../src/render/boat_minimap_cartoon.c). The [plan](CARTOON_WORLD_PLAN.md) owns status.
 
 ### Chart conventions (2026-10-28)
 

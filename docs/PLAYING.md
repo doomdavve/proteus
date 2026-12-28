@@ -66,7 +66,7 @@ its own long hull and a camera pulled back to see it); timed courses use the sta
 | Hold Backspace for one second | Reset, restart or recover, depending on mode |
 | P or Escape | Open the menu |
 | ? | Show controls |
-| N | Cycle corner minimap, full chart and off on mapped locations |
+| N | Cycle corner minimap, full chart and off on mapped locations. In generated worlds the [chart is live](BOAT_HUD.md#cartoon-chart) |
 | + / − | Move camera closer / farther |
 | PageUp / PageDown | Raise / lower camera |
 | C | Restore default camera |

@@ -152,6 +152,7 @@ static void usage(void)
     cli_usage_line(stdout, "--fps MODE", "Native gameplay: sync (default), 60, 120 or uncapped");
     cli_usage_line(stdout, "--no-vsync", "Alias for --fps 60");
     cli_usage_line(stdout, "--profiler", "Show the debug profiler at startup");
+    cli_usage_line(stdout, "--map corner|chart", "Start with the map open, as N does");
     cli_usage_line(stdout, "--performance-report PATH",
         "Write a performance bundle at exit (PATH must not exist)");
     cli_usage_line(stdout, "--visible-performance-report PATH",
@@ -650,6 +651,14 @@ WakeLaunchResult wake_launch_parse(WakeLaunchOptions *o, int argc, char **argv)
             o->far_detail = false;
         } else if (strcmp(argv[i], "--profiler") == 0) {
             o->profiler_visible = true;
+        } else if (strcmp(argv[i], "--map") == 0 && i + 1 < argc) {
+            ++i;
+            if (strcmp(argv[i], "corner") == 0)
+                o->map = BOAT_MINIMAP_CORNER;
+            else if (strcmp(argv[i], "chart") == 0)
+                o->map = BOAT_MINIMAP_CHART;
+            else
+                goto invalid;
         } else if ((strcmp(argv[i], "--performance-report") == 0
                        || strcmp(argv[i], "--visible-performance-report") == 0)
             && i + 1 < argc) {

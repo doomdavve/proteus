@@ -4,10 +4,12 @@
  * touching the neat line; and the N cycle runs corner, chart, hidden.
  *
  * Review: --screenshot FILE [--mode corner|chart] [--location outer]
- * [--background SCENE.png] [--at X,Z,HEADING] [--shelter N] [--scale N] writes one composition,
- * over a 320x200 scene capture when given and nearest-scaled N times, without opening a window. */
+ * [--world-pack FILE] [--time S] [--clock S] [--background SCENE.png] [--at X,Z,HEADING] [--shelter
+ * N] [--scale N] writes one composition, over a 320x200 scene capture when given and nearest-scaled
+ * N times, without opening a window. */
 #include "platform/boat_image.h"
 #include "render/boat_minimap.h"
+#include "scenery/boat_world_pack.h"
 #include "support/boat_fixtures.h"
 #include "support/boat_test_scenery.h"
 
@@ -88,6 +90,8 @@ static int review(int argc, char **argv)
     const char *screenshot = NULL, *background = NULL;
     BoatMinimapMode mode = BOAT_MINIMAP_CORNER;
     int scale = 1;
+    double time = 0, clock = 0;
+    static BoatWorldPack pack;
     const BoatWorldDefinition *location = boat_location(BOAT_LOCATION_OUTER);
     const BoatVoyageRoute *route = route_for(location);
     BoatVec2 at = route->shelters[0].position;
@@ -108,7 +112,20 @@ static int review(int argc, char **argv)
                 fprintf(stderr, "Unknown location: %s\n", argv[i]);
                 return 1;
             }
-        } else if (!strcmp(argv[i], "--at") && i + 1 < argc) {
+        } else if (!strcmp(argv[i], "--world-pack") && i + 1 < argc) {
+            BoatWorldPackFailure failure;
+            if (!boat_world_pack_load(&pack, argv[++i], &failure)) {
+                fprintf(stderr, "Cannot load %s\n", argv[i]);
+                return 1;
+            }
+            location = &pack.definition;
+            at = location->spawn;
+            heading = pack.world.spawn_heading;
+        } else if (!strcmp(argv[i], "--time") && i + 1 < argc)
+            time = atof(argv[++i]);
+        else if (!strcmp(argv[i], "--clock") && i + 1 < argc)
+            clock = atof(argv[++i]);
+        else if (!strcmp(argv[i], "--at") && i + 1 < argc) {
             if (sscanf(argv[++i], "%f,%f,%f", &at.x, &at.y, &heading) != 3) {
                 fprintf(stderr, "--at takes X,Z,HEADING\n");
                 return 1;
@@ -127,6 +144,9 @@ static int review(int argc, char **argv)
         fprintf(stderr, "No minimap for %s\n", location->name);
         return 1;
     }
+    minimap.time = time;
+    minimap.clock = clock;
+    minimap.shown = mode; // Open since the clock began.
     const BoatImage *frame
         = boat_minimap_compose(&minimap, mode, route_for(location) ? &voyage : NULL, at, heading);
     BoatImage scene = { 0 };
@@ -146,9 +166,83 @@ static int review(int argc, char **argv)
     return ok ? 0 : 1;
 }
 
+static bool copy(BoatImage *to, const BoatImage *from)
+{
+    if (!to->pixels && !boat_image_alloc(to, from->width, from->height))
+        return false;
+    memcpy(to->pixels, from->pixels, (size_t)from->width * (size_t)from->height * 4);
+    return true;
+}
+
+static int changed(const BoatImage *a, const BoatImage *b)
+{
+    int count = 0;
+    for (int i = 0; i < a->width * a->height; ++i)
+        count += memcmp(a->pixels + 4 * i, b->pixels + 4 * i, 4) != 0;
+    return count;
+}
+
+// A generated world's chart: clear of the radio's caption, framed, and alive.
+static int cartoon(const char *path)
+{
+    static BoatWorldPack pack;
+    CHECK(boat_world_pack_load(&pack, path, NULL));
+    BoatMinimap minimap;
+    CHECK(boat_minimap_init(&minimap, &pack.definition));
+    const BoatVec2 spawn = pack.definition.spawn;
+    BoatRect chart = boat_minimap_bounds(&minimap, BOAT_MINIMAP_CHART, WIDTH, HEIGHT);
+    CHECK(chart.y >= 0 && chart.y + chart.height <= INSTRUMENTS_TOP - 14);
+    CHECK(minimap.layers[BOAT_MINIMAP_CHART].lair_x > 0);
+    for (int mode = BOAT_MINIMAP_CORNER; mode <= BOAT_MINIMAP_CHART; ++mode) {
+        BoatImage rest = { 0 }, was = { 0 };
+        minimap.trail_count = 0;
+        minimap.clock = 0;
+        minimap.time = 300;
+        CHECK(copy(&rest, boat_minimap_compose(&minimap, mode, NULL, spawn, 0)));
+        // At rest and with nothing changed, the same picture.
+        CHECK(!changed(&rest, boat_minimap_compose(&minimap, mode, NULL, spawn, 0)));
+        minimap.time = 420; // Only the world's craft have moved.
+        const int craft = changed(&rest, boat_minimap_compose(&minimap, mode, NULL, spawn, 0));
+        CHECK(craft > 0 && craft < 400);
+        minimap.time = 300;
+        CHECK(!changed(&rest, boat_minimap_compose(&minimap, mode, NULL, spawn, 0)));
+        // Houses are not there at once when it opens.
+        minimap.clock = 5;
+        CHECK(!boat_minimap_compose(&minimap, BOAT_MINIMAP_HIDDEN, NULL, spawn, 0));
+        CHECK(copy(&was, boat_minimap_compose(&minimap, mode, NULL, spawn, 0)));
+        minimap.clock = 8;
+        const BoatImage *now = boat_minimap_compose(&minimap, mode, NULL, spawn, 0);
+        CHECK(changed(&was, now) > 0);
+        // The track is kept, hidden or not, and bounded. A boat off the chart breaks nothing.
+        for (int i = 0; i < 4 * BOAT_MINIMAP_TRAIL; ++i)
+            boat_minimap_compose(
+                &minimap, BOAT_MINIMAP_HIDDEN, NULL, (BoatVec2) { spawn.x + 50.f * i, 0 }, 0);
+        CHECK(minimap.trail_count > BOAT_MINIMAP_TRAIL / 2
+            && minimap.trail_count <= BOAT_MINIMAP_TRAIL);
+        for (minimap.clock = 0; minimap.clock < 80; minimap.clock += .5) {
+            now = boat_minimap_compose(&minimap, mode, NULL, (BoatVec2) { 1e6f, -1e6f }, 1);
+            for (int y = 0; y < now->height; ++y)
+                for (int x = 0; x < now->width; ++x)
+                    if (x < TRIM || y < TRIM || x >= now->width - TRIM || y >= now->height - TRIM)
+                        CHECK(same(pixel(now, (BoatVec2) { (float)x, (float)y }),
+                            pixel(&rest, (BoatVec2) { (float)x, (float)y })));
+        }
+        boat_image_free(&rest);
+        boat_image_free(&was);
+    }
+    boat_minimap_destroy(&minimap);
+    CHECK(boat_world_pack_leave(&pack));
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     test_scenery_load();
+    if (argc == 2) {
+        CHECK(cartoon(argv[1]) == 0);
+        printf("boat_minimap=ok\n");
+        return 0;
+    }
     if (argc > 1)
         return review(argc, argv);
 

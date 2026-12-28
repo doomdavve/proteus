@@ -6,7 +6,7 @@ villages, shows the real work as an animated chart, stores the world and plays i
 **Open** — Nothing that holds up the plan. See [Later](#later) for what was left out.
 **Done when** — The title makes a new Lofoten-like world from a few choices, without Python, behind a
 progress bar of 15 to 30 s, then plays it. Made worlds are kept, named and can be deleted.
-**Next** — Merge. Then a plan of its own for the look of maps and villages in the game; see [Later](#later).
+**Next** — Nothing here. The film's look in the game has [its own plan](CARTOON_WORLD_PLAN.md).
 
 The user's decisions, 2026-12-27:
 
@@ -63,7 +63,7 @@ stage: "no spawn facing the village".
   folder, so they use the shaders' fallback.
 - Styles other than Lofoten, and the coast's shape as a choice.
 - **The film's look in the game.** The user finds the chart "almost better than the game itself" and wants its qualities in
-  the real maps and villages (2026-12-28). It has no plan yet.
+  the real maps and villages (2026-12-28). See the [cartoon world plan](CARTOON_WORLD_PLAN.md).
 - Making worlds in the browser, which needs a build with threads.
 - The seed and choices of a made world, shown in the title. The pack records only the seed.
 
