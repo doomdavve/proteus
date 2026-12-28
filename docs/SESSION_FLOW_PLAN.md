@@ -153,3 +153,12 @@ Basin, outer and archipelago at three seconds on CPU and Metal, plus the main,
 2× Graphics and touch title screens, each matched ae0d2fa7 byte for byte.
 Physical input, public room discovery, audio playback, other platforms and user
 acceptance were outside these checks.
+
+### Merge with world creation (2026-12-28)
+
+Integrated the newer world creation, rename and deletion title flows into the
+refactored desktop navigation and film dispatch. The scripted title validator
+covers both the settings navigation and the made-world flows. Physical input,
+audio and other platforms remain unverified for this integration.
+On macOS arm64 Debug, the build and all 711 full-preset tests passed with loopback
+networking enabled. The merged title flows have not had a manual demo check.

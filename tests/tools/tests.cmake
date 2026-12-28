@@ -66,7 +66,7 @@ endforeach()
 foreach(test archipelago_generator coast_atlas coast_native coast_navigation navigation_native archipelago_exact archipelago_fleet archipelago_sites atlas_terrain
     archipelago_atlas_bake archipelago_shipped native_terrain lofoten_bake lofoten_shipped)
   set_property(TEST ${test} APPEND PROPERTY
-    ENVIRONMENT "PROTEUS_ROUTE_SEARCH=$<TARGET_FILE:route_search>;PROTEUS_WORLDGEN=$<TARGET_FILE:worldgen>;PROTEUS_TERRAIN_BAKE=$<TARGET_FILE:terrain_bake>")
+    ENVIRONMENT "PROTEUS_ROUTE_SEARCH=$<TARGET_FILE:route_search>;PROTEUS_WORLDGEN=$<TARGET_FILE:worldgen>;PROTEUS_TERRAIN_BAKE=$<TARGET_FILE:terrain_bake>;PROTEUS_WORLD_MAKE=$<TARGET_FILE:world_make>")
 endforeach()
 
 add_test(NAME boat_race_plugin_preview COMMAND boat_race_trial

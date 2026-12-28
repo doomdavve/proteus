@@ -34,6 +34,19 @@ static inline double boat_route_distance(BoatRoutePoint a, BoatRoutePoint b)
     return sqrt(dx * dx + dz * dz); // Exact by IEEE 754, unlike hypot.
 }
 
+// The length of (X, Z), nearly always the closest double, where boat_route_distance may be one off.
+// Lengths and speeds of finished paths use it, as the shipped maps did.
+static inline double boat_route_length(double x, double z)
+{
+    double h = sqrt(x * x + z * z);
+    if (!(h > 0) || !isfinite(h))
+        return h;
+    double a = fmax(fabs(x), fabs(z)), b = fmin(fabs(x), fabs(z)), hh = h * h;
+    double left = a * a - hh + b * b;
+    left += fma(a, a, -(a * a)) + fma(b, b, -(b * b)) - fma(h, h, -hh);
+    return h + left / (2 * h);
+}
+
 static inline double boat_route_heading(BoatRoutePoint from, BoatRoutePoint to)
 {
     return atan2(to.x - from.x, -(to.z - from.z));

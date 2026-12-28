@@ -3,6 +3,7 @@
 #include "wake_velocity/wake_velocity_worlds.h"
 
 #include "core/boat_location.h"
+#include "platform/boat_file.h"
 #include "render/boat_minimap.h"
 #include "render/boat_view.h"
 #include "scenery/boat_scenery.h"
@@ -413,12 +414,70 @@ static int music_package(void)
     return 0;
 }
 
+static bool copy(const char *folder, const char *from, const char *name)
+{
+    static unsigned char bytes[8192];
+    char path[2048];
+    size_t size;
+    snprintf(path, sizeof(path), "%s%s.pack", fixtures, from);
+    return boat_file_read(path, bytes, sizeof(bytes), &size)
+        && !boat_made_worlds_add(folder, name, bytes, size);
+}
+
+// WB7: the player's own worlds after the registry's, however full that is.
+static int made_worlds(void)
+{
+    char folder[1100], text[1024] = "", path[2300], failure[320], name[32];
+    BoatMadeWorld old[BOAT_MADE_WORLDS];
+    snprintf(folder, sizeof(folder), "%smade", fixtures);
+    for (unsigned i = 0, n = boat_made_worlds_list(folder, old, BOAT_MADE_WORLDS); i < n; ++i)
+        CHECK(boat_made_worlds_delete(folder, old[i].id));
+    for (int i = 0; i < WAKE_WORLDS; ++i)
+        snprintf(text + strlen(text), sizeof(text) - strlen(text), "w%d|W%d|w.pack|X\n", i, i);
+    WakeWorlds w = parsed(text);
+    wake_worlds_made(&w, folder);
+    CHECK(w.count == WAKE_WORLDS);
+    // Named as a registry world, and as a built-in place: the ids still differ.
+    CHECK(copy(folder, "a", "W1") && copy(folder, "b", "OUTER") && copy(folder, "tiny", "TINY"));
+    CHECK(!boat_made_worlds_add(folder, "BROKEN", "?", 1));
+    wake_worlds_made(&w, folder);
+    wake_worlds_made(&w, folder); // Replaces the made ones.
+    CHECK(w.count == WAKE_WORLDS + 4 && !strcmp(w.worlds[7].id, "w7"));
+    CHECK(wake_worlds_find(&w, "w1") == &w.worlds[1] && !wake_worlds_find(&w, "outer"));
+    WakeWorld *mine = wake_worlds_find(&w, "made/w1"), *tiny = wake_worlds_find(&w, "made/tiny");
+    CHECK(mine && mine->made && mine->offered && !strcmp(mine->title, "W1"));
+    CHECK(!strcmp(mine->description, "MADE FROM SEED 24") && !w.worlds[1].made);
+    CHECK(wake_worlds_path(&w, mine, path, sizeof(path)) && strstr(path, "made/w1.pack"));
+    CHECK(wake_world_enter(mine, path, NULL, failure, sizeof(failure)));
+    CHECK(!strcmp(wake_world()->definition.title, "W1") && wake_world_music());
+    CHECK(wake_world_leave() && clean());
+    // A damaged or refused one stays in the list, to be deleted, and says why.
+    WakeWorld *broken = wake_worlds_find(&w, "made/broken");
+    CHECK(broken && broken->offered && broken->refusal[0] && strstr(broken->description, "DELETE"));
+    CHECK(tiny && !tiny->refusal[0] && wake_worlds_path(&w, tiny, path, sizeof(path)));
+    CHECK(!wake_world_enter(tiny, path, NULL, failure, sizeof(failure)));
+    CHECK(strstr(failure, "TINY: life: routes") && tiny->offered && clean());
+    wake_worlds_made(&w, folder);
+    tiny = wake_worlds_find(&w, "made/tiny");
+    CHECK(tiny && strstr(tiny->refusal, "routes") && strstr(tiny->description, "DELETE"));
+    // As many as the folder keeps.
+    for (int i = 0; i < BOAT_MADE_WORLDS - 4; ++i) {
+        snprintf(name, sizeof(name), "N%02d", i);
+        CHECK(copy(folder, "a", name));
+    }
+    wake_worlds_made(&w, folder);
+    CHECK(w.count == WAKE_WORLDS + BOAT_MADE_WORLDS && wake_worlds_find(&w, "made/n59"));
+    wake_worlds_made(&w, "/nonexistent");
+    CHECK(w.count == WAKE_WORLDS);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = { TEST_CASE(parsing), TEST_CASE(bad_lines),
         TEST_CASE(conflicts), TEST_CASE(packs_are_checked), TEST_CASE(modes), TEST_CASE(reenter),
         TEST_CASE(switching), TEST_CASE(refused_leave), TEST_CASE(failed_load),
-        TEST_CASE(named_file), TEST_CASE(music_package) };
+        TEST_CASE(named_file), TEST_CASE(music_package), TEST_CASE(made_worlds) };
     if (argc < 2)
         return 2;
     snprintf(fixtures, sizeof(fixtures), "%s/", argv[1]);

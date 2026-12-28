@@ -20,6 +20,11 @@ add_library(proteus_work_save STATIC boat_work_save.c boat_work_save.h
 target_link_libraries(proteus_work_save PUBLIC proteus_work_session proteus_file)
 target_compile_options(proteus_work_save PRIVATE ${PROTEUS_WARNINGS})
 
+# The folder of the worlds the player has made: listing, naming and deleting their packs.
+add_library(proteus_made_worlds STATIC boat_made_worlds.c boat_made_worlds.h)
+target_link_libraries(proteus_made_worlds PUBLIC proteus_file)
+target_compile_options(proteus_made_worlds PRIVATE ${PROTEUS_WARNINGS})
+
 # Single-player session orchestration and replay persistence.
 add_library(proteus_boat_session STATIC boat_replay.c boat_session.c boat_radio_log.c boat_radio_log.h)
 target_link_libraries(proteus_boat_session PUBLIC proteus_scene proteus_file)

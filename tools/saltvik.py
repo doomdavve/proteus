@@ -1,10 +1,8 @@
 """Lofoten fishing village details. All geometry stays on the planned parcels and docks."""
 import math
-import random
 
 import archipelago_fleet as fleet
-import archipelago_voyages as V
-from archipelago_settlements import BERTH_CAP, DECK, DECK_HALF, rear_node
+from archipelago_settlements import BOATS, DECK, DECK_HALF, Colour, Point
 
 WHITE = (255, 249, 218)
 PINE = (187, 142, 90)
@@ -12,34 +10,6 @@ TAR = (81, 57, 46)
 SLATE = (64, 69, 77)
 RED = (222, 52, 37)
 OCHRE = (251, 166, 49)
-
-
-def hillside(planner, plan):
-    """Regroup the homes after the shared planner has placed all other sites."""
-    for house in plan.houses:
-        planner.obstacles.remove((house['rect'], 'house'))
-    plan.houses.clear()
-    plan.paths.clear()
-    shore = plan.notes['shore']
-    rng = random.Random(1)
-    # Offsets from the shore towards each group of houses. Leave gaps between the groups
-    # and turn more gables seaward on the shelf above the wharves.
-    groups = [(-17, -27, 6), (-26, 34, 8), (-46, -94, 7), (-59, -33, 5),
-              (-53, 89, 8), (-90, 21, 9), (-90, -69, 6), (-113, 81, 7)]
-    for dx, dz, count in groups:
-        centre = plan.centre[0] + dx, plan.centre[1] + dz
-        planner.houses(plan, shore, centre, count, rng, radius=48, spacing=4.2,
-                       size=((8.0, 15.5), (6.6, 10.2)), parallel=.44,
-                       colours=[WHITE, WHITE, RED, (176, 44, 35), OCHRE, (119, 164, 170)])
-    # Run a lane behind the two wharves and grow spurs from its bends.
-    north, south = (rear_node(row) for row in plan.rows)
-    lane = [north, (-36.4, 45), (-31.5, 35), (-33, 15), (-31.5, 2), (-34, -9),
-            (-34, -24), (-41, -49), (-47, -58), (-52, -71), (-62, -79), south]
-    for a, b in zip(lane, lane[1:]):
-        assert planner.segment_clear(a, b, shore, width=1.8), ('blocked Saltvik lane', a, b)
-        plan.paths.append((a, b))
-    planner.footways(plan, shore, lane, width=1.8)
-    assert not plan.notes['unconnected_doors'], 'unconnected Saltvik door'
 
 
 def home(w, house, n):
@@ -205,6 +175,14 @@ def dock(w, start, end, wharf, finger=True):
                 rack(w, length - 3)
 
 
+def draw(w, plan):
+    """The homes and cabins of the village."""
+    for things, make in ((plan.houses, home), (plan.sheds, cabin)):
+        for n, it in enumerate(things):
+            with w.framed(w, it['x'], it['z'], it['angle']):
+                make(w, it, n)
+
+
 def fisher_home(plan):
     """First closed cabin at the end opposite the working rack, beside the landing."""
     row = next(r for r in plan.rows if len(r['sheds']) == 5)
@@ -218,61 +196,23 @@ def fishing_berth(plan):
     wharves = [row['wharf'] for row in plan.rows]
     tip, root = min((d for d in plan.docks if d not in wharves), key=lambda d: d[0][1])
     heading = math.atan2(root[1] - tip[1], root[0] - tip[0])
-    dx, dz = V.right(heading)
+    dx, dz = math.cos(heading), math.sin(heading)
     ties = [(tip[0] + k * dz, tip[1] - k * dx) for k in (-1.55, 1.55)]
     return dict(id='saltvik_landing', site=plan.name, recipe='SKIFF', free=True,
                 x=tip[0] - 2.6 * dx, z=tip[1] - 2.6 * dz, heading=heading, ties=ties,
                 deck=DECK, hull=OCHRE, trim=WHITE, mooring='PONTOON')
 
 
-def fishing_run(plan, routes, berths, voyage, services, period, runs):
-    """Add one local resident after the travelling fleet has chosen its routes and phases."""
-    assert len(berths) < BERTH_CAP
-    assert len(services) < min(fleet.MAX_SERVICES, fleet.MAX_VESSELS, fleet.MAX_ACTORS)
+def fishing_round(settlement, plan, planner):
+    """(berth, fleet.Round) of the one local resident, which comes after the travelling fleet has chosen its
+    routes and times. The native code checks it against the shore, the hulls and the fleet."""
     berth = fishing_berth(plan)
-    radius, speed = 22, 3
-    out = V.arc_start((berth['x'], berth['z']), berth['heading'], radius, -math.pi, speed)
-    out.dwell = 14
-    back = V.arc_start(out.p1, out.h1, radius, -math.pi, speed)
-    home = next(site for site in voyage['sites'] if site.name == plan.name)
-    boat = fleet.Craft('fisher', 'saltvik_fishing', 'saltvik_skiff', berth['recipe'],
-                       berth['id'], [out, back], home, ground=out.p1, look=(OCHRE, PINE, WHITE))
-    repeat = 120 * V.TICKS
-    assert period % repeat == 0
-    service = V.Service(boat.id, boat.vessel, boat.berth, 'resident', boat.pieces,
-                        48 * V.TICKS, repeat, runs * (period // repeat))
-    assert service.start + service.timed.total <= repeat
-
     # The coarse corridors constrain fixed obstacles. Check the occupied berth
     # like a dock. The skiff can cross those corridors while out on its trip.
-    dx, dz = V.fwd(out.h0)
-    keel = [(berth['x'] + k * dx, berth['z'] + k * dz) for k in (-2.25, 2.25)]
-    assert not routes.blocked([keel]), boat.berth
-
-    # Check the final shore and every static and resting hull, including the two
-    # craft alongside the finger. Sample more tightly than the open-sea sweeps.
-    harbour = voyage['harbour']
-    for (x, z), h in V.sample_pieces(boat.pieces, .2):
-        block = harbour.blocker(x, z, h, boat.recipe)
-        assert not block, (boat.id, x, z, block)
-
-    # Every old service repeats on PERIOD. Include resident hulls at rest and visitor
-    # stops, so this also checks the old fleet passing the new occupied berth.
-    assert all(s.start + s.timed.total <= period for s in services)
-    least = (math.inf, None, None)
-    for tick in range(period):
-        here = service.hull(tick)
-        underway = service.start <= tick % repeat < service.start + service.timed.total
-        for other in services:
-            there = other.hull(tick)
-            if there is not None:
-                distance = math.dist(here, there)
-                # Even when moored, keep more than both hull radii combined.
-                assert distance > 20, (tick, other.id, distance)
-                if underway and distance < least[0]:
-                    least = distance, other.id, service.id
-    assert least[0] >= fleet.MIN_SEPARATION_M, least
-    berths.append(berth)
-    voyage['crafts'].append(boat)
-    services.append(service)
-    return least
+    x, z, heading = berth['x'], berth['z'], berth['heading']
+    keel = [(x + k * math.sin(heading), z - k * math.cos(heading)) for k in (-2.25, 2.25)]
+    assert not planner.blocked([keel]), berth['id']
+    look = fleet.Look(list(BOATS).index(berth['recipe']), *(Colour(*rgb) for rgb in (OCHRE, PINE, WHITE)))
+    return berth, fleet.Round(
+        b'saltvik_fishing', b'saltvik_skiff', settlement, fleet.Stand(Point(x, z), heading), 22, 3,
+        14 * fleet.TICKS, 48 * fleet.TICKS, 120 * fleet.TICKS, look)

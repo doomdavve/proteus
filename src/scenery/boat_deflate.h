@@ -8,4 +8,8 @@
 // input or allocation failure.
 unsigned char *boat_deflate(const void *data, size_t data_size, size_t *out_size);
 
+// The same at another LEVEL, 0 to 8. A world's mesh takes 0.14 s at level 2 and 2.8 s at level 8,
+// which also packs it worse.
+unsigned char *boat_deflate_level(const void *data, size_t data_size, int level, size_t *out_size);
+
 #endif

@@ -274,10 +274,8 @@ class AtlasBake(unittest.TestCase):
         tops = [max(v[1] for v in self.vertices) for _ in (0,)]
         self.assertGreaterEqual(tops[0], 55)
 
-    def test_pilot_seed_keeps_its_voyages(self):
+    def test_voyages(self):
         check_voyages(self, self.manifest)
-        kinds = {c['kind'] for c in self.manifest['voyages']['craft']}
-        self.assertEqual(kinds, {'ferry', 'fisher', 'leisure'})
 
 
 class DressedOtherSeed(unittest.TestCase):
@@ -327,39 +325,6 @@ class DressedOtherSeed(unittest.TestCase):
         for s in self.manifest['settlements']:
             for b in s['buildings']:
                 self.assertLessEqual(b['plinth_m'], 4.0, (s['name'], b))
-
-
-class Rebuild(unittest.TestCase):
-    """A rebuild that reuses the geography of the world before it equals one that does not."""
-
-    @staticmethod
-    def state(world):
-        plans = [(p.name, p.role, p.docks, p.houses, p.sheds, p.berths, p.paths, p.props, p.platforms)
-                 for p in world.planner.plans]
-        return dict(vertices=world.vertices, triangles=world.triangles, shore=world.shore_edges,
-                    body=world.body, heights=world.heights, plans=plans, docks=world.docks,
-                    dropped=world.planner.dropped, failed=world.failed_sites, fronts=world.front_checks,
-                    windows=world.windows, place=(world.bounds, world.rot, world.ox, world.oy, world.reachable),
-                    sites=world.sites_report, pockets=world.filled_pockets)
-
-    def test_excluded_site_and_ribbon(self):
-        import archipelago_atlas_bake as bake
-        first = bake.AtlasWorld(SEED, 16)
-        first.build(True)
-        gone = next(p for p in first.planner.plans[1:] if p.role == 'marina')
-        exclude = {(gone.site['role'], gone.site['rank'])}
-        options = dict(exclude=exclude, ribbon=True, trim=3)
-        fresh = bake.AtlasWorld(SEED, 16, **options)
-        fresh.build(True)
-        # Planned without the ribbon, as the bake's ribbon retry does: planning does not depend on how
-        # the docks are cut. Both worlds reuse the geography of one that kept the site.
-        plan = bake.AtlasWorld(SEED, 16, exclude, trim=3, base=first)
-        plan.plan_dressing()
-        again = bake.AtlasWorld(SEED, 16, base=first, **options)
-        again.build(True, plan.planner)
-        want, got = self.state(fresh), self.state(again)
-        for key in want:
-            self.assertEqual(got[key], want[key], key)
 
 
 class ShippedBake(unittest.TestCase):

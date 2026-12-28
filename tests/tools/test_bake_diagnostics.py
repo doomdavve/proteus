@@ -95,7 +95,7 @@ class Failure(unittest.TestCase):
                 (staging / 'water.h').write_text('partial')
                 with bake_tool.DIAG.stage('meshing'):
                     clock.tick(7)
-                    raise bake_tool.MeshProblem('water not manifold', (1.0, 2.0))
+                    raise bake_tool.BakeFailure('water not manifold')
             return run
         with self.assertRaises(SystemExit) as caught:
             self.run_bake(stub)

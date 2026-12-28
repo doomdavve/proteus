@@ -371,7 +371,19 @@ routes with [plain_navigation.py](../tests/tools/plain_navigation.py).
 [water mesh](PROCEDURAL_WORLD.md#water-mesh) and checks its area, shore, bodies and point queries.
 `archipelago_exact` compares the same code with plain Python definitions. `site_ground` (`quick`) checks the
 [settlement geometry](PROCEDURAL_WORLD.md#water-mesh) on a straight coast, and `archipelago_sites` compares it
-with plain definitions on a rough one. `land_map` (`quick`) checks heights on the finished land. In the
+with plain definitions on a rough one. `settle` settles two generated coasts and checks that
+buildings stand dry, hulls float at a dock, nothing overlaps, routes stay free, and that the same seed gives the same
+plan. `world_lay` lays a generated coast natively from bare terrain to finished mesh and checks the docks, boats, buildings,
+windows and start, that a harbour out of reach and boathouses over the face limit are given up, that a layout
+drawn by its caller gives the same mesh, and that bad starts and layouts are refused.
+`world_traffic` plans the traffic of a generated coast and checks that every craft keeps to the player's water, calls at its
+berths, gets home and stays clear of the others, that craft without a berth or a way are left out with the reason, and
+that a round handed in is refused when it touches something. `archipelago_fleet` (`quick`) checks the scene text and
+manifest records made from such a result.
+`world_make` makes a whole world natively after its first one is refused, writes its pack and loads it as the game does. It
+also checks the progress, stopping, the open sea at the map's edge and that the same world gives the same bytes. In the
+worldgen lane `lofoten_bake` compares such a pack with the Python bake of the same seed, record by record.
+`boulders` (`quick`) checks where rocks lie on a made-up shore and their faces. `land_map` (`quick`) checks heights on the finished land. In the
 worldgen lane `atlas_terrain` bakes the terrain of seed 5, once with a 16 m shore and once with
 [a recipe](../tests/tools/mixed_recipe.json) that uses every terrain option, and requires the same heights, faces,
 colours and ground table, bit for bit, from the plain definitions in
@@ -726,7 +738,13 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
   CTest, `--load PACK`, `--load-once PACK`, `--work PACK UNITS`, `--compiled-work scenery.bin`,
   `--compare PACK [scenery.bin]` (against a `PROTEUS_ARCHIPELAGO_BAKE_DIR` build) and
   `--image PACK OUT.png`.
-- `wake_worlds.<case>` (registry, entering, ten re-entries, A/B switching, refused leave),
+- `boat_made_worlds` (quick) checks the folder of the player's worlds in the build tree: names, listing, adding,
+  renaming, deleting, a full folder and suggested names. `boat_title_settings` renames and deletes one through the title,
+  by scripted keys and by touch. It also goes through NEW WORLD with a stand-in for the work: typing, a taken name,
+  giving up, staying in the title and a seed without a world.
+- `world_job` (slow) makes a world on the title's thread while the test makes the same one, compares their bytes, stops two others,
+  and runs the film of it on given seconds with a canvas that only counts.
+- `wake_worlds.<case>` (registry, entering, ten re-entries, A/B switching, refused leave, made worlds),
   `wake_world_title` (the title's launches through the game's session function) and `wake_world_cli`
   (options and refusals) use the same fixture packs and the CPU renderer. `world_registry` tests
   `tools/world_registry.py`.

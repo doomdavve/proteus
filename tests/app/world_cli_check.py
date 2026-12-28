@@ -3,6 +3,7 @@
 the game beside its own assets directory, and (--title) the title's repeated launches. Every run uses
 the CPU renderer and needs no display."""
 import argparse
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -30,6 +31,10 @@ class Game:
         self.directory = directory
         directory.mkdir()
         self.game = directory / game.name
+        # The player's own data stays out of it; MADE is where each platform looks below home.
+        self.home = directory / "home"
+        self.environment = {**os.environ, **dict.fromkeys(
+            ("HOME", "XDG_DATA_HOME", "LOCALAPPDATA"), str(self.home))}
         shutil.copy2(game, self.game)
         worlds(directory / "assets", fixtures, registry)
         for entry in (game.parent / "assets").iterdir():
@@ -38,7 +43,8 @@ class Game:
 
     def run(self, *arguments, code=0, find=(), without=()):
         result = subprocess.run([self.game, "--no-audio", *map(str, arguments)], timeout=60,
-                                cwd=self.directory, capture_output=True, text=True)
+                                cwd=self.directory, capture_output=True, text=True,
+                                env=self.environment)
         text = result.stdout + result.stderr
         assert result.returncode == code, (arguments, result.returncode, text)
         for part in find:
@@ -90,6 +96,22 @@ def command_line(game):
     game.run("--serve", "--world", "a", code=2, without=("Generated",))
 
 
+def made_worlds(game):
+    """WB7: worlds in the player's folder, which each platform keeps at its own place below home."""
+    for data in ("Library/Application Support/Proteus", "proteus", "Proteus"):
+        folder = game.home / data / "worlds"
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(game.directory / "assets/worlds/a.pack", folder / "stora-vik.pack")
+        (folder / "broken.pack").write_bytes(b"?")
+    made = game.shot("--world", "made/stora-vik",
+                     find=("Generated world made/stora-vik: seed 24",))
+    assert made == game.shot("--world", "a")
+    game.shot("--title-start", "made/stora-vik", find=("Generated world made/stora-vik",))
+    game.run("--world", "made/broken", code=1, find=("BROKEN: file: size",))
+    game.run("--world", "made/../a", code=1, find=("No world called",))
+    game.run("--title-start", "made/gone", code=1, find=("unknown place made/gone",))
+
+
 def refusals(game):
     for option, value in (("--world", "a"), ("--world-pack", "assets/worlds/a.pack")):
         for modes, text in (
@@ -138,7 +160,9 @@ def main():
             worlds(directory / "worlds", fixtures)
             subprocess.run([args.title.resolve(), directory / "worlds"], check=True, timeout=200)
         else:
-            command_line(Game(directory / "first", game, fixtures=fixtures))
+            first = Game(directory / "first", game, fixtures=fixtures)
+            command_line(first)
+            made_worlds(first)
             refusals(Game(directory / "second", game, fixtures=fixtures))
             without_registry(Game(directory / "third", game, fixtures=fixtures))
             # The registry ID alone cannot enable Saltvik tools.

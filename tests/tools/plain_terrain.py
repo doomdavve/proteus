@@ -22,13 +22,17 @@ import archipelago_atlas_bake as bake  # noqa: E402
 import coast_atlas  # noqa: E402
 import water_mesh  # noqa: E402
 import world_recipe  # noqa: E402
-from archipelago_settlements import smoothstep  # noqa: E402
 
 CELL = bake.CELL
 COARSE_CLEAR = 56       # a 32 m open-water cell needs this much room all round
 SHORE_SLOPE = 0.85      # rise per metre inland where no cliff says otherwise
 TOE_M = 10.0            # the shore strip that stays as it was
 DIAGONAL = math.sqrt(2.0)
+
+
+def smoothstep(t):
+    t = max(0.0, min(1.0, t))
+    return t * t * (3 - 2 * t)
 
 
 def shore_cells(elev, size):
@@ -185,6 +189,16 @@ def shore_color(recipe, y, inland_m, noise=None):
 
 class PlainWorld(bake.AtlasWorld):
     """An atlas world whose heights, mesh, colours and ground table are worked out here."""
+
+    def vnoise(self, tag, x, y):
+        """Smooth value noise in 0..1 on an integer lattice (x, y in lattice units)."""
+        ix, iy = math.floor(x), math.floor(y)
+        tx, ty = x - ix, y - iy
+        tx, ty = tx * tx * (3 - 2 * tx), ty * ty * (3 - 2 * ty)
+        def h(i, j):
+            return (coast_atlas.hash32(self.seed * 977 + tag, i & 0xFFFFF, j & 0xFFFFF) & 0xFFFF) / 65535.0
+        return ((h(ix, iy) * (1 - tx) + h(ix + 1, iy) * tx) * (1 - ty)
+                + (h(ix, iy + 1) * (1 - tx) + h(ix + 1, iy + 1) * tx) * ty)
 
     def __init__(self, *args, **options):
         super().__init__(*args, **options)

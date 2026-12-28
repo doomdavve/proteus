@@ -17,7 +17,7 @@
         }                                                                                          \
     } while (0)
 
-enum { LOFOTEN_VERTICES = 392631 };
+enum { LOFOTEN_VERTICES = 390624 };
 
 static TerrainMeshScratch work;
 static TerrainPatch patch = { .seed = { 1, 22 }, .mountain = { 1472, 592, 400, 590 } };

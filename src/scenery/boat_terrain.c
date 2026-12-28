@@ -28,7 +28,7 @@ static bool read_sidecar(
 {
     // A re-sealed v1 sidecar must not be able to target the already baked range.
     static const char original[]
-        = "aa13ddafd15f0ad727bb4246ecc86cd8bc1f7648a4a7cc9e624135738cc2fdae";
+        = "5e62d47f5aca236af7de3c9e2699a1260597d48d508dbc1353aa2d41c2d89a59";
     if (!path || !identity || !identity->seed_set || identity->seed != 22
         || memcmp(identity->content_sha256, original, 64))
         return false;
@@ -96,9 +96,9 @@ bool boat_terrain_range_load(
 {
     // TRP2 describes one fixed crop. Pin its complete payload so even a re-sealed
     // sidecar cannot turn a protected shoreline or shelf into writable terrain.
-    static const unsigned char expected[32] = { 0xee, 0x32, 0xd3, 0xda, 0x01, 0x62, 0x44, 0xba,
-        0x7a, 0xce, 0x13, 0x15, 0x50, 0x65, 0xb7, 0x98, 0x28, 0x78, 0x13, 0xe5, 0x95, 0x75, 0x49,
-        0xc9, 0xd9, 0x25, 0x02, 0xbc, 0x0f, 0xbf, 0xdf, 0x23 };
+    static const unsigned char expected[32] = { 0x67, 0xf4, 0x83, 0x77, 0xa1, 0x37, 0x66, 0x2f,
+        0x72, 0xfe, 0x60, 0xfd, 0x45, 0x35, 0x3a, 0xfb, 0x08, 0x80, 0x68, 0x3d, 0x2d, 0xaa, 0x7a,
+        0xa3, 0xa1, 0xc4, 0xf8, 0x3b, 0x0c, 0x83, 0xe4, 0xb7 };
     if (!out)
         return false;
     unsigned char *bytes = malloc(RANGE_FILE_SIZE);

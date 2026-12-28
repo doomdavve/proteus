@@ -49,3 +49,9 @@ set_tests_properties(boat_radio PROPERTIES LABELS "core;cpu;quick")
 add_test(NAME boat_radio.lofoten COMMAND validate_boat_radio
   ${PROJECT_SOURCE_DIR}/assets/worlds/lofoten/world.pack)
 set_tests_properties(boat_radio.lofoten PROPERTIES LABELS "core;cpu")
+add_executable(validate_boat_made_worlds tests/session/validate_boat_made_worlds.c)
+target_link_libraries(validate_boat_made_worlds PRIVATE proteus_made_worlds)
+target_compile_options(validate_boat_made_worlds PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME boat_made_worlds
+  COMMAND validate_boat_made_worlds ${CMAKE_CURRENT_BINARY_DIR}/made-worlds-tests)
+set_tests_properties(boat_made_worlds PROPERTIES LABELS "cpu;quick")

@@ -74,6 +74,10 @@ BoatRouteVoyageResult boat_route_voyage_trip(BoatRouteHarbour *harbour, const Bo
 
 #define BOAT_ROUTE_VOYAGE_DOCK_SPEED 2.2 // Metres per second in and out of a berth.
 
+// Piece N of a voyage with its time and stay, as below, without checking the whole.
+bool boat_route_voyage_piece(const BoatRoundPiece *pieces, const BoatRouteVoyage *voyage, size_t n,
+    double speed, uint64_t dwell_ticks, BoatRoutePathPiece *out);
+
 // The path of a voyage at SPEED metres per second, slower at the berths and in the turn. It stops
 // for DWELL_TICKS after the turn, or at the end when there is none. False as for
 // boat_route_round_path.

@@ -420,7 +420,7 @@ class NativeTerrain(unittest.TestCase):
         # Exercise the offline adapter on the same input without rebuilding the whole world.
         shipped = world_pack.read_bytes(SHIPPED.read_bytes())
         self.assertEqual(shipped['sha256'],
-                         'bee80fd280113c95f63e201dc2bc7cbb2929c45d9efff027fda1cd863caa77b9')
+                         '90ee7be03b66b29cc654553a74d0876612c06cc8a199f87e77fcdc1254069fa5')
         scenery, ground = native.bake_range(world, control['scenery'], (188, 188, control['ground']))
         check_inner_land(self, world_pack.decode_scenery(scenery), shipped['mesh'])
         check_inner_ground(self, ground, shipped['ground'])
@@ -477,6 +477,15 @@ class NativeTerrain(unittest.TestCase):
                 self.assertGreater(min(world.elev[first:first + 7]), 0)
 
 
+def take_limits(pack, other):
+    """Give the route pieces of PACK the acceleration limits of OTHER where only their rounding differs.
+
+    The stored packs are older than the native traffic, and one of their limits is a last bit off."""
+    for a, b in zip(pack['route_pieces'], other['route_pieces']):
+        if math.isclose(a['max_acceleration'], b['max_acceleration'], rel_tol=1e-15):
+            a['max_acceleration'] = b['max_acceleration']
+
+
 class BakeCase(unittest.TestCase):
     """Run the authoring commands, including dressing, route planning and packaging."""
 
@@ -497,9 +506,10 @@ class BakeCase(unittest.TestCase):
         actual, expected = generated.read_bytes(), fixture.read_bytes()
         if actual == expected:
             return
-        # A different zlib can encode the same raw mesh differently. Recompress
+        # One limit of a route is rounded differently now (take_limits), and a different zlib can encode the same raw mesh differently. Recompress
         # only the fixture's SCEN, keeping every float bit (including signed zero).
         pack = world_pack.decode(expected)
+        take_limits(pack, world_pack.decode(actual))
         scenery = pack['scenery']
         header = map_pack.HEADER.unpack_from(scenery)
         payload = zlib.decompress(scenery[map_pack.HEADER.size:], -15)
@@ -659,7 +669,7 @@ class LofotenBake(BakeCase):
         vectors = re.findall(r'\{ ([-.\d]+)f, ([-.\d]+)f, ([-.\d]+)f \}', header)
         *walk, window = [tuple(map(float, v)) for v in vectors]
         berth = saltvik.fishing_berth(site)
-        c, s = saltvik.V.right(berth['heading'])
+        c, s = math.cos(berth['heading']), math.sin(berth['heading'])
 
         def local(point):
             x, y, z = point
@@ -685,7 +695,8 @@ class LofotenBake(BakeCase):
         with patch.object(world, 'quad', face):
             saltvik.dock(world, *finger, None)
             saltvik.dock(world, *row['wharf'], row)
-            world.draw_shed(site, site.sheds.index(home), home)
+            with world.framed(world, home['x'], home['z'], home['angle']):
+                saltvik.cabin(world, home, site.sheds.index(home))
 
         self.assertEqual(walk[0], (2.6, 0, .85))
         u, y, v = walk[-1]
@@ -716,9 +727,9 @@ class LofotenBake(BakeCase):
         recipe = world_recipe.load(RECIPES / 'lofoten.json')
         world = bake.AtlasWorld(22, 8, recipe=recipe)
         native.atlas_fields(world, mesh=True)
-        world.plan_dressing()
-        world.terrain()               # before anything is drawn, as in a bake
-        planner = world.planner
+        planner = world.lay().planner
+        built = [r for p in planner.plans for r in [it['rect'] for it in p.houses + p.sheds + p.platforms]
+                 + [settle.dock_rect(*d) for d in p.docks]]
         site = next(p for p in planner.plans if world.is_saltvik(p))
         self.assertEqual([len(r['sheds']) for r in site.rows], [6, 5])
         self.assertEqual(sum(s['open_bay'] for s in site.sheds), 4)
@@ -728,8 +739,8 @@ class LofotenBake(BakeCase):
         for a, b in site.paths:
             strip = settle.make_rect((a[0]+b[0])/2, (a[1]+b[1])/2, math.dist(a, b), 1.8,
                                      math.atan2(b[1]-a[1], b[0]-a[0]))
-            for rect, tag in planner.obstacles:
-                self.assertFalse(settle.rect_overlap(strip, rect), (a, b, tag))
+            for rect in built:
+                self.assertFalse(settle.rect_overlap(strip, rect), (a, b, rect))
 
         # Drawn sea fills the water cut below each open dock, the homestead's too, and no other.
         # The pack loader checks that it is flat, clear of navigation water and below a deck.
@@ -737,7 +748,7 @@ class LofotenBake(BakeCase):
         self.assertEqual(set(docks), {*site.docks, lofoten_homestead.JETTY})
         reached = set()
         for triangle in world.deck_sea():
-            hits = {d for d in docks if all(settle.point_in_rect(planner.dock_rect(*d), -x, z, .02)
+            hits = {d for d in docks if all(settle.point_in_rect(settle.dock_rect(*d), -x, z, .02)
                                             for x, _, z in triangle)}
             self.assertTrue(hits, triangle)
             reached |= hits
@@ -746,11 +757,12 @@ class LofotenBake(BakeCase):
         # Piles, braces and racks must stay inside the existing rectangular water cuts.
         for dock in site.docks:
             row = next((r for r in site.rows if r['wharf'] == dock), None)
-            start = len(world.vertices)
-            saltvik.dock(world, *dock, row)
-            cut = planner.dock_rect(*dock)
-            for x, _, z in world.vertices[start:]:
-                self.assertTrue(settle.point_in_rect(cut, -x, z, .0001), (dock, -x, z))
+            drawn = []
+            with patch.object(world.laid, 'add', lambda points, colour: drawn.extend(points)):
+                saltvik.dock(world, *dock, row)
+            cut = settle.dock_rect(*dock)
+            for x, _, z in drawn:
+                self.assertTrue(settle.point_in_rect(cut, x, z, .0001), (dock, x, z))
 
     def test_other_seed(self):
         # A range is recipe data: the same helper raises it on another coast, with no rebuild.
@@ -786,6 +798,33 @@ class LofotenBake(BakeCase):
         points, words = world['mesh']['vertices'], world['mesh']['triangles']
         water = {i for n in range(3) for i in words[n:world['mesh']['water'] * 4:4]}
         self.assertEqual({points[3 * i + 1] for i in water}, {0})
+        self.check_native_world(world)
+
+    def check_native_world(self, world):
+        # The program that makes worlds without Python gives the same one.
+        subprocess.run([os.environ['PROTEUS_WORLD_MAKE'], '--quiet', '--output', self.root, str(world['seed'])],
+                       check=True, stdout=subprocess.DEVNULL)
+        made = world_pack.read_bytes((self.root / f'{world["seed"]}.pack').read_bytes())
+        self.assertEqual(made.keys(), world.keys())
+        for key in made.keys() - {'sha256', 'scenery'}:     # those differ with the compressor
+            self.assert_close(made[key], world[key], key)
+
+    def assert_close(self, a, b, where):
+        # Python writes some positions with nine digits, which can round to the next 32-bit float.
+        if a == b:
+            return
+        self.assertEqual(type(a), type(b), where)
+        if isinstance(a, float):
+            self.assertLessEqual(abs(a - b), 1.2e-7 * abs(a), where)
+        elif isinstance(a, dict):
+            self.assertEqual(a.keys(), b.keys(), where)
+            for key in a:
+                self.assert_close(a[key], b[key], f'{where}.{key}')
+        else:
+            self.assertIsInstance(a, (list, tuple), where)
+            self.assertEqual(len(a), len(b), where)
+            for n, pair in enumerate(zip(a, b)):
+                self.assert_close(*pair, f'{where}[{n}]')
 
     def test_preview_base(self):
         self.check_pack(self.generate('lofoten.json', '--legacy-terrain'), BASE)
@@ -795,11 +834,13 @@ class LofotenBake(BakeCase):
         self.check_replay(trial, 'lofoten-native.json', native.sidecar)
 
     def check_replay(self, trial, recipe, export):
-        compare_terrain.compare_records(world_pack.decode(BASE.read_bytes()),
-                                        world_pack.decode(trial.read_bytes()))
+        base, baked = (world_pack.decode(p.read_bytes()) for p in (BASE, trial))
+        take_limits(baked, base)
+        compare_terrain.compare_records(base, baked)
         # Replay needs the original pack digest, even when local compression differs.
         control = self.root / 'world.pack'
         shutil.copyfile(BASE, control)
+        trial.write_bytes(world_pack.encode(baked))
         for directory in (control.parent, trial.parent):
             shutil.copy(BASE.with_name('water_atlas.bin'), directory)
         world = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / recipe))
