@@ -134,8 +134,17 @@ static int compare(
     GpuSdlRenderTarget target
         = { .color_tex = p->target, .width = POINTS, .height = POINTS, .detail_scale = 1 };
     GpuSdlSceneStats stats = { 0 };
-    gpu_sdl_scene_draw_water(p->scene, pass, cmd, &frame, &target, view, identity, identity,
-        identity, false, false, false, false, false, false, false, true, &stats);
+    GpuSdlScenePasses passes = {
+        .cmd = cmd,
+        .frame = &frame,
+        .target = &target,
+        .vp = view,
+        .refl_vp = identity,
+        .near_light_vp = identity,
+        .far_light_vp = identity,
+        .near_water = p->scene->water_mesh,
+    };
+    gpu_sdl_scene_draw_water(p->scene, pass, &passes, &stats);
     SDL_EndGPURenderPass(pass);
     SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
     CHECK(copy);

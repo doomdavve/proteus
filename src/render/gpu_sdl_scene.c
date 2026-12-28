@@ -891,49 +891,51 @@ bool gpu_sdl_scene_set_roof_texture(GpuSdlScene *scene, const BoatImage *image)
     return scene->roof_tex != NULL;
 }
 
-bool gpu_sdl_scene_render_target(GpuSdlScene *scene, const WaterfrontSceneFrame *frame,
-    const Mesh3D *water_mesh, const GpuSdlRenderTarget *target, GpuSdlSceneStats *out_stats)
+static void setup_scene_views(const GpuSdlScene *scene, GpuSdlScenePasses *passes)
 {
-    GpuSdlSceneStats stats = { 0 };
-    if (!scene || !scene->device || !scene->device->frame_cmd || !frame || !target
-        || !target->color_tex || !target->depth_tex || target->width <= 0 || target->height <= 0) {
-        return false;
-    }
-    GpuSdlDevice *dev = scene->device;
-    SDL_GPUCommandBuffer *cmd = dev->frame_cmd;
-    float aspect = (float)target->width / (float)target->height;
-    BoatMat4 vp = gpu_sdl_mat4_view_projection(frame->camera, aspect);
+    const WaterfrontSceneFrame *frame = passes->frame;
+    const GpuSdlRenderTarget *target = passes->target;
+    passes->aspect = (float)target->width / (float)target->height;
+    passes->vp = gpu_sdl_mat4_view_projection(frame->camera, passes->aspect);
 
-    bool shadows_active = scene->shadows_enabled && scene->near_shadow_tex != NULL
+    passes->shadows_active = scene->shadows_enabled && scene->near_shadow_tex != NULL
         && scene->shadow_cull_back_pipeline != NULL && scene->shadow_cull_none_pipeline != NULL;
-    bool far_shadows_active
-        = shadows_active && frame->player_active && scene->far_shadow_tex != NULL;
-    bool reflections_active = scene->reflections_enabled && scene->reflection_color_tex != NULL
+    passes->far_shadows_active
+        = passes->shadows_active && frame->player_active && scene->far_shadow_tex != NULL;
+    passes->reflections_active = scene->reflections_enabled && scene->reflection_color_tex != NULL
         && scene->reflection_depth_tex != NULL;
-    bool scene_depth_active = scene->scene_depth_enabled && target->scene_depth_tex != NULL;
-    bool nordic_active = scene->nordic_enabled && frame->player_active
+    passes->scene_depth_active = scene->scene_depth_enabled && target->scene_depth_tex != NULL;
+    passes->nordic_active = scene->nordic_enabled && frame->player_active
         && (scene->custom_nordic_tex != NULL || scene->default_nordic_tex != NULL);
 
     BoatVec3 light_dir = waterfront_lighting_light_direction(&frame->lighting);
-    BoatMat4 near_light_vp = boat_mat4_identity();
-    BoatMat4 far_light_vp = boat_mat4_identity();
-    if (shadows_active) {
+    passes->near_light_vp = boat_mat4_identity();
+    passes->far_light_vp = boat_mat4_identity();
+    if (passes->shadows_active) {
         float near_cov = frame->player_active ? 96.0f : 500.0f;
-        near_light_vp = gpu_sdl_shadow_view_projection(
+        passes->near_light_vp = gpu_sdl_shadow_view_projection(
             frame->camera.target, light_dir, near_cov, GPU_SDL_SHADOW_MAP_SIZE, 600.0f);
-        if (far_shadows_active) {
-            far_light_vp = gpu_sdl_shadow_view_projection(frame->camera.target, light_dir,
+        if (passes->far_shadows_active) {
+            passes->far_light_vp = gpu_sdl_shadow_view_projection(frame->camera.target, light_dir,
                 GPU_SDL_FAR_SHADOW_COVERAGE, GPU_SDL_FAR_SHADOW_MAP_SIZE, 1000.0f);
         }
     }
 
-    View3D refl_cam = gpu_sdl_reflection_camera(frame->camera);
-    BoatMat4 refl_vp = reflections_active ? gpu_sdl_mat4_view_projection(refl_cam, aspect)
-                                          : boat_mat4_identity();
+    passes->refl_cam = gpu_sdl_reflection_camera(frame->camera);
+    passes->refl_vp = passes->reflections_active
+        ? gpu_sdl_mat4_view_projection(passes->refl_cam, passes->aspect)
+        : boat_mat4_identity();
+}
 
+// Upload all dynamic data in a single copy pass before recording any draws.
+static bool upload_scene(GpuSdlScene *scene, GpuSdlScenePasses *passes, const Mesh3D *water_mesh,
+    GpuSdlSceneStats *stats)
+{
+    const WaterfrontSceneFrame *frame = passes->frame;
+    const GpuSdlRenderTarget *target = passes->target;
     if (!gpu_sdl_scene_select_detail(scene, frame,
-            (float)target->height / fmaxf(1.0f, target->detail_scale), refl_cam.vertical_fov,
-            &stats)) {
+            (float)target->height / fmaxf(1.0f, target->detail_scale),
+            passes->refl_cam.vertical_fov, stats)) {
         return false;
     }
 
@@ -941,59 +943,63 @@ bool gpu_sdl_scene_render_target(GpuSdlScene *scene, const WaterfrontSceneFrame 
     gpu_sdl_scene_prepare_lights(scene, frame);
 
     BoatWater water = frame->player_water;
-    bool has_object_wakes
+    passes->has_object_wakes
         = frame->player_active && (water.objects != NULL || water.traffic_objects != NULL);
     if (scene->wake_stamp) {
         BoatVec2 centre = { frame->player.hull.position.x, frame->player.hull.position.z };
         gpu_sdl_wake_stamp_prepare(scene->wake_stamp, centre,
-            has_object_wakes ? water.objects : NULL,
-            has_object_wakes ? water.traffic_objects : NULL, scene->wake_stamp_enabled);
+            passes->has_object_wakes ? water.objects : NULL,
+            passes->has_object_wakes ? water.traffic_objects : NULL, scene->wake_stamp_enabled);
     }
 
-    // Copy Pass 1: upload all dynamic meshes, lightClusters, objectWakeData, wake-stamp quads,
-    // and combined instance buffer BEFORE any render pass begins.
-    uint32_t batch_offsets[SCENE_PHASE_COUNT] = { 0 };
-    if (!gpu_sdl_scene_prepare_and_upload_frame(scene, cmd, frame, water_mesh, vp, refl_vp,
-            near_light_vp, far_light_vp, reflections_active, shadows_active, far_shadows_active,
-            has_object_wakes, target->emissive_hdr, batch_offsets, &stats)) {
+    return gpu_sdl_scene_prepare_and_upload_frame(scene, passes->cmd, frame, water_mesh, passes->vp,
+        passes->refl_vp, passes->near_light_vp, passes->far_light_vp, passes->reflections_active,
+        passes->shadows_active, passes->far_shadows_active, passes->has_object_wakes,
+        target->emissive_hdr, passes->batch_offsets, stats);
+}
+
+static bool render_offscreen_passes(
+    GpuSdlScene *scene, GpuSdlScenePasses *passes, GpuSdlSceneStats *stats)
+{
+    if (!gpu_sdl_scene_advance_water_sim(scene, passes->cmd, passes->frame,
+            passes->has_object_wakes, &passes->history_active, stats)) {
         return false;
     }
 
-    // Offscreen Pass 1 & 2: wake stamp + 60 Hz water history shore mask & ping-pong PDE.
-    bool history_active = false;
-    if (!gpu_sdl_scene_advance_water_sim(
-            scene, cmd, frame, has_object_wakes, &history_active, &stats)) {
-        return false;
-    }
-
-    // Offscreen Pass 3: directional shadow maps (near 1024^2 + far 512^2).
-    if (shadows_active) {
-        if (!gpu_sdl_scene_run_shadow_pass(scene, cmd, scene->near_shadow_tex, near_light_vp,
-                SCENE_PHASE_SHADOW, batch_offsets[SCENE_PHASE_SHADOW], &stats)) {
+    if (passes->shadows_active) {
+        if (!gpu_sdl_scene_run_shadow_pass(scene, passes->cmd, scene->near_shadow_tex,
+                passes->near_light_vp, SCENE_PHASE_SHADOW,
+                passes->batch_offsets[SCENE_PHASE_SHADOW], stats)) {
             return false;
         }
-        if (far_shadows_active) {
-            if (!gpu_sdl_scene_run_shadow_pass(scene, cmd, scene->far_shadow_tex, far_light_vp,
-                    SCENE_PHASE_FAR_SHADOW, batch_offsets[SCENE_PHASE_FAR_SHADOW], &stats)) {
+        if (passes->far_shadows_active) {
+            if (!gpu_sdl_scene_run_shadow_pass(scene, passes->cmd, scene->far_shadow_tex,
+                    passes->far_light_vp, SCENE_PHASE_FAR_SHADOW,
+                    passes->batch_offsets[SCENE_PHASE_FAR_SHADOW], stats)) {
                 return false;
             }
         }
     }
 
-    // Offscreen Pass 4: planar water reflection (160x120 RGBA8 + depth, 20% FOV overscan).
-    if (reflections_active) {
-        if (!gpu_sdl_scene_run_reflection_pass(scene, cmd, frame, &refl_cam, refl_vp, aspect,
-                near_light_vp, far_light_vp, shadows_active, far_shadows_active,
-                batch_offsets[SCENE_PHASE_REFLECTION], &stats)) {
+    if (passes->reflections_active) {
+        if (!gpu_sdl_scene_run_reflection_pass(scene, passes->cmd, passes->frame, &passes->refl_cam,
+                passes->refl_vp, passes->aspect, passes->near_light_vp, passes->far_light_vp,
+                passes->shadows_active, passes->far_shadows_active,
+                passes->batch_offsets[SCENE_PHASE_REFLECTION], stats)) {
             return false;
         }
     }
 
-    CityFrameUniforms main_city_u = gpu_sdl_scene_build_city_frame_uniforms(scene, frame,
-        frame->camera.position, near_light_vp, far_light_vp, shadows_active, far_shadows_active,
-        false, target->emissive_hdr, target->width);
+    return true;
+}
 
-    // Main Render Pass A: sky + opaque pre-water geometry (STOREOP_STORE on BOTH color & depth!).
+// Store both attachments so the water pass can resume after the depth copy.
+static bool render_opaque_pass(GpuSdlScene *scene, const GpuSdlScenePasses *passes,
+    const CityFrameUniforms *city, GpuSdlSceneStats *stats)
+{
+    const WaterfrontSceneFrame *frame = passes->frame;
+    const GpuSdlRenderTarget *target = passes->target;
+    SDL_GPUCommandBuffer *cmd = passes->cmd;
     SDL_GPUColorTargetInfo color_clear = {
         .texture = target->color_tex,
         .clear_color = { 0.0f, 0.0f, 0.0f, 1.0f },
@@ -1008,31 +1014,27 @@ bool gpu_sdl_scene_render_target(GpuSdlScene *scene, const WaterfrontSceneFrame 
         .stencil_load_op = SDL_GPU_LOADOP_DONT_CARE,
         .stencil_store_op = SDL_GPU_STOREOP_DONT_CARE,
     };
-    SDL_GPURenderPass *pass_a = SDL_BeginGPURenderPass(cmd, &color_clear, 1, &depth_clear);
-    if (!pass_a) {
-        gpu_sdl_device_set_error(dev, "begin opaque main render pass");
+    SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(cmd, &color_clear, 1, &depth_clear);
+    if (!pass) {
+        gpu_sdl_device_set_error(scene->device, "begin opaque main render pass");
         return false;
     }
 
-    gpu_sdl_scene_draw_sky(scene, pass_a, cmd, &frame->camera, frame, aspect, target->is_hdr,
-        &stats.draw_calls, &stats.triangles);
-    gpu_sdl_scene_draw_city_batch(scene, pass_a, cmd, &scene->batches[SCENE_PHASE_OPAQUE],
-        batch_offsets[SCENE_PHASE_OPAQUE], vp, &main_city_u, frame, false, target->is_hdr,
-        &stats.draw_calls, &stats.instances, &stats.triangles);
-    SDL_EndGPURenderPass(pass_a);
+    gpu_sdl_scene_draw_sky(scene, pass, cmd, &frame->camera, frame, passes->aspect, target->is_hdr,
+        &stats->draw_calls, &stats->triangles);
+    gpu_sdl_scene_draw_city_batch(scene, pass, cmd, &scene->batches[SCENE_PHASE_OPAQUE],
+        passes->batch_offsets[SCENE_PHASE_OPAQUE], passes->vp, city, frame, false, target->is_hdr,
+        &stats->draw_calls, &stats->instances, &stats->triangles);
+    SDL_EndGPURenderPass(pass);
+    return true;
+}
 
-    // Copy Pass 2: opaque-to-water depth copy (SDL_BlitGPUTexture rejects depth formats).
-    const GpuSdlMesh *flat_water = frame->boating_basin ? scene->basin_water : scene->map_water;
-    bool has_map_water = flat_water && flat_water->index_count > 0;
-    bool has_near_water = water_mesh && water_mesh->triangle_count > 0 && scene->water_mesh
-        && scene->water_mesh->index_count > 0;
-    if (!gpu_sdl_scene_copy_scene_depth(
-            scene, cmd, target, scene_depth_active, has_map_water, has_near_water)) {
-        return false;
-    }
-
-    // Main Render Pass B: resume color + depth (LOADOP_LOAD), draw water, post-water emissives &
-    // life, crane, ghost, props, and overcast overlay.
+static bool render_water_and_overlay_pass(GpuSdlScene *scene, const GpuSdlScenePasses *passes,
+    const CityFrameUniforms *city, GpuSdlSceneStats *stats)
+{
+    const WaterfrontSceneFrame *frame = passes->frame;
+    const GpuSdlRenderTarget *target = passes->target;
+    SDL_GPUCommandBuffer *cmd = passes->cmd;
     SDL_GPUColorTargetInfo color_load = {
         .texture = target->color_tex,
         .load_op = SDL_GPU_LOADOP_LOAD,
@@ -1045,40 +1047,80 @@ bool gpu_sdl_scene_render_target(GpuSdlScene *scene, const WaterfrontSceneFrame 
         .stencil_load_op = SDL_GPU_LOADOP_DONT_CARE,
         .stencil_store_op = SDL_GPU_STOREOP_DONT_CARE,
     };
-    SDL_GPURenderPass *pass_b = SDL_BeginGPURenderPass(cmd, &color_load, 1, &depth_load);
-    if (!pass_b) {
-        gpu_sdl_device_set_error(dev, "begin water/post-water main render pass");
+    SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(cmd, &color_load, 1, &depth_load);
+    if (!pass) {
+        gpu_sdl_device_set_error(scene->device, "begin water/post-water main render pass");
         return false;
     }
 
-    gpu_sdl_scene_draw_water(scene, pass_b, cmd, frame, target, vp, refl_vp, near_light_vp,
-        far_light_vp, shadows_active, far_shadows_active, reflections_active, scene_depth_active,
-        history_active, nordic_active, has_map_water, has_near_water, &stats);
+    gpu_sdl_scene_draw_water(scene, pass, passes, stats);
+    gpu_sdl_scene_draw_city_batch(scene, pass, cmd, &scene->batches[SCENE_PHASE_POST_WATER],
+        passes->batch_offsets[SCENE_PHASE_POST_WATER], passes->vp, city, frame, false,
+        target->is_hdr, &stats->draw_calls, &stats->instances, &stats->triangles);
+    gpu_sdl_scene_draw_overcast(scene, pass, cmd, target->is_hdr, stats);
+    SDL_EndGPURenderPass(pass);
+    return true;
+}
 
-    gpu_sdl_scene_draw_city_batch(scene, pass_b, cmd, &scene->batches[SCENE_PHASE_POST_WATER],
-        batch_offsets[SCENE_PHASE_POST_WATER], vp, &main_city_u, frame, false, target->is_hdr,
-        &stats.draw_calls, &stats.instances, &stats.triangles);
-
-    gpu_sdl_scene_draw_overcast(scene, pass_b, cmd, target->is_hdr, &stats);
-
-    SDL_EndGPURenderPass(pass_b);
-
-    stats.local_lights = scene->light_clusters_active ? (uint32_t)scene->light_clusters->light_count
-                                                      : (uint32_t)scene->fallback_light_count;
-    stats.facade_records = scene->facade_record_count;
-    stats.light_clusters_active = scene->light_clusters_active;
-    stats.far_shadows_active = far_shadows_active;
-    stats.reflections_active = reflections_active;
-    stats.scene_depth_active = scene_depth_active;
-    stats.nordic_active = nordic_active;
-    stats.wake_stamp_float_blending = scene->wake_stamp
+static void finish_scene_stats(
+    const GpuSdlScene *scene, const GpuSdlScenePasses *passes, GpuSdlSceneStats *stats)
+{
+    stats->local_lights = scene->light_clusters_active
+        ? (uint32_t)scene->light_clusters->light_count
+        : (uint32_t)scene->fallback_light_count;
+    stats->facade_records = scene->facade_record_count;
+    stats->light_clusters_active = scene->light_clusters_active;
+    stats->far_shadows_active = passes->far_shadows_active;
+    stats->reflections_active = passes->reflections_active;
+    stats->scene_depth_active = passes->scene_depth_active;
+    stats->nordic_active = passes->nordic_active;
+    stats->wake_stamp_float_blending = scene->wake_stamp
         ? gpu_sdl_wake_stamp_float_blending_supported(scene->wake_stamp)
         : false;
-    stats.wake_stamp_rgba16f
+    stats->wake_stamp_rgba16f
         = scene->wake_stamp ? gpu_sdl_wake_stamp_is_rgba16f(scene->wake_stamp) : false;
-    stats.water_history_rgba16f
+    stats->water_history_rgba16f
         = scene->water_history ? gpu_sdl_water_history_is_rgba16f(scene->water_history) : false;
+}
 
+bool gpu_sdl_scene_render_target(GpuSdlScene *scene, const WaterfrontSceneFrame *frame,
+    const Mesh3D *water_mesh, const GpuSdlRenderTarget *target, GpuSdlSceneStats *out_stats)
+{
+    GpuSdlSceneStats stats = { 0 };
+    if (!scene || !scene->device || !scene->device->frame_cmd || !frame || !target
+        || !target->color_tex || !target->depth_tex || target->width <= 0 || target->height <= 0) {
+        return false;
+    }
+
+    GpuSdlScenePasses passes
+        = { .cmd = scene->device->frame_cmd, .frame = frame, .target = target };
+    setup_scene_views(scene, &passes);
+    if (!upload_scene(scene, &passes, water_mesh, &stats)
+        || !render_offscreen_passes(scene, &passes, &stats)) {
+        return false;
+    }
+
+    CityFrameUniforms city = gpu_sdl_scene_build_city_frame_uniforms(scene, frame,
+        frame->camera.position, passes.near_light_vp, passes.far_light_vp, passes.shadows_active,
+        passes.far_shadows_active, false, target->emissive_hdr, target->width);
+    if (!render_opaque_pass(scene, &passes, &city, &stats)) {
+        return false;
+    }
+
+    const GpuSdlMesh *flat = frame->boating_basin ? scene->basin_water : scene->map_water;
+    if (flat && flat->index_count > 0) {
+        passes.flat_water = flat;
+    }
+    if (water_mesh && water_mesh->triangle_count > 0 && scene->water_mesh
+        && scene->water_mesh->index_count > 0) {
+        passes.near_water = scene->water_mesh;
+    }
+    if (!gpu_sdl_scene_copy_scene_depth(scene, &passes)
+        || !render_water_and_overlay_pass(scene, &passes, &city, &stats)) {
+        return false;
+    }
+
+    finish_scene_stats(scene, &passes, &stats);
     if (out_stats) {
         *out_stats = stats;
     }

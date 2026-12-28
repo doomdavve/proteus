@@ -69,6 +69,23 @@ typedef enum SceneBatchPhase {
     SCENE_PHASE_COUNT,
 } SceneBatchPhase;
 
+// One render target (main or rear view). All pointers are borrowed for this call.
+// Upload fills the batch offsets, simulation resolves history, and the depth
+// copy and water pass use the same pair of uploaded meshes.
+typedef struct GpuSdlScenePasses {
+    SDL_GPUCommandBuffer *cmd;
+    const WaterfrontSceneFrame *frame;
+    const GpuSdlRenderTarget *target;
+    float aspect;
+    BoatMat4 vp, near_light_vp, far_light_vp, refl_vp;
+    View3D refl_cam;
+    bool shadows_active, far_shadows_active, reflections_active;
+    bool scene_depth_active, nordic_active;
+    bool has_object_wakes, history_active;
+    uint32_t batch_offsets[SCENE_PHASE_COUNT];
+    const GpuSdlMesh *flat_water, *near_water;
+} GpuSdlScenePasses;
+
 // Views that hold their own detail levels between frames.
 enum {
     GPU_SDL_DETAIL_MAIN,
@@ -325,15 +342,9 @@ bool gpu_sdl_scene_run_reflection_pass(GpuSdlScene *scene, SDL_GPUCommandBuffer 
     const WaterfrontSceneFrame *frame, const View3D *refl_cam, BoatMat4 refl_vp, float aspect,
     BoatMat4 near_light_vp, BoatMat4 far_light_vp, bool shadows_active, bool far_shadows_active,
     uint32_t refl_base_instance, GpuSdlSceneStats *stats);
-bool gpu_sdl_scene_copy_scene_depth(GpuSdlScene *scene, SDL_GPUCommandBuffer *cmd,
-    const GpuSdlRenderTarget *target, bool scene_depth_active, bool has_map_water,
-    bool has_near_water);
+bool gpu_sdl_scene_copy_scene_depth(GpuSdlScene *scene, const GpuSdlScenePasses *passes);
 void gpu_sdl_scene_draw_water(GpuSdlScene *scene, SDL_GPURenderPass *pass,
-    SDL_GPUCommandBuffer *cmd, const WaterfrontSceneFrame *frame, const GpuSdlRenderTarget *target,
-    BoatMat4 vp, BoatMat4 refl_vp, BoatMat4 near_light_vp, BoatMat4 far_light_vp,
-    bool shadows_active, bool far_shadows_active, bool reflections_active, bool scene_depth_active,
-    bool history_active, bool nordic_active, bool has_map_water, bool has_near_water,
-    GpuSdlSceneStats *stats);
+    const GpuSdlScenePasses *passes, GpuSdlSceneStats *stats);
 
 // HDR, bloom, RGBA8 grade fallback, and 4x4 AA targets and post passes.
 void gpu_sdl_scene_destroy_hdr_targets(GpuSdlScene *scene);
