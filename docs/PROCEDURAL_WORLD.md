@@ -254,8 +254,7 @@ docks.
 [water_check](../src/worldgen/water_check.h) then finds the shore edges and the separate bodies of water
 of an atlas bake, or says where the mesh is unsound, and finds slivers to drop.
 [water_map](../src/worldgen/water_map.h) answers which body of water holds a point and how far the shore
-is; the site, berth and voyage checks ask it. Python decides where the docks go, and which sites to
-give up when a check fails.
+is; the site, berth and voyage checks ask it.
 
 [land_map](../src/worldgen/land_map.h) gives the height of the finished land at a point, facet by facet, for
 buildings, paths and feet, and where a line crosses its edges.
@@ -268,9 +267,27 @@ the coast on a local grid, and which straight runs of coast fit a wharf, best fi
 **Settlements.** [settle](../src/worldgen/settle.h) decides what to build on that ground: the start's harbour
 first, then the other sites, best first, until each role's quota is full. Docks must leave the coarse routes
 free, and a site whose wharf or houses do not fit is given up with a reason. Every settlement has its own stream of
-[random numbers](../src/worldgen/world_random.h), so giving one up does not redraw the others. The bake calls it through
-[archipelago_settlements.py](../tools/archipelago_settlements.py) and plans again when a later check rejects a
-site.
+[random numbers](../src/worldgen/world_random.h), so giving one up does not redraw the others.
+[boulders](../src/worldgen/boulders.h) places rocks along the shore, clear of all that.
+
+**The whole world.** [world_lay](../src/worldgen/world_lay.h) takes the bare terrain and the sites, and returns the
+finished mesh with its settlements, windows and water. It settles the world, cuts the docks, checks the result and
+[draws](../src/worldgen/world_draw.h) docks, buildings, yards, footways and boulders. It checks that:
+
+- the water is sound. If not, the docks of each wharf are cut again as one ribbon; if that fails too, the site
+  nearest the fault is given up;
+- the start is in the largest body of water, 18 m from shore, with 60 m of open water ahead;
+- each building stands on land with at most 4 m of relief below it, and each moored boat floats 0.3 m clear in the
+  player's water. Those that do not are left out;
+- each harbour can be reached from the start and, but for boathouses, has 18 m to the shore and room for a turn
+  nearby. Otherwise the site is given up;
+- the mesh has at most 690,000 faces. Otherwise some boathouses are left out.
+
+After giving something up it settles the world again, at most seven times. Every step is in the result's list of
+events, from which the bake writes its diagnostics.
+[world_lay.py](../tools/world_lay.py) calls it. A recipe with a `layout` hands over its settlements instead, which are
+neither changed nor drawn: the bake then draws them in the same order with Lofoten's own details
+([saltvik.py](../tools/saltvik.py), [lofoten_homestead.py](../tools/lofoten_homestead.py)) among them.
 
 The bake loads this C, from the water mesh on, as the shared library `worldgen` through
 [worldgen.py](../tools/worldgen.py), from `build/` or the path in `PROTEUS_WORLDGEN`. The game does not call
@@ -315,8 +332,8 @@ land face. Field-only sidecar exports use `ATL1`.
 
 Python validates the recipe, prepares the atlas and sites and coordinates the bake.
 It retains shoreline segments for boulders. The [native water mesh](#water-mesh) then
-cuts docks from the uncut surface. Python also dresses the world, checks
-navigation, plans voyages and writes the headers, manifest and pack.
+cuts docks from the uncut surface, and [world_lay](../src/worldgen/world_lay.h) dresses the world. Python
+checks navigation, plans voyages and writes the headers, manifest and pack.
 
 The [adapter](../tools/native_terrain.py) applies the [range replay](../src/worldgen/terrain_mesh.h)
 once to the rounded mesh and ground grid after dressing and voyage planning. The local

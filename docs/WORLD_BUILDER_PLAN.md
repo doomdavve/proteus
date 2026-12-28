@@ -1,11 +1,11 @@
 # World builder
 
-**State** — Started 2026-12-27. The coast, the spawn, the coarse routes, the settlements and the boulders are native.
-The rest of a bake still needs Python.
-**Open** — WB4 to WB8.
+**State** — Started 2026-12-27. The coast, the spawn, the coarse routes, the settlements, the drawing and their
+checks are native. Traffic and the pack still need Python.
+**Open** — WB5 to WB8.
 **Done when** — The title makes a new Lofoten-like world from a few choices, without Python, behind a
 progress bar of 15 to 30 s, then plays it. Made worlds are kept, named and can be deleted.
-**Next** — WB4, drawing.
+**Next** — WB5, traffic.
 
 The user's decisions, 2026-12-27:
 
@@ -31,7 +31,8 @@ Python stays the caller until WB6, so every step can be checked with whole bakes
 - [x] WB2. The turn, the spawn and the coarse routes that docks must not squeeze, in `coast_place.c` and
   `coast_routes.c`.
 - [x] WB3. Settlement rules and boulders, with the new random numbers, in `settle*.c` and `boulders.c`.
-- [ ] WB4. Drawing: houses, sheds, docks, props, cutters and the dressing checks, with their retries.
+- [x] WB4. Drawing: houses, sheds, docks, props, cutters and the dressing checks, with their retries, in
+  `world_*.c`.
 - [ ] WB5. Traffic: ferries, fishers, leisure trips, timetables and gulls. The route search is native already.
   The eight worker processes become threads or go.
 - [ ] WB6. The pack writer. The game can only inflate, so either add a small compressor or allow stored
@@ -44,10 +45,9 @@ Python stays the caller until WB6, so every step can be checked with whole bakes
 
 ## Failures to retry
 
-Of seeds 1 to 64 with `lofoten-style.json`, 17 fail, the same before and after WB3. Two (20, 60) find no accepted
+Of seeds 1 to 64 with `lofoten-style.json`, 16 fail. WB4 mended seed 47, which divided by zero. Two (20, 60) find no accepted
 coast. Thirteen (4, 8, 10, 17, 19, 21, 26, 28, 37, 48, 52, 61, 63) pass the coast's gates and then fail in the `sites`
-stage: "no spawn facing the village". Two are plain faults to mend: 47 divides by zero in the `sites` stage, 57 takes the
-largest of nothing in the `voyages` stage. WB6 must take the next candidate for such late failures too, not only for a rejected coast.
+stage: "no spawn facing the village". One is a plain fault to mend: 57 takes the largest of nothing in the `voyages` stage. WB6 must take the next candidate for such late failures too, not only for a rejected coast.
 
 ## Later
 
@@ -99,8 +99,7 @@ All 713 tests passed on macOS (Debug), world generation included.
 ### WB3. Settlements and boulders, 2026-12-28
 
 The planner is `src/worldgen/settle*.c`, the boulders `boulders.c` and the random numbers `world_random.h`
-(SplitMix64, one stream per settlement). `tools/archipelago_settlements.py` and `tools/world_boulders.py` only call
-them. The old Python was deleted, not kept as a test definition, since the worlds differ on purpose.
+(SplitMix64, one stream per settlement). Python only calls them. The old Python was deleted, not kept as a test definition, since the worlds differ on purpose.
 
 `lofoten-style.json` with seeds 1 to 64, before and after:
 
@@ -123,7 +122,30 @@ first boulder is identical, as are the water and all records but the digest; onl
 rocks for 3,683).
 
 Seeds 5 and 30 were looked at in GPU stills, not in motion: villages, marinas, fishing harbours, boathouses and shore
-rocks look like the old ones. The user has not judged them yet.
+rocks look like the old ones. The user drove a new world, seed 5, and accepted it on 2026-12-28 ("it felt great").
 `validate_settle` and `validate_boulders` are clean with address and undefined-behaviour sanitizers.
 All 704 tests of the full lane and the 11 of world generation passed on macOS (Debug), side by side; other
 platforms were not run.
+
+### WB4. Drawing and checks, 2026-12-28
+
+One C call, `world_lay` (`src/worldgen/world_lay.h`), now takes the bare terrain to the finished mesh: settle, cut, check,
+draw, and try again with less when a check fails. `tools/world_lay.py` calls it. The old Python was deleted, but for
+Lofoten's hand-made cabins, homes and homestead, which are still drawn from Python into the same mesh.
+
+Drawing uses no random numbers, so the check was equal bytes. Of `lofoten-style.json` with seeds 1 to 64, the 47 worlds
+that baked before have the same `world.pack`, and manifests that differ only in diagnostics. So have both Lofoten recipes,
+Lofoten without the homestead and with the old terrain, and a plain seed 5. Two geography-only bakes have the same files.
+Seed 47 bakes now. The other 16 fail as before.
+
+Mean wall time of the stages over those 47, five bakes at a time (M1 Max, Debug):
+
+| | Before | After |
+| --- | --- | --- |
+| Meshing, dressing and sites | 3.4 s | 0.75 s |
+| Voyages | 1.4 s | 1.5 s |
+| Pack | 3.9 s | 4.2 s |
+| All stages | 9.1 s | 6.8 s |
+
+The check in `tests/tools/test_archipelago_atlas_bake.py` that rebuilt a world with a site left out went away with
+the rebuilds in Python; `world_lay` in CTest covers the loop instead.

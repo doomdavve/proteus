@@ -373,7 +373,10 @@ routes with [plain_navigation.py](../tests/tools/plain_navigation.py).
 [settlement geometry](PROCEDURAL_WORLD.md#water-mesh) on a straight coast, and `archipelago_sites` compares it
 with plain definitions on a rough one. `settle` settles two generated coasts and checks that
 buildings stand dry, hulls float at a dock, nothing overlaps, routes stay free, and that the same seed gives the same
-plan. `boulders` (`quick`) checks where rocks lie on a made-up shore and their faces. `land_map` (`quick`) checks heights on the finished land. In the
+plan. `world_lay` lays a generated coast natively from bare terrain to finished mesh and checks the docks, boats, buildings,
+windows and start, that a harbour out of reach and boathouses over the face limit are given up, that a layout
+drawn by its caller gives the same mesh, and that bad starts and layouts are refused.
+`boulders` (`quick`) checks where rocks lie on a made-up shore and their faces. `land_map` (`quick`) checks heights on the finished land. In the
 worldgen lane `atlas_terrain` bakes the terrain of seed 5, once with a 16 m shore and once with
 [a recipe](../tests/tools/mixed_recipe.json) that uses every terrain option, and requires the same heights, faces,
 colours and ground table, bit for bit, from the plain definitions in

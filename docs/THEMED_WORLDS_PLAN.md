@@ -294,7 +294,7 @@ unlike this colour step. Boulders can be placed as dressing along the shoreline 
 ## TW4a-2 result (2026-12-03)
 
 **Change.** A recipe may hold `boulders` ([spec](PROCEDURAL_WORLD.md)); `lofoten.json` has
-`every_m` 30, `size_m` [0.45, 2.2], `rgb` (150, 146, 138), `tone` 24. `tools/world_boulders.py` walks the
+`every_m` 30, `size_m` [0.45, 2.2], `rgb` (150, 146, 138), `tone` 24. `tools/world_boulders.py` (now `src/worldgen/boulders.c`) walks the
 shoreline segments that `land_shoreline` gathers (each with its land triangle, whose plane gives inland
 and the ground's rise), places clusters of one to five rocks across the waterline, thins or thickens them
 by a 150 m density field (beaches and bare stretches), keeps them 6 m from the planner's obstacles and
