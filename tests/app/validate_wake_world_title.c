@@ -8,7 +8,7 @@
 #define CHECK(test)                                                                                \
     do {                                                                                           \
         if (!(test)) {                                                                             \
-            fprintf(stderr, "%s:%d: %s (%s)\n", __FILE__, __LINE__, #test, study_failure);         \
+            fprintf(stderr, "%s:%d: %s (%s)\n", __FILE__, __LINE__, #test, session_failure);       \
             return 1;                                                                              \
         }                                                                                          \
     } while (0)
@@ -52,7 +52,7 @@ static int launches(const char *directory)
     settings.worlds = worlds;
     CHECK(boat_title_select_world(&settings, "a"));
     for (int i = 0; i < 10; ++i) {
-        CHECK(!start(&settings, NULL, NULL) && !study_failure[0]);
+        CHECK(!start(&settings, NULL, NULL) && !session_failure[0]);
         CHECK(!wake_world() && none_open() && !boat_scenery_of(&waterfront_outer_map));
     }
     static const char *const route[] = { "a", "b", "a", "b" };
@@ -64,25 +64,51 @@ static int launches(const char *directory)
     }
     // A session that stops early leaves its world too.
     CHECK(boat_title_select_world(&settings, "a"));
-    CHECK(start(&settings, "--start", "NOWHERE") && strstr(study_failure, "No start named"));
+    CHECK(start(&settings, "--start", "NOWHERE") && strstr(session_failure, "No start named"));
     CHECK(!wake_world() && none_open() && boat_title_world(&settings)->offered);
     // The pack of "late" passes the format and is refused when it loads: back to the title with
     // the reason, and the place is not offered again.
     CHECK(!strcmp(worlds->worlds[2].id, "late") && worlds->worlds[2].offered);
     CHECK(boat_title_select_world(&settings, "late"));
-    CHECK(start(&settings, NULL, NULL) && strstr(study_failure, "LATE: life: routes"));
+    CHECK(start(&settings, NULL, NULL) && strstr(session_failure, "LATE: life: routes"));
     CHECK(!wake_world() && none_open());
     boat_title_check_place(&settings);
     CHECK(settings.location == BOAT_LOCATION_OUTER && !boat_title_select_world(&settings, "late"));
     CHECK(!boat_title_select_world(&settings, "gone") && !worlds->worlds[3].offered);
     CHECK(boat_title_select_world(&settings, "b") && !start(&settings, NULL, NULL));
-    CHECK(!study_failure[0] && !wake_world() && none_open());
+    CHECK(!session_failure[0] && !wake_world() && none_open());
+    return 0;
+}
+
+// Exercise launch defaults and borrowed strings without opening a world or starting a server.
+static int launch_options(void)
+{
+    WakeLaunchOptions options;
+#ifdef PROTEUS_BOAT_NET
+    char *host[] = { "game", "--location", "outer", "--waves", "--host", "free", "--port", "9123" };
+    CHECK(wake_launch_parse(&options, 8, host) == WAKE_LAUNCH_SESSION);
+    CHECK(options.connect_to == options.host_endpoint
+        && !strcmp(options.connect_to, "127.0.0.1:9123"));
+    CHECK(options.host_options.waves && !strcmp(options.host_options.location, "outer"));
+    CHECK(!options.waves && !options.wake_objects && !options.player_wake);
+#endif
+    char *solo[] = { "game", "--camera-height", "9", "--skin", "grodan", "--clock", "2:03.5" };
+    CHECK(wake_launch_parse(&options, 7, solo) == WAKE_LAUNCH_SESSION);
+    CHECK(!options.connect_to && options.wake_objects && !options.player_wake);
+    CHECK(options.camera_settings.height == 9
+        && options.camera_settings.distance == options.location->camera_distance + 12);
+    CHECK(options.clock_seconds == 123.5);
+    char *trace[] = { "game", "--world", "lofoten", "--harbour-trace", "10" };
+    CHECK(wake_launch_parse(&options, 5, trace) == WAKE_LAUNCH_TRACE);
+    CHECK(options.world_id == trace[2] && !options.clock_set && !options.catalog);
     return 0;
 }
 
 int main(int argc, char **argv)
 {
-    study_no_audio = true;
+    if (argc == 2 && !strcmp(argv[1], "--options"))
+        return launch_options();
+    session_no_audio = true;
     if (argc != 2 || launches(argv[1]))
         return 1;
     printf("wake_world_title=ok\n");
