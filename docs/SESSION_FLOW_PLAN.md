@@ -1,11 +1,11 @@
 # Following a frame through Wake Velocity
 
-Local follow-up to #283 at 3398dd12. F1 through F5 complete. No steps remain.
+Local follow-up to #283 at 3398dd12. F1 through F6 complete. Next is F7.
 Done when reviewers can trace simulation and drawing from the frame loop through
 named stages, the [architecture guide](ARCHITECTURE.md#following-a-live-frame)
-maps those calls, and full verification passes. The macOS checks passed.
-Pipeline creation, launch parsing and the [open loops](README.md#open-loops),
-including graphics qualification, remain separate.
+maps those calls, and title, launch and pipeline changes pass full verification.
+External data files, server restructuring and the [open loops](README.md#open-loops)
+remain separate.
 
 ## Steps
 
@@ -14,6 +14,10 @@ including graphics qualification, remain separate.
 - F3 (done). Clarify the CPU scene drawing path in boat_view.c.
 - F4 (done). Document the call paths in ARCHITECTURE.md and verify the full build, suite and captures.
 - F5 (done). Follow the shared physics tick through helm, forces, contacts, buoyancy and wake emission.
+- F6 (done). Separate title input, navigation, transitions and display in boat_title_run.
+- F7. Separate option recognition, value parsing, mode resolution and compatibility checks.
+- F8. Separate GPU pipeline families and shared descriptor definitions.
+- F9. Update the architecture guide and verify title, launch and GPU behaviour and the full suite.
 
 ## Evidence
 
@@ -86,3 +90,16 @@ current. The drives included countersteering, reverse, a drop and a forced capsi
 Muted CPU captures at 3 s matched F4 for basin, outer and archipelago. A muted
 120-frame windowed outer demo completed. No interactive input or other platforms
 checked in F5.
+
+### F6 · 2026-12-28
+
+`boat_title_run` samples input once, calls `touch_update` or `desktop_update`,
+then displays the frame even when a choice ends the loop. Desktop navigation
+and settings precede activation, save confirmation and Back.
+
+On macOS arm64 Debug, built `wake_velocity`, `validate_boat_title` and
+`validate_app_input`. All 13 targeted tests passed for title settings, title
+starts, app input, module includes and test time. The new mouse and keyboard
+script passed before and after the refactor, including the return selection
+from Graphics. The title source passed a `WAKE_JOIN_ONLY` syntax check.
+Touch and live discovery were not exercised. Full verification remains for F9.

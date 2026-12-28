@@ -2551,6 +2551,294 @@ static bool finish_edit(Title *t, bool keep)
     return keep;
 }
 
+// Row controls can consume activation before a panel transition. Back is handled last.
+typedef struct {
+    bool activate, back;
+    BoatSaveAction work_action;
+} DesktopAction;
+
+static DesktopAction desktop_navigate(Title *t, BoatTitleSettings *s, const BoatAppInput *in)
+{
+    DesktopAction state = { .back = in->back, .work_action = BOAT_SAVE_NOTHING };
+    int step = 0;
+    if (t->editing) {
+        bool name = t->editing == s->name;
+        edit(t, name ? sizeof(s->name) : sizeof(s->address), name);
+        if (in->confirm || state.back) {
+            if (finish_edit(t, !state.back) && t->panel == PANEL_JOIN)
+                t->selected = ROW_CONNECT;
+            state.back = false;
+        }
+    } else {
+        step = (int)in->down - (int)in->up;
+        state.activate = in->activate;
+        int k = scale(t->window);
+        BoatVec2 mouse = in->pointer;
+        BoatVec2 point = { (mouse.x - (t->window->width - WIDTH * k) / 2) / k,
+            (mouse.y - (t->window->height - HEIGHT * k) / 2) / k };
+        BoatVec2 moved = in->pointer_delta;
+        for (int i = 0; i < row_count(t); ++i)
+            if (boat_rect_contains(row_bounds(t, i), point)) {
+                if (moved.x || moved.y)
+                    t->selected = i;
+                if (in->pointer_pressed) {
+                    t->selected = i;
+                    state.activate = true;
+                }
+            }
+    }
+    if (step) {
+        t->selected = (t->selected + step + row_count(t)) % row_count(t);
+        t->moved = true;
+        s->message[0] = 0;
+    }
+    // A question is answered on its own row: moving off it withdraws the question.
+    if (t->save.confirming && t->selected != t->confirm_row)
+        boat_save_row_cancel(&t->save);
+
+    return state;
+}
+
+static void desktop_search(Title *t, const BoatAppInput *in)
+{
+    search(t);
+    if (t->selected == ROW_PUBLIC_SERVER && wake_servers_count() > 1) {
+        int count = wake_servers_count();
+        int turn = in->right - in->left;
+        t->public_shown = (unsigned)((int)t->public_shown + count + turn) % (unsigned)count;
+    }
+    if (t->selected == ROW_LAN && t->found.count > 1) {
+        int turn = in->right - in->left;
+        t->shown = (unsigned)((int)(t->shown + t->found.count) + turn) % t->found.count;
+    }
+}
+
+static void desktop_solo_settings(
+    Title *t, BoatTitleSettings *s, const BoatAppInput *in, DesktopAction *action)
+{
+    int sel = solo_row(t, t->selected);
+    if (sel <= ROW_SOLO_WATER) {
+        int step_turn = in->right - in->left;
+        int turn = step_turn + action->activate > 1 ? 1 : step_turn + action->activate;
+        if (sel == ROW_SOLO_PLACE) {
+            boat_title_turn_place(s, turn);
+            solo_refresh(t, s);
+        } else if (sel == ROW_SOLO_CONTENT && turn) {
+            s->outer_content = (s->outer_content + content_count() + turn) % content_count();
+            solo_refresh(t, s);
+        } else if (sel == ROW_SOLO_SAVE) {
+            boat_save_row_turn(&t->save, step_turn);
+            if (action->activate)
+                action->work_action = boat_save_row_press(&t->save);
+        } else if (sel == ROW_SOLO_WATER && turn)
+            s->waves = !s->waves;
+        action->activate = false;
+    }
+}
+
+static void desktop_settings(
+    Title *t, BoatTitleSettings *s, const BoatAppInput *in, DesktopAction *action)
+{
+    int turn = (in->right || action->activate) - in->left;
+    if (t->panel == PANEL_JOIN && !t->editing)
+        desktop_search(t, in);
+    else if (t->panel == PANEL_SINGLE)
+        desktop_solo_settings(t, s, in, action);
+    else if (t->panel == PANEL_HOST && t->selected <= ROW_WATER) {
+        if (t->selected == ROW_MODE)
+            s->host_mode = (s->host_mode + BOAT_TITLE_HOST_MODES + turn) % BOAT_TITLE_HOST_MODES;
+        else if (t->selected == ROW_PLACE && !fixed_place(s))
+            s->host_location
+                = (s->host_location + BOAT_LOCATION_OUTER + 1 + turn) % (BOAT_LOCATION_OUTER + 1);
+        else if (t->selected == ROW_WATER && turn)
+            s->host_waves = !s->host_waves;
+        action->activate = false;
+    } else if (t->panel == PANEL_NORDIC && t->selected != NORDIC_ROWS) {
+        int *value = &s->nordic.value[t->selected];
+        *value = (*value + NORDIC_CHOICES + turn) % NORDIC_CHOICES;
+        action->activate = false;
+    } else if (t->panel == PANEL_GRAPHICS && t->selected == ROW_NORDIC) {
+        if (!s->classic_water && (action->activate || in->right)) {
+            t->panel = PANEL_NORDIC;
+            t->selected = 0;
+        }
+        action->activate = false;
+    } else if (t->panel == PANEL_GRAPHICS && t->selected != ROW_GRAPHICS_BACK) {
+        int count = graphics_count(s, t->selected);
+        if (count && turn)
+            graphics_apply(
+                s, t->selected, (graphics_current(s, t->selected) + count + turn) % count);
+        action->activate = false;
+    } else if (t->panel == PANEL_SETTINGS && !t->editing
+        && (t->selected == ROW_BOAT || t->selected == ROW_MOUSE || t->selected == ROW_MUSIC)) {
+        if (t->selected == ROW_BOAT)
+            s->skin = (s->skin + BOAT_SKIN_COUNT + turn) % BOAT_SKIN_COUNT;
+        else if (t->selected == ROW_MUSIC)
+            s->soundtrack = (s->soundtrack + BOAT_MUSIC_COUNT + turn) % BOAT_MUSIC_COUNT;
+        else if (t->selected == ROW_MOUSE && turn)
+            s->mouse_steering = !s->mouse_steering;
+        action->activate = false;
+    }
+}
+
+static void desktop_activate_join(
+    Title *t, BoatTitleSettings *s, DesktopAction *action, BoatTitleChoice *choice, bool *chosen)
+{
+    if (t->selected == ROW_PUBLIC_SERVER) {
+        if (wake_servers_compatible(
+                (int)t->public_shown, BOAT_NET_VERSION, BOAT_PHYSICS_REVISION)) {
+            wake_servers_text(
+                (int)t->public_shown, WAKE_SERVER_ADDRESS, s->address, sizeof(s->address));
+            *choice = BOAT_TITLE_JOIN;
+            *chosen = true;
+        }
+    } else if (t->selected == ROW_HOST_ROOM) {
+        t->panel = PANEL_HOST;
+        t->selected = ROW_START;
+    } else if (t->selected == ROW_LAN) {
+        if (t->found.count) {
+            boat_net_lan_endpoint(&t->found.rooms[t->shown], s->address, sizeof(s->address));
+            *choice = BOAT_TITLE_JOIN;
+            *chosen = true;
+        }
+    } else if (t->selected == ROW_ADDRESS)
+        begin_edit(t, s->address);
+    else if (t->selected == ROW_CONNECT) {
+        *choice = BOAT_TITLE_JOIN;
+        *chosen = true;
+    } else
+        action->back = true;
+}
+
+static void desktop_activate(
+    Title *t, BoatTitleSettings *s, DesktopAction *action, BoatTitleChoice *choice, bool *chosen)
+{
+    s->message[0] = 0;
+    if (t->panel == PANEL_CREDITS || t->panel == PANEL_GRAPHICS || t->panel == PANEL_NORDIC) {
+        action->back = true;
+    } else if ((t->panel == PANEL_SETTINGS && t->selected == ROW_GRAPHICS)
+        || (t->panel == PANEL_SINGLE && solo_row(t, t->selected) == ROW_SOLO_GRAPHICS)) {
+        open_graphics(t);
+    } else if (t->panel == PANEL_SETTINGS) {
+        if (t->selected == ROW_NAME)
+            begin_edit(t, s->name);
+        else
+            action->back = true;
+    } else if (t->panel == PANEL_SINGLE) {
+        if (solo_row(t, t->selected) == ROW_SOLO_START && t->solo_save)
+            action->work_action = boat_save_row_start(&t->save);
+        else if (solo_row(t, t->selected) == ROW_SOLO_START) {
+            *choice = BOAT_TITLE_SINGLE;
+            *chosen = true;
+        } else
+            action->back = true;
+    } else if (t->panel == PANEL_HOST) {
+        if (t->selected == ROW_START) {
+            *choice = BOAT_TITLE_HOST;
+            *chosen = true;
+        } else
+            action->back = true;
+    } else if (t->panel == PANEL_JOIN) {
+        desktop_activate_join(t, s, action, choice, chosen);
+    } else if (t->selected == ROW_SINGLE) {
+        t->panel = PANEL_SINGLE;
+        solo_refresh(t, s);
+        t->selected = solo_index(t, ROW_SOLO_START);
+    } else if (t->selected == ROW_MULTI) {
+        t->panel = PANEL_JOIN;
+        t->selected = ROW_PUBLIC_SERVER;
+        start_search(t);
+    } else if (t->selected == ROW_SETTINGS) {
+        t->panel = PANEL_SETTINGS;
+        t->selected = ROW_MOUSE;
+    } else if (t->selected == ROW_CREDITS) {
+        t->panel = PANEL_CREDITS;
+        t->selected = 0;
+        t->credits_started = t->time;
+    } else if (t->selected == ROW_EXIT)
+        *chosen = true;
+}
+
+static void desktop_finish_save(Title *t, BoatTitleSettings *s, const DesktopAction *action,
+    BoatTitleChoice *choice, bool *chosen)
+{
+    // The question shows on the SAVE row, whichever row started it.
+    if (t->save.confirming && t->confirm_row != solo_index(t, ROW_SOLO_SAVE))
+        t->selected = solo_index(t, ROW_SOLO_SAVE);
+    t->confirm_row = t->selected;
+    if (action->work_action == BOAT_SAVE_START_CONTINUE
+        || action->work_action == BOAT_SAVE_START_NEW) {
+        s->work_new = action->work_action == BOAT_SAVE_START_NEW;
+        *choice = BOAT_TITLE_SINGLE;
+        *chosen = true;
+    } else if (action->work_action == BOAT_SAVE_DELETE_FILE) {
+        bool ok = wake_work_title_delete(&t->slot);
+        solo_refresh(t, s);
+        snprintf(s->message, sizeof(s->message), "%s",
+            ok ? "SAVE DELETED" : "COULD NOT DELETE THE SAVE");
+    } else if (action->activate && t->solo_save && solo_row(t, t->selected) == ROW_SOLO_START
+        && !t->save.confirming && t->save.mode == BOAT_SAVE_DELETE)
+        snprintf(s->message, sizeof(s->message), "CHOOSE CONTINUE OR NEW TO START");
+}
+
+static void desktop_back(Title *t, BoatTitleSettings *s, bool *chosen)
+{
+    if (t->panel == PANEL_SINGLE && boat_save_row_cancel(&t->save))
+        return; // Escape first withdraws an open question.
+    if (t->panel == PANEL_NORDIC) {
+        close_nordic(t, s);
+    } else if (t->panel == PANEL_GRAPHICS) {
+        close_graphics(t, s);
+    } else if (t->panel == PANEL_SINGLE) {
+        boat_title_save(s);
+        t->panel = PANEL_MAIN;
+        t->selected = ROW_SINGLE;
+    } else if (t->panel == PANEL_HOST) {
+        boat_title_save(s);
+        t->panel = PANEL_JOIN;
+        t->selected = ROW_HOST_ROOM;
+    } else if (t->panel == PANEL_JOIN) {
+        stop_search(t);
+        t->panel = PANEL_MAIN;
+        t->selected = ROW_MULTI;
+    } else if (t->panel == PANEL_SETTINGS) {
+        boat_title_save(s);
+        t->panel = PANEL_MAIN;
+        t->selected = ROW_SETTINGS;
+    } else if (t->panel == PANEL_CREDITS) {
+        t->panel = PANEL_MAIN;
+        t->selected = ROW_CREDITS;
+    } else
+        *chosen = true;
+}
+
+static void desktop_update(
+    Title *t, BoatTitleSettings *s, const BoatAppInput *in, BoatTitleChoice *choice, bool *chosen)
+{
+    DesktopAction action = desktop_navigate(t, s, in);
+    desktop_settings(t, s, in, &action);
+    title_set_resolution(t, s->resolution);
+    if (action.activate)
+        desktop_activate(t, s, &action, choice, chosen);
+    if (t->panel == PANEL_SINGLE)
+        desktop_finish_save(t, s, &action, choice, chosen);
+    if (action.back)
+        desktop_back(t, s, chosen);
+}
+
+static bool display_title(Title *t, const BoatTitleSettings *s, BoatTitleChoice choice)
+{
+    t->window->text_input = t->editing != NULL;
+    if (choice == BOAT_TITLE_HOST)
+        return show(t, s, "STARTING THE ROOM ...");
+    if (choice == BOAT_TITLE_JOIN) {
+        char status[128];
+        snprintf(status, sizeof(status), "CONNECTING TO %s ...", s->address);
+        return show(t, s, status);
+    }
+    return show(t, s, NULL);
+}
+
 BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window, WakeSdlHost *host)
 {
     Title t;
@@ -2570,249 +2858,11 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window, WakeSdl
         if (t.touch)
             title_size_touch(&t); // A phone may have been turned.
         BoatAppInput in = boat_app_input_sample(&window->input);
-        if (t.touch) {
+        if (t.touch)
             touch_update(&t, s, &in, &choice, &chosen);
-        } else {
-            BoatVec2 pointer = in.pointer;
-            bool pointer_pressed = in.pointer_pressed;
-            bool activate = false, back = in.back;
-            int step = 0;
-            if (t.editing) {
-                bool name = t.editing == s->name;
-                edit(&t, name ? sizeof(s->name) : sizeof(s->address), name);
-                if (in.confirm || back) {
-                    if (finish_edit(&t, !back) && t.panel == PANEL_JOIN)
-                        t.selected = ROW_CONNECT;
-                    back = false;
-                }
-            } else {
-                step = (int)in.down - (int)in.up;
-                activate = in.activate;
-                int k = scale(window);
-                BoatVec2 mouse = pointer;
-                BoatVec2 point = { (mouse.x - (window->width - WIDTH * k) / 2) / k,
-                    (mouse.y - (window->height - HEIGHT * k) / 2) / k };
-                BoatVec2 moved = in.pointer_delta;
-                for (int i = 0; i < row_count(&t); ++i)
-                    if (boat_rect_contains(row_bounds(&t, i), point)) {
-                        if (moved.x || moved.y)
-                            t.selected = i;
-                        if (pointer_pressed) {
-                            t.selected = i;
-                            activate = true;
-                        }
-                    }
-            }
-            if (step) {
-                t.selected = (t.selected + step + row_count(&t)) % row_count(&t);
-                t.moved = true;
-                s->message[0] = 0;
-            }
-            // A question is answered on its own row: moving off it withdraws the question.
-            if (t.save.confirming && t.selected != t.confirm_row)
-                boat_save_row_cancel(&t.save);
-            BoatSaveAction work_action = BOAT_SAVE_NOTHING;
-            if (t.panel == PANEL_JOIN && !t.editing)
-                search(&t);
-            if (t.panel == PANEL_JOIN && t.selected == ROW_PUBLIC_SERVER && !t.editing
-                && wake_servers_count() > 1) {
-                int count = wake_servers_count();
-                int turn = in.right - in.left;
-                t.public_shown = (unsigned)((int)t.public_shown + count + turn) % (unsigned)count;
-            }
-            if (t.panel == PANEL_JOIN && t.selected == ROW_LAN && !t.editing && t.found.count > 1) {
-                int turn = in.right - in.left;
-                t.shown = (unsigned)((int)(t.shown + t.found.count) + turn) % t.found.count;
-            }
-            if (t.panel == PANEL_SINGLE) {
-                int sel = solo_row(&t, t.selected);
-                if (sel <= ROW_SOLO_WATER) {
-                    int step_turn = in.right - in.left;
-                    int turn = step_turn + activate > 1 ? 1 : step_turn + activate;
-                    if (sel == ROW_SOLO_PLACE) {
-                        boat_title_turn_place(s, turn);
-                        solo_refresh(&t, s);
-                    } else if (sel == ROW_SOLO_CONTENT && turn) {
-                        s->outer_content
-                            = (s->outer_content + content_count() + turn) % content_count();
-                        solo_refresh(&t, s);
-                    } else if (sel == ROW_SOLO_SAVE) {
-                        boat_save_row_turn(&t.save, step_turn);
-                        if (activate)
-                            work_action = boat_save_row_press(&t.save);
-                    } else if (sel == ROW_SOLO_WATER && turn)
-                        s->waves = !s->waves;
-                    activate = false;
-                }
-            }
-            if (t.panel == PANEL_HOST && t.selected <= ROW_WATER) {
-                int turn = (in.right || activate) - in.left;
-                if (t.selected == ROW_MODE)
-                    s->host_mode
-                        = (s->host_mode + BOAT_TITLE_HOST_MODES + turn) % BOAT_TITLE_HOST_MODES;
-                else if (t.selected == ROW_PLACE && !fixed_place(s))
-                    s->host_location = (s->host_location + BOAT_LOCATION_OUTER + 1 + turn)
-                        % (BOAT_LOCATION_OUTER + 1);
-                else if (t.selected == ROW_WATER && turn)
-                    s->host_waves = !s->host_waves;
-                activate = false;
-            }
-            bool settings = t.panel == PANEL_SETTINGS && !t.editing;
-            if (t.panel == PANEL_NORDIC && t.selected != NORDIC_ROWS) {
-                int turn = (in.right || activate) - in.left;
-                int *value = &s->nordic.value[t.selected];
-                *value = (*value + NORDIC_CHOICES + turn) % NORDIC_CHOICES;
-                activate = false;
-            } else if (t.panel == PANEL_GRAPHICS && t.selected == ROW_NORDIC) {
-                if (!s->classic_water && (activate || in.right)) {
-                    t.panel = PANEL_NORDIC;
-                    t.selected = 0;
-                }
-                activate = false;
-            } else if (t.panel == PANEL_GRAPHICS && t.selected != ROW_GRAPHICS_BACK) {
-                int count = graphics_count(s, t.selected);
-                int turn = (in.right || activate) - in.left;
-                if (count && turn)
-                    graphics_apply(
-                        s, t.selected, (graphics_current(s, t.selected) + count + turn) % count);
-                activate = false;
-            }
-            if (settings
-                && (t.selected == ROW_BOAT || t.selected == ROW_MOUSE || t.selected == ROW_MUSIC)) {
-                int turn = (in.right || activate) - in.left;
-                if (t.selected == ROW_BOAT)
-                    s->skin = (s->skin + BOAT_SKIN_COUNT + turn) % BOAT_SKIN_COUNT;
-                else if (t.selected == ROW_MUSIC)
-                    s->soundtrack = (s->soundtrack + BOAT_MUSIC_COUNT + turn) % BOAT_MUSIC_COUNT;
-                else if (t.selected == ROW_MOUSE && turn)
-                    s->mouse_steering = !s->mouse_steering;
-                activate = false;
-            }
-            title_set_resolution(&t, s->resolution);
-            if (activate) {
-                s->message[0] = 0;
-                if (t.panel == PANEL_CREDITS) {
-                    back = true;
-                } else if (t.panel == PANEL_GRAPHICS || t.panel == PANEL_NORDIC) {
-                    back = true;
-                } else if ((t.panel == PANEL_SETTINGS && t.selected == ROW_GRAPHICS)
-                    || (t.panel == PANEL_SINGLE && solo_row(&t, t.selected) == ROW_SOLO_GRAPHICS)) {
-                    open_graphics(&t);
-                } else if (t.panel == PANEL_SETTINGS) {
-                    if (t.selected == ROW_NAME)
-                        begin_edit(&t, s->name);
-                    else
-                        back = true;
-                } else if (t.panel == PANEL_SINGLE) {
-                    if (solo_row(&t, t.selected) == ROW_SOLO_START && t.solo_save)
-                        work_action = boat_save_row_start(&t.save);
-                    else if (solo_row(&t, t.selected) == ROW_SOLO_START) {
-                        choice = BOAT_TITLE_SINGLE;
-                        chosen = true;
-                    } else
-                        back = true;
-                } else if (t.panel == PANEL_HOST) {
-                    if (t.selected == ROW_START) {
-                        choice = BOAT_TITLE_HOST;
-                        chosen = true;
-                    } else
-                        back = true;
-                } else if (t.panel == PANEL_JOIN) {
-                    if (t.selected == ROW_PUBLIC_SERVER) {
-                        if (wake_servers_compatible(
-                                (int)t.public_shown, BOAT_NET_VERSION, BOAT_PHYSICS_REVISION)) {
-                            wake_servers_text((int)t.public_shown, WAKE_SERVER_ADDRESS, s->address,
-                                sizeof(s->address));
-                            choice = BOAT_TITLE_JOIN;
-                            chosen = true;
-                        }
-                    } else if (t.selected == ROW_HOST_ROOM) {
-                        t.panel = PANEL_HOST;
-                        t.selected = ROW_START;
-                    } else if (t.selected == ROW_LAN) {
-                        if (t.found.count) {
-                            boat_net_lan_endpoint(
-                                &t.found.rooms[t.shown], s->address, sizeof(s->address));
-                            choice = BOAT_TITLE_JOIN;
-                            chosen = true;
-                        }
-                    } else if (t.selected == ROW_ADDRESS)
-                        begin_edit(&t, s->address);
-                    else if (t.selected == ROW_CONNECT) {
-                        choice = BOAT_TITLE_JOIN;
-                        chosen = true;
-                    } else
-                        back = true;
-                } else if (t.selected == ROW_SINGLE) {
-                    t.panel = PANEL_SINGLE;
-                    solo_refresh(&t, s);
-                    t.selected = solo_index(&t, ROW_SOLO_START);
-                } else if (t.selected == ROW_MULTI) {
-                    t.panel = PANEL_JOIN;
-                    t.selected = ROW_PUBLIC_SERVER;
-                    start_search(&t);
-                } else if (t.selected == ROW_SETTINGS) {
-                    t.panel = PANEL_SETTINGS;
-                    t.selected = ROW_MOUSE;
-                } else if (t.selected == ROW_CREDITS) {
-                    t.panel = PANEL_CREDITS;
-                    t.selected = 0;
-                    t.credits_started = t.time;
-                } else if (t.selected == ROW_EXIT)
-                    chosen = true;
-            }
-            if (t.panel == PANEL_SINGLE) {
-                // The question shows on the SAVE row, whichever row started it.
-                if (t.save.confirming && t.confirm_row != solo_index(&t, ROW_SOLO_SAVE))
-                    t.selected = solo_index(&t, ROW_SOLO_SAVE);
-                t.confirm_row = t.selected;
-                if (work_action == BOAT_SAVE_START_CONTINUE || work_action == BOAT_SAVE_START_NEW) {
-                    s->work_new = work_action == BOAT_SAVE_START_NEW;
-                    choice = BOAT_TITLE_SINGLE;
-                    chosen = true;
-                } else if (work_action == BOAT_SAVE_DELETE_FILE) {
-                    bool ok = wake_work_title_delete(&t.slot);
-                    solo_refresh(&t, s);
-                    snprintf(s->message, sizeof(s->message), "%s",
-                        ok ? "SAVE DELETED" : "COULD NOT DELETE THE SAVE");
-                } else if (activate && t.solo_save && solo_row(&t, t.selected) == ROW_SOLO_START
-                    && !t.save.confirming && t.save.mode == BOAT_SAVE_DELETE)
-                    snprintf(s->message, sizeof(s->message), "CHOOSE CONTINUE OR NEW TO START");
-            }
-            if (back && t.panel == PANEL_SINGLE && boat_save_row_cancel(&t.save))
-                back = false; // Escape first withdraws an open question.
-            if (back && t.panel == PANEL_NORDIC) {
-                close_nordic(&t, s);
-            } else if (back && t.panel == PANEL_GRAPHICS) {
-                close_graphics(&t, s);
-            } else if (back && t.panel == PANEL_SINGLE) {
-                boat_title_save(s);
-                t.panel = PANEL_MAIN;
-                t.selected = ROW_SINGLE;
-            } else if (back && t.panel == PANEL_HOST) {
-                boat_title_save(s);
-                t.panel = PANEL_JOIN;
-                t.selected = ROW_HOST_ROOM;
-            } else if (back && t.panel == PANEL_JOIN) {
-                stop_search(&t);
-                t.panel = PANEL_MAIN;
-                t.selected = ROW_MULTI;
-            } else if (back && t.panel == PANEL_SETTINGS) {
-                boat_title_save(s);
-                t.panel = PANEL_MAIN;
-                t.selected = ROW_SETTINGS;
-            } else if (back && t.panel == PANEL_CREDITS) {
-                t.panel = PANEL_MAIN;
-                t.selected = ROW_CREDITS;
-            } else if (back)
-                chosen = true;
-        }
-        window->text_input = t.editing != NULL;
-        char status[128];
-        snprintf(status, sizeof(status), "CONNECTING TO %s ...", s->address);
-        if (choice == BOAT_TITLE_HOST)
-            snprintf(status, sizeof(status), "STARTING THE ROOM ...");
-        if (!show(&t, s, choice == BOAT_TITLE_JOIN || choice == BOAT_TITLE_HOST ? status : NULL)) {
+        else
+            desktop_update(&t, s, &in, &choice, &chosen);
+        if (!display_title(&t, s, choice)) {
             choice = BOAT_TITLE_EXIT;
             break;
         }
