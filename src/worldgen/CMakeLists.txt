@@ -13,6 +13,8 @@ add_library(proteus_worldgen STATIC terrain_field.c terrain_field.h terrain_rang
     water_check.c water_check.h water_map.c water_map.h cell_index.c cell_index.h
     coast.c coast.h coast_parts.h coast_grid.c coast_height.c coast_passage.c coast_site.c
     coast_place.c coast_place.h coast_routes.c coast_routes.h
+    settle.c settle.h settle_parts.h settle_quay.c settle_house.c settle_place.c
+    boulders.c boulders.h world_random.h
     land_map.c land_map.h site_ground.c site_ground.h "${range_data}")
 target_include_directories(proteus_worldgen PUBLIC ${PROJECT_SOURCE_DIR}/src
     PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
