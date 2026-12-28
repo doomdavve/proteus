@@ -26,6 +26,6 @@ target_link_libraries(proteus_made_worlds PUBLIC proteus_file)
 target_compile_options(proteus_made_worlds PRIVATE ${PROTEUS_WARNINGS})
 
 # Single-player session orchestration and replay persistence.
-add_library(proteus_boat_session STATIC boat_replay.c boat_session.c boat_radio_log.c boat_radio_log.h)
+add_library(proteus_boat_session STATIC boat_replay.c boat_session.c boat_radio_log.c boat_radio_log.h boat_radio_quips.c boat_radio_quips.h)
 target_link_libraries(proteus_boat_session PUBLIC proteus_scene proteus_file)
 target_compile_options(proteus_boat_session PRIVATE ${PROTEUS_WARNINGS})

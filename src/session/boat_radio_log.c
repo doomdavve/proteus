@@ -2,9 +2,11 @@
 
 #include "core/boat_clock.h"
 #include "core/boat_generated_world.h"
+#include "session/boat_radio_quips.h"
 
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 // The US voice spells out some uppercase names. Give it mixed case and ASCII vowels
 // while keeping the map's original spelling in the caption.
@@ -62,7 +64,15 @@ static const char *number(unsigned n, char out[32])
     return out;
 }
 
-static BoatRadioMessage report(const char *place, float speed, float hour)
+static void add(BoatRadioMessage *m, const char *quip)
+{
+    size_t n = strlen(m->text), k = strlen(m->spoken_text);
+    snprintf(m->text + n, sizeof(m->text) - n, "%s%s", n ? " " : "", quip);
+    snprintf(m->spoken_text + k, sizeof(m->spoken_text) - k, "%s%s", k ? " " : "", quip);
+}
+
+// PICK chooses what Pip adds to it.
+static BoatRadioMessage report(const char *place, float speed, float hour, unsigned pick)
 {
     BoatRadioMessage m = { .channel = 16, .speaker = BOAT_RADIO_HELM };
     double wrapped = isfinite(hour) ? fmod(hour, 24) : 12;
@@ -87,15 +97,46 @@ static BoatRadioMessage report(const char *place, float speed, float hour)
             : min < 10 ? " oh "
                        : " ",
         min ? number(min, minute) : "", h < 12 ? "a.m." : "p.m.", number(knots, speed_words), unit);
+    if (place)
+        add(&m, boat_radio_arrival_quip(knots, h, pick));
+    else if (pick % 2 == 0) // A joke at every reading would be one too many.
+        add(&m, boat_radio_report_quip(knots, h, pick / 2));
     return m;
 }
 
 bool boat_radio_report(BoatRadio *radio, float speed_mps, float hour, double now)
 {
-    BoatRadioMessage m = report(NULL, speed_mps, hour);
+    BoatRadioMessage m = report(NULL, speed_mps, hour, radio->reports);
     m.coalesce_key = BOAT_RADIO_PLACES + 1;
     m.priority = BOAT_RADIO_STORY;
-    return boat_radio_enqueue(radio, &m, now);
+    if (!boat_radio_enqueue(radio, &m, now))
+        return false;
+    ++radio->reports;
+    return true;
+}
+
+void boat_radio_antics(BoatRadio *r, BoatMotionState motion, double now)
+{
+    if (now < r->previous)
+        boat_radio_update(r, now);
+    const bool over = motion == BOAT_CAPSIZED, up = motion == BOAT_AIRBORNE;
+    BoatRadioMessage m = { .channel = 16, .speaker = BOAT_RADIO_HELM };
+    if (over && !r->capsized) {
+        add(&m, boat_radio_capsize_quip(r->antics));
+        m.coalesce_key = BOAT_RADIO_PLACES + 2;
+        m.priority = BOAT_RADIO_STORY;
+        m.min_cooldown = 20;
+    } else if (r->airborne && !up && !over && now - r->left_water >= BOAT_RADIO_LONG_JUMP) {
+        add(&m, boat_radio_landing_quip(r->antics));
+        m.coalesce_key = BOAT_RADIO_PLACES + 3;
+        m.min_cooldown = 90;
+    }
+    if (up && !r->airborne)
+        r->left_water = now;
+    r->capsized = over;
+    r->airborne = up;
+    if (m.text[0] && boat_radio_enqueue(r, &m, now))
+        ++r->antics;
 }
 
 void boat_radio_arrivals(BoatRadio *r, const BoatMapDescription *map, BoatVec2 position,
@@ -124,10 +165,11 @@ void boat_radio_arrivals(BoatRadio *r, const BoatMapDescription *map, BoatVec2 p
             r->inside &= ~bit;
         if (!(r->inside & bit) && d2 <= radius * radius) {
             r->inside |= bit;
-            BoatRadioMessage m = report(p->name, speed_mps, hour);
+            BoatRadioMessage m = report(p->name, speed_mps, hour, r->arrivals + (unsigned)i);
             m.coalesce_key = (unsigned)i + 1;
             m.min_cooldown = 60;
-            boat_radio_enqueue(r, &m, now);
+            if (boat_radio_enqueue(r, &m, now))
+                ++r->arrivals;
         }
     }
 }
