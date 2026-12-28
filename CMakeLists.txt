@@ -172,7 +172,7 @@ if(TEST harbour_trace)
 endif()
 list(APPEND PROTEUS_SLOW_TESTS plugin_stage_backend_self_test plugin_data_boundary_self_test)
 # The coast-atlas/archipelago tool tests take 1-60 s each and carry the slow label in tests/tools.
-list(APPEND PROTEUS_SLOW_TESTS archipelago_generator coast_atlas coast_navigation archipelago_exact
+list(APPEND PROTEUS_SLOW_TESTS coast archipelago_generator coast_atlas coast_native coast_navigation navigation_native archipelago_exact
   archipelago_sites archipelago_atlas_bake native_terrain lofoten_bake
   lofoten_shipped)
 

@@ -639,9 +639,8 @@ a step towards baking in the game. The C replaces the Python; tests keep plain P
   (M1 Max, Debug), seed 5 takes 12.9 s, from 23.5 s, and `lofoten` 23.5 s, from 33.5 s. All tests
   passed on macOS (Debug), world generation included; other platforms were not run.
 
-Next: the coast atlas itself (heights, islands, passages, sites), the first step of a bake and about 4 s of it. The
-game cannot make a new world without it. Deferred: the planner's rules, which still change, building geometry and
-packing, G5j and the rest of TW4.
+The port continues in the [world builder plan](WORLD_BUILDER_PLAN.md), which has the coast, the planner's rules,
+building geometry and packing. Deferred here: G5j and the rest of TW4.
 
 - Faster packing and a range for any seed, 2026-12-27. Atlas meshes are compressed at level 4: about 15 times
   faster than level 9 and 4 % smaller. The `lofoten` stages sum to 15.4 s, from 23.7 s (M1 Max, Debug). The

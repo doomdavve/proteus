@@ -4,9 +4,8 @@
 For each accepted atlas candidate this chooses a launch and destinations from the provisional
 role sites, routes them on the hull-clear lattice (16 m cells, atlas distance field) and checks
 turning room, bends and the journey proof along actual routes. Attempts are scored and bounded;
-every failing leg gets a machine-readable repair reason. Standard library only, integer costs
-and canonical ordering, so the results are repeatable. The atlas generator (coast_atlas.py) is
-not changed: this module only reads its analysis, so the shipped and pilot bakes are unaffected.
+every failing leg gets a machine-readable repair reason. src/worldgen/coast_routes.c does the work, and
+coast_place.c the turn and the spawn of a bake; this module calls them and writes the reports.
 
     python3 tools/coast_navigation.py --seeds 1-100 --out build/coast_navigation
     python3 tools/coast_navigation.py --seeds 5 --overlay 5 --out build/coast_navigation
@@ -16,7 +15,8 @@ ground (best harbour to open water in the outer ring, 10 m), leisure (marinas an
 groups, 6 m) and the passage trip (launch through the journey's through-passages in order, 6 m).
 """
 import argparse
-import heapq
+import ctypes
+import functools
 import json
 import math
 import sys
@@ -25,9 +25,11 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import coast_atlas as atlas
+from coast_atlas import BYTES, FLAG, I32, INTS, NUMBER
+from worldgen import bind
 
 G0 = atlas.G0
-INF = 1 << 60
+# The numbers of src/worldgen/coast_routes.c, for the reports.
 NAV = {
     'snap_cells': 5,            # a site approach may snap this far to hull-clear water
     'room_search_m': 160,       # turning circle must sit within this reach of the site approach
@@ -43,8 +45,42 @@ NAV = {
     'min_reached': {'village': G0['village_count'][0], 'marina': G0['marina_count'][0],
                     'fishing': G0['fishing_count'][0], 'boathouse': G0['boathouse_min']},
 }
-ROLES = ('village', 'marina', 'fishing', 'boathouse')
-HULL = {'ferry': 10, 'fishing': 10, 'ground': 10, 'leisure': 6, 'trip': 6}
+ROLES = atlas.ROLES
+
+KINDS = ('ferry', 'leisure', 'fishing', 'ground', 'trip')
+FAULTS = (None, 'pinch', 'pinch', 'pond', 'boundary_shortcut', 'boundary_shortcut', 'no_turning_room',
+          'sharp_bend', 'no_fishing_ground', 'no_reachable_fishing_harbour', 'passages_unreached',
+          'one_island_bypass', 'trip_too_long')
+(SITE_SHUT, PINCH, POND, OUTSIDE_CROP, BOUNDARY_STRIP, NO_TURNING_ROOM, SHARP_BEND, NO_GROUND, NO_HARBOUR,
+ PASSAGES_UNREACHED, ONE_ISLAND, TOO_LONG) = range(1, len(FAULTS))
+
+
+class CLeg(ctypes.Structure):
+    _fields_ = [(k, I32) for k in ('kind', 'fault', 'role', 'hull_m', 'site', 'start', 'goal', 'at', 'clear_m',
+                                   'length_m', 'sharp_bends', 'first', 'count', 'passages', 'reached',
+                                   'islands')] + [('detour', NUMBER), ('turning_room', FLAG)]
+
+
+class CRoutes(ctypes.Structure):
+    _fields_ = [('legs', ctypes.POINTER(CLeg)), ('cells', INTS), ('trip_passages', INTS)] + [
+        (k, I32) for k in ('leg_count', 'cell_count', 'launch', 'launch_role', 'tried')] + [
+        ('reached', I32 * 4), ('score', I32), ('median_detour', NUMBER), ('ok', FLAG)]
+
+
+class CPlace(ctypes.Structure):
+    _fields_ = [('grid', atlas.CGrid)] + [
+        (k, I32) for k in ('side', 'cells', 'turns', 'spawn', 'role', 'site', 'run')] + [
+        ('height', INTS), ('clear_m', INTS), ('reachable', BYTES), ('reachable_count', I32),
+        ('roles', atlas.CSites * 4)]
+
+
+@functools.cache
+def library():
+    coast, sites = ctypes.POINTER(atlas.Coast), ctypes.POINTER(atlas.CSites)
+    routes, turned = ctypes.POINTER(CRoutes), ctypes.POINTER(CPlace)
+    return bind((('coast_place', I32, [coast, turned]), ('coast_place_free', None, [turned]),
+                 ('coast_routes', I32, [coast, sites, I32, I32, routes]),
+                 ('coast_routes_free', None, [routes])))
 
 
 def need_clear(hull):
@@ -56,454 +92,124 @@ def need_turn(hull):
     return G0['turn_radius_m'] + need_clear(hull)
 
 
-class Nav:
-    def __init__(self, grid, arrays, sites=None, launch=None, options=None):
-        self.grid = grid
-        self.a = arrays
-        self.sites = sites if sites is not None else arrays['sites']
-        self.dm = arrays['dm']
-        self.cls = arrays['cls']
-        self.opts = options or {}
-        self.mask = {6: arrays['pass6'], 10: arrays['pass10']}
-        self.launch = launch
-        S = grid.S
-        self.nb = ((1, 10), (-1, 10), (S, 10), (-S, 10), (S + 1, 14), (S - 1, 14), (1 - S, 14),
-                   (-S - 1, 14))
-        self.runs = {}
-        self.widest = None
-        self.diag_cache = {}
+def metres(grid, cell):
+    """Crop-relative metres (east, south) of a lattice cell."""
+    return ((cell % grid.S - grid.c0) * grid.cell, (cell // grid.S - grid.c0) * grid.cell)
 
-    # -- geometry ------------------------------------------------------------------------
-    def m(self, cell):
-        """Crop-relative metres (east, south) of a lattice cell."""
-        g = self.grid
-        return ((cell % g.S - g.c0) * g.cell, (cell // g.S - g.c0) * g.cell)
 
-    def at(self, cell):
-        x, y = self.m(cell)
-        return {'cell': [cell % self.grid.S, cell // self.grid.S], 'x_m': x, 'y_m': y}
+def located(grid, cell):
+    x, y = metres(grid, cell)
+    return {'cell': [cell % grid.S, cell // grid.S], 'x_m': x, 'y_m': y}
 
-    def straight_m(self, a, b):
-        g = self.grid
-        return math.hypot(a % g.S - b % g.S, a // g.S - b // g.S) * g.cell
 
-    def snap(self, cell, hull):
-        """Nearest hull-clear cell within snap_cells (ring order, then index), else None."""
-        mask, S = self.mask[hull], self.grid.S
-        if mask[cell]:
-            return cell
-        for r in range(1, NAV['snap_cells'] + 1):
-            best = None
-            for dy in range(-r, r + 1):
-                for dx in range(-r, r + 1):
-                    if max(abs(dx), abs(dy)) == r:
-                        j = cell + dy * S + dx
-                        if mask[j] and (best is None or j < best):
-                            best = j
-            if best is not None:
-                return best
-        return None
+def turned_cell(grid, cell, turns):
+    """Where CELL is after TURNS clockwise quarter turns, as `place` turns a coast."""
+    x, y = cell % grid.S, cell // grid.S
+    for _ in range(turns):
+        x, y = grid.S - 1 - y, x
+    return y * grid.S + x
 
-    # -- search ------------------------------------------------------------------------
-    def flood(self, hull, src, stop=None):
-        """Dijkstra over the hull-clear mask from `src`; returns (dist, parent). Costs are
-        integers that prefer mid-channel water. `stop(cell)` ends the search early."""
-        mask, dm, nb = self.mask[hull], self.dm, self.nb
-        dist = {src: 0}
-        par = {src: -1}
-        heap = [(0, src)]
-        done = set()
-        while heap:
-            dd, j = heapq.heappop(heap)
-            if j in done:
-                continue
-            done.add(j)
-            if stop is not None and stop(j):
-                break
-            for o, w in nb:
-                k = j + o
-                if mask[k] and k not in done:
-                    d = dm[k]
-                    nd = dd + w * (16 + 3200 // (d if d > 16 else 16))
-                    if nd < dist.get(k, INF):
-                        dist[k] = nd
-                        par[k] = j
-                        heapq.heappush(heap, (nd, k))
-        return dist, par, done
 
-    def run(self, hull, src):
-        key = (hull, src)
-        if key not in self.runs:
-            targets = self.targets(hull)
-            left = set(targets)
-            left.discard(src)
+def straight_m(grid, a, b):
+    return math.hypot(a % grid.S - b % grid.S, a // grid.S - b // grid.S) * grid.cell
 
-            def stop(j):
-                left.discard(j)
-                return not left
-            self.runs[key] = self.flood(hull, src, stop)
-        return self.runs[key]
 
-    def targets(self, hull):
-        out = set()
-        for role in ROLES:
-            for s in self.sites.get(role, []):
-                c = self.snap(s['approach'], hull)
-                if c is not None:
-                    out.add(c)
-        return out
+def place(grid, res):
+    """The accepted coast RES turned so that the boat starts with open water ahead, or None: `turns`
+    clockwise quarter turns, the `spawn` cell and the `role` it belongs to, the clear `run` in cells, and
+    the turned `elev`, `dm` and `sites` with the set of `reachable` cells."""
+    coast, p = atlas.packed(grid, res['arrays'], res['elev']), CPlace()
+    atlas.checked(library().coast_place(coast, p))
+    try:
+        if p.spawn < 0:
+            return None
+        joined = ctypes.string_at(p.reachable, p.cells)
+        return {'turns': p.turns, 'role': ROLES[p.role], 'spawn': p.spawn, 'run': p.run,
+                'elev': p.height[:p.cells], 'dm': p.clear_m[:p.cells], 'sites': atlas.site_lists(p.roles),
+                'reachable': {i for i, v in enumerate(joined) if v}}
+    finally:
+        library().coast_place_free(p)
 
-    @staticmethod
-    def walk(par, cell):
-        path = []
-        while cell != -1:
-            path.append(cell)
-            cell = par[cell]
-        path.reverse()
-        return path
 
-    def length_m(self, path):
-        S = self.grid.S
-        steps = 0
-        for a, b in zip(path, path[1:]):
-            steps += 10 if abs(a - b) in (1, S) else 14
-        return steps * self.grid.cell // 10
-
-    # -- checks ----------------------------------------------------------------------------
-    def turn_room(self, cell, hull, dist, reach_m=None):
-        """Is there a hull-clear circle of radius >= 30 m near `cell` on reachable water?
-        Returns (ok, best centreline clearance seen, cell of the best room)."""
-        S, dm = self.grid.S, self.dm
-        r = (reach_m or NAV['room_search_m']) // self.grid.cell
-        need = need_turn(hull)
-        best, where = -1, cell
-        for dy in range(-r, r + 1):
-            for dx in range(-r, r + 1):
-                j = cell + dy * S + dx
-                if j in dist and dm[j] > best:
-                    best, where = dm[j], j
-        return best >= need, best, where
-
-    def bends(self, path, hull):
-        """Sharp chord turns on a path without turning room; returns the failing cells."""
-        step = NAV['bend_chord_cells']
-        pts = path[::step]
-        if pts[-1] != path[-1]:
-            pts.append(path[-1])
-        S, dm = self.grid.S, self.dm
-        need = need_turn(hull)
-        room = NAV['bend_room_cells']
-        sharp = 0
-        bad = []
-        for a, b, c in zip(pts, pts[1:], pts[2:]):
-            h0 = math.atan2(b // S - a // S, b % S - a % S)
-            h1 = math.atan2(c // S - b // S, c % S - b % S)
-            turn = abs((math.degrees(h1 - h0) + 180) % 360 - 180)
-            if turn > NAV['bend_deg']:
-                sharp += 1
-                best = max(dm[b + dy * S + dx] for dy in range(-room, room + 1)
-                           for dx in range(-room, room + 1))
-                if best < need:
-                    bad.append((b, best))
-        return sharp, bad
-
-    # -- diagnosis of unreachable destinations ----------------------------------------------
-    def widest_from(self, src, inset_cells):
-        """Widest-path (maximin hull clearance) search over crop water from `src`."""
-        key = (src, inset_cells)
-        if key in self.diag_cache:
-            return self.diag_cache[key]
-        g, dm, cls = self.grid, self.dm, self.cls
-        S = g.S
-        lo, hi = g.c0 + inset_cells, g.c1 - inset_cells
-        best = {src: dm[src]}
-        par = {src: -1}
-        heap = [(-dm[src], src)]
-        done = set()
-        while heap:
-            nd, j = heapq.heappop(heap)
-            if j in done:
-                continue
-            done.add(j)
-            for o, _ in self.nb:
-                k = j + o
-                if cls[k] == 0 and lo <= k % S < hi and lo <= k // S < hi and k not in done:
-                    v = min(-nd, dm[k])
-                    if v > best.get(k, -1):
-                        best[k] = v
-                        par[k] = j
-                        heapq.heappush(heap, (-v, k))
-        self.diag_cache[key] = (best, par)
-        return best, par
-
-    def diagnose(self, src, dst, hull):
-        """Why `dst` cannot be reached from `src` for this hull: boundary shortcut, pinch or
-        enclosed water (pond). Includes the width and the place of the narrowest point."""
-        g = self.grid
-        need = need_clear(hull)
-        inset = g.cells(self.opts.get('boundary_clear_m', G0['boundary_clear_m']))
-        full, fpar = self.widest_from(src, 0)
-        if dst not in full:
-            # water that joins the launch's sea only outside the crop (or not at all)
-            outer, _ = self.widest_from(src, -g.Hc)
-            if dst in outer and outer[dst] >= need:
-                return {'reason': 'boundary_shortcut', 'via': 'outside_crop', 'at': self.at(dst)}
-            return {'reason': 'pond', 'at': self.at(dst)}
-        if full[dst] >= need:
-            return {'reason': 'boundary_shortcut', 'via': 'boundary_strip', 'at': self.at(dst),
-                    'need_inset_m': inset * g.cell}
-        # narrowest point of the widest path: the first cell where it falls to the bottleneck
-        path = self.walk(fpar, dst)
-        low = min(path, key=lambda c: (self.dm[c], c))
-        return {'reason': 'pinch', 'width_m': 2 * self.dm[low], 'need_width_m': 2 * need,
-                'at': self.at(low)}
-
-    # -- legs ----------------------------------------------------------------------------------
-    def leg(self, kind, role, site, src, hull, extra=None):
-        """Route launch cell `src` to the approach of `site` for this hull; returns a record."""
-        rec = {'kind': kind, 'role': role, 'hull_m': hull, 'site': self.at(site['approach'])
-               if site is not None else None}
-        goal = self.snap(site['approach'], hull) if site is not None else None
-        dist, par, _ = self.run(hull, src)
-        if goal is None:
-            best = max(self.dm[site['approach'] + dy * self.grid.S + dx]
-                       for dy in range(-NAV['snap_cells'], NAV['snap_cells'] + 1)
-                       for dx in range(-NAV['snap_cells'], NAV['snap_cells'] + 1))
-            rec.update(ok=False, reason='pinch', width_m=2 * best, need_width_m=2 * need_clear(hull),
-                       at=self.at(site['approach']), detail='site front')
-            return rec
-        if goal not in dist:
-            rec.update(ok=False, **self.diagnose(src, goal, hull))
-            return rec
-        path = self.walk(par, goal)
-        length = self.length_m(path)
-        straight = max(self.straight_m(src, goal), self.grid.cell)
-        sharp, bad = self.bends(path, hull)
-        rec.update(length_m=length, straight_m=int(straight), detour=round(length / straight, 2),
-                   sharp_bends=sharp)
-        if role == 'boathouse':
-            room = (True, 0, goal)           # boathouse groups need a hull-clear approach only
+def leg_report(grid, leg, routes, passages, options):
+    """One native leg as a JSON record; `_path` holds its cells."""
+    fault, kind, hull = leg.fault, KINDS[leg.kind], leg.hull_m
+    rec = {'kind': kind, 'role': 'journey' if leg.role < 0 else ROLES[leg.role], 'hull_m': hull,
+           'site': None if leg.site < 0 else located(grid, leg.site), 'ok': not fault}
+    if kind == 'trip':
+        through = [passages[n] for n in routes.trip_passages[:leg.passages]]
+        rec['passages'] = [p['id'] for p in through]
+    if leg.count:
+        rec.update(length_m=leg.length_m, sharp_bends=leg.sharp_bends,
+                   _path=routes.cells[leg.first:leg.first + leg.count])
+        if kind == 'trip':
+            rec['islands'] = sorted({b for p in through for b in p['banks']})
         else:
-            room = self.turn_room(goal, hull, dist)
-        rec['turning_room'] = room[0]
-        if not room[0]:
-            rec.update(ok=False, reason='no_turning_room', best_clear_m=room[1],
-                       need_clear_m=need_turn(hull), at=self.at(site['approach']))
-        elif bad:
-            rec.update(ok=False, reason='sharp_bend', best_clear_m=bad[0][1],
-                       need_clear_m=need_turn(hull), at=self.at(bad[0][0]))
-        else:
-            rec['ok'] = True
-        rec['_path'] = path
+            straight = straight_m(grid, leg.start, leg.goal)
+            rec.update(straight_m=int(straight), detour=leg.detour)
+            if kind == 'ground':
+                rec['ground'] = located(grid, leg.goal)
+            else:
+                rec.update(straight_m=int(max(straight, grid.cell)), turning_room=leg.turning_room)
+    if not fault:
         return rec
-
-    def ground_leg(self, harbour, src):
-        """Best fishing harbour to open water in the outer ring (10 m hull)."""
-        g, S = self.grid, self.grid.S
-        hull = HULL['ground']
-        start = self.snap(harbour['approach'], hull)
-        rec = {'kind': 'ground', 'role': 'fishing', 'hull_m': hull, 'site': self.at(harbour['approach'])}
-        if start is None:
-            rec.update(ok=False, reason='pinch', at=self.at(harbour['approach']), detail='site front')
-            return rec
-        fetch = self.a['fetch_max']
-        exposed = atlas.DERIVED['exposed_fetch_m'] // g.cell
-        clear = NAV['ground_clear_m']
-        ring = NAV['ground_ring_m'] // g.cell
-        lo, hi = g.c0, g.c1
-        far = NAV['ground_min_m']
-
-        def ok_ground(j):
-            x, y = j % S, j // S
-            edge = min(x - lo, hi - 1 - x, y - lo, hi - 1 - y)
-            return (self.dm[j] >= clear and fetch[j] >= exposed and 0 <= edge <= ring
-                    and self.straight_m(start, j) >= far)
-        dist, par, done = self.flood(hull, start, ok_ground)
-        goal = next((j for j in sorted(done, key=lambda c: (dist[c], c)) if ok_ground(j)), None)
-        if goal is None:
-            rec.update(ok=False, reason='no_fishing_ground', at=self.at(start))
-            return rec
-        path = self.walk(par, goal)
-        sharp, bad = self.bends(path, hull)
-        length = self.length_m(path)
-        rec.update(ok=not bad, length_m=length, straight_m=int(self.straight_m(start, goal)),
-                   detour=round(length / max(self.straight_m(start, goal), g.cell), 2),
-                   sharp_bends=sharp, ground=self.at(goal), _path=path)
-        if bad:
-            rec.update(reason='sharp_bend', at=self.at(bad[0][0]), best_clear_m=bad[0][1],
-                       need_clear_m=need_turn(hull))
-        return rec
-
-    def trip(self, src, passages):
-        """Launch through the journey's through-passages in order (6 m hull)."""
-        hull = HULL['trip']
-        rec = {'kind': 'trip', 'role': 'journey', 'hull_m': hull, 'site': None, 'passages': []}
-        dist, par, _ = self.run(hull, src)
-        by_comp = [p for p in passages if p['separating']]
-        reach = []
-        for p in by_comp:
-            ends = [p['cells'][0], p['cells'][-1]]
-            near = min(ends, key=lambda c: (dist.get(c, INF), c))
-            if near in dist:
-                reach.append((dist[near], p['id'], p, near))
-        reach.sort(key=lambda t: (t[0], t[1]))
-        chosen, islands = [], set()
-        for item in reach:
-            chosen.append(item)
-            islands.update(item[2]['banks'])
-            if len(chosen) >= G0['journey_min_passages'] and len(islands) >= G0['journey_min_islands']:
-                break
-        if len(chosen) < G0['journey_min_passages']:
-            rec.update(ok=False, reason='passages_unreached', reached=len(reach),
-                       need=G0['journey_min_passages'])
-            return rec
-        if len(islands) < G0['journey_min_islands']:
-            rec.update(ok=False, reason='one_island_bypass', islands=len(islands),
-                       need=G0['journey_min_islands'])
-            return rec
-        # chain: launch -> p1 near end -> across p1 -> p2 near end (flood from p1's far end)
-        path = []
-        cur_par, cur_dist, cur_src = par, dist, src
-        for n, (_, _, p, near) in enumerate(chosen):
-            if n:
-                far_prev = path[-1]
-                cur_dist, cur_par, _ = self.flood(hull, far_prev, lambda j, t=p: j in (t['cells'][0], t['cells'][-1]))
-                ends = [p['cells'][0], p['cells'][-1]]
-                near = min(ends, key=lambda c: (cur_dist.get(c, INF), c))
-                if near not in cur_dist:
-                    rec.update(ok=False, reason='passages_unreached', reached=n,
-                               need=G0['journey_min_passages'])
-                    return rec
-            leg = self.walk(cur_par, near)
-            across = p['cells'] if near == p['cells'][0] else p['cells'][::-1]
-            path.extend(leg[1:] if path else leg)
-            path.extend(across)
-            rec['passages'].append(p['id'])
-        length = self.length_m(path)
-        sharp, bad = self.bends(path, hull)
-        rec.update(length_m=length, sharp_bends=sharp, islands=sorted(islands), _path=path)
-        if length > NAV['trip_max_m']:
-            rec.update(ok=False, reason='trip_too_long', need_m=NAV['trip_max_m'])
-        elif bad:
-            rec.update(ok=False, reason='sharp_bend', at=self.at(bad[0][0]), best_clear_m=bad[0][1],
-                       need_clear_m=need_turn(hull))
-        else:
-            rec['ok'] = True
-        return rec
-
-
-def launch_candidates(nav):
-    """Atlas launch first, then village and marina approaches (canonical order, deduplicated)."""
-    out, seen = [], set()
-    first = nav.launch
-    if first is not None:
-        out.append(('given', first))
-        seen.add(first)
-    for role in ('village', 'marina'):
-        for s in nav.sites.get(role, []):
-            c = s['approach']
-            if c not in seen:
-                seen.add(c)
-                out.append((role, c))
-    return out[:NAV['launch_tries']]
-
-
-def navigate_from(nav, role, src, passages):
-    """Evaluate every leg from one launch; returns the nav report."""
-    legs = []
-    sites = nav.sites
-    hull = 10
-    launch_site = None
-    for kind, r, h in (('ferry', 'village', 10), ('leisure', 'marina', 6), ('leisure', 'boathouse', 6)):
-        for s in sites.get(r, []):
-            if s['approach'] == src:
-                launch_site = s
-                continue
-            legs.append(nav.leg(kind, r, s, nav.snap(src, h) or src, h))
-    fishing = sorted(sites.get('fishing', []), key=lambda s: (-s['score'], s['approach']))
-    for s in fishing:
-        legs.append(nav.leg('fishing', 'fishing', s, nav.snap(src, hull) or src, hull))
-    ground = None
-    for s in fishing:
-        if any(l['kind'] == 'fishing' and l['ok'] and l['site']['cell'] == [s['approach'] % nav.grid.S,
-                                                                          s['approach'] // nav.grid.S]
-               for l in legs):
-            ground = nav.ground_leg(s, nav.snap(src, hull) or src)
-            break
-    if ground is None:
-        ground = {'kind': 'ground', 'role': 'fishing', 'hull_m': hull, 'site': None, 'ok': False,
-                  'reason': 'no_reachable_fishing_harbour'}
-    legs.append(ground)
-    legs.append(nav.trip(nav.snap(src, 6) or src, passages))
-    return legs
-
-
-def summarize_legs(nav, legs, role, src):
-    counts = {r: 0 for r in ROLES}
-    total = {r: len(nav.sites.get(r, [])) for r in ROLES}
-    for l in legs:
-        if l['ok'] and l['kind'] in ('ferry', 'fishing', 'leisure'):
-            counts[l['role']] += 1
-    if role == 'village':
-        counts['village'] += 1                 # the launch itself is a village
-    elif role == 'marina':
-        counts['marina'] += 1
-    trip = next(l for l in legs if l['kind'] == 'trip')
-    ground = next(l for l in legs if l['kind'] == 'ground')
-    need = NAV['min_reached']
-    reasons = []
-    if not trip['ok']:
-        reasons.append('journey: ' + trip['reason'])
-    for r in ROLES:
-        if counts[r] < need[r]:
-            reasons.append('reach: %s %d of %d (need %d)' % (r, counts[r], total[r], need[r]))
-    if not ground['ok']:
-        reasons.append('ground: ' + ground['reason'])
-    detours = sorted(l['detour'] for l in legs if l['ok'] and 'detour' in l)
-    median = detours[len(detours) // 2] if detours else 0
-    turn_ok = sum(1 for l in legs if l.get('turning_room'))
-    ok = not reasons
-    frac = sum(min(counts[r], need[r]) / need[r] for r in ROLES) / len(ROLES)
-    score = ((1000 if ok else 0) + (500 if trip['ok'] else 0) + (200 if ground['ok'] else 0)
-             + int(300 * frac) + max(0, 200 - int(50 * median)) + min(turn_ok, 20))
-    return {'ok': ok, 'score': score, 'launch': dict(role=role, **nav.at(src)),
-            'reached': counts, 'sites': total, 'median_detour': median, 'reasons': reasons}
+    rec['reason'] = FAULTS[fault]
+    if leg.at >= 0 and fault != TOO_LONG:
+        rec['at'] = located(grid, leg.at)
+    if fault == SITE_SHUT:
+        rec['detail'] = 'site front'
+    if fault == PINCH or (fault == SITE_SHUT and kind != 'ground'):
+        rec.update(width_m=2 * leg.clear_m, need_width_m=2 * need_clear(hull))
+    elif fault == OUTSIDE_CROP:
+        rec['via'] = 'outside_crop'
+    elif fault == BOUNDARY_STRIP:
+        inset = grid.cells(options.get('boundary_clear_m', G0['boundary_clear_m']))
+        rec.update(via='boundary_strip', need_inset_m=inset * grid.cell)
+    elif fault in (NO_TURNING_ROOM, SHARP_BEND):
+        rec.update(best_clear_m=leg.clear_m, need_clear_m=need_turn(hull))
+    elif fault == PASSAGES_UNREACHED:
+        rec.update(reached=leg.reached, need=G0['journey_min_passages'])
+    elif fault == ONE_ISLAND:
+        rec.update(islands=leg.islands, need=G0['journey_min_islands'])
+    elif fault == TOO_LONG:
+        rec['need_m'] = NAV['trip_max_m']
+    return rec
 
 
 def navigate(grid, arrays, sites=None, launch=None, options=None, tries=None):
     """Coarse navigation for one analysed field. `launch` is an approach cell (atlas launch by
     default); several launch candidates are tried and the best score is kept."""
-    nav = Nav(grid, arrays, sites, launch, options)
-    if launch is None:
-        info = arrays['journey'].get('launch')
-        if info:
-            nav.launch = info['y'] * grid.S + info['x']
-    passages = arrays['passages']
-    best = None
-    cands = launch_candidates(nav)
-    if not cands:
-        return {'ok': False, 'score': 0, 'launch': None, 'reasons': ['launch: no village or marina'],
-                'legs': [], 'tried': 0}, None
-    for role, src in cands[:tries or NAV['launch_tries']]:
-        if role == 'given':
-            role = 'village' if any(s['approach'] == src for s in nav.sites.get('village', [])) else \
-                ('marina' if any(s['approach'] == src for s in nav.sites.get('marina', [])) else 'point')
-        legs = navigate_from(nav, role, src, passages)
-        rep = summarize_legs(nav, legs, role, src)
-        if best is None or (rep['score'], -src) > (best[0]['score'], -best[2]):
-            best = (rep, legs, src)
-        if rep['ok']:
-            break
-    rep, legs, _ = best
-    out = [{k: v for k, v in l.items() if k != '_path'} for l in legs]
-    if nav.opts.get('routes'):
+    options = options or {}
+    sites = arrays['sites'] if sites is None else sites
+    coast, routes = atlas.packed(grid, arrays), CRoutes()
+    atlas.checked(library().coast_routes(coast, atlas.site_table(sites), -1 if launch is None else launch,
+                                         tries or NAV['launch_tries'], routes))
+    try:
+        if not routes.leg_count:
+            return {'ok': False, 'score': 0, 'launch': None, 'reasons': ['launch: no village or marina'],
+                    'legs': [], 'tried': 0}, None
+        legs = [leg_report(grid, leg, routes, arrays['passages'], options)
+                for leg in routes.legs[:routes.leg_count]]
+        reached = dict(zip(ROLES, routes.reached))
+        role = 'point' if routes.launch_role < 0 else ROLES[routes.launch_role]
+        rep = {'ok': routes.ok, 'score': routes.score, 'launch': dict(role=role, **located(grid, routes.launch)),
+               'reached': reached, 'sites': {r: len(sites.get(r, [])) for r in ROLES},
+               'median_detour': routes.median_detour or 0, 'tried': routes.tried}
+    finally:
+        library().coast_routes_free(routes)
+    ground, trip = legs[-2:]
+    reasons = [] if trip['ok'] else ['journey: ' + trip['reason']]
+    reasons += ['reach: %s %d of %d (need %d)' % (r, reached[r], rep['sites'][r], need)
+                for r, need in NAV['min_reached'].items() if reached[r] < need]
+    reasons += [] if ground['ok'] else ['ground: ' + ground['reason']]
+    out = [{k: v for k, v in leg.items() if k != '_path'} for leg in legs]
+    if options.get('routes'):
         # G2b: keep each routed leg as crop-relative metres (east, south) so the exact checks can
         # sweep the very path the coarse pass accepted.
-        for rec, l in zip(out, legs):
-            if l.get('_path'):
-                rec['route_m'] = [list(nav.m(c)) for c in l['_path']]
-    rep = dict(rep, legs=out, tried=len(cands[:tries or NAV['launch_tries']]))
-    return rep, {'legs': legs, 'nav': nav}
+        for rec, leg in zip(out, legs):
+            if '_path' in leg:
+                rec['route_m'] = [list(metres(grid, c)) for c in leg['_path']]
+    return dict(rep, reasons=reasons, legs=out), {'legs': legs}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -514,12 +220,10 @@ LEG_COLOUR = {'ferry': 22, 'fishing': 18, 'ground': 18, 'leisure': 17, 'trip': 1
 
 def overlay(grid, res, drawn, label, scale=2):
     cv = atlas.render_map(grid, res, scale, label)
-    S = grid.S
-    nav = drawn['nav']
     for l in drawn['legs']:
         colour = LEG_COLOUR[l['kind']] if l['ok'] else 23
         for c in l.get('_path', [])[::2]:
-            x, y = nav.m(c)
+            x, y = metres(grid, c)
             cv.rect(x // grid.cell * scale, y // grid.cell * scale, scale, scale, colour)
         if not l['ok'] and l.get('at'):
             cx, cy = l['at']['cell']

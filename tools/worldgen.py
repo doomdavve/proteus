@@ -1,7 +1,8 @@
 """The native world generation (src/worldgen) that the bake shares with the game.
 
 Loads the shared library that the build target `worldgen` makes. PROTEUS_WORLDGEN names a library
-from another build tree. water_mesh.py and site_ground.py wrap its functions.
+from another build tree. water_mesh.py, site_ground.py, range_place.py,
+coast_atlas.py and coast_navigation.py wrap its functions.
 """
 import ctypes
 import os
