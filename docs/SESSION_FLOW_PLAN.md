@@ -1,6 +1,6 @@
 # Following a frame through Wake Velocity
 
-Local follow-up to #283 at 3398dd12. F1 through F6 complete. Next is F7.
+Local follow-up to #283 at 3398dd12. F1 through F7 complete. Next is F8.
 Done when reviewers can trace simulation and drawing from the frame loop through
 named stages, the [architecture guide](ARCHITECTURE.md#following-a-live-frame)
 maps those calls, and title, launch and pipeline changes pass full verification.
@@ -15,7 +15,7 @@ remain separate.
 - F4 (done). Document the call paths in ARCHITECTURE.md and verify the full build, suite and captures.
 - F5 (done). Follow the shared physics tick through helm, forces, contacts, buoyancy and wake emission.
 - F6 (done). Separate title input, navigation, transitions and display in boat_title_run.
-- F7. Separate option recognition, value parsing, mode resolution and compatibility checks.
+- F7 (done). Separate option recognition, value parsing, mode resolution and compatibility checks.
 - F8. Separate GPU pipeline families and shared descriptor definitions.
 - F9. Update the architecture guide and verify title, launch and GPU behaviour and the full suite.
 
@@ -103,3 +103,17 @@ starts, app input, module includes and test time. The new mouse and keyboard
 script passed before and after the refactor, including the return selection
 from Graphics. The title source passed a `WAKE_JOIN_ONLY` syntax check.
 Touch and live discovery were not exercised. Full verification remains for F9.
+
+### F7 · 2026-12-28
+
+`wake_launch_parse` consumes flags and option pairs in order. `validate_launch`
+handles the trace exit first, resolves hosting before connection checks and uses
+the package location for capture, display, wake and camera settings.
+
+On macOS arm64 Debug, built `wake_velocity`, `wake_study` and
+`validate_wake_world_title`. All 56 targeted tests passed, including world CLI,
+harbour trace, study flags, package launches and option conflicts. New launch
+checks passed before and after the change. With `--no-audio`, 138 command lines
+matched the F5 baseline on exit status, stdout and stderr. The options source
+passed a syntax check without `PROTEUS_BOAT_NET`. No browser runtime or live room
+tested in F7. Full verification remains for F9.
