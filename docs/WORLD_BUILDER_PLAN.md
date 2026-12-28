@@ -149,3 +149,8 @@ Mean wall time of the stages over those 47, five bakes at a time (M1 Max, Debug)
 
 The check in `tests/tools/test_archipelago_atlas_bake.py` that rebuilt a world with a site left out went away with
 the rebuilds in Python; `world_lay` in CTest covers the loop instead.
+
+`validate_world_lay` is clean with address and undefined-behaviour sanitizers. The new world of seed 47 was looked at in
+GPU stills of its start, a marina and a fishing harbour, not in motion.
+All 705 tests of the full lane and the 11 of world generation passed on macOS (Debug), side by side; other
+platforms were not run.
