@@ -158,9 +158,19 @@ then chooses the first applicable path in this order.
 Both [client prediction](../src/net/boat_prediction.c) and the server's `tick` call
 [`boat_fleet_step`](../src/core/boat_fleet.c). It advances wakes, steps each active hull,
 solves contacts between boats and tracks their sterns. The shared physics entry point
-is [`boat_step_handling`](../src/core/boat.c). Follow steering and throttle through
-water-relative thrust and drag, translation and rotation, hull and traffic contacts,
-then `buoyancy_step`.
+is [`boat_step_handling`](../src/core/boat.c). Each fixed tick follows this order.
+
+1. `motion_step` checks water support and capsizing before `helm_step` moves the
+   wheel, throttle and outboard. A capsize cuts the engine and blocks throttle changes.
+2. `planing_step` uses forward speed relative to the current. The resulting trim
+   affects stern immersion, so the propeller can be dry while the hull has support.
+3. `engine_loads` starts the force, yaw torque and lateral load. `add_hull_resistance`
+   adds drag and grip at two hull stations. `add_skeg_resistance` accounts for flow
+   across the angled outboard. `turn_roll_step` uses the lateral load before contacts.
+4. `integrate_velocity` updates linear and yaw velocities. `move_hull` checks translation
+   and rotation separately before resolving traffic contacts. `buoyancy_step` applies
+   the turn moment along with vertical support, pitch and roll.
+5. `emit_physical_wake` offsets both ends of a wake segment using the heading at tick start.
 
 Back in `update_frame`, pending harbour actions reach the authority even on a paused
 frame. `flush_session` handles work sync and pending saves. `prepare_view` selects
