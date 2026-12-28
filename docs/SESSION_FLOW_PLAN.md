@@ -1,6 +1,6 @@
 # Following a frame through Wake Velocity
 
-Local follow-up to #283 at 3398dd12. F1 and F2 complete. Next is F3.
+Local follow-up to #283 at 3398dd12. F1 through F3 complete. Next is F4.
 Done when reviewers can trace simulation and drawing from the frame loop through
 named stages, the architecture guide maps those calls, and full verification passes.
 Preserve existing ordering and behaviour. Defer pipeline creation, launch parsing
@@ -10,7 +10,7 @@ and the [open loops](README.md#open-loops), including graphics qualification.
 
 - F1 (done). Separate simulation dispatch and tick ownership in wake_velocity.c.
 - F2 (done). Clarify the GPU scene pass sequence and water drawing in src/render.
-- F3. Clarify the CPU scene drawing path in boat_view.c.
+- F3 (done). Clarify the CPU scene drawing path in boat_view.c.
 - F4. Document the call paths in ARCHITECTURE.md and verify the full build, suite and captures.
 
 ## Evidence
@@ -40,3 +40,15 @@ Passed `gpu_sdl`, `test_time` and `module_includes`. On Apple M1 Max Metal,
 `./build/validate_gpu_sdl --window` matched the same validator linked with
 the scene and water sources from 9150aad1, including HDR, fallback, AA and
 rear-view hashes. Other GPU backends remain untested. Full checks remain for F4.
+
+### F3 · 2026-12-28
+
+`boat_draw_scene` now shows the CPU drawing order from lighting and background
+through waves, scenery, props, particles, course, boats and the storm blend.
+The rival particles and hulls share one pose across the course draw.
+
+On macOS Debug, built `wake_velocity` and `validate_boat_replay`. Nine targeted
+CTest checks passed, covering replay, ghost, course, waves, default and outer
+views, lighting hour, work props and module includes. CPU PNGs at three seconds
+with `--no-audio` for basin, outer and archipelago matched 00afa1f5 byte for byte.
+Full verification and visual inspection remain for F4.
