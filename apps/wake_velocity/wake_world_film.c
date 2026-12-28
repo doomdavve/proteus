@@ -1,6 +1,7 @@
 #include "wake_velocity/wake_world_film.h"
 
 #include "core/boat_route_path.h"
+#include "render/boat_chart_ink.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -491,36 +492,22 @@ static double mixed_height(const WakeFilm *film, const View *v, int column, int 
     return then + (now - then) * v->risen;
 }
 
-static BoatColor tone(int r, int g, int b, double light)
-{
-    const double c[3] = { r * light, g * light, b * light };
-    return (BoatColor) { (uint8_t)fmin(c[0], 255), (uint8_t)fmin(c[1], 255),
-        (uint8_t)fmin(c[2], 255), 255 };
-}
-
 static BoatColor land_colour(double height, double slope, bool painted)
 {
-    static const double lights[] = { .74, .9, 1, 1.14 };
-    const double light = lights[slope < -25 ? 0 : slope < -4 ? 1 : slope < 12 ? 2 : 3];
+    const double light = boat_chart_light(slope / 10);
     if (!painted) // A chart: sand, darker at each contour.
-        return tone(221, 202, 148, .82 + .06 * (double)((int)(height / 60) % 4));
+        return boat_chart_tone(221, 202, 148, .82 + .06 * (double)((int)(height / 60) % 4));
     const WorldStyle *style = &world_style_lofoten;
     int band = 0;
     while (band + 1 < style->palette_count && height / 10 >= style->palette[band].below)
         ++band;
     const SurfaceBand *b = &style->palette[band];
-    return tone(b->rgb[0], b->rgb[1], b->rgb[2], light * 1.12);
+    return boat_chart_tone(b->rgb[0], b->rgb[1], b->rgb[2], light * 1.12);
 }
 
 static BoatColor sea_colour(double depth, int x, int y, double clock)
 {
-    const unsigned mix = (unsigned)(x * 73 + y * 179) ^ (unsigned)(y * 31);
-    if ((mix + (unsigned)(clock * 3)) % 97 == 0)
-        return tone(96, 160, 184, 1); // A glint.
-    return depth < 25 ? tone(64, 134, 156, 1)
-        : depth < 90  ? tone(48, 112, 142, 1)
-        : depth < 200 ? tone(38, 94, 126, 1)
-                      : tone(32, 80, 112, 1);
+    return boat_chart_sea(depth < 25 ? 0 : depth < 90 ? 1 : depth < 200 ? 2 : 3, x, y, clock);
 }
 
 static void paint(WakeFilm *film, const View *v)
@@ -541,7 +528,7 @@ static void paint(WakeFilm *film, const View *v)
             const double front = v->painted - (double)(x + y) / MAP;
             const double slope = mixed_height(film, v, column + 1, row + 1)
                 - mixed_height(film, v, column - 1, row - 1);
-            film->pixels[y][x] = fabs(front) < .02 ? tone(255, 250, 214, 1)
+            film->pixels[y][x] = fabs(front) < .02 ? boat_chart_tone(255, 250, 214, 1)
                                                    : land_colour(height, slope, front > 0);
         }
     }
@@ -550,9 +537,7 @@ static void paint(WakeFilm *film, const View *v)
             if (film->wet[y][x]
                 && !(film->wet[y - 1][x] && film->wet[y + 1][x] && film->wet[y][x - 1]
                     && film->wet[y][x + 1]))
-                film->pixels[y][x] = (x * 3 + y * 5 + (int)(film->clock * 5)) % 7 < 2
-                    ? tone(226, 240, 236, 1)
-                    : tone(104, 172, 184, 1);
+                film->pixels[y][x] = boat_chart_surf(x, y, film->clock);
 }
 
 static bool same(BoatColor a, BoatColor b) { return a.r == b.r && a.g == b.g && a.b == b.b; }
@@ -891,13 +876,13 @@ static void draw_bar(const WakeFilm *film, BoatUiCanvas *canvas, int x, int y, i
     const int bow = (int)(film->bar * reach);
     const double clock = film->clock;
     boat_ui_canvas_fill_rect_i(canvas, x - 1, y - 1, width + 2, height + 2, p.border);
-    boat_ui_canvas_fill_rect_i(canvas, x, y, width, height, tone(18, 48, 72, 1));
+    boat_ui_canvas_fill_rect_i(canvas, x, y, width, height, boat_chart_tone(18, 48, 72, 1));
     for (int n = 0; n < width; ++n) {
         const bool sailed = n < bow + 3;
         const int crest
             = (int)lround(1.2 * sin(n * .21 - clock * 3) + .6 * sin(n * .09 + clock * 2));
         boat_ui_canvas_fill_rect_i(canvas, x + n, y + 3 + crest, 1, height - 3 - crest,
-            sailed ? tone(70, 158, 180, 1) : tone(34, 82, 112, 1));
+            sailed ? boat_chart_tone(70, 158, 180, 1) : boat_chart_tone(34, 82, 112, 1));
         if (sailed && (n * 7 + (int)(clock * 8)) % 11 < 4) // Its wake.
             boat_ui_canvas_fill_rect_i(canvas, x + n, y + 3 + crest, 1, 1, white);
     }
@@ -908,7 +893,7 @@ static void draw_bar(const WakeFilm *film, BoatUiCanvas *canvas, int x, int y, i
     boat_ui_canvas_fill_rect_i(canvas, x + width - 6, y + 2 + nod, 5, 3, yellow);
     const int bob = (int)lround(sin(clock * 5)), bx = x + bow, by = y - 1 + bob;
     boat_ui_canvas_fill_rect_i(canvas, bx + 3, by - 5, 4, 4, white);
-    boat_ui_canvas_fill_rect_i(canvas, bx + 5, by - 4, 2, 2, tone(54, 96, 130, 1));
+    boat_ui_canvas_fill_rect_i(canvas, bx + 5, by - 4, 2, 2, boat_chart_tone(54, 96, 130, 1));
     boat_ui_canvas_fill_rect_i(canvas, bx, by - 1, 12, 2, red);
     boat_ui_canvas_fill_rect_i(canvas, bx + 1, by + 1, 10, 2, white);
     boat_ui_canvas_fill_rect_i(canvas, bx + 2, by + 3, 8, 1, black);

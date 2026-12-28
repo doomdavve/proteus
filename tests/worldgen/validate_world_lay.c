@@ -95,6 +95,65 @@ static int check_whole(const World *w)
     return 0;
 }
 
+static bool on_a_dock(const World *w, SurfacePoint p)
+{
+    for (size_t n = 0; n < w->dock_count; ++n)
+        if (site_rect_holds(settle_dock_rect(w->docks[n]), p.x, p.z, .01))
+            return true;
+    return false;
+}
+
+// The same places with looks and people. PLAIN is BRIEF's world without them.
+static int check_dressed(WorldBrief brief, const World *plain)
+{
+    static BoatVec3 sea_below[4096][3];
+    CHECK(!plain->life.prop_count && !plain->life.resident_count && !plain->life.lantern_count);
+    CHECK(!world_deck_sea(plain, NULL, 0));
+    World *w, *again;
+    brief.dressed = true;
+    CHECK(world_lay(&brief, &w) == WORLD_DONE);
+    if (check_whole(w))
+        return 1;
+    CHECK(world_lay(&brief, &again) == WORLD_DONE && same_mesh(w, again));
+    CHECK(!memcmp(&w->life, &again->life, sizeof(w->life)));
+    world_free(again);
+    CHECK(w->settled->count == plain->settled->count && w->water_count == plain->water_count);
+    CHECK(!same_mesh(w, plain));
+    bool looks[7] = { true };
+    for (int n = 0; n < w->settled->count; ++n) {
+        const Settlement *p = &w->settled->plans[n], *was = &plain->settled->plans[n];
+        CHECK(p->house_count == was->house_count && p->dock_count == was->dock_count);
+        CHECK(!was->look && (p->role == COAST_VILLAGE) == (p->look > 0) && p->look <= 6);
+        if (p->look) {
+            CHECK(!looks[p->look]); // Fewer villages than looks, so no two are alike.
+            looks[p->look] = true;
+        }
+    }
+    const WorldLife *life = &w->life;
+    int kinds[WORLD_PROP_KINDS] = { 0 };
+    CHECK(life->prop_count <= WORLD_PROPS && life->resident_count <= WORLD_RESIDENTS);
+    for (int n = 0; n < life->prop_count; ++n) {
+        const WorldProp *p = &life->props[n];
+        CHECK(p->kind >= 0 && p->kind < WORLD_PROP_KINDS && p->size > 0 && p->at.y > 1);
+        ++kinds[p->kind];
+    }
+    const int villages = roles(w, COAST_VILLAGE);
+    CHECK(villages > 0 && kinds[WORLD_SMOKE] > 5 * villages && kinds[WORLD_WASHING] >= villages);
+    CHECK(kinds[WORLD_FLAG] >= villages && life->resident_count > 6 * villages);
+    for (int n = 0; n < life->resident_count; ++n) {
+        const WorldResident *r = &life->residents[n];
+        CHECK(r->count >= 2 && r->count <= WORLD_WALK && r->period > 2 * r->pause);
+        for (int k = 0; k < r->count; ++k) {
+            double land = land_map_height(w->land, r->points[k].x, r->points[k].z);
+            CHECK(on_a_dock(w, r->points[k]) || fabs(r->points[k].y - land) < .2);
+        }
+    }
+    size_t open = world_deck_sea(w, NULL, 0);
+    CHECK(open > 0 && open < 1024 && world_deck_sea(w, sea_below, 4096) == open);
+    world_free(w);
+    return 0;
+}
+
 static int check_world(void)
 {
     static SettleFixture f;
@@ -113,6 +172,9 @@ static int check_world(void)
     CHECK(world_lay(&brief, &again) == WORLD_DONE && same_mesh(w, again));
     CHECK(!memcmp(w->events, again->events, sizeof(w->events)));
     world_free(again);
+
+    if (check_dressed(brief, w))
+        return 1;
 
     // A harbour whose approach is no part of the sea is given up. Other sites may follow.
     const Settlement *harbour = &w->settled->plans[1];

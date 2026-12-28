@@ -35,16 +35,27 @@ void world_quad(WorldDrawing *d, SurfacePoint a, SurfacePoint b, SurfacePoint c,
 void world_box(WorldDrawing *d, double x, double z, double width, double depth, double y,
     double height, SettleColour colour)
 {
+    world_box_sides(d, x, z, width, depth, y, height, colour, BOX_ALL);
+}
+
+void world_box_sides(WorldDrawing *d, double x, double z, double width, double depth, double y,
+    double height, SettleColour colour, unsigned sides)
+{
     double x0 = x - width / 2, x1 = x + width / 2, z0 = z - depth / 2, z1 = z + depth / 2;
     double top = y + height;
     SurfacePoint a = { x0, y, z0 }, b = { x1, y, z0 }, c = { x1, y, z1 }, e = { x0, y, z1 };
     SurfacePoint aa = { x0, top, z0 }, bb = { x1, top, z0 }, cc = { x1, top, z1 },
                  ee = { x0, top, z1 };
-    world_quad(d, a, aa, bb, b, colour);
-    world_quad(d, b, bb, cc, c, world_shade(colour, -9));
-    world_quad(d, c, cc, ee, e, colour);
-    world_quad(d, e, ee, aa, a, world_shade(colour, 6));
-    world_quad(d, aa, ee, cc, bb, world_shade(colour, 9));
+    if (sides & BOX_BACK_Z)
+        world_quad(d, a, aa, bb, b, colour);
+    if (sides & BOX_FRONT_X)
+        world_quad(d, b, bb, cc, c, world_shade(colour, -9));
+    if (sides & BOX_FRONT_Z)
+        world_quad(d, c, cc, ee, e, colour);
+    if (sides & BOX_BACK_X)
+        world_quad(d, e, ee, aa, a, world_shade(colour, 6));
+    if (sides & BOX_TOP)
+        world_quad(d, aa, ee, cc, bb, world_shade(colour, 9));
 }
 
 void world_slab(WorldDrawing *d, const SurfacePoint top[4], double thickness, SettleColour colour)

@@ -1,4 +1,5 @@
 #include "session/boat_radio_log.h"
+#include "session/boat_radio_quips.h"
 
 #include "core/boat_archipelago.h"
 #include "core/boat_clock.h"
@@ -51,6 +52,63 @@ static void queue(void)
         assert(boat_radio_update(&r, r.until)->priority == BOAT_RADIO_STORY);
 }
 
+static bool starts(const char *text, const char *with)
+{
+    return !strncmp(text, with, strlen(with));
+}
+
+static void quip(const char *line)
+{
+    assert(line[0] && strlen(line) <= BOAT_RADIO_QUIP && strchr(".?!", line[strlen(line) - 1]));
+    for (const char *c = line; *c; ++c)
+        assert(*c >= ' ' && *c < 127);
+}
+
+// Every line fits a call with the longest name and reading, in the caption and in the voice.
+static void quips(void)
+{
+    const BoatArchipelagoPlace place = { "ABCDEFGHIJKLMNOPQRSTUVWXYZABCDE", { 0, 0 }, 65 };
+    BoatGeneratedWorld world = { .places = &place, .place_count = 1 };
+    BoatMapDescription map = { .generated = &world };
+    world.map = &map;
+    for (unsigned pick = 0; pick < 40; ++pick) {
+        quip(boat_radio_capsize_quip(pick));
+        quip(boat_radio_landing_quip(pick));
+        for (unsigned hour = 0; hour < 24; ++hour)
+            for (unsigned knots = 0; knots < 60; knots += 6) {
+                quip(boat_radio_arrival_quip(knots, hour, pick));
+                quip(boat_radio_report_quip(knots, hour, pick));
+                const float speed = (float)knots / 1.94384449f, clock = (float)hour + .963f;
+                BoatRadio r = { .arrivals = pick, .reports = pick };
+                boat_radio_arrivals(&r, &map, place.position, speed, clock, 0);
+                const BoatRadioMessage *m = boat_radio_update(&r, 0);
+                const char *line = boat_radio_arrival_quip(knots, hour, pick);
+                assert(m && strstr(m->text, line) && strstr(m->spoken_text, line));
+            }
+    }
+}
+
+static void antics(void)
+{
+    BoatRadio r = { 0 };
+    boat_radio_antics(&r, BOAT_WATERBORNE, 0);
+    boat_radio_antics(&r, BOAT_AIRBORNE, 1);
+    boat_radio_antics(&r, BOAT_LANDING, 1.5); // A hop.
+    assert(!boat_radio_update(&r, 1.5));
+    boat_radio_antics(&r, BOAT_AIRBORNE, 2);
+    boat_radio_antics(&r, BOAT_AIRBORNE, 3);
+    assert(!boat_radio_update(&r, 3));
+    boat_radio_antics(&r, BOAT_LANDING, 3.5);
+    assert(!strcmp(boat_radio_update(&r, 3.5)->text, boat_radio_landing_quip(0)));
+    boat_radio_antics(&r, BOAT_CAPSIZED, 20);
+    boat_radio_antics(&r, BOAT_CAPSIZED, 21);
+    assert(!strcmp(boat_radio_update(&r, 21)->text, boat_radio_capsize_quip(1)));
+    assert(!r.count);
+    boat_radio_antics(&r, BOAT_WATERBORNE, 30);
+    boat_radio_antics(&r, BOAT_CAPSIZED, 31); // Too soon to be funny.
+    assert(!boat_radio_update(&r, 31));
+}
+
 static void approaches(void)
 {
     const BoatArchipelagoPlace places[]
@@ -61,13 +119,13 @@ static void approaches(void)
     BoatRadio r = { 0 };
     boat_radio_arrivals(&r, &map, world.spawn, 0, 24, 0);
     const BoatRadioMessage *m = boat_radio_update(&r, 0);
-    assert(m && !strcmp(m->text, "Welcome to SALTVIK, skipper. 00:00, 0 knots."));
+    assert(m && starts(m->text, "Welcome to SALTVIK, skipper. 00:00, 0 knots. "));
     assert(strstr(m->spoken_text, "Saltvik") && strstr(m->spoken_text, "twelve a.m."));
     boat_radio_arrivals(&r, &map, places[0].position, 0, 18, 70);
     assert(!boat_radio_update(&r, 70));
     boat_radio_arrivals(&r, &map, (BoatVec2) { 425, 0 }, 0.5f, 13.09f, 71);
     m = boat_radio_update(&r, 71);
-    assert(m && !strcmp(m->text, "Welcome to LÅNGÖ, skipper. 13:05, 1 knot."));
+    assert(m && starts(m->text, "Welcome to LÅNGÖ, skipper. 13:05, 1 knot. "));
     assert(strstr(m->spoken_text, "Lango") && strstr(m->spoken_text, "one oh five p.m."));
     boat_radio_arrivals(&r, &map, (BoatVec2) { 390, 0 }, 0, 0, 80);
     boat_radio_arrivals(&r, &map, places[1].position, 0, 0, 81);
@@ -124,6 +182,8 @@ int main(int argc, char **argv)
     }
     clock_boundaries();
     queue();
+    quips();
+    antics();
     approaches();
     BoatRadio r = { 0 };
     boat_radio_arrivals(&r, NULL, (BoatVec2) { 0 }, 0, 0, 0);

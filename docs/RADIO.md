@@ -22,6 +22,16 @@ those records still support manual reports.
   Working harbour uses the saved `lighting_hours` clock. Captions show 24-hour time
   and map spelling. Speech uses a.m./p.m. and simplifies Nordic vowels for the US voice.
 
+## Small talk
+
+- An arrival ends with a few words that suit the speed, the hour or nothing in particular. Every other manual
+  report does too, starting with the first. The reading always comes first.
+- A capsize gets a remark, at most every 20 seconds, and so does landing after at least one second in the air, at
+  most every 90 seconds. These work on every map.
+- The words change from call to call in a fixed order, so a replayed trip says the same things. They are in
+  [`boat_radio_quips.c`](../src/session/boat_radio_quips.c): plain ASCII sentences of at most 64
+  characters, dry, and never about anyone.
+
 ## Delivery
 
 Each session owns a `BoatRadio`. Its eight pending slots take urgent, story (manual report)
@@ -29,7 +39,7 @@ and ambient (arrival) calls in priority order, oldest first within each priority
 Only urgent traffic can interrupt an ambient call. At capacity, higher priority can
 displace the newest ambient call. Other arrivals to a full queue are rejected.
 A nonzero key suppresses duplicates while active, queued or cooling down. Place keys
-are 1–32. Manual reports share key 33.
+are 1–32. Manual reports share key 33, capsizes 34 and landings 35.
 
 A 14-pixel strip slides up from the instrument case over 0.24 seconds and retracts
 at the same speed. The gauges stay fixed. A five-bar volume meter sits beside the

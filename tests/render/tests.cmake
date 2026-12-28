@@ -24,7 +24,10 @@ add_executable(validate_boat_minimap tests/render/validate_boat_minimap.c)
 target_link_libraries(validate_boat_minimap PRIVATE proteus_scene proteus_file)
 target_compile_options(validate_boat_minimap PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_minimap COMMAND validate_boat_minimap)
-set_tests_properties(boat_minimap PROPERTIES PASS_REGULAR_EXPRESSION "boat_minimap=ok")
+add_test(NAME boat_minimap.cartoon COMMAND validate_boat_minimap
+  ${PROJECT_SOURCE_DIR}/assets/worlds/lofoten/world.pack)
+set_tests_properties(boat_minimap boat_minimap.cartoon PROPERTIES
+  PASS_REGULAR_EXPRESSION "boat_minimap=ok")
 # Adventure A2.5: the local view's queries, tiles and water do not grow with distant map.
 add_executable(validate_boat_map_scaling tests/render/validate_boat_map_scaling.c)
 target_link_libraries(validate_boat_map_scaling PRIVATE proteus_scene proteus_file)

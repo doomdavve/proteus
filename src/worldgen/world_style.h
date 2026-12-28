@@ -21,6 +21,7 @@ typedef struct {
     BoulderStyle boulders; // Zero every_m for none.
     RangePlacement range; // Mountains. Zero top for none.
     bool ocean; // Open sea around the map.
+    bool dressed; // Villages with looks of their own, and people: WorldBrief.dressed.
     int32_t quota[COAST_ROLES]; // The most settlements of each role.
 } WorldStyle;
 

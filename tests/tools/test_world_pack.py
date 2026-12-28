@@ -24,6 +24,7 @@ import archipelago_pack  # noqa: E402
 import bake_diagnostics  # noqa: E402
 import map_pack  # noqa: E402
 import world_pack as pack  # noqa: E402
+import world_lay
 
 LOOK = dict(length=0.0, beam=0.0, mast_height=0.0, hull=(1, 2, 3, 255), deck=(0, 0, 0, 0),
             trim=(4, 5, 6, 255), name="")
@@ -84,7 +85,9 @@ def tiny():
         lanterns=[dict(position=(1.0, 20.0, 3.0), width=2.0)],
         residents=[dict(start=(0.0, 1.0, 0.0), end=(1.0, 1.0, 1.0), period=60.0, phase=0.5,
                         coat=(9, 8, 7, 255), pause=3.0, carry=1, point_count=1,
-                        points=(1.0, 1.0, 1.0) + (0.0,) * 69)])
+                        points=(1.0, 1.0, 1.0) + (0.0,) * 69)],
+        props=[dict(kind=1, position=(1.0, 9.0, 3.0), heading=0.5, size=2.5, color=(1, 2, 3, 255),
+                    second=(4, 5, 6, 255), seed=7)])
 
 
 def strip(world):
@@ -116,11 +119,11 @@ class Format(unittest.TestCase):
         """Read by hand, without the module's own structs."""
         blob = pack.write_bytes(tiny())
         self.assertEqual(blob[:8], b"PWLD\r\n\x1a\n")
-        self.assertEqual(struct.unpack_from("<IIQIIIII", blob, 8), (1, 96, len(blob), 19, 32, 1, 0, 7))
-        at = 96 + 19 * 32
+        self.assertEqual(struct.unpack_from("<IIQIIIII", blob, 8), (1, 96, len(blob), 20, 32, 1, 0, 7))
+        at = 96 + 20 * 32
         strides = dict(WRLD=72, SCEN=1, DECK=40, GRND=2, PLAC=44, STRT=44, BRTH=84, MOOR=24, ROUT=64,
                        RPNT=12, RSTP=32, RPCE=88, VESL=72, SERV=204, FLOK=72, FCUE=20, WIND=36,
-                       LANT=16, RESD=336)
+                       LANT=16, RESD=336, PROP=36)
         for i, (tag, stride) in enumerate(strides.items()):
             entry = struct.unpack_from("<4sIIQQI", blob, 96 + 32 * i)
             self.assertEqual(entry[:4], (tag.encode(), 0, stride, at))
@@ -158,6 +161,7 @@ class Format(unittest.TestCase):
             windows=lambda w: w["windows"][0].update(seed=1),
             lanterns=lambda w: w["lanterns"][0].update(width=1.0),
             residents=lambda w: w["residents"][0].update(carry=0),
+            props=lambda w: w["props"][0].update(seed=8),
             places=lambda w: w["places"][1].update(name="NEAR"),
             starts=lambda w: w["starts"][0].update(heading=1.0))
         self.assertEqual(set(change), {key for _, key, *_ in pack.SECTIONS})
@@ -174,7 +178,8 @@ class Format(unittest.TestCase):
     def test_optional_sections_are_omitted_when_empty(self):
         world = dict(tiny(), deck_sea=[], starts=[], berths=[], moorings=[], routes=[],
                      route_points=[], route_stops=[], route_pieces=[], vessels=[], services=[],
-                     flocks=[], flock_cues=[], windows=[], lanterns=[], residents=[])
+                     flocks=[], flock_cues=[], windows=[], lanterns=[], residents=[],
+                     props=[])
         world["world"] = dict(world["world"], life_flags=0)
         blob = pack.write_bytes(world)
         self.assertEqual(struct.unpack_from("<I", blob, 24), (4,))
@@ -225,7 +230,7 @@ class Refusals(unittest.TestCase):
         self.edit("size", 16, len(blob) + 8, "<Q")
         self.edit("size", 16, 2**64 - 1, "<Q")
         self.edit("section_count", 24, 0)
-        self.edit("section_count", 24, 20)
+        self.edit("section_count", 24, 21)
         self.edit("section_count", 24, 2**32 - 1)
         self.edit("reserved", 32, 2)
         self.edit("reserved", 32, 3)
@@ -522,6 +527,13 @@ class Refusals(unittest.TestCase):
         change("range", points=(20001.0,) + (0.0,) * 71)
         change("enum", carry=2)
 
+    def test_props(self):
+        self.world("enum", "props", 0, "kind", 3)
+        self.world("range", "props", 0, "position", (0.0, 0.0, 20001.0))
+        self.world("range", "props", 0, "heading", 7.0)
+        self.world("range", "props", 0, "size", 0.0)
+        self.world("range", "props", 0, "size", 101.0)
+
     @classmethod
     def tearDownClass(cls):
         spec = (ROOT / "docs/PROCEDURAL_WORLD.md").read_text()
@@ -532,6 +544,16 @@ class Refusals(unittest.TestCase):
 
 class FromBake(unittest.TestCase):
     """archipelago_pack over a stub bake: what it fills, and that timings do not reach it."""
+
+    def life(self):
+        life = world_lay.Life(prop_count=1, resident_count=1, lantern_count=1)
+        colours = [world_lay.Colour(*rgb) for rgb in ((1, 2, 3), (4, 5, 6))]
+        life.props[0] = world_lay.Prop(0, (-1.5, 6.1, 2), .5, 1, *colours, 9)
+        r = life.residents[0]
+        r.points[0], r.points[1], r.points[2] = (1, 2, 3), (4, 2, 3), (4, 2, 9)
+        r.count, r.period, r.pause, r.coat = 3, 60, 4, colours[1]
+        life.lanterns[0] = world_lay.Lantern((5, 14, 6), 2)
+        return life
 
     def build(self, diag):
         fleet = archipelago_pack.fleet
@@ -546,7 +568,8 @@ class FromBake(unittest.TestCase):
             bounds=(-32, -16, 64, 48), diag=diag,
             traffic=types.SimpleNamespace(crafts=[craft], flocks=[gulls]),
             windows=[dict(position=[.1, 2, 3], normal=[0, 0, 1], width=1.1, height=1.5, seed=3)],
-            deck_sea=lambda: [((0.0, 0, 0.0), (0.0, 0, 8.0), (8.0, 0, 0.0))])
+            laid=types.SimpleNamespace(
+                deck_sea=lambda: [((0.0, 0, 0.0), (0.0, 0, 8.0), (8.0, 0, 0.0))], life=self.life()))
         berths = [dict(id="a_visit", recipe="WORKBOAT", mooring="PONTOON", free=True, x=.1, z=.2,
                        heading=.3, hull=(1, 2, 3), trim=(4, 5, 6), deck=.9, ties=[(1, 2), (3, 4)])]
         entry = dict(start=[4.0, 5.0], heading_degrees=-90.0)
@@ -566,6 +589,13 @@ class FromBake(unittest.TestCase):
         self.assertEqual(world["deck_sea"], [dict(a=(0.0, 0.0, 0.0), b=(0.0, 0.0, 8.0),
                                                   c=(8.0, 0.0, 0.0),
                                                   color=(*archipelago_pack.gen.WATER, 255))])
+        self.assertEqual(world["props"], [dict(kind=0, position=(-1.5, map_pack.f32("6.1"), 2.0), heading=0.5,
+                                               size=1.0, color=(1, 2, 3, 255), second=(4, 5, 6, 255), seed=9)])
+        self.assertEqual(world["lanterns"], [dict(position=(5.0, 14.0, 6.0), width=2.0)])
+        walker = world["residents"][0]
+        self.assertEqual((walker["start"], walker["end"], walker["point_count"], walker["coat"]),
+                         ((1, 2, 3), (4, 2, 9), 3, (4, 5, 6, 255)))
+        self.assertEqual(walker["points"], (1, 2, 3, 4, 2, 3, 4, 2, 9) + (0,) * 63)
         self.assertEqual([s["name"] for s in world["starts"]], ["FAR"])
         self.assertAlmostEqual(world["starts"][0]["heading"], -math.pi / 2, 6)
         self.assertEqual(world["route_pieces"][0]["shape"], (0.0, 0.0, 30.1, 0.0, 0.0))
@@ -738,9 +768,10 @@ def verify(directory):
              (floats(v[0], 3), floats(v[1], 3), number(v[2]), number(v[3]), int(v[4][:-1])), "window")
     same((define["ARCHIPELAGO_LANTERN_COUNT"], define["ARCHIPELAGO_RESIDENT_COUNT"]), ("0u", "0u"),
          "lanterns and residents")
-    same((world["lanterns"], world["residents"]), ([], []), "empty lists")
-    # Only Saltvik's open docks show the sea below them.
-    same(bool(world["deck_sea"]), manifest.get("world_recipe", {}).get("saltvik", False), "deck sea")
+    # The headers have no room for a dressed world's life.
+    dressed = manifest.get("world_recipe", {}).get("dressed", False)
+    for key in ("residents", "props", "deck_sea"):
+        same(bool(world[key]), dressed, key)
     places = c_value((directory / "places.h").read_text(), "archipelago_places[]")
     for got, v in zip(world["places"], places, strict=True):
         same((got["name"], got["position"], got["radius"]), (v[0], floats(v[1], 2), number(v[2])),

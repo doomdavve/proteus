@@ -474,7 +474,7 @@ static int budget(void)
                 !boat_world_pack_verify(b.bytes, b.size, &f) && f.stage == BOAT_WORLD_PACK_BUDGET);
     }
     free(list.bytes);
-    CHECK(!wrong && n == 18 && refused == 10);
+    CHECK(!wrong && n == 18 && refused == 9);
     return 0;
 }
 
@@ -611,6 +611,9 @@ static int contents(void)
     const BoatArchipelagoResident *walker = w->residents;
     CHECK(w->resident_count == 1 && walker->carry && walker->point_count == 1 && walker->coat.g == 8
         && walker->points[0].y == 1);
+    CHECK(w->prop_count == 1 && w->props[0].kind == BOAT_PROP_FLAG && w->props[0].position.y == 9
+        && w->props[0].heading == .5f && w->props[0].size == 2.5f && w->props[0].color.b == 3
+        && w->props[0].second.r == 4 && w->props[0].seed == 7);
     const BoatSceneDefinition *life = w->life;
     CHECK(life->version == 3 && life->berths_present && life->traffic_present
         && life->services_present && life->gulls_present && life->traffic.fishing_workboats);
@@ -1489,6 +1492,7 @@ static int compare(const char *path, const char *scenery)
     for (size_t n = 0; n < a->lantern_count && n < b->lantern_count; ++n)
         same(!memcmp(&a->lanterns[n], &b->lanterns[n], sizeof(a->lanterns[n])), "lantern", n);
     SAME(*a, *b, resident_count, 0);
+    SAME(*a, *b, prop_count, 0);
     if (scenery) {
         CHECK(boat_scenery_load(b->map, scenery));
         const BoatMapDescription *p = boat_scenery_of(a->map), *q = boat_scenery_of(b->map);

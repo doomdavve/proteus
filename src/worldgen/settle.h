@@ -120,6 +120,7 @@ typedef struct {
     int32_t house_count, shed_count, dock_count, berth_count, path_count, prop_count;
     int32_t platform_count;
     int32_t unjoined; // Houses without a footway.
+    int32_t look; // Of a dressed village, from 1: see world_dress. 0 is plain.
     SettleHouse houses[SETTLE_HOUSES];
     SettleShed sheds[SETTLE_SHEDS];
     SettleLine docks[SETTLE_LINES];

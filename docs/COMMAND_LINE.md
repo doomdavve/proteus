@@ -616,6 +616,7 @@ if needed. Even uncapped play can wait for a drawable or the swapchain.
 `--no-vsync` remains an alias for `--fps 60`. The last option wins.
 The title uses display sync. With `--verbose`, a session prints its window
 system and GPU, for example `Window: SDL cocoa, SDL_GPU metal / Apple M1 Max`.
+`--map corner|chart` starts with the [map](BOAT_HUD.md#minimap-2026-10-28) open, as `N` does.
 F3 or `--profiler` shows the last 240 completed frames. **FPS NOW** uses the latest
 frame wall time, **FPS LOW** the slowest single frame and **FPS AVG** the mean frame
 time, each converted with 1000 / milliseconds. Numbers refresh four times a second.

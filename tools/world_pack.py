@@ -50,6 +50,7 @@ POINTS, OPEN_LEG, OPEN_PATH = 2, 3, 4
 PIECES = ("LINE", "ARC")
 SERVICES = ("RESIDENT", "VISITOR")
 CUES = ("FEEDING", "ALARM")
+PROPS = ("SMOKE", "FLAG", "WASHING")
 
 LOOK = (("length", "f"), ("beam", "f"), ("mast_height", "f"), ("hull", "4B"), ("deck", "4B"),
         ("trim", "4B"), ("name", "20s"))
@@ -95,6 +96,8 @@ SECTIONS = (
     (b"RESD", "residents", (("start", "3f"), ("end", "3f"), ("period", "f"), ("phase", "f"),
                             ("coat", "4B"), ("pause", "f"), ("carry", "I"), ("point_count", "I"),
                             ("points", "72f")), 0, 256),
+    (b"PROP", "props", (("kind", "I"), ("position", "3f"), ("heading", "f"), ("size", "f"),
+                        ("color", "4B"), ("second", "4B"), ("seed", "I")), 0, 512),
 )
 ORDER = {tag: i for i, (tag, *_) in enumerate(SECTIONS)}
 STRUCT = {tag: struct.Struct("<" + "".join(f for _, f in fields) if fields else "<B")
@@ -574,6 +577,11 @@ def _drawn(world):
         _within(r["period"], .001, 86400, f"{where} period")
         _within(r["phase"], -86400, 86400, f"{where} phase")
         _within(r["pause"], 0, 86400, f"{where} pause")
+    for n, p in enumerate(world["props"]):
+        require(p["kind"] < len(PROPS), "enum", f"prop {n} kind")
+        _near(p["position"], f"prop {n}")
+        _within(p["heading"], -TURN, TURN, f"prop {n} heading")
+        require(0 < p["size"] <= 100, "range", f"prop {n} size")
 
 
 def describe(world):

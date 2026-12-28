@@ -113,7 +113,7 @@
 {"name": "review_sdl_host.c", "group": "support", "path": "tools/review_sdl_host.c", "about": "Shared SDL GPU host helper for review tools."},
 {"name": "review_sdl_host.h", "group": "support", "path": "tools/review_sdl_host.h", "about": "Header of review_sdl_host.c."},
 {"name": "route_search.py", "group": "support", "path": "tools/route_search.py", "about": "Loads the native route search and voyage planning (src/core/boat_route_*.c) for the atlas voyages."},
-{"name": "saltvik.py", "group": "support", "path": "tools/saltvik.py", "about": "Lofoten fishing village details drawn on its saved layout."},
+{"name": "saltvik.py", "group": "support", "path": "tools/saltvik.py", "about": "The home, berth and round of the fisher of Saltvik."},
 {"name": "site_ground.py", "group": "support", "path": "tools/site_ground.py", "about": "The height grids that the native settlement planner reads."},
 {"name": "water_mesh.py", "group": "support", "path": "tools/water_mesh.py", "about": "The native water mesh, its checks and point queries (src/worldgen/water_*.c) for the world bakes."},
 {"name": "world_lay.py", "group": "support", "path": "tools/world_lay.py", "about": "Settles, meshes, checks and draws a world with the native src/worldgen/world_lay.c for the atlas bake."},

@@ -44,6 +44,22 @@ typedef struct {
     BoatVec3 points[24]; // Surveyed simulation-space footway, including quay/ramp heights.
 } BoatArchipelagoResident;
 
+// Things of a village that the wind moves. The values are those of a world pack.
+typedef enum {
+    BOAT_PROP_SMOKE, // From a chimney or a pot. SIZE is how thick, 1 for a chimney.
+    BOAT_PROP_FLAG, // SIZE metres of cloth.
+    BOAT_PROP_WASHING, // On a line of SIZE metres along HEADING.
+    BOAT_PROP_KINDS
+} BoatVillagePropKind;
+
+typedef struct {
+    unsigned kind;
+    BoatVec3 position; // Renderer coordinates: the top of the chimney or pole, one end of the line.
+    float heading, size;
+    BoatColor color, second;
+    uint32_t seed;
+} BoatVillageProp;
+
 // Conservative terrain heights in centimetres, row by row from (X0, Z0) in simulation X/Z.
 typedef struct {
     const unsigned short *cm; // columns * rows samples.
@@ -97,6 +113,8 @@ typedef struct BoatGeneratedWorld {
     size_t lantern_count;
     const BoatArchipelagoResident *residents;
     size_t resident_count;
+    const BoatVillageProp *props;
+    size_t prop_count;
     // Named starts besides SPAWN; zero or NULL means only the spawn. A start is checked when it
     // is chosen (boat_world_launch), never trusted.
     const BoatGeneratedStart *starts;

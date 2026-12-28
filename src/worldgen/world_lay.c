@@ -75,6 +75,7 @@ static void clear(World *w)
     w->removed = NULL;
     w->removed_count = w->water_count = w->land_end = w->slivers = 0;
     w->drawing = (WorldDrawing) { 0 };
+    w->life = (WorldLife) { 0 };
 }
 
 static void unsettle(World *w)
@@ -124,6 +125,12 @@ static WorldStatus settle(World *w, const WorldBrief *brief, const SettleBrief *
         if (settled != SETTLE_DONE)
             return status[settled];
     }
+    w->dressed = brief->dressed;
+    for (int32_t n = 0, looks = 0; n < w->settled->count && w->dressed; ++n)
+        if (w->settled->plans[n].role == COAST_VILLAGE) {
+            ++looks;
+            world_dress(&w->settled->plans[n], looks, brief->layout_count && looks == 1);
+        }
     w->docks = malloc((SETTLE_PLANS * SETTLE_LINES + brief->dock_count) * sizeof(*w->docks));
     if (!w->docks)
         return WORLD_NO_MEMORY;
@@ -224,8 +231,10 @@ static WorldStatus check_all(World *w, const WorldBrief *brief)
         w->land_end - w->water_count);
     if (!w->map || !w->land)
         return WORLD_NO_MEMORY;
-    w->drawing
-        = (WorldDrawing) { .mesh = &w->mesh, .ground = &brief->settle.ground, .land = w->land };
+    w->drawing = (WorldDrawing) { .mesh = &w->mesh,
+        .ground = &brief->settle.ground,
+        .land = w->land,
+        .life = w->dressed ? &w->life : NULL };
     world_check_start(w, &brief->settle.ground);
     if (w->start.fault && !brief->any_start)
         return WORLD_BAD_START;
@@ -284,15 +293,84 @@ bool world_draw_boulders(World *w, const WorldBrief *brief)
     return ok && !w->mesh.failed;
 }
 
-bool world_draw_all(World *w, const WorldBrief *brief)
+void world_draw_docks(World *w)
 {
-    for (size_t n = 0; n < w->dock_count; ++n)
-        world_draw_dock(&w->drawing, w->docks[n]);
+    size_t own = 0;
+    for (int32_t n = 0; n < w->settled->count; ++n) {
+        const Settlement *plan = &w->settled->plans[n];
+        for (int32_t k = 0; k < plan->dock_count; ++k, ++own) {
+            if (plan->look)
+                world_draw_village_dock(&w->drawing, plan, k);
+            else
+                world_draw_dock(&w->drawing, plan->docks[k]);
+        }
+    }
+    for (size_t n = own; n < w->dock_count; ++n) {
+        if (w->dressed)
+            world_draw_jetty(&w->drawing, w->docks[n], false);
+        else
+            world_draw_dock(&w->drawing, w->docks[n]);
+    }
+}
+
+void world_draw_settlements(World *w)
+{
     for (int32_t n = 0; n < w->settled->count; ++n) {
         world_draw_buildings(&w->drawing, &w->settled->plans[n]);
         world_draw_yards(&w->drawing, &w->settled->plans[n]);
     }
+    for (int32_t n = 0; n < w->settled->count && w->dressed; ++n)
+        world_draw_residents(&w->drawing, &w->settled->plans[n]);
+}
+
+bool world_draw_all(World *w, const WorldBrief *brief)
+{
+    world_draw_docks(w);
+    world_draw_settlements(w);
     return world_draw_boulders(w, brief);
+}
+
+static bool below(SettleLine dock, double x, double z)
+{
+    const double margin = 0.01;
+    const SiteRect r = settle_dock_rect(dock);
+    double dx = x - r.x, dz = z - r.z;
+    return fabs(dx * r.c + dz * r.s) <= r.half_x + margin
+        && fabs(dz * r.c - dx * r.s) <= r.half_z + margin;
+}
+
+size_t world_deck_sea(const World *w, BoatVec3 (*out)[3], size_t room)
+{
+    size_t count = 0;
+    for (size_t i = 0; i < w->removed_count && w->dressed; ++i) {
+        const SurfacePoint *p = w->removed[i].p;
+        double x = (p[0].x + p[1].x + p[2].x) / 3, z = (p[0].z + p[1].z + p[2].z) / 3;
+        bool open = false;
+        size_t own = 0;
+        for (int32_t n = 0; n < w->settled->count; ++n) {
+            const Settlement *plan = &w->settled->plans[n];
+            for (int32_t k = 0; k < plan->dock_count && plan->look && !open; ++k)
+                open = below(plan->docks[k], x, z);
+            own += (size_t)plan->dock_count;
+        }
+        for (size_t n = own; n < w->dock_count && !open; ++n)
+            open = below(w->docks[n], x, z);
+        if (!open)
+            continue;
+        BoatVec3 t[3];
+        for (int k = 0; k < 3; ++k)
+            t[k] = (BoatVec3) { (float)(rint(-p[k].x * 1e4) / 1e4), 0,
+                (float)(rint(p[k].z * 1e4) / 1e4) };
+        // Rounding can empty a sliver or turn it over.
+        if (((double)t[1].z - t[0].z) * ((double)t[2].x - t[0].x)
+                - ((double)t[1].x - t[0].x) * ((double)t[2].z - t[0].z)
+            <= 1e-3)
+            continue;
+        if (count < room)
+            memcpy(out[count], t, sizeof(t));
+        ++count;
+    }
+    return count;
 }
 
 static void exclude(SettleSite *sites, size_t count, int32_t role, int32_t rank)
@@ -378,7 +456,7 @@ static bool usable(const WorldBrief *b)
             = { { p->house_count, SETTLE_HOUSES }, { p->shed_count, SETTLE_SHEDS },
                   { p->dock_count, SETTLE_LINES }, { p->berth_count, SETTLE_BERTHS },
                   { p->path_count, SETTLE_PATHS }, { p->prop_count, SETTLE_PROPS },
-                  { p->platform_count, 1 }, { p->role, COAST_ROLES - 1 } };
+                  { p->platform_count, 1 }, { p->role, COAST_ROLES - 1 }, { p->look, 0 } };
         for (size_t k = 0; k < sizeof(counts) / sizeof(counts[0]); ++k)
             if (counts[k][0] < 0 || counts[k][0] > counts[k][1])
                 return false;

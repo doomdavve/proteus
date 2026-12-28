@@ -4,6 +4,7 @@
 #include "core/boat_scene_definition.h"
 #include "scenery/boat_deflate.h"
 #include "scenery/boat_sha256.h"
+#include "scenery/boat_world_check.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -19,7 +20,8 @@ enum {
     RECIPE = 7, // Tells the game that a world of this size has open sea around it.
     LIFE_FLAGS = 31, // Berths, traffic, fishing boats, services and gulls.
     DEFLATE_LEVEL = 2,
-    SECTIONS = 16
+    SECTIONS = 20,
+    DECK_ROOM = BOAT_WORLD_DECK_TRIANGLES
 };
 static const uint8_t none[4] = { 0 };
 
@@ -175,6 +177,25 @@ static void write_scenery(Writer *w, const MadeWorld *made)
     }
     free(stream);
     free(payload.bytes);
+}
+
+// Sea below the timber docks, in the colour of the rest.
+static void write_deck_sea(Writer *w, const World *world)
+{
+    BoatVec3(*sea)[3] = malloc(DECK_ROOM * sizeof(*sea));
+    const size_t count = sea ? world_deck_sea(world, sea, DECK_ROOM) : 0;
+    w->failed = w->failed || !sea || count > DECK_ROOM;
+    begin(w, "DECK", 40);
+    for (size_t n = 0; n < count && !w->failed; ++n) {
+        for (int k = 0; k < 3; ++k) {
+            put_float(w, sea[n][k].x);
+            put_float(w, sea[n][k].y);
+            put_float(w, sea[n][k].z);
+        }
+        put_colour(w, world->mesh.colours[0]);
+    }
+    end(w);
+    free(sea);
 }
 
 static void write_map(Writer *w, const MadeWorld *made)
@@ -353,6 +374,50 @@ static void write_drawn(Writer *w, const MadeWorld *made)
     end(w);
 }
 
+static void put_point(Writer *w, SurfacePoint p)
+{
+    put_float(w, p.x);
+    put_float(w, p.y);
+    put_float(w, p.z);
+}
+
+static void write_life(Writer *w, const WorldLife *life)
+{
+    begin(w, "LANT", 16);
+    for (int32_t n = 0; n < life->lantern_count; ++n) {
+        put_point(w, life->lanterns[n].at);
+        put_float(w, life->lanterns[n].width);
+    }
+    end(w);
+    begin(w, "RESD", 336);
+    for (int32_t n = 0; n < life->resident_count; ++n) {
+        const WorldResident *r = &life->residents[n];
+        put_point(w, r->points[0]);
+        put_point(w, r->points[r->count - 1]);
+        put_float(w, r->period);
+        put_float(w, r->phase);
+        put_colour(w, r->coat);
+        put_float(w, r->pause);
+        put_u32(w, r->carry);
+        put_u32(w, (uint32_t)r->count);
+        for (int32_t k = 0; k < WORLD_WALK; ++k)
+            put_point(w, k < r->count ? r->points[k] : (SurfacePoint) { 0 });
+    }
+    end(w);
+    begin(w, "PROP", 36);
+    for (int32_t n = 0; n < life->prop_count; ++n) {
+        const WorldProp *p = &life->props[n];
+        put_u32(w, (uint32_t)p->kind);
+        put_point(w, p->at);
+        put_float(w, p->angle);
+        put_float(w, p->size);
+        put_colour(w, p->colour);
+        put_colour(w, p->second);
+        put_u32(w, p->seed);
+    }
+    end(w);
+}
+
 // The header, the table and BODY.
 static void assemble(Writer *w, const Writer *body, uint32_t seed)
 {
@@ -392,11 +457,13 @@ unsigned char *boat_world_write(const MadeWorld *made, size_t *size)
     Writer body = { 0 }, out = { 0 };
     write_world(&body, made);
     write_scenery(&body, made);
+    write_deck_sea(&body, made->world);
     write_map(&body, made);
     write_berths(&body, made);
     write_routes(&body, made->traffic);
     write_services(&body, made->traffic);
     write_drawn(&body, made);
+    write_life(&body, &made->world->life);
     out.failed = body.failed;
     assemble(&out, &body, made->seed);
     free(body.bytes);

@@ -36,6 +36,9 @@ typedef struct {
         double until;
     } cooldown[BOAT_RADIO_PLACES + BOAT_RADIO_QUEUE];
     uint32_t inside;
+    unsigned arrivals, reports, antics; // Calls of each sort so far, which vary their words.
+    bool capsized, airborne; // At the last look, with when it left the water.
+    double left_water;
 } BoatRadio;
 
 // Copies the message. Equal priorities keep FIFO order. Full queues reject new messages

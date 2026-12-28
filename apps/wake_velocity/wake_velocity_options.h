@@ -3,6 +3,7 @@
 
 #include "core/boat_location.h"
 #include "plugins/boat_plugin_catalog.h"
+#include "render/boat_minimap.h"
 #include "render/boat_view.h"
 #include "wake_velocity/boat_title.h"
 #include "wake_velocity/wake_velocity_harbour.h"
@@ -43,6 +44,7 @@ typedef struct {
     double clock_seconds; // Solo world clock at the start; --clock.
     bool clock_set;
     bool profiler_visible;
+    BoatMinimapMode map; // As if N had been pressed.
     const char *performance_report;
     bool visible_report;
     bool performance_capture;

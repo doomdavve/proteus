@@ -337,6 +337,7 @@ static BoatRadioView update_radio(WakeRadio *radio, const BoatMapDescription *ma
     BoatRadio *log = &radio->log;
     uint64_t serial = log->serial;
     boat_radio_arrivals(log, map, view->boat.position, speed, hour, now);
+    boat_radio_antics(log, view->boat.motion_state, now);
     if (host_input_key_pressed(&app_window.input, HOST_KEY_R)) {
         if (shift)
             boat_radio_replay(log, now);
@@ -1767,6 +1768,8 @@ static bool render_hud(
                 .camera = options->camera_settings },
             hw, hh);
     display->minimap.room_marks = scene->live.marks;
+    display->minimap.time = view->time;
+    display->minimap.clock += frame->active ? fminf(app_window.frame_time, .1f) : 0;
     const BoatImage *chart = boat_minimap_compose(&display->minimap, display->minimap_mode,
         play->networked ? NULL : &session->voyage, view->boat.position, view->boat.heading);
     frame->minimap_bounds = boat_minimap_bounds(&display->minimap, display->minimap_mode, hw, hh);
@@ -2666,6 +2669,7 @@ static bool prepare_window(const WakeLaunchOptions *options, WakeDisplay *displa
                                                : 0);
     display->paced_refresh_rate = app_window.refresh_rate;
     frame_pacer_init(&display->minimized_pacer, FRAME_PACER_HZ);
+    display->minimap_mode = options->map;
     if (boat_minimap_init(&display->minimap, options->location)
         && !wake_sdl_renderer_init_minimap(display->sdl, &display->minimap))
         return false;

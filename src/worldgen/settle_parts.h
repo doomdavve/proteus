@@ -85,6 +85,9 @@ SettleMark settle_mark(Settler *s);
 void settle_return(Settler *s, SettleMark mark);
 void settle_block_out(Settler *s, SiteRect rect, SiteKind kind);
 bool settle_clear(const Settler *s, SiteRect rect, double margin);
+// Whether a village's DOCK leaves the routes free, so that it looks for another place for it and is
+// not given up. The start's harbour closes what it must.
+bool settle_open(const Settler *s, SettleLine dock);
 
 // settle_quay.c: docks and the boats at them.
 int settle_quays(Settler *s, AtlasPoint anchor, double length, SettleQuay out[SETTLE_WHARVES]);

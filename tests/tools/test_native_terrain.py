@@ -1,7 +1,7 @@
 """Lofoten promotion, v1 and v2 replay and the local terrain_bake stream."""
+from collections import Counter
 from dataclasses import replace
 import hashlib
-from itertools import zip_longest
 import json
 import math
 import os
@@ -420,7 +420,7 @@ class NativeTerrain(unittest.TestCase):
         # Exercise the offline adapter on the same input without rebuilding the whole world.
         shipped = world_pack.read_bytes(SHIPPED.read_bytes())
         self.assertEqual(shipped['sha256'],
-                         '90ee7be03b66b29cc654553a74d0876612c06cc8a199f87e77fcdc1254069fa5')
+                         'ebc56c0a86a3a0f0a2d348835c41a35d9ba3c0aad7b4e547e8bd26c2af68996f')
         scenery, ground = native.bake_range(world, control['scenery'], (188, 188, control['ground']))
         check_inner_land(self, world_pack.decode_scenery(scenery), shipped['mesh'])
         check_inner_ground(self, ground, shipped['ground'])
@@ -454,7 +454,7 @@ class NativeTerrain(unittest.TestCase):
         before = legacy.shaped_heights()
         self.check_range(legacy)
         preview = replace(legacy.recipe, native_range_v2=None, saltvik=False, homestead=False,
-                          ocean=False)
+                          ocean=False, dressed=False)
         self.assertEqual(before, bake.AtlasWorld(22, 8, recipe=preview).shaped_heights())
         world = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten-native.json'))
         after = world.shaped_heights()
@@ -532,17 +532,35 @@ class LofotenBake(BakeCase):
         # The second command replaces the control files.
         promoted = self.generate('lofoten.json', '--no-homestead')
         after, b = compare_terrain.read_bake(promoted.parent)
-        self.assertEqual(after['world_recipe'], dict(before['world_recipe'], saltvik=True, ocean=True))
+        self.assertEqual(after['world_recipe'], dict(before['world_recipe'], saltvik=True, ocean=True, dressed=True))
         self.check_fishing_run(before, after, b)
         self.assertNotEqual(before['water_header_sha256'], after['water_header_sha256'])
-        for key in ('atlas', 'places', 'spawn', 'voyages', 'relief'):
+        for key in ('spawn', 'voyages', 'relief'):
             self.assertEqual(before[key], after[key], key)
+        # The dressed world has more villages, after all that it had before.
+        old_villages = [s for s in before['settlements'] if s['role'] == 'village']
+        villages = [s for s in after['settlements'] if s['role'] == 'village']
+        self.assertEqual([s['name'] for s in villages],
+                         ['SALTVIK', 'HAMNHOLM', 'KYRKVIK', 'NORDVAG', 'GRYTHOLM', 'SKARVIK'])
+        self.assertEqual([s['name'] for s in old_villages], [s['name'] for s in villages[:3]])
+        added = villages[3:]
+        for key in ('places', 'settlements'):
+            self.assertEqual([r['name'] for r in after[key][len(before[key]):]], [s['name'] for s in added])
+            del after[key][len(before[key]):]
+        self.assertEqual(before['places'], after['places'])
+        for s in added:
+            self.assertEqual((s['houses'], s['berths'] != []), (40, True), s['name'])
         for manifest in (before, after):
             caps = manifest['site_discovery'].pop('caps')
             self.assertLessEqual(caps['triangles']['used'], caps['triangles']['budget'])
             parts = caps['scene_parts_near_spawn']
             self.assertLessEqual(parts['parts'], parts['cap'])
-        self.assertEqual(before['site_discovery'], after['site_discovery'])
+        old, new = before['site_discovery'], after['site_discovery']
+        for s in added:
+            self.assertEqual(new['houses_per_village'].pop(s['name']), 40)
+            new['front_checks'].pop()
+        self.assertEqual(new['found'].pop('village') - old['found'].pop('village'), 3)
+        self.assertEqual(old, new)
         self.assertEqual(before['settlements'][1:], after['settlements'][1:])
         old, village = before['settlements'][0], after['settlements'][0]
         self.assertEqual((village['name'], village['houses'], village['footways']), ('SALTVIK', 56, 67))
@@ -551,7 +569,8 @@ class LofotenBake(BakeCase):
             self.assertEqual(old[key], village[key], key)
         self.assertEqual(old['buildings'][56:], village['buildings'][56:])
 
-        self.check_saltvik_mesh(a['mesh'], b['mesh'])
+        centres = [s['shore'] for s in villages]
+        self.check_far_mesh(a, b, centres)
         # Only the first village's panes and flock centre can change outside the scenery.
         for world, site, count in ((a, old, 548), (b, village, 620)):
             homes = site['buildings'][:56]
@@ -562,8 +581,13 @@ class LofotenBake(BakeCase):
                 flock[axis] = 0
             windows = world['windows']
             self.check_saltvik_windows(homes, windows[:count])
-            del windows[:count]
+            world['windows'] = [w for w in windows if self.far(w['position'], centres)]
             world['scenery'] = b''
+        self.assertGreater(len(a['windows']), 5)
+        for key in ('places', 'starts', 'berths', 'moorings'):
+            self.assertEqual(a[key], b[key][:len(a[key])], key)
+            self.assertEqual(len(b[key]) - len(a[key]), 3 if key in ('places', 'starts') else 14, key)
+            b[key] = a[key]
         check_inner_ground(self, a['ground'], b['ground'])
         self.assertEqual(b['world'], dict(a['world'], navigation_triangles=b['mesh']['water'],
                                          ground_x0=-1296, ground_z0=-3392,
@@ -572,6 +596,10 @@ class LofotenBake(BakeCase):
         self.assertEqual(a['deck_sea'], [])
         self.assertTrue(b['deck_sea'])
         b['deck_sea'] = []  # test_saltvik_layout checks its shape
+        self.check_life(b, villages, after['settlements'])
+        for key in ('props', 'residents', 'lanterns'):
+            self.assertEqual(a[key], [])
+            b[key] = []
         self.assertTrue(world_pack.encode(a) == world_pack.encode(b))
 
     def check_fishing_run(self, before, after, pack):
@@ -585,8 +613,9 @@ class LofotenBake(BakeCase):
         caps = after['site_discovery']['caps']['berths']
         self.assertEqual(caps['used'], len(pack['berths']))
         self.assertLessEqual(caps['used'], caps['cap'])
+        more = sum(len(s['berths']) for s in after['settlements'][len(before['settlements']):])
         self.assertEqual(caps, dict(before['site_discovery']['caps']['berths'],
-                                    used=before['counts']['berths'] + 1))
+                                    used=before['counts']['berths'] + more + 1))
 
         voyages = after['voyages']
         boat = voyages['craft'].pop()
@@ -627,18 +656,52 @@ class LofotenBake(BakeCase):
             self.assertEqual((piece['shape'][2], piece['shape'][4]), (22, -math.pi))
         del pieces[-2:]
 
-    def check_saltvik_mesh(self, left, right):
-        check_inner_terrain(self, left, right)
-        # Added geometry renumbers vertices. Compare actual corners outside Saltvik.
-        def distant_faces(mesh):
-            points, words = mesh['vertices'], mesh['triangles']
-            for i in range(mesh['bridge_first']*4, len(words), 4):
-                a, b, c, colour = words[i:i + 4]
-                if any(math.hypot(points[3*j], points[3*j+2]) > 300 for j in (a, b, c)):
-                    yield colour, tuple(points[3*j:3*j+3] for j in (a, b, c))
+    def far(self, point, centres):
+        return all(math.hypot(point[0] + x, point[2] - z) > 300 for x, z in centres)
 
-        for pair in zip_longest(distant_faces(left), distant_faces(right)):
-            self.assertEqual(*pair)
+    def check_far_mesh(self, control, dressed, centres):
+        # Docks cut other water and all indices move, so compare the corners of every face away from the
+        # villages. The open sea lies outside the control's bounds.
+        w = control['world']
+        x0, z0 = w['ground_x0'], w['ground_z0']
+        x1, z1 = (first + (n - 1) * w['ground_step'] for first, n in ((x0, w['ground_columns']),
+                                                                      (z0, w['ground_rows'])))
+
+        def faces(mesh):
+            points, words = mesh['vertices'], mesh['triangles']
+            corners = list(zip(points[::3], points[1::3], points[2::3]))
+            far = [self.far(p, centres) and x0 <= -p[0] <= x1 and z0 <= p[2] <= z1 for p in corners]
+            return Counter((words[i + 3], *(corners[j] for j in words[i:i + 3]))
+                           for i in range(0, len(words), 4) if all(far[j] for j in words[i:i + 3]))
+
+        left, right = faces(control['mesh']), faces(dressed['mesh'])
+        self.assertGreater(left.total(), 300000)
+        self.assertEqual((left - right).total(), 0)
+        self.assertEqual((right - left).total(), 0)
+
+    def check_life(self, pack, villages, settlements):
+        # Every village has smoke, a flag and people, and nobody walks on water.
+        self.assertEqual(len(pack['lanterns']), 1)      # The lighthouse at Hamnholm.
+        harbour = min(villages, key=lambda s: math.hypot(pack['lanterns'][0]['position'][0] + s['shore'][0],
+                                                         pack['lanterns'][0]['position'][2] - s['shore'][1]))
+        self.assertEqual(harbour['name'], 'HAMNHOLM')
+        for s in villages:
+            x, z = s['shore']
+            kinds = Counter(world_pack.PROPS[p['kind']] for p in pack['props']
+                            if math.hypot(p['position'][0] + x, p['position'][2] - z) < 300)
+            self.assertGreater(kinds['SMOKE'], 5, s['name'])
+            self.assertGreater(kinds['WASHING'], 0, s['name'])
+            self.assertEqual(kinds['FLAG'] > 0, True, s['name'])
+            people = [r for r in pack['residents'] if math.hypot(r['start'][0] - x, r['start'][2] - z) < 300]
+            self.assertGreater(len(people), 5, s['name'])
+        w = pack['world']
+        for r in pack['residents']:
+            points = list(zip(*[iter(r['points'][:3 * r['point_count']])] * 3)) or [r['start'], r['end']]
+            self.assertEqual((points[0], points[-1]), (r['start'], r['end']))
+            for x, y, z in points:
+                column, row = (round((v - w[k]) / w['ground_step']) for v, k in ((x, 'ground_x0'), (z, 'ground_z0')))
+                self.assertTrue(0 <= column < w['ground_columns'] and 0 <= row < w['ground_rows'])
+                self.assertGreater(y, .5)
 
     def check_saltvik_windows(self, homes, windows):
         # Reflect mesh X back to simulation space, then test each pane against the
@@ -663,7 +726,7 @@ class LofotenBake(BakeCase):
         self.assertEqual(len(seen), len(homes))
 
     def check_home_walk(self, world, site):
-        # Read the actual renderer path. Project dressed horizontal and front
+        # Read the actual renderer path. Project the drawn horizontal and front
         # faces back into the berth frame so a moved cabin or missing plank fails.
         header = (ROOT / 'src/render/saltvik_home.h').read_text()
         vectors = re.findall(r'\{ ([-.\d]+)f, ([-.\d]+)f, ([-.\d]+)f \}', header)
@@ -673,37 +736,33 @@ class LofotenBake(BakeCase):
 
         def local(point):
             x, y, z = point
-            x, z = world.frame_xz(x, z)
-            dx, dz = x - berth['x'], z - berth['z']
-            return (round(dx*c + dz*s, 4), round(y - berth['deck'], 4),
-                    round(-dx*s + dz*c, 4))
+            dx, dz = -x - berth['x'], z - berth['z']
+            return dx*c + dz*s, y - berth['deck'], -dx*s + dz*c
 
+        # Each half of a rectangle has the bounds of the whole. Vertices are rounded to 0.1 mm.
         floors, walls, ends = [], [], []
-
-        def face(a, b, d, e, colour):
-            (x, X), (y, Y), (z, Z) = [(min(axis), max(axis))
-                                       for axis in zip(*map(local, (a, b, d, e)))]
-            if y == Y and y >= 0:
+        flat = .001
+        vertices, faces = world.laid.mesh()
+        for corners, _ in faces[world.laid.c.land_end:]:
+            points = [vertices[k] for k in corners]
+            if math.hypot(points[0][0] + berth['x'], points[0][2] - berth['z']) > 60:
+                continue
+            (x, X), (y, Y), (z, Z) = [(min(axis), max(axis)) for axis in zip(*map(local, points))]
+            if Y - y < flat and y > -flat:
                 floors.append((x, X, z, Z, y))
-            if x == X and Y > y:
+            if X - x < flat and Y > y + flat:
                 walls.append((x, y, Y, z, Z))
-            if z == Z and Y > y:
+            if Z - z < flat and Y > y + flat:
                 ends.append((z, y, Y, x, X))
 
-        row, home = saltvik.fisher_home(site)
-        finger = next(d for d in site.docks if math.dist(d[0], (berth['x'], berth['z'])) < 3)
-        with patch.object(world, 'quad', face):
-            saltvik.dock(world, *finger, None)
-            saltvik.dock(world, *row['wharf'], row)
-            with world.framed(world, home['x'], home['z'], home['angle']):
-                saltvik.cabin(world, home, site.sheds.index(home))
+        def assert_wall(*wall):
+            self.assertTrue(any(all(abs(a - b) < .002 for a, b in zip(wall, w)) for w in walls), wall)
 
         self.assertEqual(walk[0], (2.6, 0, .85))
         u, y, v = walk[-1]
-        self.assertIn((u, y, y+2.5, round(v-.61, 4), round(v+.61, 4)), walls)
+        assert_wall(u, y, y+2.5, v-.61, v+.61)
         u, y, v = window
-        self.assertIn((u, round(y-.635, 4), round(y+.635, 4), round(v-.54, 4),
-                       round(v+.54, 4)), walls)
+        assert_wall(u, y-.635, y+.635, v-.54, v+.54)
 
         for path in (walk, walk[::-1]):
             for a, b in zip(path, path[1:]):
@@ -717,7 +776,7 @@ class LofotenBake(BakeCase):
                     self.assertLessEqual(abs(top-h), .201, (u, h, v, top))
                     # The door itself is the endpoint. Allow the risers underfoot.
                     self.assertFalse(any(abs(x-u) < .03 and z <= v <= Z
-                                         and y < h+1.9 and Y > h+.21 and x < walk[-1][0]
+                                         and y < h+1.9 and Y > h+.21 and x < walk[-1][0]-.002
                                          for x, y, Y, z, Z in walls), (u, h, v))
                     self.assertFalse(any(abs(z-v) < .03 and x <= u <= X
                                          and y < h+1.9 and Y > h+.21
@@ -733,7 +792,6 @@ class LofotenBake(BakeCase):
         site = next(p for p in planner.plans if world.is_saltvik(p))
         self.assertEqual([len(r['sheds']) for r in site.rows], [6, 5])
         self.assertEqual(sum(s['open_bay'] for s in site.sheds), 4)
-        self.check_home_walk(world, site)
         # The first 11 segments join the wharves. Every spur ends at one front step.
         self.assertEqual({h['door'] for h in site.houses}, {b for _, b in site.paths[11:]})
         for a, b in site.paths:
@@ -744,25 +802,30 @@ class LofotenBake(BakeCase):
 
         # Drawn sea fills the water cut below each open dock, the homestead's too, and no other.
         # The pack loader checks that it is flat, clear of navigation water and below a deck.
-        docks = world.open_docks()
-        self.assertEqual(set(docks), {*site.docks, lofoten_homestead.JETTY})
+        docks = [d for p in planner.plans if p.role == 'village' for d in p.docks] + [lofoten_homestead.JETTY]
         reached = set()
-        for triangle in world.deck_sea():
-            hits = {d for d in docks if all(settle.point_in_rect(settle.dock_rect(*d), -x, z, .02)
-                                            for x, _, z in triangle)}
-            self.assertTrue(hits, triangle)
+        for triangle in world.laid.deck_sea():
+            # The docks of a bent wharf are cut with a mitre, which reaches a little past their rectangles.
+            middle = [sum(axis) / 3 for axis in zip(*triangle)]
+            over = [{d for d in docks if settle.point_in_rect(settle.dock_rect(*d), -x, z, pad)}
+                    for (x, _, z), pad in zip((*triangle, middle), (.5, .5, .5, .02))]
+            self.assertTrue(all(over), triangle)
+            hits = over[3]
             reached |= hits
         self.assertEqual(reached, set(docks))
 
         # Piles, braces and racks must stay inside the existing rectangular water cuts.
-        for dock in site.docks:
-            row = next((r for r in site.rows if r['wharf'] == dock), None)
-            drawn = []
-            with patch.object(world.laid, 'add', lambda points, colour: drawn.extend(points)):
-                saltvik.dock(world, *dock, row)
-            cut = settle.dock_rect(*dock)
-            for x, _, z in drawn:
-                self.assertTrue(settle.point_in_rect(cut, x, z, .0001), (dock, x, z))
+        first = world.laid.c.mesh.face_count
+        world.laid.draw_docks()
+        vertices, faces = world.laid.mesh()
+        cuts = [settle.dock_rect(*d) for d in docks]
+        drawn = [vertices[k] for k in {k for corners, _ in faces[first:] for k in corners}]
+        drawn = [p for p in drawn if any(settle.point_in_rect(cut, -p[0], p[2], 3) for cut in cuts)]
+        self.assertGreater(len(drawn), 5000)
+        for x, y, z in drawn:
+            self.assertTrue(any(settle.point_in_rect(cut, -x, z, .001) for cut in cuts), (x, y, z))
+        world.laid.draw_settlements()
+        self.check_home_walk(world, site)
 
     def test_other_seed(self):
         # A range is recipe data: the same helper raises it on another coast, with no rebuild.

@@ -13,7 +13,13 @@
 // symbol, landmarks, charted marks and any voyage's anchorages, destination and caution area.
 // Everything is drawn on the CPU into scene-pixel top-left RGBA8 BoatImages, which callers upload
 // and composite at scene resolution before integer scaling.
+//
+// A generated world gets a cartoon chart instead, after the film of a world being made: green
+// hills, running surf, houses that bounce into place, the craft of the world where they are now
+// and the player's own track.
 #define BOAT_MINIMAP_TRIM 3 // Neat line, graduation band and inner line, in pixels.
+
+enum { BOAT_MINIMAP_TRAIL = 160, BOAT_MINIMAP_KINDS = 32 };
 
 typedef enum {
     BOAT_MINIMAP_HIDDEN,
@@ -25,6 +31,8 @@ typedef enum {
 typedef struct {
     BoatImage base; // Baked land and water inside the trim; markers are composed onto FRAME.
     BoatImage frame; // The latest composition, trim included.
+    unsigned char *shade; // A generated world's land and depths, per pixel of BASE; else NULL.
+    int lair_x, lair_y; // Frame pixel in the middle of its widest water, for what lives there.
     float scale; // Pixels per metre.
     BoatVec2 north_west; // Map east/north at the base image's top-left corner.
 } BoatMinimapLayer;
@@ -37,6 +45,15 @@ typedef struct {
     // A room's objective marks (P5d), drawn by every compose; NULL or empty draws none. The caller
     // owns the set and may change it between compositions.
     const BoatMarkSet *room_marks;
+    // Set by the caller before each composition of a generated world's chart. TIME is the world's,
+    // which places its craft. CLOCK is unpaused seconds, for the surf and the rest that moves by
+    // itself; at zero the chart is at rest.
+    double time, clock;
+    double opened; // CLOCK when the mode last changed.
+    BoatMinimapMode shown;
+    BoatVec2 trail[BOAT_MINIMAP_TRAIL]; // Where the boat has been, simulation X/Z, oldest first.
+    int trail_count;
+    unsigned char kinds[BOAT_MINIMAP_KINDS]; // What the first places are.
     BoatMinimapLayer layers[BOAT_MINIMAP_MODES]; // Index BOAT_MINIMAP_HIDDEN is unused.
 } BoatMinimap;
 
@@ -55,7 +72,8 @@ BoatRect boat_minimap_bounds(
 // Frame pixel of simulation X/Z POSITION in MODE's frame, trim included.
 BoatVec2 boat_minimap_project(const BoatMinimap *minimap, BoatMinimapMode mode, BoatVec2 position);
 // Compose MODE's frame for a boat at simulation X/Z POSITION with HEADING (forward is
-// (sin, -cos)); VOYAGE may be NULL or routeless. Returns NULL when hidden or unready. The
+// (sin, -cos)); VOYAGE may be NULL or routeless. Returns NULL when hidden or unready; the boat's
+// track is kept all the same, so call it every frame. The
 // returned BoatImage stays owned by the minimap (never pass to boat_image_free) and remains valid
 // until the next composition or destruction.
 const BoatImage *boat_minimap_compose(BoatMinimap *minimap, BoatMinimapMode mode,

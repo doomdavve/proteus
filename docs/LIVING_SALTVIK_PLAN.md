@@ -69,7 +69,7 @@ the service run start. The fisher works a rod and float and brings three fish
 back in a blue box. The worker takes it along the pier, hangs the fish and walks
 back empty-handed. The fresh fish settle into the existing row of stockfish.
 The box nests under the rack. After the last delivery both people stay at rest.
-Deck and rack offsets follow the five-cabin layout in `tools/saltvik.py`.
+Deck and rack offsets follow the five-cabin layout in `src/worldgen/world_village.c`.
 
 On macOS the targeted build and seven CTest cases passed, including
 `boat_world_pack.saltvik`, the shared-frame checks, `module_includes` and `test_time`.
