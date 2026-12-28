@@ -82,7 +82,7 @@ class Drawing(ctypes.Structure):
 class Laid(ctypes.Structure):
     _fields_ = [('settled', ctypes.POINTER(Settled)), ('docks', ctypes.POINTER(Line)), ('dock_count', SIZE),
                 ('mesh', Mesh), ('water_count', SIZE), ('land_end', SIZE), ('slivers', SIZE),
-                ('water', water_mesh.Check), ('map', DATA), ('land', DATA), ('removed', DATA),
+                ('water', water_mesh.Check), ('map', DATA), ('land', DATA), ('chart', DATA), ('removed', DATA),
                 ('removed_count', SIZE), ('drawing', Drawing), ('boulders', SIZE), ('boulders_drawn', SIZE),
                 ('boulder_faces', SIZE), ('start', Start), ('lost_count', I32), ('lost_berths', I32),
                 ('relief', NUMBER), ('front_count', I32), ('event_count', I32), ('lost', Lost * 128),

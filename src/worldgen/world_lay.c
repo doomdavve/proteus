@@ -65,11 +65,13 @@ static void clear(World *w)
     water_check_free(&w->water);
     water_map_destroy(w->map);
     land_map_destroy(w->land);
+    boat_route_chart_destroy(w->chart);
     free(w->removed);
     free(w->drawing.windows);
     w->water = (WaterCheck) { 0 };
     w->map = NULL;
     w->land = NULL;
+    w->chart = NULL;
     w->removed = NULL;
     w->removed_count = w->water_count = w->land_end = w->slivers = 0;
     w->drawing = (WorldDrawing) { 0 };

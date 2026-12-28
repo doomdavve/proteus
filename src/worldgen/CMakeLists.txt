@@ -17,11 +17,12 @@ add_library(proteus_worldgen STATIC terrain_field.c terrain_field.h terrain_rang
     boulders.c boulders.h world_random.h
     world_lay.c world_lay.h world_parts.h world_check.c world_mesh.c world_mesh.h mesh_face.h
     world_draw.c world_draw.h world_shape.h world_building.c site_samples.h
+    traffic.c traffic.h traffic_parts.h traffic_time.c
     land_map.c land_map.h site_ground.c site_ground.h "${range_data}")
 target_include_directories(proteus_worldgen PUBLIC ${PROJECT_SOURCE_DIR}/src
     PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_compile_options(proteus_worldgen PRIVATE ${PROTEUS_WARNINGS})
-target_link_libraries(proteus_worldgen PRIVATE proteus_boat_core) # The route chart.
+target_link_libraries(proteus_worldgen PUBLIC proteus_boat_core) # Routes.
 if(NOT APPLE AND NOT MSVC)
   target_link_libraries(proteus_worldgen PRIVATE m)
 endif()

@@ -1,66 +1,11 @@
-#include "support/settle_fixture.h"
-#include "worldgen/world_lay.h"
+#include "support/world_fixture.h"
 
 #include <stdio.h>
 #include <string.h>
 
 enum {
-    FACE_LIMIT = 5000000, // More than any world here has.
     AROUND = 125 // Cells of the coast on each side of the start. A whole one takes longer.
 };
-
-typedef struct {
-    WaterTerrain *terrain;
-    SettleColour *land;
-    double x0, z0, x1, z1;
-} Ground;
-
-static const SettleColour sea = { 10, 60, 90 }, grass = { 90, 120, 60 };
-
-// The coast as two triangles to a cell. A cell is land where all its corners are.
-static bool terrain(const SettleFixture *f, Ground *out)
-{
-    const SiteGround *g = &f->brief.ground;
-    const int side = g->side, west = (int)g->origin_i - AROUND, north = (int)g->origin_j - AROUND;
-    if (west < 1 || north < 1 || west + 2 * AROUND > side - 2 || north + 2 * AROUND > side - 2)
-        return false;
-    SurfaceFace *faces[2];
-    size_t count[2] = { 0 }, room = 8 * AROUND * AROUND;
-    uint8_t *dry = calloc((size_t)side * (size_t)side, 1);
-    faces[0] = malloc(room * sizeof(**faces));
-    faces[1] = malloc(room * sizeof(**faces));
-    if (!dry || !faces[0] || !faces[1])
-        return false;
-    for (int j = 0; j < side - 1; ++j)
-        for (int i = 0; i < side - 1; ++i) {
-            const int32_t *h = g->height + j * side + i;
-            dry[j * side + i] = h[0] > 0 && h[1] > 0 && h[side] > 0 && h[side + 1] > 0;
-        }
-    for (int j = north; j < north + 2 * AROUND; ++j) {
-        for (int i = west; i < west + 2 * AROUND; ++i) {
-            SurfacePoint p[4];
-            for (int k = 0; k < 4; ++k) {
-                int u = i + (k & 1), v = j + (k >> 1), at = v * side + u;
-                bool inland = dry[at] && dry[at - 1] && dry[at - side] && dry[at - side - 1];
-                p[k] = (SurfacePoint) { (g->origin_i - u) * g->cell, inland ? g->ground[at] : 0,
-                    (g->origin_j - v) * g->cell };
-            }
-            int kind = dry[j * side + i];
-            faces[kind][count[kind]++] = (SurfaceFace) { { p[0], p[1], p[3] } };
-            faces[kind][count[kind]++] = (SurfaceFace) { { p[0], p[3], p[2] } };
-        }
-    }
-    out->terrain = water_terrain_create(faces[0], count[0], faces[1], count[1]);
-    out->land = malloc((count[1] + 1) * sizeof(*out->land));
-    for (size_t n = 0; out->land && n < count[1]; ++n)
-        out->land[n] = grass;
-    out->x0 = out->z0 = -AROUND * g->cell;
-    out->x1 = out->z1 = AROUND * g->cell;
-    free(faces[0]);
-    free(faces[1]);
-    free(dry);
-    return out->terrain && out->land;
-}
 
 static bool same_colour(SettleColour a, SettleColour b)
 {
@@ -153,17 +98,8 @@ static int check_whole(const World *w)
 static int check_world(void)
 {
     static SettleFixture f;
-    Ground ground;
-    CHECK(settle_fixture(&f, 23) && terrain(&f, &ground));
-    WorldBrief brief = { .settle = f.brief,
-        .x0 = ground.x0,
-        .z0 = ground.z0,
-        .x1 = ground.x1,
-        .z1 = ground.z1,
-        .terrain = ground.terrain,
-        .land = ground.land,
-        .sea = sea,
-        .face_limit = FACE_LIMIT };
+    WorldBrief brief;
+    CHECK(settle_fixture(&f, 23) && world_brief(&f, AROUND, &brief));
     size_t near = 0;
     for (size_t n = 0; n < f.brief.site_count; ++n)
         if (hypot(f.sites[n].shore.x, f.sites[n].shore.z) < 1800)
@@ -204,7 +140,7 @@ static int check_world(void)
     CHECK(roles(w, COAST_BOATHOUSE) == 10 && roles(again, COAST_BOATHOUSE) == 9);
     CHECK(roles(again, COAST_VILLAGE) == roles(w, COAST_VILLAGE));
     world_free(again);
-    brief.face_limit = FACE_LIMIT;
+    brief.face_limit = WORLD_FACES;
 
     // Settled as it came out, drawn by hand: the same world, and rocks after it.
     const BoulderShore shore = { { -400, 0, -400 }, { -400, 0, 400 }, { -408, 2, -400 } };
@@ -262,8 +198,7 @@ static int check_world(void)
 
     world_free(w);
     world_free(NULL);
-    water_terrain_destroy(ground.terrain);
-    free(ground.land);
+    world_brief_free(&brief);
     free(f.ground);
     coast_place_free(&f.place);
     coast_free(&f.coast);

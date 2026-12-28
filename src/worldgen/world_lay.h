@@ -1,6 +1,7 @@
 #ifndef PROTEUS_WORLD_LAY_H
 #define PROTEUS_WORLD_LAY_H
 
+#include "core/boat_route_search.h"
 #include "worldgen/boulders.h"
 #include "worldgen/water_map.h"
 #include "worldgen/world_draw.h"
@@ -95,6 +96,7 @@ typedef struct {
     WaterCheck water;
     WaterMap *map;
     LandMap *land;
+    BoatRouteChart *chart; // Of the water around the origin.
     SurfaceFace *removed; // The water below the docks.
     size_t removed_count;
     WorldDrawing drawing;

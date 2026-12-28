@@ -249,7 +249,7 @@ static double most_room(
 
 bool world_check_fronts(World *w, const WorldBrief *brief)
 {
-    BoatRouteChart *c = chart(w, brief);
+    BoatRouteChart *c = w->chart = chart(w, brief);
     if (!c)
         return false;
     int64_t body = water_map_body(w->map, 0, 0);
@@ -278,6 +278,5 @@ bool world_check_fronts(World *w, const WorldBrief *brief)
                 front->fault = FRONT_NO_TURNING;
         }
     }
-    boat_route_chart_destroy(c);
     return true;
 }
