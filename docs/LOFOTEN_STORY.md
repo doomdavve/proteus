@@ -352,7 +352,7 @@ and Gasthamn's many jetties. All the favours of LE3 and LE5 fit into chapters 4 
 
 | Chapter | The player | What changes in the villages | Needs |
 | --- | --- | --- | --- |
-| 4. Needs | Hears needs in the news, and works out who has what | A mended link shows: Tore's boat in Grytholm, for lunch | A way for the package to change a village |
+| 4. Needs | Hears needs in the news, and works out who has what | What was sent can be seen: the vicar's boat, newly tarred; a soup bowl on Halvard's step | A way for the package to change a village |
 | 5. PLAN B | Earns her (LE5), carries the heavy things | They gather: the pot, the piano, the cod in Gasthamn | The things themselves, seen aboard and ashore |
 | 6. The newspaper | Shows the picture round, asks after the letters, opens the herring, sails to Sillvik | Flags are taken out again | Things to find out, remembered in the notebook |
 | 7. The letters | Takes seven letters round, and carries the confessions | Chairs appear on the quays | Favours that depend on several others |
@@ -364,11 +364,10 @@ and Gasthamn's many jetties. All the favours of LE3 and LE5 fit into chapters 4 
 - Dry, kind and short: at most 160 characters at a time, and never an explanation of the joke.
 - No secret is told before the player has had a fair chance to guess it.
 - The player's own choices are remembered. Who told Ingrid the truth about "plaster", and who broke the cod, hears about
-  it at the table. So does whoever told her that Skarvik admires it: Halvard has brought both
-  photographs, framed.
+  it at the table. So does whoever told her that Skarvik admires it: Halvard has brought both photographs, framed.
 - **Every step has a cause that the player has heard.** The harbour master names the postman, the hook hole names Sillvik,
   the letters bring up the seven bowls, and Halvard's answer opens the cook.
-- Skarvik's boat is not seen in Grytholm before the second party. It is the last one to come.
+- Things travel, and people do not: no village's boat is seen at another village's quay before the second party.
 - Halvard never says anything that is not true. He is blunt about harmless things from the first visit on, so that players
   have learned it before the question about the cod matters. Others call him old; he never does.
 - Nobody says which year it is now. The salt remark in chapter 3 is all that is said of anybody's age.
