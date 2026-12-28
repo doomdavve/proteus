@@ -6,7 +6,7 @@
 #include <stdbool.h>
 
 // The in-game P/Escape menu. It is drawn in the scene's 320x200 coordinates (placed over the
-// integer-scaled destination) and never changes a session itself: the study acts on
+// integer-scaled destination) and never changes a session itself: the game acts on
 // the returned choice. Solo play pauses while it is open; rooms keep running.
 typedef enum {
     BOAT_MENU_NONE,

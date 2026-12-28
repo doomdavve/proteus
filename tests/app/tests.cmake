@@ -476,6 +476,8 @@ if(Python3_FOUND)
     endif()
   endforeach()
   add_dependencies(validate_wake_world_title proteus_assets)
+  add_test(NAME wake_launch_options COMMAND validate_wake_world_title --options)
+  set_tests_properties(wake_launch_options PROPERTIES LABELS "cpu;quick")
   if(PROTEUS_GPU_TESTS)
     # The same, with the window's event poll in the test too: title, session and back.
     set(title_session_sources ${wake_world_title_sources})

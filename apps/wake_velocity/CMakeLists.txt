@@ -33,7 +33,8 @@ else()
   set(PROTEUS_BUILD_CONFIG "${CMAKE_BUILD_TYPE}")
 endif()
 
-add_executable(wake_velocity wake_velocity.c wake_velocity_input.c
+add_executable(wake_velocity wake_velocity.c wake_velocity_options.c wake_velocity_options.h
+  wake_velocity_input.c
   wake_velocity_menu.c
   boat_music_select.c boat_music_select.h
   wake_velocity_music_controller.c wake_velocity_music_controller.h
