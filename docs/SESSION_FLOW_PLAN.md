@@ -1,9 +1,9 @@
 # Following a frame through Wake Velocity
 
-Local follow-up to #283 at 3398dd12. F1 through F8 complete. Next is F9.
-Done when reviewers can trace simulation and drawing from the frame loop through
-named stages, the [architecture guide](ARCHITECTURE.md#following-a-live-frame)
-maps those calls, and title, launch and pipeline changes pass full verification.
+Local follow-up to #283 at 3398dd12. F1 through F9 complete on 2026-12-28.
+The [architecture guide](ARCHITECTURE.md#wake-velocity-session-lifecycle) traces
+title input, launch, GPU setup, simulation and drawing through the named stages.
+The full suite passed. No implementation steps remain on this track.
 External data files, server restructuring and the [open loops](README.md#open-loops)
 remain separate.
 
@@ -17,7 +17,7 @@ remain separate.
 - F6 (done). Separate title input, navigation, transitions and display in boat_title_run.
 - F7 (done). Separate option recognition, value parsing, mode resolution and compatibility checks.
 - F8 (done). Separate GPU pipeline families and shared descriptor definitions.
-- F9. Update the architecture guide and verify title, launch and GPU behaviour and the full suite.
+- F9 (done). Update the architecture guide and verify title, launch and GPU behaviour and the full suite.
 
 ## Evidence
 
@@ -133,3 +133,23 @@ and the sea validator passed 102,400 samples. A temporary harness compared
 individual shader or pipeline creation failure. Descriptors, call order,
 cleanup, error contexts and pipeline results matched. Other GPU backends
 remain untested. Full verification remains for F9.
+
+### F9 · 2026-12-28
+
+Reviewed title input and transitions, launch parsing and diagnostic order, and GPU
+pipeline creation and cleanup against ae0d2fa7. Found no change in visible behaviour.
+Malformed or out-of-range `--time` and `--port` numbers now leave their fields
+untouched. The only production caller, `run_session`, discards the options on error.
+
+On macOS arm64 Debug, `cmake --build build -j` succeeded and `ctest --preset full`
+passed all 703 tests with loopback networking. All changed C files and headers
+passed clang-format. With `PROTEUS_GPU_TESTS=ON`, seven additional checks passed on
+Apple M1 Max Metal. They covered two sessions and three visits to the title in one
+window with synthetic SDL events, local hosting, GPU and CPU sessions, working
+harbour saves, and the SDL window and sea validators.
+
+With `--no-audio`, ran a 120-frame windowed outer demo and inspected nine captures.
+Basin, outer and archipelago at three seconds on CPU and Metal, plus the main,
+2× Graphics and touch title screens, each matched ae0d2fa7 byte for byte.
+Physical input, public room discovery, audio playback, other platforms and user
+acceptance were outside these checks.

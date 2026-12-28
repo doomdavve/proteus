@@ -109,15 +109,30 @@ invariants on every build:
 
 ## Wake Velocity session lifecycle
 
-The title translates its settings into [command-line arguments](COMMAND_LINE.md).
-Both the title and direct launches call `run_session` in `apps/wake_velocity/wake_velocity.c`.
-The parser in `wake_velocity_options.c` handles defaults and validation. The argument strings and
-`WakeLaunchOptions` stay in place until the session returns because the options borrow
-strings and a hosted room's endpoint lives inside the options.
+[`boat_title_run`](../apps/wake_velocity/boat_title.c) samples input once per frame,
+calls `touch_update` or `desktop_update`, then calls `display_title` even on the frame
+that selects a session. On desktop, navigation and row settings can consume a press
+before activation. Save confirmation follows activation and Back runs last.
+
+In [wake_velocity.c](../apps/wake_velocity/wake_velocity.c), `title_single` and
+`title_join` translate the choice into [command-line arguments](COMMAND_LINE.md).
+Both title and direct launches reach `run_session`, which calls
+[`wake_launch_parse`](../apps/wake_velocity/wake_velocity_options.c) to apply defaults
+and consume flags and option pairs in order. `validate_launch` handles harbour traces
+first. For sessions it resolves hosting before checking the resulting connection and
+selects the package before applying location-dependent capture, display, wake and
+camera settings. The arguments and `WakeLaunchOptions` stay in place until the session
+returns because the options borrow strings and hold a hosted room's endpoint.
 
 Sessions run one at a time. The runner prepares world resources before the simulation
 and its views. A scripted screenshot takes a shortcut through `prepare_scene` and
 `drive_capture`, then `boat_draw_with_ghost` (CPU) or `capture_gpu` (GPU).
+
+During GPU setup, [`gpu_sdl_scene_create`](../src/render/gpu_sdl_scene.c) calls
+`create_scene_pipelines` after allocating shadow and reflection targets. Follow the
+sky, overcast, shadow, city, water, post and downsample helpers for pipeline creation.
+Each releases its temporary shaders. A missing HDR variant disables HDR. A required
+pipeline failure stops setup and `gpu_sdl_scene_destroy` releases the partial scene.
 
 On exit the runner stops simulation and audio, closes the session and its views, then
 releases the worlds and scenery they borrow. It closes a window it created and leaves
