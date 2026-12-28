@@ -164,6 +164,7 @@ Look for the two rows of stilt cabins, drying racks and the lane up to the hills
 
 **Call on people.** In Lofoten, Skerry Reach and your own worlds, lie still at a village and a sign shows who you can
 visit. Press **E** to go ashore, choose with the arrows and **Enter**, and leave with **Escape** or by sailing off.
+Any of the village's quays will do.
 Ask for news, or where to go: they know which villages are missing from your chart.
 
 **Do a favour.** Ask **CAN I HELP?** and somebody has something to be fetched, carried or found out. They tell you the

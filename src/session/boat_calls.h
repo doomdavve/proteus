@@ -15,10 +15,12 @@
 #define BOAT_CALLS_LEAP .4 // Seconds clear of the water that a parcel notices.
 #define BOAT_CALLS_ABOARD "aboard" // The HUD row of what lies in the boat.
 #define BOAT_CALLS_BYTES (BOAT_PLUGIN_STATE_BYTES + 4096)
-#define BOAT_CALLS_AWAY 20.0f // Metres outside the place's circle that end a call.
+#define BOAT_CALLS_QUAY 25.0f // Metres from where the residents walk that are beside the place.
+#define BOAT_CALLS_AWAY 20.0f // Metres outside either that end a call.
 
 typedef struct {
     const BoatPluginRevision *revision; // Borrowed; NULL when nobody is there to talk.
+    const BoatGeneratedWorld *world; // Borrowed.
     BoatPluginPlace places[BOAT_CALLS_PLACES];
     struct {
         BoatVec2 position; // Simulation X/Z.
@@ -40,8 +42,8 @@ typedef struct {
     unsigned selected;
 } BoatCalls;
 
-// Start with the package REVISION in WORLD. False with DIAGNOSTIC when it cannot start; the game
-// goes on without it.
+// Start with the package REVISION in WORLD, which must outlive CALLS' use. False with DIAGNOSTIC
+// when it cannot start; the game goes on without it.
 bool boat_calls_start(BoatCalls *calls, const BoatPluginRevision *revision,
     const BoatGeneratedWorld *world, BoatPluginDiagnostic *diagnostic);
 // Once after the start or boat_calls_decode: the package tells what the world shows of the player's

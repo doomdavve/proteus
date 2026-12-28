@@ -6,6 +6,22 @@
 
 enum { TICKS = 120, CADENCE = 12 }; // The objective's clock (docs/PLUGIN_API.md).
 
+// The place where RESIDENT lives, the nearest within reach of it, or -1.
+static int home_of(const BoatCalls *calls, const BoatArchipelagoResident *resident)
+{
+    float least = 350;
+    int home = -1;
+    for (unsigned i = 0; i < calls->place_count; ++i) {
+        const BoatVec2 p = calls->circles[i].position;
+        const float away = hypotf(resident->start.x - p.x, resident->start.z - p.y);
+        if (away < least) {
+            least = away;
+            home = (int)i;
+        }
+    }
+    return home;
+}
+
 static bool step(BoatCalls *calls, BoatPluginTransition transition, BoatPluginDiagnostic *d)
 {
     int64_t tick = 0;
@@ -46,21 +62,11 @@ bool boat_calls_start(BoatCalls *calls, const BoatPluginRevision *revision,
         p->east = (int64_t)lroundf(-place->position.x);
         p->north = (int64_t)lroundf(place->position.y);
     }
-    // Everyone lives at the nearest place, within reach of it.
+    calls->world = world;
     for (size_t n = 0; world->residents && n < world->resident_count; ++n) {
-        const BoatVec3 home = world->residents[n].start;
-        float least = 350;
-        BoatPluginPlace *nearest = NULL;
-        for (unsigned i = 0; i < calls->place_count; ++i) {
-            const BoatVec2 p = calls->circles[i].position;
-            const float away = hypotf(home.x - p.x, home.z - p.y);
-            if (away < least) {
-                least = away;
-                nearest = &calls->places[i];
-            }
-        }
-        if (nearest)
-            ++nearest->people;
+        const int home = home_of(calls, &world->residents[n]);
+        if (home >= 0)
+            ++calls->places[home].people;
     }
     calls->revision = revision;
     calls->objective = (BoatPluginObjective) { .generation = 1,
@@ -180,10 +186,35 @@ void boat_calls_refuse_boat(BoatCalls *calls, const char *id)
     dispatch(calls, "boat.refused", wanted);
 }
 
+static float beside(BoatVec2 p, BoatVec3 a, BoatVec3 b)
+{
+    const float x = b.x - a.x, y = b.z - a.z, length = x * x + y * y;
+    const float along
+        = length > 0 ? fmaxf(0, fminf(1, ((p.x - a.x) * x + (p.y - a.z) * y) / length)) : 0;
+    return hypotf(p.x - a.x - along * x, p.y - a.z - along * y);
+}
+
+// Metres outside PLACE: of its circle, or of the quays and lanes where its people walk, since a
+// village is longer than its circle.
 static float outside(const BoatCalls *calls, int place, BoatVec2 position)
 {
     const BoatVec2 p = calls->circles[place].position;
-    return hypotf(position.x - p.x, position.y - p.y) - calls->circles[place].radius;
+    const BoatGeneratedWorld *world = calls->world;
+    const float centre = hypotf(position.x - p.x, position.y - p.y);
+    float least = centre - calls->circles[place].radius;
+    if (least <= 0 || centre > 1000)
+        return least;
+    for (size_t n = 0; world->residents && n < world->resident_count; ++n) {
+        const BoatArchipelagoResident *r = &world->residents[n];
+        if (home_of(calls, r) != place)
+            continue;
+        if (!r->point_count)
+            least = fminf(least, beside(position, r->start, r->end) - BOAT_CALLS_QUAY);
+        for (unsigned i = 1; i < r->point_count; ++i)
+            least
+                = fminf(least, beside(position, r->points[i - 1], r->points[i]) - BOAT_CALLS_QUAY);
+    }
+    return least;
 }
 
 const BoatPluginHud *boat_calls_aboard(const BoatCalls *calls)

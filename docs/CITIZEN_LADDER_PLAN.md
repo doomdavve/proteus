@@ -150,6 +150,10 @@ notebook in Hamnholm. Windows, Linux and the browser build were not run.
   and the villagers then say to lie farther out. The boat is saved, and taken again when the world opens.
 - The rules, texts and handling are in the package. C validates, checks for room, and applies and draws the boat.
 
+The user, playing, lay by a pier in Skarvik with somebody waving on it, and nobody answered: "I think where the guy is
+waving should be center of whatever circle, no?" The piers reach outside a village's one circle, so a call now also counts
+within 25 m of where its residents walk. Of 31 spots by Lofoten's quays 13 answered before, and all do now.
+
 Deferred to LE6 to place or drop: the boat that is not in use is not seen at a quay; every parcel looks the same, even the
 cow; one favour at a time; money.
 

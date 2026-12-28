@@ -21,8 +21,12 @@
 static const BoatArchipelagoPlace places[]
     = { { "HAMNHOLM", { 0, 0 }, 70 }, { "NORDVAG", { -2100, 2100 }, 70 },
           { "HOLMEN", { 6000, 0 }, 70 }, { "BADHUS", { 0, -500 }, 60 } };
-static const BoatArchipelagoResident residents[] = { { .start = { 90, 2, 10 } },
-    { .start = { -2000, 2, 2100 } }, { .start = { 6050, 2, 0 } }, { .start = { 0, 2, 5000 } } };
+static const BoatArchipelagoResident residents[] = { { { 10, 2, 10 }, { 10, 2, 10 }, .period = 1 },
+    { { -2000, 2, 2100 }, { -2000, 2, 2100 }, .period = 1 },
+    // Somebody in HOLMEN has a long pier with a bend.
+    { { 6050, 2, 0 }, { 6050, 2, 0 }, .period = 1, .point_count = 3,
+        .points = { { 6050, 2, 0 }, { 6050, 2, 150 }, { 6120, 2, 150 } } },
+    { { 0, 2, 5000 }, { 0, 2, 5000 }, .period = 1 } };
 static BoatGeneratedWorld world;
 static BoatPluginRevision revision;
 static BoatExplored explored;
@@ -58,6 +62,15 @@ static void check_calling(void)
     CHECK(calls.open);
     lie((BoatVec2) { 95, 0 }, 3, .1);
     CHECK(!boat_calls_place(&calls) && !boat_calls_quay(&calls) && !calls.open);
+    // Anywhere along the village's quays is a call, well outside the circle; beyond them it is not.
+    lie((BoatVec2) { 6125, 185 }, 0, 2);
+    CHECK(!boat_calls_place(&calls));
+    lie((BoatVec2) { 6125, 165 }, 0, 2);
+    CHECK(boat_calls_place(&calls) && !strcmp(boat_calls_place(&calls), "HOLMEN"));
+    lie((BoatVec2) { 6125, 190 }, 0, 2);
+    CHECK(boat_calls_place(&calls));
+    lie((BoatVec2) { 6125, 200 }, 0, .1);
+    CHECK(!boat_calls_place(&calls));
     boat_calls_update(&calls, (BoatVec2) { NAN, 0 }, 0, BOAT_WATERBORNE, &explored, 1);
     boat_calls_update(&calls, (BoatVec2) { 0, 0 }, 0, BOAT_WATERBORNE, &explored, -1);
 }
@@ -459,7 +472,7 @@ static void check_crowd(void)
     for (int i = 0; i < BOAT_CALLS_PLACES; ++i) {
         snprintf(called[i], sizeof(called[i]), "A VERY LONG NAME, NO %02d", i);
         places32[i] = (BoatArchipelagoPlace) { called[i], { (float)i * 1000, 0 }, 70 };
-        people32[i].start = (BoatVec3) { (float)i * 1000, 0, 0 };
+        people32[i].start = people32[i].end = (BoatVec3) { (float)i * 1000, 0, 0 };
     }
     const BoatGeneratedWorld crowd = { .places = places32,
         .place_count = BOAT_CALLS_PLACES,
@@ -534,7 +547,7 @@ int main(int argc, char **argv)
     check_talk();
     for (int i = 0; i <= NAMES; ++i) { // SALTVIK is the easternmost.
         every[i] = (BoatArchipelagoPlace) { names[i], { (float)i * 1000, 0 }, 70 };
-        inhabitants[i].start = (BoatVec3) { (float)i * 1000, 0, 0 };
+        inhabitants[i].start = inhabitants[i].end = (BoatVec3) { (float)i * 1000, 0, 0 };
     }
     all = (BoatGeneratedWorld) { .places = every,
         .place_count = NAMES + 1,

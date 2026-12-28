@@ -449,8 +449,9 @@ may declare [boats](#places-and-the-quay-menu), but no work, marks or scene. [`b
 every native solo session of Lofoten, Skerry Reach and made worlds, separately from any `--package`. `--plugin` refuses
 such a package.
 
-A boat **calls** at a place when it has lain within the place's circle at 1 m/s or less for one second. The call lasts
-until the boat is more than 20 m outside the circle.
+A boat **calls** at a place when it has lain beside it at 1 m/s or less for one second. Beside it is within the place's
+circle, or within 25 m of any quay or lane where its residents walk. The call lasts until the boat is more than 20 m
+farther out.
 
 | Event | `id` |
 | --- | --- |
