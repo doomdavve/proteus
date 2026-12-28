@@ -2,44 +2,67 @@
 --   Carry:  to, aboard; warm = seconds until it is cold, or gentle = true for no leaps.
 --   Ask:    to, note, question, answers: what the player reports decides who is pleased.
 --   Rounds: rounds = how many other villages to call at, and then home again.
+-- AFTER, SPOILED_AFTER: what they say of it the next time we call, by village. PIP is the radio's
+-- remark on arriving with it, at most 64 characters.
 -- Labels have at most 23 characters, and texts 160.
 return {
   stories = {
     { id = "lunch", from = "SALTVIK", to = "GRYTHOLM", aboard = "LUNCH FOR GRYTHOLM",
       ask = "My brother is the cook in Grytholm. Take him this lunch. He has soup, but he will not say what is in it.",
       row = "HERE IS YOUR LUNCH",
-      done = "He sent lunch. To a cook. ...It is good. Do not tell him I said that. Tell him I said Hm." },
+      done = "He sent lunch. To a cook. ...It is good. Do not tell him I said that. Tell him I said Hm.",
+      pip = "Grytholm. Lunch is served. By us.",
+      after = { SALTVIK = "He said Hm? About my lunch? ...That is the nicest thing he has said since 1988.",
+        GRYTHOLM = "It is you, with the lunch! I have looked inside the sandwich. I still have questions." } },
 
     { id = "soup", from = "GRYTHOLM", to = "SKARVIK", aboard = "HOT SOUP FOR SKARVIK", warm = 300,
       ask = "Old Halvard in Skarvik says he does not like soup. Bring him some. Quickly, while it is hot!",
       row = "SOUP, STILL HOT",
       done = "Hm. ...Hm! Tell them it was acceptable. No. Tell them nothing. Is there more?",
       spoiled_row = "SOUP, NO LONGER HOT",
-      spoiled = "Cold. Good. Hot soup is showing off. Tell them I did not like it, but slowly." },
+      spoiled = "Cold. Good. Hot soup is showing off. Tell them I did not like it, but slowly.",
+      pip = "Skarvik. Try to look warm.",
+      after = { GRYTHOLM = "He wanted more? He said nothing? That is a yes. I shall frame the pot.",
+        SKARVIK = "Hm. You. ...You have not got any soup with you? No. I was not asking." },
+      spoiled_after = { GRYTHOLM = "Cold?! We do not speak of it. We speak of it a little. Cold!",
+        SKARVIK = "Hm. The cold one. I finished it. Out of spite." } },
 
     { id = "cod", from = "NORDVAG", to = "SKARVIK", note = "ASK SKARVIK ABOUT COD",
       ask = "They talk about my cod in Skarvik. Find out what they say. I will not be angry. I will only remember it.",
       row = "WHAT ABOUT THE COD?",
       question = "The cod? Plaster. I know plaster. My cousin made it. Now you will go and tell her, I suppose.",
       back = "ABOUT THE COD...",
+      pip = "Skarvik. Ask about the cod. Casually.",
       report = "Well? What do they say in Skarvik?",
       answers = {
         { id = "truth", label = "THEY SAY IT IS PLASTER",
           says = "Plaster! ...It is plaster in the middle. The ends are cod. You are honest. I do not like it, but I respect it.",
-          regard = { NORDVAG = 1, SKARVIK = 2 } },
+          regard = { NORDVAG = 1, SKARVIK = 2 },
+          after = { NORDVAG = "Here is the honest one. I have put up a sign. COD, IT SAYS. PARTLY.",
+            SKARVIK = "You told her. Hm! And you still have both ears. Good." } },
         { id = "lie", label = "THEY ADMIRE IT",
           says = "I knew it! I shall send him a photograph. Framed. Two photographs!",
-          regard = { NORDVAG = 3 } } } },
+          regard = { NORDVAG = 3 },
+          after = { NORDVAG = "I sent him the photographs. He has not answered. He must be moved.",
+            SKARVIK = "She sent me a photograph. Of a cod. Framed. TWO. What did you say to her?" } } } },
 
     { id = "tar", from = "SKARVIK", to = "KYRKVIK", aboard = "TAR FOR KYRKVIK",
       ask = "The church in Kyrkvik wants tar. It does not know that yet. Give it to the vicar.",
       row = "TAR, FROM SKARVIK",
-      done = "Tar. He sends it every year. We thank him, and paint the church white. Then he sails past and says Hm." },
+      done = "Tar. He sends it every year. We thank him, and paint the church white. Then he sails past and says Hm.",
+      pip = "Kyrkvik. I smell of tar. I have no nose, and still.",
+      after = { SKARVIK = "Hm. I sailed past the church. White. Again. Next year I send two.",
+        KYRKVIK = "We used the tar! On the boat. Under the boat. He must never look under the boat." } },
 
     { id = "cake", from = "KYRKVIK", to = "HAMNHOLM", aboard = "WEDDING CAKE", gentle = true,
       ask = "A wedding cake, for Hamnholm! Four floors. Do not jump the waves. Drive as if it were a cake.",
       row = "ONE WEDDING CAKE",
       done = "Four floors! And the little couple still standing. That is more than I expected of either of them.",
+      pip = "Hamnholm. Slowly. The little couple is watching.",
+      after = { KYRKVIK = "All four floors! I married them. I was looking at the cake.",
+        HAMNHOLM = "The wedding was lovely. There is cake left. I live on the third floor of it." },
+      spoiled_after = { KYRKVIK = "I hear the cake is modern now. I prayed for it. Too late, but properly.",
+        HAMNHOLM = "The wedding was lovely. We ate the bungalow. The little couple moved out." },
       spoiled_row = "ONE... WEDDING PIE",
       spoiled = "It had four floors when it left? Now it is a bungalow. We will say it is modern.",
       hurt_label = "WEDDING CAKE, LOWER" },
@@ -52,7 +75,8 @@ return {
         "That is your cat? Take her. Please. She has been managing us since Monday." },
       found = "CAT, DISPLEASED",
       back = "I BROUGHT THE CAT",
-      done = "There you are, you terrible animal! ...The cat, I mean. You are wonderful. She will be gone by Friday." },
+      done = "There you are, you terrible animal! ...The cat, I mean. You are wonderful. She will be gone by Friday.",
+      after = { HAMNHOLM = "It is Friday. Do not ask about the cat." } },
 
     { id = "book", from = "GASTHAMN", rounds = 3, aboard = "GUEST BOOK", counted = true,
       ask = "The guest book has one name in it, and it is mine. Take it round. Three names, from three villages!",
@@ -61,12 +85,16 @@ return {
         "Who is this first name, seven times? Oh. I will write large, to help him.",
         "I will sign for the dog too. He was very fond of the idea." },
       back = "THREE NAMES!",
-      done = "Three guests! Four, with the dog! We are nearly full. I must find out about towels." },
+      done = "Three guests! Four, with the dog! We are nearly full. I must find out about towels.",
+      after = { GASTHAMN = "I found out about towels! You need more than one. It changes everything." } },
 
     { id = "bill", from = "FISKELAGE", to = "SALTVIK", aboard = "A BILL FOR SALTVIK",
       ask = "Tore in Saltvik owes me for a herring. From 1996. Give him this bill, and look sad.",
       row = "A BILL, I AM AFRAID",
-      done = "One herring! I sent that herring back! ...Fine. I will pay. In herring. Next year." }
+      done = "One herring! I sent that herring back! ...Fine. I will pay. In herring. Next year.",
+      pip = "Saltvik. Look sad, skipper. Sadder. Good.",
+      after = { FISKELAGE = "He paid! In herring. The same herring, I think. I know that look.",
+        SALTVIK = "You have not brought another bill? Then sit down. The coffee is free. I checked." } }
   },
 
   -- Asked for ever, everywhere, of anybody: { label, asked, thanked }. Both take the other village's name.

@@ -256,6 +256,20 @@ static void command_text(lua_State *L, Transition *t, int table, const char *key
         "resource id/label requires 1..23 printable ASCII characters");
 }
 
+static unsigned regard_field(lua_State *L, Transition *t, int command, const char *path)
+{
+    unsigned regard = 0;
+    lua_getfield(L, command, "regard");
+    if (!lua_isnil(L, -1)) {
+        if (!lua_isinteger(L, -1) || lua_tointeger(L, -1) < 0
+            || lua_tointeger(L, -1) > BOAT_PLUGIN_REGARD)
+            invalid_field(L, t, path, "regard must be an integer from 0 to 5");
+        regard = (unsigned)lua_tointeger(L, -1);
+    }
+    lua_pop(L, 1);
+    return regard;
+}
+
 // quay.say, quay.row and quay.close. The batch's first clears the menu; BEGUN is set after it.
 static void quay_command(
     lua_State *L, Transition *t, int command, const char *path, const char *kind, bool begun)
@@ -283,14 +297,7 @@ static void quay_command(
         command_text(L, t, command, "who", quay->who);
         bounded_text(L, t, command, "text", quay->text, sizeof(quay->text),
             "quay.say text requires 1..160 printable ASCII characters");
-        lua_getfield(L, command, "regard");
-        if (!lua_isnil(L, -1)) {
-            if (!lua_isinteger(L, -1) || lua_tointeger(L, -1) < 0
-                || lua_tointeger(L, -1) > BOAT_PLUGIN_REGARD)
-                invalid_field(L, t, path, "quay.say regard must be an integer from 0 to 5");
-            quay->regard = (unsigned)lua_tointeger(L, -1);
-        }
-        lua_pop(L, 1);
+        quay->regard = regard_field(L, t, command, path);
     } else if (row) {
         if (quay->row_count == BOAT_PLUGIN_QUAY_ROWS)
             invalid_field(L, t, path, "quay row capacity exceeded");
@@ -301,6 +308,51 @@ static void quay_command(
             if (!strcmp(quay->rows[i].id, quay->rows[at].id))
                 invalid_field(L, t, path, "conflicting commands for one resource id");
         ++quay->row_count;
+    }
+}
+
+// place.set: what the scene and the radio make of the player's standing at one of context.places.
+static void place_command(
+    lua_State *L, Transition *t, int command, const char *path, char touched[BOAT_PLUGIN_TEXT])
+{
+    BoatPluginObjective *o = &t->next;
+    if (!o->places_enabled)
+        invalid_field(L, t, path, "place.set requires objective.places");
+    lua_pushnil(L);
+    while (lua_next(L, command)) {
+        lua_pop(L, 1);
+        const char *key = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : "";
+        if (strcmp(key, "kind") && strcmp(key, "generation") && strcmp(key, "id")
+            && strcmp(key, "regard") && strcmp(key, "radio"))
+            invalid_field(L, t, path, "unknown command field");
+    }
+    BoatPluginStanding next = { 0 };
+    command_text(L, t, command, "id", next.place);
+    unsigned known = 0;
+    while (known < t->place_count && strcmp(t->places[known].name, next.place))
+        ++known;
+    if (known == t->place_count)
+        invalid_field(L, t, path, "place.set id must be one of context.places");
+    next.regard = regard_field(L, t, command, path);
+    lua_getfield(L, command, "radio");
+    const bool says = !lua_isnil(L, -1);
+    lua_pop(L, 1);
+    if (says)
+        bounded_text(L, t, command, "radio", next.radio, sizeof(next.radio),
+            "place.set radio requires 1..64 printable ASCII characters");
+    memcpy(touched, next.place, BOAT_PLUGIN_TEXT);
+
+    unsigned at = 0;
+    while (at < o->standing_count && strcmp(o->standings[at].place, next.place))
+        ++at;
+    if (next.regard || says) {
+        if (at == BOAT_PLUGIN_STANDINGS)
+            invalid_field(L, t, path, "place capacity exceeded");
+        o->standings[at] = next;
+        o->standing_count += at == o->standing_count;
+    } else if (at < o->standing_count) {
+        o->standings[at] = o->standings[--o->standing_count];
+        o->standings[o->standing_count] = (BoatPluginStanding) { 0 };
     }
 }
 
@@ -369,8 +421,10 @@ static void commands(lua_State *L, Transition *t, int list)
         bool music = !strcmp(kind, "music.request");
         bool closing = !strcmp(kind, "quay.close");
         bool quay = closing || !strcmp(kind, "quay.say") || !strcmp(kind, "quay.row");
+        bool place = !strcmp(kind, "place.set");
         if (kind_len != strlen(kind)
-            || (!timer && !remove && !work && !music && !quay && strcmp(kind, "hud.set"))) {
+            || (!timer && !remove && !work && !music && !quay && !place
+                && strcmp(kind, "hud.set"))) {
             snprintf(field_path, sizeof(field_path), "%s.kind", cmd_path);
             invalid_field(L, t, field_path, "unsupported command kind");
         }
@@ -396,14 +450,22 @@ static void commands(lua_State *L, Transition *t, int list)
         snprintf(intent->kind, sizeof(intent->kind), "%s", kind);
         intent->generation = t->next.generation;
         lua_pop(L, 1);
-        if (quay) {
-            if (closed)
-                invalid_field(L, t, cmd_path, "quay.close must be the batch's only quay command");
-            quay_command(L, t, command, cmd_path, kind, quays);
-            quays = true;
-            closed = closing;
-            space[i] = 7;
+        if (quay || place) {
             touched[i][0] = 0;
+            space[i] = place ? 8 : 7;
+            if (place) {
+                place_command(L, t, command, cmd_path, touched[i]);
+                for (unsigned j = 0; j < i; ++j)
+                    if (space[j] == 8 && !strcmp(touched[j], touched[i]))
+                        invalid_field(L, t, cmd_path, "conflicting commands for one resource id");
+            } else {
+                if (closed)
+                    invalid_field(
+                        L, t, cmd_path, "quay.close must be the batch's only quay command");
+                quay_command(L, t, command, cmd_path, kind, quays);
+                quays = true;
+                closed = closing;
+            }
             lua_getfield(L, command, "generation");
             if (!lua_isinteger(L, -1) || lua_tointeger(L, -1) != t->next.generation) {
                 snprintf(field_path, sizeof(field_path), "%s.generation", cmd_path);
@@ -694,6 +756,8 @@ static BoatPluginStatus step(BoatPluginObjective *objective, const char *source,
         t.next.hud_count = 0;
         memset(t.next.hud, 0, sizeof(t.next.hud));
         t.next.quay = (BoatPluginQuay) { 0 };
+        t.next.standing_count = 0;
+        memset(t.next.standings, 0, sizeof(t.next.standings));
     }
     BoatPluginStatus status = boat_plugin_lua_transition(source, size, limits,
         action == BOAT_PLUGIN_OBJECTIVE_MIGRATE ? BOAT_PLUGIN_MIGRATION_INSTRUCTIONS

@@ -21,18 +21,15 @@ bool boat_calls_open(BoatCallsSave *save, BoatCalls *calls, const BoatPluginRevi
     if (!boat_calls_start(calls, revision, world, diagnostic))
         return false;
     snprintf(save->path, sizeof(save->path), "%s", path ? path : "");
-    if (!save->path[0])
-        return true;
-    char backup[1200];
-    snprintf(backup, sizeof(backup), "%s.bak", save->path);
-    if (load(calls, save->path)) {
-        save->kept = calls->changes;
-        return true;
+    if (save->path[0] && !load(calls, save->path)) {
+        char backup[1200];
+        snprintf(backup, sizeof(backup), "%s.bak", save->path);
+        if (boat_file_exists(save->path) && boat_file_set_aside(save->path, ".rejected"))
+            fprintf(stderr, "Favours %s could not be read; set aside.\n", save->path);
+        if (load(calls, backup))
+            ++calls->changes; // Not in the file yet.
     }
-    if (boat_file_exists(save->path) && boat_file_set_aside(save->path, ".rejected"))
-        fprintf(stderr, "Favours %s could not be read; set aside.\n", save->path);
-    if (load(calls, backup))
-        ++calls->changes; // Not in the file yet.
+    boat_calls_begin(calls);
     return true;
 }
 

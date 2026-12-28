@@ -349,9 +349,12 @@ def schema():
                 "commands": {"max_count": 32, "required": ["kind", "generation", "id"],
                     "kinds": {"hud.set": ["label", "value"], "hud.remove": [],
                               "timer.set": ["tick"], "timer.cancel": [],
-                              "quay.say": ["who", "text"], "quay.row": ["label"], "quay.close": []}},
+                              "quay.say": ["who", "text"], "quay.row": ["label"], "quay.close": [],
+                              "place.set": []}},
                 "command_constraints": ["Generation must equal context.generation",
                     "Quay commands require objective.places; quay.say and quay.close take no id",
+                    "place.set requires objective.places; id is one of context.places; optional "
+                    "regard 0..5 and radio 1..64 characters",
                     "Timer commands require objective.timers; tick > context.tick",
                     "Unique touched ID per batch in each namespace; at most 8 HUD rows / 16 timers",
                     "Any rejected command rolls back state, RNG, acknowledgment and resources"],

@@ -169,8 +169,10 @@ Ask for news, or where to go: they know which villages are missing from your cha
 **Do a favour.** Ask **CAN I HELP?** and somebody has something to be fetched, carried or found out. They tell you the
 village and roughly which way it lies; finding it is up to you. The notebook at the top left has what you carry or
 promised, and a parcel lies in the boat. Some things go cold and some must not jump the waves. **WHERE WAS I GOING?**, in any village,
-points the way from there. You have one favour at a time, and whoever asked can take it back. The studs on the talk's
-frame show how well a village likes you. Everything is remembered by itself, and there is always another
+points the way from there and tells you what to look for. The notebook keeps the latest directions, such as NORTH-EAST
+OF SALTVIK, so ask in a second village and you have two bearings on the same place. You have one favour at a time, and whoever asked can take it back. The studs on the talk's
+frame show how well a village likes you. Where they know you, people wave from farther off, Pip says so on the way in,
+they tell you how your last favour turned out, and friends also know which village is next to the one you seek. Everything is remembered by itself, and there is always another
 favour. Villages need a keyboard, and the browser version does not have them.
 
 **Your own worlds.** Choose **SINGLE PLAYER → NEW WORLD** to pull a new archipelago out of the sea. Pick

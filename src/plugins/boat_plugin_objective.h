@@ -45,6 +45,8 @@ typedef struct {
 #define BOAT_PLUGIN_QUAY_TEXT 161
 #define BOAT_PLUGIN_QUAY_ROWS 6
 #define BOAT_PLUGIN_REGARD 5
+#define BOAT_PLUGIN_STANDINGS 32
+#define BOAT_PLUGIN_RADIO_TEXT 65
 
 // What is said on a quay and what can be answered. Empty TEXT and no rows: nothing.
 typedef struct {
@@ -55,6 +57,13 @@ typedef struct {
     } rows[BOAT_PLUGIN_QUAY_ROWS];
     unsigned row_count;
 } BoatPluginQuay;
+
+// What the world shows of how a place thinks of the player.
+typedef struct {
+    char place[BOAT_PLUGIN_TEXT];
+    unsigned regard; // 0..BOAT_PLUGIN_REGARD.
+    char radio[BOAT_PLUGIN_RADIO_TEXT]; // What Pip says on the way in, or "".
+} BoatPluginStanding;
 
 // A named place of the world, for context.places. EAST and NORTH are whole metres.
 typedef struct {
@@ -83,9 +92,12 @@ typedef struct {
     // Host grant (objective.places): context.places, and quay.say {who, text, regard?}, quay.row
     // {id, label} and quay.close {}. A batch with any of them replaces QUAY whole. QUAY is
     // presentation: it is in the digest but not in the byte codec, since a boat that resumes calls
-    // anew.
+    // anew. The same goes for STANDINGS, by place.set {id, regard?, radio?}, each of which replaces
+    // what was set for that place.
     bool places_enabled;
     BoatPluginQuay quay;
+    BoatPluginStanding standings[BOAT_PLUGIN_STANDINGS]; // Only places with something set.
+    unsigned standing_count;
     bool music_control_enabled; // Host capability grant (music.control); scripts cannot change it.
     uint32_t rng;
     int64_t acknowledged, tick;

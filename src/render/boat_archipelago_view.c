@@ -604,14 +604,31 @@ static void village_props(
     }
 }
 
-// How much a boat that passes at SPEED, DISTANCE away, makes people look up: 0 to 1.
-static float interest(float distance, float speed)
+// How much a boat that passes at SPEED, DISTANCE away, makes people look up: 0 to 1. Those who
+// know it (REGARD from 0 to 1) see it from twice as far, and do not wait for it to hurry.
+static float interest(float distance, float speed, float regard)
 {
-    return ease(110 - distance, 0, 45) * ease(speed, 1.5f, 6);
+    return ease(110 * (1 + regard) - distance, 0, 45)
+        * ease(speed, boat_lerp(1.5f, .8f, regard), boat_lerp(6, 2.5f, regard));
+}
+
+// As boat_calls counts them: people belong to the nearest place, within 350 m.
+static float regard_at(BoatStandings standings, BoatVec3 home)
+{
+    float least = 350, regard = 0;
+    for (size_t i = 0; i < standings.count; ++i) {
+        const BoatPlaceStanding *p = &standings.places[i];
+        const float away = hypotf(home.x - p->position.x, home.z - p->position.y);
+        if (away < least) {
+            least = away;
+            regard = (float)p->regard / BOAT_PLACE_REGARD;
+        }
+    }
+    return boat_clamp(regard, 0, 1);
 }
 
 static void residents(const BoatGeneratedWorld *world, double time, BoatVec3 player,
-    BoatVec3 velocity, WaterfrontSceneFrame *frame)
+    BoatVec3 velocity, BoatStandings standings, WaterfrontSceneFrame *frame)
 {
     const float speed = hypotf(velocity.x, velocity.z);
     for (size_t i = 0; world->residents && i < world->resident_count; ++i) {
@@ -625,11 +642,14 @@ static void residents(const BoatGeneratedWorld *world, double time, BoatVec3 pla
         float stride = pose.walking ? (float)sin(remainder(time, 120) * 5 + i) * .32f : 0;
         float clock = isfinite(time) ? (float)remainder(time, 40 * BOAT_PI) + (float)i * 1.7f : 0;
         float dx = player.x - position.x, dz = player.z - position.z;
-        float look = interest(hypotf(dx, dz), speed);
+        const float regard = regard_at(standings, r->start);
+        float look = interest(hypotf(dx, dz), speed, regard);
         if (!pose.walking) // Turn to the boat, the short way round.
             heading += look * remainderf(atan2f(dx, dz) - heading, 2 * BOAT_PI);
-        // A boat at full speed has them hopping on the spot.
-        float hop = pose.walking ? 0 : look * ease(speed, 11, 17);
+        // A boat at full speed has them hopping on the spot, and a friend's at half of that.
+        float hop = pose.walking
+            ? 0
+            : look * ease(speed, boat_lerp(11, 5, regard), boat_lerp(17, 9, regard));
         position.y += hop * .42f * fabsf(sinf(clock * 5));
         float wave = r->carry ? 0 : look * (2.65f + .4f * sinf(clock * 9));
         person_waving(frame, position, heading, stride, r->coat,
@@ -641,7 +661,8 @@ static void residents(const BoatGeneratedWorld *world, double time, BoatVec3 pla
 }
 
 void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water, double time,
-    BoatVec3 player, BoatVec3 velocity, const Saltvik *saltvik, WaterfrontSceneFrame *frame)
+    BoatVec3 player, BoatVec3 velocity, const Saltvik *saltvik, BoatStandings standings,
+    WaterfrontSceneFrame *frame)
 {
     const BoatSceneDefinition *life = world->life;
     // The baked piers supply static collision. Borrow only authored hull recipes and poses;
@@ -700,7 +721,7 @@ void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water,
         for (int part = 0; part < WATERFRONT_GULL_PARTS; ++part)
             frame->gulls[i][part].position.y += lift;
     }
-    residents(world, time, player, velocity, frame);
+    residents(world, time, player, velocity, standings, frame);
     village_props(world, time, player, frame);
 }
 

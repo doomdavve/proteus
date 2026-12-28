@@ -322,8 +322,8 @@ typedef struct {
 } WakeRadio;
 
 static BoatRadioView update_radio(WakeRadio *radio, const BoatMapDescription *map,
-    const BoatViewState *view, bool work_mode, bool paused, bool shift, WakeSound *sound,
-    WakeMusic *music)
+    const BoatViewState *view, BoatStandings standings, bool work_mode, bool paused, bool shift,
+    WakeSound *sound, WakeMusic *music)
 {
     if (radio_mode == RADIO_OFF)
         return (BoatRadioView) { 0 };
@@ -342,7 +342,7 @@ static BoatRadioView update_radio(WakeRadio *radio, const BoatMapDescription *ma
     float speed = hypotf(view->boat.velocity.x, view->boat.velocity.y);
     BoatRadio *log = &radio->log;
     uint64_t serial = log->serial;
-    boat_radio_arrivals(log, map, view->boat.position, speed, hour, now);
+    boat_radio_arrivals(log, map, view->boat.position, speed, hour, standings, now);
     boat_radio_antics(log, view->boat.motion_state, now);
     if (host_input_key_pressed(&app_window.input, HOST_KEY_R)) {
         if (shift)
@@ -1601,8 +1601,8 @@ static void update_audio(
     BoatMusicSelectDecision music_decision = wake_music_update(
         &audio->music, &music_context, fmin((double)app_window.frame_time, 0.1));
     scene->radio_view = update_radio(&audio->radio, options->location->map, view,
-        options->work_mode, !frame->active || music_paused, frame->app_input.precision,
-        &audio->sound, &audio->music);
+        boat_calls_standings(play->calls), options->work_mode, !frame->active || music_paused,
+        frame->app_input.precision, &audio->sound, &audio->music);
     wake_sound_update(&audio->sound, audio_input,
         music_decision.allow_sfx && (frame->active || frame->console_simulating)
             && (!session->runs.playing || !session->runs.paused));
@@ -1643,6 +1643,7 @@ static void prepare_view(WakePlay *play, const WakeControls *controls, const Wak
         scene->archipelago_light = boat_archipelago_lighting(scene->live.time);
         scene->live.props = &scene->archipelago_light;
     }
+    scene->live.standings = boat_calls_standings(play->calls);
     if (boat_calls_aboard(play->calls)) {
         boat_cargo_view_parcel(&scene->parcel, &scene->live.boat);
         scene->archipelago_light.solids = &scene->parcel.mesh;
@@ -1840,10 +1841,14 @@ static bool render_hud(
         && !controls->help_visible) {
         const BoatPluginObjective *book = &play->calls->objective;
         BoatQuayNote notes[BOAT_PLUGIN_HUD];
-        for (unsigned i = 0; i < book->hud_count; ++i)
-            notes[i] = (BoatQuayNote) { .text = book->hud[i].label,
+        for (unsigned i = 0; i < book->hud_count; ++i) {
+            unsigned line = 0; // In the order of their IDs.
+            for (unsigned k = 0; k < book->hud_count; ++k)
+                line += strcmp(book->hud[k].id, book->hud[i].id) < 0;
+            notes[line] = (BoatQuayNote) { .text = book->hud[i].label,
                 .value = (long long)book->hud[i].value,
                 .aboard = !strcmp(book->hud[i].id, BOAT_CALLS_ABOARD) };
+        }
         boat_quay_notes_draw(&hud_canvas, 4, 30, notes, book->hud_count);
     }
 #ifdef PROTEUS_BOAT_NET
@@ -2661,6 +2666,7 @@ static bool prepare_scene(WakePlay *play, WakeScene *scene)
         scene->archipelago_light = boat_archipelago_lighting(scene->live.time);
         scene->live.props = &scene->archipelago_light;
     }
+    scene->live.standings = boat_calls_standings(play->calls);
     if (boat_calls_aboard(play->calls)) {
         boat_cargo_view_parcel(&scene->parcel, &scene->live.boat);
         scene->archipelago_light.solids = &scene->parcel.mesh;

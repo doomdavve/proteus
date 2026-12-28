@@ -80,7 +80,8 @@ static void quips(void)
                 quip(boat_radio_report_quip(knots, hour, pick));
                 const float speed = (float)knots / 1.94384449f, clock = (float)hour + .963f;
                 BoatRadio r = { .arrivals = pick, .reports = pick };
-                boat_radio_arrivals(&r, &map, place.position, speed, clock, 0);
+                boat_radio_arrivals(
+                    &r, &map, place.position, speed, clock, (BoatStandings) { 0 }, 0);
                 const BoatRadioMessage *m = boat_radio_update(&r, 0);
                 const char *line = boat_radio_arrival_quip(knots, hour, pick);
                 assert(m && strstr(m->text, line) && strstr(m->spoken_text, line));
@@ -117,26 +118,37 @@ static void approaches(void)
     BoatMapDescription map = { .generated = &world };
     world.map = &map;
     BoatRadio r = { 0 };
-    boat_radio_arrivals(&r, &map, world.spawn, 0, 24, 0);
+    boat_radio_arrivals(&r, &map, world.spawn, 0, 24, (BoatStandings) { 0 }, 0);
     const BoatRadioMessage *m = boat_radio_update(&r, 0);
     assert(m && starts(m->text, "Welcome to SALTVIK, skipper. 00:00, 0 knots. "));
     assert(strstr(m->spoken_text, "Saltvik") && strstr(m->spoken_text, "twelve a.m."));
-    boat_radio_arrivals(&r, &map, places[0].position, 0, 18, 70);
+    boat_radio_arrivals(&r, &map, places[0].position, 0, 18, (BoatStandings) { 0 }, 70);
     assert(!boat_radio_update(&r, 70));
-    boat_radio_arrivals(&r, &map, (BoatVec2) { 425, 0 }, 0.5f, 13.09f, 71);
+    boat_radio_arrivals(&r, &map, (BoatVec2) { 425, 0 }, 0.5f, 13.09f, (BoatStandings) { 0 }, 71);
     m = boat_radio_update(&r, 71);
     assert(m && starts(m->text, "Welcome to LÅNGÖ, skipper. 13:05, 1 knot. "));
     assert(strstr(m->spoken_text, "Lango") && strstr(m->spoken_text, "one oh five p.m."));
-    boat_radio_arrivals(&r, &map, (BoatVec2) { 390, 0 }, 0, 0, 80);
-    boat_radio_arrivals(&r, &map, places[1].position, 0, 0, 81);
+    boat_radio_arrivals(&r, &map, (BoatVec2) { 390, 0 }, 0, 0, (BoatStandings) { 0 }, 80);
+    boat_radio_arrivals(&r, &map, places[1].position, 0, 0, (BoatStandings) { 0 }, 81);
     assert(!boat_radio_update(&r, 81)); // Still cooling down.
-    boat_radio_arrivals(&r, &map, (BoatVec2) { 400, 0 }, 0, 0, 150);
-    boat_radio_arrivals(&r, &map, places[1].position, 0, 0, 151);
+    boat_radio_arrivals(&r, &map, (BoatVec2) { 400, 0 }, 0, 0, (BoatStandings) { 0 }, 150);
+    boat_radio_arrivals(&r, &map, places[1].position, 0, 0, (BoatStandings) { 0 }, 151);
     assert(!boat_radio_update(&r, 151)); // Still in the buffer.
-    boat_radio_arrivals(&r, &map, (BoatVec2) { 390, 0 }, 0, 0, 152);
-    boat_radio_arrivals(&r, &map, places[1].position, 6, 12, 153);
+    boat_radio_arrivals(&r, &map, (BoatVec2) { 390, 0 }, 0, 0, (BoatStandings) { 0 }, 152);
+    boat_radio_arrivals(&r, &map, places[1].position, 6, 12, (BoatStandings) { 0 }, 153);
     assert(strstr(boat_radio_update(&r, 153)->spoken_text, "twelve knots"));
-    boat_radio_arrivals(&r, &map, world.spawn, 0, 0, 0);
+    // Where the people have something to say about us, Pip says that.
+    const BoatPlaceStanding known[] = { { .name = "SALTVIK" },
+        { .name = "LÅNGÖ", .regard = 3, .radio = "They are waving already." } };
+    for (int friend = 0; friend < 2; ++friend) {
+        BoatRadio met = { 0 };
+        boat_radio_arrivals(
+            &met, &map, places[friend].position, 0, 12, (BoatStandings) { known, 2 }, 0);
+        m = boat_radio_update(&met, 0);
+        assert(m && (strstr(m->text, "0 knots. They are waving already.") != NULL) == friend);
+        assert((strstr(m->spoken_text, "waving") != NULL) == friend);
+    }
+    boat_radio_arrivals(&r, &map, world.spawn, 0, 0, (BoatStandings) { 0 }, 0);
     assert(boat_radio_update(&r, 0)->coalesce_key == 1);
 }
 
@@ -165,7 +177,7 @@ static void arrivals(const BoatGeneratedWorld *world)
     for (size_t i = 0; i < world->place_count; ++i) {
         const BoatArchipelagoPlace *p = &world->places[i];
         BoatRadio r = { 0 };
-        boat_radio_arrivals(&r, world->map, p->position, 0, 0, 0);
+        boat_radio_arrivals(&r, world->map, p->position, 0, 0, (BoatStandings) { 0 }, 0);
         const BoatRadioMessage *m = boat_radio_update(&r, 0);
         assert(m && strstr(m->text, p->name));
     }
@@ -186,7 +198,7 @@ int main(int argc, char **argv)
     antics();
     approaches();
     BoatRadio r = { 0 };
-    boat_radio_arrivals(&r, NULL, (BoatVec2) { 0 }, 0, 0, 0);
+    boat_radio_arrivals(&r, NULL, (BoatVec2) { 0 }, 0, 0, (BoatStandings) { 0 }, 0);
     assert(!boat_radio_update(&r, 0));
     assert(boat_radio_report(&r, 10, NAN, 0));
     assert(strstr(boat_radio_update(&r, 0)->text, "12:00, 19 knots."));

@@ -8,7 +8,9 @@ version leaves it out.
 
 - `modules/people.lua` has one person for each of Lofoten's villages: who they are, how they greet a stranger and a
   friend, and their news. `strangers` speak in every place without a line there; the same place always gets the same one.
+  `looks` finish "Look for ...", and `pip`, `known` and `friendly` are the radio's words, up to 64 characters.
 - `modules/favours.lua` has what they ask. `stories` are told once, where their villages exist; `small` ones never end.
+  A story's `after` is what each village says of it the next time you call, and `pip` the radio's remark on arrival.
 - `main.lua` has the rules: what a favour needs, what late and broken mean, regard, and directions.
 - A place without residents has a note on its door.
 

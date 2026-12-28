@@ -454,6 +454,7 @@ until the boat is more than 20 m outside the circle.
 
 | Event | `id` |
 | --- | --- |
+| `world.opened` | `world`: a session began, with the state from the last one, if any. `seen` is false everywhere |
 | `place.called` | The place's name |
 | `place.left` | The place's name |
 | `quay.select` | The chosen row's `id` |
@@ -472,13 +473,15 @@ latest call. Names differ from world to world, so a package needs something to s
 | `quay.say` | `who` (1–23 characters), `text` (1–160), optional `regard` (0–5) | What is said, once in a batch, and how well the speaker thinks of the player |
 | `quay.row` | `id`, `label` (1–23 each) | An answer, up to 6, in order; IDs differ |
 | `quay.close` | None | Nobody is there; the batch's only quay command |
-| `hud.set`, `hud.remove` | As [elsewhere](#objective-transactions-p31--p32) | A line of the player's notebook. A value of 0 is not shown. The row `aboard` is a parcel, which also lies in the boat |
+| `place.set` | `id` (one of `context.places`), optional `regard` (0–5) and `radio` (1–64 characters) | How that place stands to the player, replacing what was set for it. Better regard makes its residents wave and hop sooner; `radio` is what [Pip](RADIO.md#small-talk) says on the way in, instead of words of his own |
+| `hud.set`, `hud.remove` | As [elsewhere](#objective-transactions-p31--p32) | A line of the player's notebook. A value of 0 is not shown. Lines are in the order of their IDs. The row `aboard` is a parcel, which also lies in the boat |
 
 All text is printable ASCII. A batch with any quay command replaces the whole menu; one without leaves it. The player
 sees a sign while there is something said, goes ashore with **E**, and chooses with the arrows and **Enter**. The row
 `bye` closes the menu after its event. Leaving closes it too.
 
-The menu is in the objective digest, and is not in the encoded checkpoint: a boat that resumes calls anew. State, notebook, random
+The menu and what `place.set` told are in the objective digest, and are not in the encoded checkpoint: a boat that
+resumes calls anew, and `world.opened` is the time to tell the standings again. State, notebook, random
 numbers and clock are kept in [the world's favours file](PROCEDURAL_WORLD.md#the-players-favours), so a package that changes
 its state raises `state_version` and returns `migrate`. An error stops the package for the session, with a line on the terminal,
 and the boat sails on.

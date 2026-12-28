@@ -2,14 +2,16 @@
 #define PROTEUS_BOAT_RADIO_LOG_H
 
 #include "core/boat.h"
+#include "core/boat_generated_world.h"
 #include "core/boat_map.h"
 #include "core/boat_radio.h"
 
 // Feed the viewed boat's ground speed and local lighting hour. Cooldowns use
 // unpaused listening seconds (now), independent of simulation speed.
 // Each generated map uses its own trip. Named approaches include home and landmarks.
+// A place in STANDINGS with radio words of its own gets those in place of Pip's.
 void boat_radio_arrivals(BoatRadio *radio, const BoatMapDescription *map, BoatVec2 position,
-    float speed_mps, float hour, double now);
+    float speed_mps, float hour, BoatStandings standings, double now);
 bool boat_radio_report(BoatRadio *radio, float speed_mps, float hour, double now);
 // A few words after a capsize, or a jump of BOAT_RADIO_LONG_JUMP seconds. Call every frame.
 #define BOAT_RADIO_LONG_JUMP 1.0

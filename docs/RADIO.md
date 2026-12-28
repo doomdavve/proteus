@@ -28,6 +28,8 @@ those records still support manual reports.
   report does too, starting with the first. The reading always comes first.
 - A capsize gets a remark, at most every 20 seconds, and so does landing after at least one second in the air, at
   most every 90 seconds. These work on every map.
+- Where the people of a generated world know the player, or a favour is due, the arrival ends with the
+  [package's words](PLUGIN_API.md#places-and-the-quay-menu) instead.
 - The words change from call to call in a fixed order, so a replayed trip says the same things. They are in
   [`boat_radio_quips.c`](../src/session/boat_radio_quips.c): plain ASCII sentences of at most 64
   characters, dry, and never about anyone.

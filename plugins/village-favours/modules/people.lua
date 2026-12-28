@@ -1,6 +1,37 @@
 -- Who lives where: { name, greeting, what they say to a friend, news }.
+-- LOOKS finish "Look for ..."; PIP, KNOWN and FRIENDLY are the radio's words on the way in, with at
+-- most 64 characters: to friends in that village, to anyone we have helped, and to any friends.
 -- A place that VILLAGES does not name, as in the worlds that players make, gets one of STRANGERS.
 return {
+  looks = {
+    SALTVIK = "red boathouses, painted on purpose",
+    HAMNHOLM = "blue houses and a lighthouse",
+    KYRKVIK = "a white church",
+    NORDVAG = "red houses with grass on top, and a very large cod",
+    GRYTHOLM = "houses like a sweet shop, and a steaming pot",
+    SKARVIK = "black houses, yellow houses, and a proud cormorant",
+    GASTHAMN = "a great many jetties and no guests",
+    FISKELAGE = "a fishing quay, or the smell of one"
+  },
+  pip = {
+    SALTVIK = "Tore is on the quay. He has told the fish we are coming.",
+    HAMNHOLM = "Agda is blinking the lamp at us. In the daytime, too.",
+    KYRKVIK = "The vicar is waving. Or conducting. It is hard to say.",
+    NORDVAG = "Ingrid is polishing the cod. That is for us.",
+    GRYTHOLM = "They have put our bowl out. I do not eat. I am touched.",
+    SKARVIK = "Halvard nodded. In Skarvik that is a parade.",
+    GASTHAMN = "Our sign is still up. It still says no mooring.",
+    FISKELAGE = "Ragna is smiling. Count the herring."
+  },
+  known = {
+    "Someone looked up. I think they know the boat.",
+    "They remember us here. Sit up straight."
+  },
+  friendly = {
+    "They are waving already. Wave back, skipper. I have no arms.",
+    "Friends of ours. I told them you were taller.",
+    "They saved us the good place. It is the wet one, by the quay."
+  },
   villages = {
     SALTVIK = { "TORE, FISHERMAN", "Home again. Your coffee is where you left it. It has a skin now.",
       "There you are! I made new coffee. I made it on Tuesday.", {

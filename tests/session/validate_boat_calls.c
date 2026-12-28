@@ -162,6 +162,22 @@ static const char *aboard(void)
     return row ? row->label : "";
 }
 
+static const char *note(const char *id)
+{
+    for (unsigned i = 0; i < calls.objective.hud_count; ++i)
+        if (!strcmp(calls.objective.hud[i].id, id))
+            return calls.objective.hud[i].label;
+    return "";
+}
+
+static BoatPlaceStanding standing(int place)
+{
+    const BoatStandings s = boat_calls_standings(&calls);
+    CHECK(s.count == calls.place_count && !strcmp(s.places[place].name, names[place]));
+    CHECK(s.places[place].position.x == every[place].position.x);
+    return s.places[place];
+}
+
 // Quit and come back.
 static void sleep_on_it(void)
 {
@@ -172,6 +188,10 @@ static void sleep_on_it(void)
     CHECK(boat_calls_start(&calls, &revision, &all, NULL) && !calls.objective.hud_count);
     CHECK(!boat_calls_decode(&calls, bytes, size - 1) && !boat_calls_decode(&calls, bytes, 3));
     CHECK(boat_calls_decode(&calls, bytes, size));
+    CHECK(!calls.objective.standing_count);
+    const unsigned changes = calls.changes;
+    boat_calls_begin(&calls);
+    CHECK(calls.revision && calls.changes == changes);
     calls.eager = true;
 }
 
@@ -190,23 +210,30 @@ static void check_favours(void)
     choose("help");
     choose("yes");
     CHECK(!strcmp(aboard(), "LUNCH FOR GRYTHOLM") && strstr(quay->text, "Go west"));
+    CHECK(strstr(quay->text, "sweet shop") && !strstr(quay->text, "you are close"));
+    CHECK(!strcmp(note("way"), "WEST OF SALTVIK") && strstr(standing(GRYTHOLM).radio, "Lunch"));
     choose("bye");
     press((BoatCallsInput) { .toggle = true });
     choose("give_up");
-    CHECK(!aboard()[0] && offered("help"));
+    CHECK(!aboard()[0] && offered("help") && !note("way")[0] && !standing(GRYTHOLM).radio);
     take(SALTVIK);
     sleep_on_it();
-    CHECK(!strcmp(aboard(), "LUNCH FOR GRYTHOLM"));
+    CHECK(!strcmp(aboard(), "LUNCH FOR GRYTHOLM") && standing(GRYTHOLM).radio);
     go(X); // The wrong place.
     CHECK(!offered("business") && !offered("help"));
     choose("remind");
-    CHECK(strstr(quay->text, "Grytholm? Go east"));
+    CHECK(strstr(quay->text, "Grytholm? Go east") && !strcmp(note("way"), "EAST OF X"));
     go(GRYTHOLM);
     CHECK(quay->regard == 0 && offered("business"));
     choose("business");
     CHECK(strstr(quay->text, "To a cook") && quay->regard == 1 && !aboard()[0]);
+    CHECK(!calls.objective.hud_count && standing(GRYTHOLM).regard == 1);
+    sleep_on_it();
+    CHECK(standing(SALTVIK).regard == 2 && !standing(X).regard && !standing(X).radio);
+    go(SALTVIK); // They have heard how it went, and say so once.
+    CHECK(quay->regard == 2 && strstr(quay->text, "since 1988"));
     go(SALTVIK);
-    CHECK(quay->regard == 2);
+    CHECK(strstr(quay->text, "Home again"));
 
     // While it is hot, and not.
     for (int late = 0; late < 2; ++late) {
@@ -245,7 +272,7 @@ static void check_favours(void)
         CHECK(boat_calls_start(&calls, &revision, &all, NULL));
         calls.eager = true;
         take(NORDVAG);
-        CHECK(!aboard()[0] && calls.objective.hud_count == 1);
+        CHECK(!aboard()[0] && !strcmp(note("note"), "ASK SKARVIK ABOUT COD"));
         go(NORDVAG);
         CHECK(!offered("business"));
         go(SKARVIK);
@@ -259,9 +286,18 @@ static void check_favours(void)
         choose(lie_to_her ? "lie" : "truth");
         CHECK(quay->regard == (lie_to_her ? 3u : 1u) && !calls.objective.hud_count);
     }
-    go(SALTVIK);
-    go(NORDVAG); // A friend.
+    CHECK(standing(NORDVAG).regard == 3 && standing(NORDVAG).radio);
+    go(NORDVAG);
+    CHECK(strstr(standing(NORDVAG).radio, "polishing"));
+    CHECK(strstr(quay->text, "photographs"));
+    go(NORDVAG); // A friend, who knows what is next to what.
     CHECK(strstr(quay->text, "touch the cod"));
+    choose("help");
+    choose("yes");
+    CHECK(strstr(quay->text, "you are close") && strlen(quay->text) <= 160);
+    choose("bye");
+    press((BoatCallsInput) { .toggle = true });
+    choose("give_up");
 
     // Rounds: three others, each once, and home.
     static const int homes[] = { HAMNHOLM, GASTHAMN };
@@ -333,6 +369,46 @@ static void check_everyone(void)
     }
 }
 
+// As many places as there may be, with everybody a friend: what is told at once must fit a batch.
+static void check_crowd(void)
+{
+    static char called[BOAT_CALLS_PLACES][BOAT_PLUGIN_TEXT];
+    static BoatArchipelagoPlace places32[BOAT_CALLS_PLACES];
+    static BoatArchipelagoResident people32[BOAT_CALLS_PLACES];
+    for (int i = 0; i < BOAT_CALLS_PLACES; ++i) {
+        snprintf(called[i], sizeof(called[i]), "A VERY LONG NAME, NO %02d", i);
+        places32[i] = (BoatArchipelagoPlace) { called[i], { (float)i * 1000, 0 }, 70 };
+        people32[i].start = (BoatVec3) { (float)i * 1000, 0, 0 };
+    }
+    const BoatGeneratedWorld crowd = { .places = places32,
+        .place_count = BOAT_CALLS_PLACES,
+        .residents = people32,
+        .resident_count = BOAT_CALLS_PLACES };
+    BoatPluginDiagnostic d = { 0 };
+    CHECK(boat_calls_start(&calls, &revision, &crowd, &d));
+    boat_calls_begin(&calls);
+    calls.eager = true;
+    for (int n = 0; n < 60; ++n) {
+        lie((BoatVec2) { 0, 5000 }, 20, .1);
+        lie(places32[n % BOAT_CALLS_PLACES].position, 0, 1.2);
+        CHECK(calls.revision && calls.open);
+        choose(offered("where") ? "where" : "news");
+        if (offered("business"))
+            choose("business");
+        else if (offered("help")) {
+            choose("help");
+            choose("yes");
+        }
+        if (n % 7 == 0) {
+            static unsigned char bytes[BOAT_CALLS_BYTES];
+            const size_t size = boat_calls_encode(&calls, bytes, sizeof(bytes));
+            CHECK(size && boat_calls_decode(&calls, bytes, size));
+            boat_calls_begin(&calls);
+            CHECK(calls.revision);
+        }
+    }
+}
+
 static void check_file(const char *folder)
 {
     static BoatCallsSave save;
@@ -385,6 +461,7 @@ int main(int argc, char **argv)
         .resident_count = NAMES + 1 };
     check_everyone();
     check_favours();
+    check_crowd();
     check_file(argv[1]);
     boat_plugin_revision_release(&revision);
     puts("calls: lying still, leaving, the talk, directions, strangers, favours and their file "

@@ -25,6 +25,7 @@ typedef struct {
         float radius;
     } circles[BOAT_CALLS_PLACES];
     unsigned place_count;
+    BoatPlaceStanding standings[BOAT_CALLS_PLACES]; // Of PLACES, by index.
     BoatPluginObjective objective;
     BoatPluginEvent events[BOAT_PLUGIN_EVENTS];
     unsigned event_count;
@@ -43,6 +44,9 @@ typedef struct {
 // goes on without it.
 bool boat_calls_start(BoatCalls *calls, const BoatPluginRevision *revision,
     const BoatGeneratedWorld *world, BoatPluginDiagnostic *diagnostic);
+// Once after the start or boat_calls_decode: the package tells what the world shows of the player's
+// standing, which no record keeps.
+void boat_calls_begin(BoatCalls *calls);
 // Everything that outlives the session: the package's state, its notebook and its clock. Zero when
 // OUT is too small.
 size_t boat_calls_encode(const BoatCalls *calls, unsigned char *out, size_t capacity);
@@ -54,6 +58,8 @@ void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMot
     const BoatExplored *explored, double seconds);
 // What lies in the boat, or NULL.
 const BoatPluginHud *boat_calls_aboard(const BoatCalls *calls);
+// What each place makes of the player. Borrowed from CALLS, until its next update or input.
+BoatStandings boat_calls_standings(const BoatCalls *calls);
 // The menu of the place called at, open or not, or NULL.
 const BoatPluginQuay *boat_calls_quay(const BoatCalls *calls);
 const char *boat_calls_place(const BoatCalls *calls); // Its name, or NULL.

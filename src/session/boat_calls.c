@@ -112,6 +112,27 @@ bool boat_calls_decode(BoatCalls *calls, const unsigned char *bytes, size_t size
     return true;
 }
 
+static void show_standings(BoatCalls *calls)
+{
+    const BoatPluginObjective *o = &calls->objective;
+    for (unsigned i = 0; i < calls->place_count; ++i) {
+        BoatPlaceStanding *shown = &calls->standings[i];
+        *shown = (BoatPlaceStanding) { .name = calls->places[i].name,
+            .position = calls->circles[i].position };
+        for (unsigned k = 0; k < o->standing_count; ++k)
+            if (!strcmp(o->standings[k].place, shown->name)) {
+                shown->regard = o->standings[k].regard;
+                shown->radio = o->standings[k].radio[0] ? o->standings[k].radio : NULL;
+            }
+    }
+}
+
+BoatStandings boat_calls_standings(const BoatCalls *calls)
+{
+    return calls->revision ? (BoatStandings) { calls->standings, calls->place_count }
+                           : (BoatStandings) { 0 };
+}
+
 static void dispatch(BoatCalls *calls, const char *kind, const char *id)
 {
     BoatPluginEvent *event = &calls->events[calls->event_count++];
@@ -126,6 +147,16 @@ static void dispatch(BoatCalls *calls, const char *kind, const char *id)
     } else
         ++calls->changes;
     calls->event_count = 0;
+    show_standings(calls);
+}
+
+void boat_calls_begin(BoatCalls *calls)
+{
+    if (!calls->revision)
+        return;
+    const unsigned changes = calls->changes;
+    dispatch(calls, "world.opened", "world");
+    calls->changes = changes; // Nothing to keep.
 }
 
 static float outside(const BoatCalls *calls, int place, BoatVec2 position)

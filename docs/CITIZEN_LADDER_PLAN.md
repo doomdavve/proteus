@@ -1,12 +1,12 @@
 # Citizen ladder: becoming part of the harbour
 
 **State** — The ladder moves to Lofoten and to ordinary free boating (the user, 2026-12-28). LE1, the chart that
-remembers, is accepted by the user; so is LE2, calling at a village. LE3, the first
-favours, is implemented. CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
-**Open** — The user's play of LE3.
+remembers, is accepted by the user; so are LE2, calling at a village, and LE3, the first favours. LE4, villages
+that remember you, is implemented. CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
+**Open** — The user's play of LE4.
 **Done when** — In Lofoten a player finds villages, does favours, is known there and earns a better boat; all of it
 survives quitting; and the user finds it fun.
-**Next** — LE4, villages that remember you.
+**Next** — LE5, a bigger boat for enough favours.
 
 ## Lofoten first (decided 2026-12-28)
 
@@ -31,8 +31,8 @@ favours until the first boat is earned, switching boats at a quay, plugin conten
 | --- | --- | --- | --- |
 | LE1 | The chart starts as blank paper, fills in where you sail, and remembers | Nothing: it is the same everywhere | Done; the user played it on 2026-12-28: "It works!" |
 | LE2 | Lie still at a village dock and a small menu opens. Pack worlds, which refuse packages today, run one | Events for calling, leaving and choosing; commands for the menu's rows | Done; the user played it on 2026-12-28: "Works!" |
-| LE3 | Five or six favours with a reason and a joke, parcels aboard, and standing per village, saved | A notebook, a parcel aboard, what the boat does to it, regard, and saved state | Implemented 2026-12-28; the user's play is open |
-| LE4 | Villages remember you: people wave sooner and Pip mentions it | Standing that the scene and the radio can read | Pending |
+| LE3 | Five or six favours with a reason and a joke, parcels aboard, and standing per village, saved | A notebook, a parcel aboard, what the boat does to it, regard, and saved state | Done; the user played it on 2026-12-28: "I tested village favours and it works" |
+| LE4 | Villages remember you: people wave sooner and Pip mentions it | `place.set`: standing that the scene and the radio can read | Implemented 2026-12-28; the user's play is open |
 | LE5 | Enough favours earn a bigger boat; change boats at a quay | The CL1a boat catalogue, unlocking and switching | Pending |
 | LE6 | Close: the contract moves to a spec, and leftovers are placed or dropped | | Pending |
 
@@ -117,6 +117,32 @@ Limits:
 - Whether five minutes are right for the soup, and 0.4 s for a leap, is for play to judge.
 - The parcel looks the same whatever it is, including the cat and the goose.
 - Regard changes only the greeting so far. LE4 and LE5 give it consequences.
+
+The user, after playing: "Finding the next location can be a challange." LE4 answers that with better directions, not
+with markers.
+
+### LE4: villages that remember you
+
+- **The scene.** Residents of a village that knows the boat wave from up to twice as far, at a lower speed, and hop at
+  half of full speed.
+- **Pip** ends his welcome with the package's words: what we came for, or that they know us here.
+- **The talk.** The next time you call, both villages of a story say how it turned out, once.
+- **Finding the way.** Directions also say what to look for ("a white church"). The notebook keeps the latest ones, such
+  as NORTH-EAST OF SALTVIK; asking in another village gives a second bearing on the same place. Friends add which
+  village lies next to it. There is still no marker, arrow or distance.
+
+The package tells the standing with `place.set` and tells it again at `world.opened`, so a favours file from LE3 works
+as it is.
+
+Checked 2026-12-28 on macOS (M1 Max, Debug): all 717 tests of the full lane, run in two halves; a play-through of seven
+stories in the real Lofoten by a helper program, whose texts were read; and a GPU capture of Pip's welcome and the
+notebook in Hamnholm. Windows, Linux and the browser build were not run.
+
+Limits:
+
+- The waving is checked by a test, and has not been looked at in motion.
+- What to look for is written for Lofoten. A world made before it had living villages may not look as described.
+- Pip's welcome comes at most once a minute for each place.
 
 ## The Gothenburg ladder (November 2026)
 

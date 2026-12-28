@@ -795,6 +795,57 @@ static int quay_menu(void)
     return 0;
 }
 
+// place.set replaces what was set for a place, and nothing else.
+static int place_standing(void)
+{
+    static const char script[]
+        = "return {init=function(c) return {}, {} end,update=function(c,s)"
+          " local function set(i,r,w) return {kind='place.set',generation=c.generation,id=i,"
+          "regard=r,radio=w} end;"
+          " if c.tick==12 then return s,{set('A',5),set('B',nil,('x'):rep(64))} end;"
+          " if c.tick==24 then return s,{set('A')} end;"
+          " return s,{} end}";
+    static const BoatPluginPlace places[] = { { "A", 1, 2, 0, false }, { "B", -5, 7, 3, true } };
+    BoatPluginObjective o = fresh();
+    o.places_enabled = true;
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_OK);
+    uint64_t digest = boat_plugin_objective_digest(&o);
+    for (int64_t tick = 12; tick <= 36; tick += 12) {
+        CHECK(boat_plugin_objective_step_places(&o, script, strlen(script),
+                  BOAT_PLUGIN_OBJECTIVE_UPDATE, tick, NULL, 0, places, 2, &diagnostic)
+            == BOAT_PLUGIN_OK);
+        CHECK(boat_plugin_objective_digest(&o) != digest);
+        digest = boat_plugin_objective_digest(&o);
+        const BoatPluginStanding *last = &o.standings[o.standing_count - 1];
+        CHECK(o.standing_count == (tick == 12 ? 2u : 1u) && !strcmp(last->place, "B")
+            && !last->regard && strlen(last->radio) == 64);
+        if (tick == 12)
+            CHECK(!strcmp(o.standings[0].place, "A") && o.standings[0].regard == 5
+                && !o.standings[0].radio[0]);
+    }
+    static const char *const wrong[] = { "id='C',regard=1", "regard=1", "id='A',regard=6",
+        "id='A',regard=1.5", "id='A',radio=''", "id='A',radio=('x'):rep(65)", "id='A',who='x'",
+        "id='A'},{kind='place.set',generation=c.generation,id='A',regard=1", "id='A',regard=1" };
+    const unsigned count = sizeof(wrong) / sizeof(*wrong);
+    for (unsigned i = 0; i < count; ++i) {
+        char source[512];
+        snprintf(source, sizeof(source),
+            "return {init=function(c) return {}, {} end,update=function(c,s) return s,"
+            "{{kind='place.set',generation=c.generation,%s}} end}",
+            wrong[i]);
+        o = fresh();
+        o.places_enabled = true;
+        CHECK(step(&o, source, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_OK);
+        o.places_enabled = i + 1 < count; // The last one is right, but not granted.
+        CHECK(boat_plugin_objective_step_places(&o, source, strlen(source),
+                  BOAT_PLUGIN_OBJECTIVE_UPDATE, 12, NULL, 0, places, 2, &diagnostic)
+            == BOAT_PLUGIN_SCHEMA);
+        CHECK(!o.standing_count);
+    }
+    CHECK(strstr(diagnostic.message, "objective.places"));
+    return 0;
+}
+
 static int music_requests(void)
 {
     static const char cue31[] = "c234567890123456789012345678901";
@@ -922,6 +973,7 @@ static int music_requests(void)
 static const TestCase cases[] = {
     TEST_CASE(music_control_capabilities),
     TEST_CASE(quay_menu),
+    TEST_CASE(place_standing),
     TEST_CASE(music_requests),
     TEST_CASE(work_commands),
     TEST_CASE(supply_commands),

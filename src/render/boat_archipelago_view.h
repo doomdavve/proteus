@@ -34,7 +34,9 @@ BoatArchipelagoResidentPose boat_archipelago_resident_pose(
 // WORLD is the snapshot the scene belongs to (boat_generated_world of the map); every list is read
 // from it, so a second world draws its own berths, vessels, residents, gulls and lights.
 // SALTVIK is the borrowed view at this tick. NULL leaves out the pilot and its props.
+// Residents near one of the STANDINGS look up sooner the better it knows the player.
 void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water, double time,
-    BoatVec3 player, BoatVec3 velocity, const Saltvik *saltvik, WaterfrontSceneFrame *frame);
+    BoatVec3 player, BoatVec3 velocity, const Saltvik *saltvik, BoatStandings standings,
+    WaterfrontSceneFrame *frame);
 
 #endif
