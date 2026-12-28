@@ -1,11 +1,11 @@
 # World builder
 
-**State** — Started 2026-12-27. The coast, the spawn, the coarse routes, the settlements, the drawing, its
-checks and the traffic are native. The pack still needs Python.
-**Open** — WB6 to WB8.
+**State** — Started 2026-12-27. `world_make` makes a checked world pack from a seed in about 4 s, without
+Python. The game does not call it yet.
+**Open** — WB7 and WB8.
 **Done when** — The title makes a new Lofoten-like world from a few choices, without Python, behind a
 progress bar of 15 to 30 s, then plays it. Made worlds are kept, named and can be deleted.
-**Next** — WB6, the pack writer and one native program.
+**Next** — WB7, a place for made worlds.
 
 The user's decisions, 2026-12-27:
 
@@ -17,7 +17,7 @@ The user's decisions, 2026-12-27:
 
 The C replaces the Python, as in [TW2c](THEMED_WORLDS_PLAN.md#tw2c-so-far). WB1 and WB2 kept every bake's
 output bytes, and the old Python moves to `tests/tools/` as the definition its test compares with.
-Python stays the caller until WB6, so every step can be checked with whole bakes.
+Python stayed the caller until WB6, so every step could be checked with whole bakes.
 
 - From WB3 on a seed may give another world than before (user, 2026-12-27: not attached to the existing ones). The C
   gets a small random generator of its own instead of a copy of Python's `random.Random`. Without equal bytes, a
@@ -35,9 +35,9 @@ Python stays the caller until WB6, so every step can be checked with whole bakes
   `world_*.c`.
 - [x] WB5. Traffic: ferries, fishers, leisure trips, timetables and gulls, in `traffic*.c`. The eight worker
   processes are gone; one thread does it.
-- [ ] WB6. The pack writer. The game can only inflate, so either add a small compressor or allow stored
-  blocks. Then one native program makes a world from a recipe and a seed, reports progress and tries the
-  next candidate when one fails. Python remains for recipes, reviews and the shipped map.
+- [x] WB6. The pack writer and one native program that makes a world from a seed, reports progress and tries the
+  next candidate when any step fails, in `world_make.c`, `world_ocean.c`, `src/scenery/boat_world_write.c` and
+  `tools/world_make.c`. Python remains for recipes, reviews and the shipped map.
 - [ ] WB7. Made worlds: a folder beside the saves, names, a list longer than the registry's eight, and
   deletion.
 - [ ] WB8. The title page: a few choices, a progress bar, then the world. Close with a spec in
@@ -45,10 +45,12 @@ Python stays the caller until WB6, so every step can be checked with whole bakes
 
 ## Failures to retry
 
+Solved for native worlds in WB6. The Python bake still has these failures.
+
 Of seeds 1 to 64 with `lofoten-style.json`, 15 fail. WB4 mended seed 47, which divided by zero, and
 WB5 seed 57, which has no craft. Two (20, 60) find no accepted
 coast. Thirteen (4, 8, 10, 17, 19, 21, 26, 28, 37, 48, 52, 61, 63) pass the coast's gates and then fail in the `sites`
-stage: "no spawn facing the village". WB6 must take the next candidate for such late failures too, not only for a rejected coast.
+stage: "no spawn facing the village".
 
 ## Later
 
@@ -178,4 +180,28 @@ processes to 0.8 s on one thread, at most 3.5 s, and all stages from 6.8 s to 5.
 `validate_world_traffic` is clean with address and undefined-behaviour sanitizers. Seed 57 was looked at in GPU stills
 of its village and a boathouse, not in motion.
 All 706 tests of the full lane and the 11 of world generation passed on macOS (Debug), side by side; other
+platforms were not run.
+
+### WB6. The pack and the program, 2026-12-28
+
+`world_make` (`src/worldgen/world_make.h`) takes a style and a seed to a finished world, and `boat_world_write` makes its pack. The
+program `tools/world_make.c` runs both and loads each pack with the game's own checks. The style is generated from
+`tools/recipes/lofoten-style.json` at build time. The compressor was already vendored for the water atlases; at level 2 it packs
+a world's mesh in 0.14 s.
+
+Checked against the Python bakes of seeds 1 to 64. The 49 that bake there have the same mesh, ground, places, routes and
+services here. Some berths, ropes and windows differ in the last bit of a coordinate, where Python goes through nine
+decimal digits.
+
+All 64 seeds make a world now. The other 15 fail in Python after at most seven candidates; nine of them only needed a
+retry after "no start facing a village", and six needed more than seven candidates (4, 20, 21, 28, 60, 61), so there may be 24.
+
+Time for a seed, over the 64 with five at a time (M1 Max, Debug): 3.8 s on average, 10.7 s at most (seed 21, which needs
+its 20th candidate). An accepted first candidate takes 3.4 s. The parts: coast 0.7 s, terrain 0.4 s, settlements 1.2 s,
+traffic 0.7 s, mountains and sea 0.1 s, writing and checking 0.7 s. All on one thread.
+
+`validate_world_make` is clean with address and undefined-behaviour sanitizers, and seed 21 gives the same bytes twice.
+Seeds 4 and 21, which Python cannot make, were looked at in GPU stills of their start and two places, not in motion.
+All 707 tests of the full lane and the 11 of world generation passed on macOS (Debug), side by side, but for `studio`,
+which missed the catalogue line of the new `compile_world_style.py`; it passed alone after that was added. Other
 platforms were not run.

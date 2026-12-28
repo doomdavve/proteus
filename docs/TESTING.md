@@ -380,6 +380,9 @@ drawn by its caller gives the same mesh, and that bad starts and layouts are ref
 berths, gets home and stays clear of the others, that craft without a berth or a way are left out with the reason, and
 that a round handed in is refused when it touches something. `archipelago_fleet` (`quick`) checks the scene text and
 manifest records made from such a result.
+`world_make` makes a whole world natively after its first one is refused, writes its pack and loads it as the game does. It
+also checks the progress, stopping, the open sea at the map's edge and that the same world gives the same bytes. In the
+worldgen lane `lofoten_bake` compares such a pack with the Python bake of the same seed, record by record.
 `boulders` (`quick`) checks where rocks lie on a made-up shore and their faces. `land_map` (`quick`) checks heights on the finished land. In the
 worldgen lane `atlas_terrain` bakes the terrain of seed 5, once with a 16 m shore and once with
 [a recipe](../tests/tools/mixed_recipe.json) that uses every terrain option, and requires the same heights, faces,

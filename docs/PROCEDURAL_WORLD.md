@@ -293,6 +293,29 @@ The bake loads this C, from the water mesh on, as the shared library `worldgen` 
 [worldgen.py](../tools/worldgen.py), from `build/` or the path in `PROTEUS_WORLDGEN`. The game does not call
 it yet.
 
+<a id="native-worlds"></a>
+**Worlds without Python.** [world_make](../src/worldgen/world_make.h) runs all of it in one call: coast, terrain, settlements,
+traffic, mountains and the [sea around](../src/worldgen/world_ocean.h). It takes a [style](../src/worldgen/world_style.h) and a
+seed. The one style, `world_style_lofoten`, is
+[generated](../tools/compile_world_style.py) from `tools/recipes/lofoten-style.json` when the library is built. A style can
+hold any recipe that is not tied to one coast: no stamps, layout, fixed ridges or seed of its own.
+
+When any step fails, not only the coast, the seed's next candidate is tried, up to 24. The caller can also refuse a
+finished world. It is told how far the work is and can stop it. The Python bake tries seven candidates, for a refused coast
+only, so some seeds that it gives up make a world here. A seed that it does bake gives the same world, but for the last bit
+of some berth, rope and window positions, which Python writes with nine digits.
+
+[boat_world_write](../src/scenery/boat_world_write.h) makes the [world pack](#world-pack-format). Its mesh is compressed by
+the vendored `sdefl` at level 2, about 2 % larger than Python's.
+The program [world_make](../tools/world_make.c) does both, loads each pack as the game would and refuses a world that
+the game would not take. It writes `SEED.pack`:
+
+```sh
+cmake --build build --target world_make
+./build/world_make --output build/worlds 5 21
+./build/wake_velocity --world-pack build/worlds/21.pack
+```
+
 **Routes.** Every dressed atlas bake plans its voyages with the core route search,
 [boat_route_search](../src/core/boat_route_search.h): a clearance chart of the water, an A*
 search over a 16 m lattice and the straightening of the result.
