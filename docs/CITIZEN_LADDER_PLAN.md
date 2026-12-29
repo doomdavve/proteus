@@ -3,12 +3,12 @@
 **State** — The ladder moves to Lofoten and to ordinary free boating (the user, 2026-12-28). LE1, the chart that
 remembers, is accepted by the user; so are LE2, calling at a village, and LE3, the first favours. LE4, villages
 that remember you, LE5, a bigger boat for enough favours, and LS1, the first three people of the story, are implemented
-and merged (#287, 2026-12-29). LS2 to LS6, the rest of the story, are being built on `feat/halvfem-story`: LS2, a look for everybody and what was carried, LS3, the newspaper and the
-herring, LS4, the seven letters and the confessions, and LS5, the second party, are implemented (2026-12-29). CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
-**Open** — The user's play of LS1 to LS5, and a verdict on LE4 and LE5, which they have gone on from.
+and merged (#287, 2026-12-29). LS2 to LS6, the rest of the story, are on `feat/halvfem-story`, not merged: LS2, a look for everybody and what was carried, LS3, the newspaper and the
+herring, LS4, the seven letters and the confessions, LS5, the second party, and LS6, afterwards, are implemented (2026-12-29). CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
+**Open** — The user's play of LS1 to LS6, and a verdict on LE4 and LE5, which they have gone on from.
 **Done when** — In Lofoten a player finds villages, does favours, is known there and earns a better boat; all of it
 survives quitting; and the user finds it fun.
-**Next** — LS6, afterwards, the last of [the rest of the story](#ls2-to-ls6-the-rest-of-the-story); then LE6, the closing step.
+**Next** — The user's play of LS2 to LS6, [the rest of the story](#ls2-to-ls6-the-rest-of-the-story); then LE6, the closing step.
 
 ## Lofoten first (decided 2026-12-28)
 
@@ -41,7 +41,7 @@ favours until the first boat is earned, switching boats at a quay, plugin conten
 | LS3 | Chapter 6: the newspaper, the question about the letters, the herring, and the postman in Sildvik | `radio.say`; people who can be `hidden`, as things can | Implemented 2026-12-29, [see below](#ls3-the-newspaper-and-the-herring) |
 | LS4 | Chapter 7: seven letters, the question to Halvard, and the confessions | `sits` and `sleeps`; one person at different times; 16 modules in a package | Implemented 2026-12-29, [see below](#ls4-what-everybody-already-knew) |
 | LS5 | Chapter 8: PLAN B leads the way, and the second party | Boats that follow the player; one staged evening | Implemented 2026-12-29: [LS5a](#ls5a-boats-that-follow-a-load-aboard-and-an-evening), the mechanics, and [LS5b](#ls5b-the-second-party), the party |
-| LS6 | Chapter 9: afterwards, boats go between the villages by themselves | Traffic that depends on the story | Pending |
+| LS6 | Chapter 9: afterwards, boats go between the villages by themselves | Traffic that depends on the story | Implemented 2026-12-29, [see below](#ls6-afterwards); the user's play is open |
 | LE6 | Close: the contract moves to a spec, and leftovers are placed or dropped | | Pending |
 
 Each step is played before the next is called good. LE2 names its events and commands in
@@ -403,6 +403,50 @@ Not checked: the motion by a person's eye, the whole evening played by hand in a
 
 Known: the wheelhouse hides all but the headscarf of the harbour master's wife from the usual camera. A boat or two may wait outside Gjestehavn until
 the evening has begun, and is then simply in its berth. The package is near some limits: all 48 people, 63 of 64 things, all 16 modules, 220 of 256 KiB.
+
+### LS6: afterwards
+
+Implemented 2026-12-29 on `feat/halvfem-story`; the user has not played it. It begins at `done.party` and never ends.
+
+- **Boats**: ten of the twelve sail between two villages each, wait at the quay, and sail back. Halvard's and the postman's stay where they
+  ended. The black boat is in Grytholmen at half past five, "only passing".
+- **The villages**: a second guest book, a chair with a small blue boat on it, the lamp, the piano and the vicar at home, and seven chairs in
+  the wrong villages. Every village has new greetings, news and answers, some of them told by a neighbour who is visiting.
+- **Favours**: they go on, eight of them new. What was never delivered before the party has other words afterwards, and what
+  would be untrue is no longer said.
+- **Next year's letters**: after two favours, and then after every six, the harbour master asks. Seven villages, any order, thanks, and no new party.
+- **What C got for it**: a route may keep an `hour`; a cast has room for 56 people and 80 things.
+
+Checked on macOS (Debug), 2026-12-29: `village_party` walks 115 favours at random after the party, twice, with four and five rounds of letters, and
+no dead end, text over its limit or retired line; carries the letters round twice, opened again all along the way; looks the ten routes
+over against the planner's chart; and sails them for 45 minutes on a virtual clock in the shipped water, in which each makes at least one
+whole trip and none comes nearer than 0.7 m to another or 1.8 m to what is moored. A player who crossed between the villages met
+boats within 350 m on eight of nine legs. Fourteen saves of LS5, from before, during and after the party, opened and went on. `ctest --preset quick` passed (504 tests);
+the full suite was not run. The new texts were read in order, in a transcript. GPU captures were looked at of boats under
+way, of visitors in Grytholmen, Skjærvik, Kirkevik, Fiskevær and Nordvåg, and of the chair and the guest books. In a window in Skjærvik, frames
+came at the same pace before the party and after it (8.3 ms), with less than 0.1 ms more to draw.
+
+Not checked: the motion by a person's eye, an evening of it played by hand, sound, Windows, Linux and the browser build.
+
+Known: the package is near its limits: all 16 modules, 247 of 256 KiB, 75 of 80 things and 51 of 56 people. More story needs more room first.
+
+### Before merging with dangerous waters
+
+That work is on `plan/halvfem-dangerous-waters`, with its own plan. What the story assumes, checked against the code on 2026-12-29:
+
+- **Followers and routed boats have no physics.** `boat_convoy` moves them over the chart and `boat_cast_view` lays them on the water's surface.
+  They cannot capsize or leak, the weather does not slow them, and in a high sea they follow every wave. Routes were checked for depth and clearance, not for shelter.
+- **Two parcels are `gentle`**, the wedding cake and the exhibition. They break after 0.4 s clear of the water (`BOAT_CALLS_LEAP`), which a
+  rough sea may do to a careful player.
+- **A capsize** sends `boat.capsized`, and only with something aboard. The package then breaks a `gentle` parcel, as for a leap; any other favour goes on
+  untouched. Nothing is returned to a quay: a rescue must decide whether a cake survives it.
+- **The soup is hot for 300 s.** Grytholmen to Skjærvik is about 2.5 km, so it takes 8.4 m/s, or 16 knots. The 9-knot dinghy always
+  brings it cold, and the 16-knot boat nearly always. Cold soup is delivered all the same, with other words.
+- **PLAN B comes after five favours**, in Gjestehavn, with nothing in hand. She carries the big stories, and the party cannot be fetched without her.
+  Five favours in the dinghy come first.
+- **`hour.hold` has the light** from the bell until the morning after. Only the light and Pip's watch: the world's clock goes on, and so do
+  routes with an `hour`. Weather and night dangers that go by the clock can disagree with the evening that the player sees, and should rest while an hour is held.
+- **Conflicts**: `wake_velocity.c` and `docs/README.md`. LS6 did not touch the first.
 
 ## The Gothenburg ladder (November 2026)
 

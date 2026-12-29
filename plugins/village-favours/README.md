@@ -17,7 +17,7 @@ version leaves it out.
   What is asked must say what to do and when it is done. One that makes rounds says so again in `how` when it is accepted,
   because any village will do.
 - `modules/boats.lua` has the bigger boat: her size, colours, name and handling; and the twelve boats of the villages, each with a berth at
-  home, one at the party and one at the wrong home afterwards.
+  home, one at the party and one at the wrong home afterwards. `routes` has where ten of them sail after the party, how fast, and at what `hour` if it matters.
 - `modules/talk.lua` has what can be asked about once somebody has mentioned it, and everybody's answers. They keep to
   [the story](../../docs/LOFOTEN_STORY.md): nobody gives away too much, and Halvard never says anything untrue.
 - `modules/cast.lua` has the people of Halvfem who have a look of their own, the things on their quays, all made of boxes, and the flags.
@@ -34,6 +34,8 @@ version leaves it out.
 - `modules/party.lua` has the rules of the second party, from `done.ready` to `done.party`: which villages are fetched, how far the evening has come,
   and what waits meanwhile. `modules/feast.lua` has its words and hours, and `modules/guests.lua` who and what is on the quays, aboard and at the table,
   with their `when`, and `sails`, what each boat does.
+- After the party, `party` entries in `changed.lua` have the news, and `since = { story = "party", ... }` or `never_after` in `favours.lua` what is asked instead. A small favour with
+  `after` waits for a story, and `from` and `to` say where it can go. `party.lua` also has next year's letters: when the harbour master asks, and the round.
 - `modules/renamed.lua` gives saves from before the Norwegian names of the villages the new ones.
 - `main.lua` has the rules: what a favour needs, what late and broken mean, regard, directions, and who gets the boat (`EARNED`, `GIVER`).
 - A place without residents has a note on its door.
