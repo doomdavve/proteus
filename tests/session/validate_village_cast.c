@@ -91,6 +91,15 @@ static void check_manners(void)
     CHECK(top(person("ingrid seated"), 1, 30, 0) < top(person("ingrid"), 1, 30, 0) - .2f);
     CHECK(top(person("agda asleep"), 1, 30, 0) < top(person("agda"), 1, 30, 0));
     CHECK(top(person("halvard upright"), 1, 30, 0) > top(halvard, 1, 30, 0));
+    // Who dances leaves the ground, whoever looks; who rows sits, and pulls.
+    BoatCastPerson *busy = &revision.free.cast.people[halvard - revision.free.cast.people];
+    const BoatCastPerson before = *busy;
+    const float seated = top(busy, 1, 30, 0);
+    busy->manner = BOAT_CAST_DANCES;
+    CHECK(restless(busy, 100, 0) > .15f && restless(busy, 10, 0) > .15f);
+    busy->manner = BOAT_CAST_ROWS;
+    CHECK(restless(busy, 100, 0) > .02f && top(busy, 1, 30, 0) < seated + .5f);
+    *busy = before;
     // Everybody is drawn, whether a boat is there or not.
     for (unsigned i = 0; i < revision.free.cast.person_count; ++i) {
         top(&revision.free.cast.people[i], 1, 100, 0);

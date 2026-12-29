@@ -2083,6 +2083,31 @@ static bool cast_numbers(lua_State *L, double *out, unsigned count)
     return fits;
 }
 
+static bool cast_box_same(const BoatCastBox *a, const BoatCastBox *b)
+{
+    return a->base.x == b->base.x && a->base.y == b->base.y && a->base.z == b->base.z
+        && a->size.x == b->size.x && a->size.y == b->size.y && a->size.z == b->size.z
+        && a->lean == b->lean && a->color.r == b->color.r && a->color.g == b->color.g
+        && a->color.b == b->color.b && a->glows == b->glows;
+}
+
+// The list that was read last is kept once if the same one was there before: somebody may be in the
+// cast several times.
+static void cast_share(BoatCast *cast, BoatCastBoxes *list)
+{
+    for (unsigned at = 0; list->count && at + list->count <= list->first; ++at) {
+        unsigned same = 0;
+        while (same < list->count
+            && cast_box_same(&cast->boxes[at + same], &cast->boxes[list->first + same]))
+            ++same;
+        if (same == list->count) {
+            cast->box_count = list->first;
+            list->first = (unsigned short)at;
+            return;
+        }
+    }
+}
+
 // Boxes are { x, y, z, wide, tall, deep, { r, g, b }, lean in degrees, "glows" }, the last two
 // optional.
 static bool cast_boxes(lua_State *L, Vm *vm, int owner, const char *path, const char *key,
@@ -2136,6 +2161,7 @@ static bool cast_boxes(lua_State *L, Vm *vm, int owner, const char *path, const 
             .glows = glows };
         vm->fields += (unsigned)size;
     }
+    cast_share(cast, out);
     lua_pop(L, 1);
     return true;
 }
@@ -2206,8 +2232,8 @@ static bool cast_person(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
         char at[64];
         join(at, sizeof(at), path, "manner");
         return reject(vm, at,
-            "must be waits, stirs, polishes, practises, fishes, conducts, chats, stands, sits or "
-            "sleeps");
+            "must be waits, stirs, polishes, practises, fishes, conducts, chats, stands, sits, "
+            "sleeps, rows or dances");
     }
     p->manner = (BoatCastManner)m;
     return cast_hidden(L, vm, entry, path, &p->hidden)

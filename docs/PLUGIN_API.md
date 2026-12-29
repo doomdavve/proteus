@@ -507,7 +507,7 @@ them. They are to look at: boats do not hit them.
 | `sinks` | Both | Optional, with `aboard`: 0–0.3, the metres that it presses the boat down |
 | `x`, `y`, `z`, `heading` | Both | Map metres, the height they stand at (a quay's deck is at 1.6), and degrees as in `--start` |
 | `name` | People | When `quay.say` has this as its `who`, their portrait hangs beside the talk. Names differ, except that `hidden` people may share one, wherever they are: they are the same person at different times, and the first gives the portrait |
-| `manner` | People | `waits`: waves at boats. `stirs`: raises what is in the hand to boats that come. `polishes`: until a boat is near. `practises`: sits still, and jumps about when no boat is within 60 m. `fishes`: holds what is in the hand out over the water, and gives it a pull now and then. `conducts`: beats time with both arms. `chats`: talks with the hands to whatever is in front of them. `stands`: only turns the head to look about. `sits`: on the ground at `y`, or on a chair when `y` is that much higher; looks at boats, and lifts a hand to those that come. `sleeps`: sits, and does not |
+| `manner` | People | `waits`: waves at boats. `stirs`: raises what is in the hand to boats that come. `polishes`: until a boat is near. `practises`: sits still, and jumps about when no boat is within 60 m. `fishes`: holds what is in the hand out over the water, and gives it a pull now and then. `conducts`: beats time with both arms. `chats`: talks with the hands to whatever is in front of them. `stands`: only turns the head to look about. `sits`: on the ground at `y`, or on a chair when `y` is that much higher; looks at boats, and lifts a hand to those that come. `sleeps`: sits, and does not `rows`: sits low and pulls with both arms. `dances`: on the spot, whoever looks |
 | `coat`, `trousers`, `skin` | People | Optional `{ r, g, b }` |
 | `wide`, `tall`, `size` | People | Optional, 0.5–2, where 1 is everybody else; `size` scales all of it |
 | `head`, `body`, `hand` | People | Optional lists of boxes, measured from the chin, the feet and the right hand |
@@ -518,7 +518,8 @@ them. They are to look at: boats do not hit them.
 A box is `{ x, y, z, wide, tall, deep, { r, g, b }, lean, "glows" }`: the middle of its underside, to the side, up and ahead; its
 size in metres, 0.01–20; its colour; optional degrees that it leans about its middle; and, for a lamp, the word `"glows"`,
 which needs a `lean` before it, such as 0. A lamp has its plain colour by day and shines when the world's own lamps are lit.
-It shows in the water, and does not light what is around it.
+It shows in the water, and does not light what is around it. A list that is the same as an
+earlier one, or as a part of it, is kept once: somebody who is in the cast three times costs the boxes of one.
 
 A flag has a `place`, `x`, `y`, `z`, and the colours `field`, `edge` and `cross` of a Nordic cross; with an `edge` in the
 colour of the `field` it has two colours. It also has one of these: `tall`, 1–20 m, puts up a pole of that height with
@@ -550,6 +551,8 @@ The boats ride the waves and leave wakes. They are to look at: they keep clear o
 what is moored, but nothing hits them.
 
 - **`lies`**: in the berth. One that is elsewhere within sight sails there; out of sight it is simply there.
+  One that lies at one end of its `route`, and is sent to a berth at the other end, goes by the route: so a boat can be seen
+  coming in. Both berths are within 3 m of the ends.
 - **`follows`**: it leaves its berth, one boat after another, and sails where the player has sailed, in the order in which they set out. Followers
   hurry when they are behind and stop when the player does. Those that were out of sight, or that are lost, come from behind.
 - **`sails`**: back and forth along the route for ever, by the world's clock. The package sees to it that the route is in water;
@@ -563,8 +566,8 @@ only while the player sails that boat. `sinks` adds up over what is shown there,
 
 #### The hour
 
-`hour.hold` changes only the light: sky, sun, lamps, and the mirror's. The clock goes on underneath, and
-so do Pip's remarks about the time. The light goes forward to the hour, or back when that is at most six hours. The first one of a session is there
+`hour.hold` changes only the light: sky, sun, lamps, and the mirror's. The clock goes on underneath, for
+the water, the traffic and the timers. Pip tells the time by the light. The light goes forward to the hour, or back when that is at most six hours. The first one of a session is there
 at once, so a package that tells it again at `world.opened` shows no change. `--daylight` and `--lighting-hour` win over it.
 
 #### What is kept

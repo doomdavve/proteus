@@ -84,6 +84,28 @@ static void person(const BoatCast *cast, const BoatCastPerson *p, double time, B
         pose.reach = .5f;
         pose.nod = .11f + .03f * sinf(clock * .9f); // Breathing.
         break;
+    case BOAT_CAST_ROWS: {
+        const float stroke = sinf(clock * 2.4f);
+        look = 0;
+        position.y -= .3f * p->size * p->tall;
+        pose.seated = true;
+        pose.reach = .95f + .45f * stroke;
+        pose.nod = .04f * (1 + stroke);
+        break;
+    }
+    case BOAT_CAST_DANCES: { // Two hops to one side and two to the other, and now and then round.
+        const float beat = clock * 5.2f, hop = fabsf(sinf(beat));
+        const float turn = ease(sinf(clock * .65f), .6f, 1);
+        look = 0;
+        position.x += .3f * sinf(beat / 2) * cosf(heading);
+        position.z -= .3f * sinf(beat / 2) * sinf(heading);
+        position.y += .2f * hop;
+        heading += .35f * sinf(beat / 2) + 2 * BOAT_PI * turn;
+        pose.stride = .4f * sinf(beat);
+        pose.reach = .7f + .5f * hop;
+        pose.wave = 2.5f + .4f * sinf(beat);
+        break;
+    }
     case BOAT_CAST_PRACTISES:
         if (away > 60) { // Nobody is looking.
             const float jump = fabsf(sinf(clock * 4));

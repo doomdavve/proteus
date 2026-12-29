@@ -328,8 +328,8 @@ typedef struct {
 } WakeRadio;
 
 static BoatRadioView update_radio(WakeRadio *radio, const BoatMapDescription *map,
-    const BoatViewState *view, BoatCalls *calls, bool work_mode, bool paused, bool shift,
-    WakeSound *sound, WakeMusic *music)
+    const BoatViewState *view, BoatCalls *calls, double later, bool work_mode, bool paused,
+    bool shift, WakeSound *sound, WakeMusic *music)
 {
     if (radio_mode == RADIO_OFF)
         return (BoatRadioView) { 0 };
@@ -341,10 +341,12 @@ static BoatRadioView update_radio(WakeRadio *radio, const BoatMapDescription *ma
     float dt = fminf(app_window.frame_time, .1f);
     radio->now += dt;
     double now = radio->now;
-    // The F10 clock keeps running under a fixed sky. Work has its own saved clock.
+    // The F10 clock keeps running under a fixed sky, but a package that holds the light holds
+    // Pip's watch too: it is LATER by so many hours. Work has its own saved clock.
     uint64_t tick = waterfront_service_tick(view->time);
-    float hour = work_mode && view->props ? (float)fmod(view->props->lighting_hours, 24.0)
-                                          : (float)boat_local_tick(tick) / BOAT_HOUR_TICKS;
+    float hour = work_mode && view->props
+        ? (float)fmod(view->props->lighting_hours, 24.0)
+        : boat_hour_later((double)boat_local_tick(tick) / BOAT_HOUR_TICKS, later);
     float speed = hypotf(view->boat.velocity.x, view->boat.velocity.y);
     BoatRadio *log = &radio->log;
     uint64_t serial = log->serial;
@@ -1644,8 +1646,8 @@ static void update_audio(
     BoatMusicSelectDecision music_decision = wake_music_update(
         &audio->music, &music_context, fmin((double)app_window.frame_time, 0.1));
     scene->radio_view = update_radio(&audio->radio, options->location->map, view, play->calls,
-        options->work_mode, !frame->active || music_paused, frame->app_input.precision,
-        &audio->sound, &audio->music);
+        scene->archipelago_cycle ? scene->archipelago_light.lighting_shift : 0, options->work_mode,
+        !frame->active || music_paused, frame->app_input.precision, &audio->sound, &audio->music);
     wake_sound_update(&audio->sound, audio_input,
         music_decision.allow_sfx && (frame->active || frame->console_simulating)
             && (!session->runs.playing || !session->runs.paused));

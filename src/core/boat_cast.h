@@ -48,6 +48,8 @@ typedef enum {
     BOAT_CAST_STANDS, // Only turns to look.
     BOAT_CAST_SITS, // Looks at boats, and lifts a hand to those that come.
     BOAT_CAST_SLEEPS, // Sitting up. Boats make no difference.
+    BOAT_CAST_ROWS, // Sits, and pulls at what is in the hand.
+    BOAT_CAST_DANCES, // On the spot. Boats make no difference.
     BOAT_CAST_MANNERS
 } BoatCastManner;
 

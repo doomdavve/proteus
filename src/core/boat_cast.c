@@ -6,7 +6,7 @@
 #include <string.h>
 
 static const char *const manners[BOAT_CAST_MANNERS] = { "waits", "stirs", "polishes", "practises",
-    "fishes", "conducts", "chats", "stands", "sits", "sleeps" };
+    "fishes", "conducts", "chats", "stands", "sits", "sleeps", "rows", "dances" };
 
 const char *boat_cast_manner_name(BoatCastManner manner)
 {

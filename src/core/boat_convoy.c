@@ -693,6 +693,31 @@ static void take_order(const Step *s, unsigned i, BoatCastOrder order)
             lie(s, i, berth);
             return;
         }
+        if (cast->route.count && b->state != UNDER_WAY) { // By its route, if that ends there.
+            const BoatVec2 ends[]
+                = { cast->route.points[0], cast->route.points[cast->route.count - 1] };
+            const double rest = cast->route.rest, leg = route_leg(cast, route_length(cast));
+            for (int end = 0; end < 2; ++end) {
+                if (b->state == ON_ROUTE && boat_vec2_dist(ends[end], to) < 3
+                    && boat_vec2_dist(b->at, ends[end]) < 3 && boat_vec2_len(b->velocity) < .1f) {
+                    const BoatVec2 off = boat_vec2_sub(b->at, to);
+                    const float heading = b->heading;
+                    put(b, LYING, b->at, heading);
+                    b->berth = (unsigned char)berth;
+                    b->off = off;
+                    return;
+                }
+                if (b->state == LYING && boat_vec2_dist(ends[1 - end], to) < 3
+                    && boat_vec2_dist(b->at, ends[end]) < 3) {
+                    const BoatVec2 off = boat_vec2_sub(b->at, ends[end]);
+                    const float heading = b->heading;
+                    begin_route(s, i, (end ? leg + rest : 0) + fmax(0, rest - 1));
+                    put(b, ON_ROUTE, boat_vec2_add(ends[end], off), heading);
+                    b->off = off;
+                    return;
+                }
+            }
+        }
         if (!looks || b->state != UNDER_WAY || b->leaving)
             return;
         const long at = way_to(s, i, to, (long)ceil(b->along / BOAT_CONVOY_CRUMB) + 2);

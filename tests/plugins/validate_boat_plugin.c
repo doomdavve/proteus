@@ -3459,6 +3459,20 @@ static int free_cast(void)
     CHECK(boat_plugin_load_free(&same, NULL, &pair, &said) == BOAT_PLUGIN_OK);
     CHECK(pair.cast.people[0].manner == BOAT_CAST_SITS
         && pair.cast.people[1].manner == BOAT_CAST_SLEEPS);
+    // A look that is written twice is kept once.
+    static const char alike[]
+        = "local look = { " CAST_BOX ", { 0, 1, 0, 1, 1, 1, { 4, 5, 6 } } } return { " JOB_CALLBACKS
+          " free = { version = 1, cast = { things = { { id = 'a', " CAST_SPOT
+          ", boxes = look }, { id = 'b', " CAST_SPOT ", boxes = { " CAST_BOX
+          " } }, { id = 'c', " CAST_SPOT ", boxes = look }, { id = 'd', " CAST_SPOT
+          ", boxes = { { 0, 1, 0, 1, 1, 1, { 4, 5, 7 } } } } } } } }";
+    const BoatPluginBundle shared
+        = { VILLAGE_MANIFEST, strlen(VILLAGE_MANIFEST), alike, strlen(alike) };
+    CHECK(boat_plugin_load_free(&shared, NULL, &pair, &said) == BOAT_PLUGIN_OK);
+    CHECK(pair.cast.box_count == 3 && !pair.cast.things[1].boxes.first
+        && pair.cast.things[1].boxes.count == 1);
+    CHECK(!pair.cast.things[2].boxes.first && pair.cast.things[2].boxes.count == 2);
+    CHECK(pair.cast.things[3].boxes.first == 2 && pair.cast.boxes[2].color.b == 7);
     static BoatPluginDecoded decoded, back;
     static BoatPluginRevision revision;
     static unsigned char bytes[BOAT_PLUGIN_EVAL_REPLY_MAX * 2];
@@ -3476,12 +3490,12 @@ static int free_cast(void)
             CHECK(status == BOAT_PLUGIN_SCHEMA && !strcmp(d.field, cases[i].field));
             continue;
         }
-        CHECK(status == BOAT_PLUGIN_OK && free.cast.person_count == 1 && free.cast.box_count == 4);
+        CHECK(status == BOAT_PLUGIN_OK && free.cast.person_count == 1 && free.cast.box_count == 3);
         const BoatCastPerson *p = &free.cast.people[0];
         CHECK(
             p->manner == BOAT_CAST_PRACTISES && p->coat.r == 9 && p->size == 1.5f && p->tall == 1);
         CHECK(fabsf(p->spot.heading + 1.5708f) < .001f && p->hand.first == 1 && p->hand.count == 2);
-        CHECK(p->hidden && free.cast.things[0].hidden && free.cast.things[0].boxes.first == 3);
+        CHECK(p->hidden && free.cast.things[0].hidden && !free.cast.things[0].boxes.first);
         CHECK(free.cast.things[0].clears.base.z == 3 && free.cast.things[0].clears.size.y == 5);
         CHECK(free.cast.flag_count == 1 && free.cast.flags[0].tall == 8);
         CHECK(free.cast.flags[0].size == 2.4f && free.cast.flags[0].colors[2].b == 6);

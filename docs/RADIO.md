@@ -18,7 +18,8 @@ those records still support manual reports.
   Entering too soon uses up that entry, so waiting inside does not trigger a late welcome.
 - Readings capture the moment of entry or request. Speed is ground speed rounded to whole
   knots, including sideways and reverse travel. Time follows the F10 clock
-  (`waterfront_service_tick` then `boat_local_tick`) even under fixed lighting.
+  (`waterfront_service_tick` then `boat_local_tick`) even under fixed lighting;
+  while a package [holds the hour](PLUGIN_API.md#the-hour), it follows that hour.
   Working harbour uses the saved `lighting_hours` clock. Captions show 24-hour time
   and map spelling. Speech uses a.m./p.m. and writes Norwegian as it
   sounds for the US voice (`boat_radio_speak`), which spells out words such as Gjestehavn: Pip says "Yestehown".

@@ -291,6 +291,44 @@ static int routes(void)
     return 0;
 }
 
+// A boat that lies at one end of its route and is told to lie at the other sails there by it, and
+// lies still when it is there.
+static int calls_in(void)
+{
+    begin();
+    BoatCastBoat *b = &cast.boats[0];
+    const BoatCastBoat before = *b;
+    const BoatVec2 ends[] = { b->route.points[0], b->route.points[b->route.count - 1] };
+    b->berth_count = 2;
+    b->berths[0].position = ends[1];
+    b->berths[1] = b->berths[0];
+    b->berths[1].position = ends[0];
+    order(BOAT_CAST_AWAY, false);
+    player.position = boat_vec2_scale(boat_vec2_add(ends[0], ends[1]), .5f); // Within sight.
+    player.position = boat_vec2_add(player.position, ahead(b->berths[0].heading + 1.6f, 25));
+    view.orders[0] = (BoatCastOrder) { .errand = BOAT_CAST_LIES, .now = true };
+    frame();
+    CHECK(boat_vec2_dist(convoy.shown[0].position, ends[1]) < .01f);
+    seen.jump = seen.spin = 0;
+    for (int there = 0; there < 2; ++there) { // In, and out again.
+        const float away = boat_vec2_dist(ends[0], ends[1]);
+        view.orders[0] = (BoatCastOrder) { .errand = BOAT_CAST_LIES, .berth = !there };
+        const double set_out = now;
+        while (boat_vec2_dist(convoy.shown[0].position, ends[there]) > .5f) {
+            frame();
+            CHECK(now < set_out + 4 * away / b->route.speed); // Without the rest at its end.
+        }
+        CHECK(now > set_out + .7f * away / b->route.speed);
+        for (int n = 0; n < 60 * 90; ++n)
+            frame();
+        CHECK(boat_vec2_dist(convoy.shown[0].position, ends[there]) < 1);
+    }
+    report("calls in");
+    CHECK(seen.jump < 7 && seen.spin < 1.2f);
+    *b = before;
+    return 0;
+}
+
 // Twelve small boats, with berths by the spawn and a route from the first of them.
 static void build(void)
 {
@@ -343,8 +381,8 @@ static void build(void)
     view = (BoatCastView) { .cast = &cast, .here = (1u << FLEET) - 1 };
 }
 
-static const TestCase cases[]
-    = { TEST_CASE(follows), TEST_CASE(steady), TEST_CASE(berths), TEST_CASE(routes) };
+static const TestCase cases[] = { TEST_CASE(follows), TEST_CASE(steady), TEST_CASE(berths),
+    TEST_CASE(routes), TEST_CASE(calls_in) };
 
 int main(int argc, char **argv)
 {
