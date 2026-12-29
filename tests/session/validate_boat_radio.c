@@ -110,6 +110,34 @@ static void antics(void)
     assert(!boat_radio_update(&r, 31));
 }
 
+static void norwegian(void)
+{
+    static const char *const words[][2] = { { "GJESTEHAVN", "Yestehown" },
+        { "HAVNHOLMEN", "Hownholmen" }, { "In Skj\xc3\xa6rvik that is", "In Shairvik that is" },
+        { "NORDV\xc3\x85G", "Nordvoag" }, { "\xc3\x85S", "Oas" },
+        { "I'm misjudged. Two", "I'm misjudged. Two" }, { "", "" } };
+    char out[64];
+    for (unsigned i = 0; i < sizeof(words) / sizeof(*words); ++i) {
+        boat_radio_speak(out, sizeof(out), words[i][0]);
+        assert(!strcmp(out, words[i][1]));
+    }
+    boat_radio_speak(out, 6, "GJESTEHAVN");
+    assert(!strcmp(out, "Yeste"));
+    // What a village has to say is spoken the same way.
+    const BoatArchipelagoPlace place = { "GJESTEHAVN", { 0, 0 }, 65 };
+    BoatGeneratedWorld world = { .places = &place, .place_count = 1 };
+    BoatMapDescription map = { .generated = &world };
+    world.map = &map;
+    const BoatPlaceStanding known
+        = { .name = "GJESTEHAVN", .radio = "In Skj\xc3\xa6rvik they wave." };
+    BoatRadio r = { 0 };
+    boat_radio_arrivals(&r, &map, place.position, 0, 12, (BoatStandings) { &known, 1 }, 0);
+    const BoatRadioMessage *m = boat_radio_update(&r, 0);
+    assert(m && strstr(m->text, "GJESTEHAVN") && strstr(m->text, "Skj\xc3\xa6rvik"));
+    assert(starts(m->spoken_text, "Welcome to Yestehown, skipper."));
+    assert(strstr(m->spoken_text, " In Shairvik they wave."));
+}
+
 static void approaches(void)
 {
     const BoatArchipelagoPlace places[]
@@ -127,7 +155,7 @@ static void approaches(void)
     boat_radio_arrivals(&r, &map, (BoatVec2) { 425, 0 }, 0.5f, 13.09f, (BoatStandings) { 0 }, 71);
     m = boat_radio_update(&r, 71);
     assert(m && starts(m->text, "Welcome to LÅNGÖ, skipper. 13:05, 1 knot. "));
-    assert(strstr(m->spoken_text, "Lango") && strstr(m->spoken_text, "one oh five p.m."));
+    assert(strstr(m->spoken_text, "Loango") && strstr(m->spoken_text, "one oh five p.m."));
     boat_radio_arrivals(&r, &map, (BoatVec2) { 390, 0 }, 0, 0, (BoatStandings) { 0 }, 80);
     boat_radio_arrivals(&r, &map, places[1].position, 0, 0, (BoatStandings) { 0 }, 81);
     assert(!boat_radio_update(&r, 81)); // Still cooling down.
@@ -196,6 +224,7 @@ int main(int argc, char **argv)
     queue();
     quips();
     antics();
+    norwegian();
     approaches();
     BoatRadio r = { 0 };
     boat_radio_arrivals(&r, NULL, (BoatVec2) { 0 }, 0, 0, (BoatStandings) { 0 }, 0);

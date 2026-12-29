@@ -20,7 +20,8 @@ those records still support manual reports.
   knots, including sideways and reverse travel. Time follows the F10 clock
   (`waterfront_service_tick` then `boat_local_tick`) even under fixed lighting.
   Working harbour uses the saved `lighting_hours` clock. Captions show 24-hour time
-  and map spelling. Speech uses a.m./p.m. and simplifies Nordic vowels for the US voice.
+  and map spelling. Speech uses a.m./p.m. and writes Norwegian as it
+  sounds for the US voice (`boat_radio_speak`), which spells out words such as Gjestehavn: Pip says "Yestehown".
 
 ## Small talk
 

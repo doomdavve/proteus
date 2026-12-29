@@ -1,48 +1,55 @@
 #include "session/boat_radio_log.h"
 
 #include "core/boat_clock.h"
+#include "core/boat_text.h"
 #include "session/boat_radio_quips.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 
-// The US voice spells out some uppercase names. Give it mixed case and ASCII vowels
-// while keeping the map's original spelling in the caption.
-static void speak_name(char out[32], const char *name)
+// The US voice knows no Norwegian. It spells out a word that starts or ends in a way that English
+// does not, such as Gjestehavn, so those parts are written as they sound. Letters are Latin-1 here.
+void boat_radio_speak(char *out, size_t size, const char *text)
 {
+    static const char *const sounds[][2] = { { "skj", "sh" }, { "sj", "sh" }, { "gj", "y" },
+        { "havn", "hown" }, { "\xe5", "oa" }, { "\xe6", "ai" }, { "\xe4", "a" }, { "\xf8", "o" },
+        { "\xf6", "o" }, { "\xfc", "u" }, { "\xe9", "e" } };
+    enum { STARTS = 3, SOUNDS = sizeof(sounds) / sizeof(*sounds) }; // "Misjudge" stays.
     size_t n = 0;
-    const unsigned char *p = (const unsigned char *)name;
-    while (*p && n < 31) {
-        unsigned char c = *p++;
-        if (c == 0xc3 && *p) {
-            switch (*p++ | 32) {
-            case 0xa4:
-            case 0xa5:
-            case 0xa6:
-                c = 'a';
+    bool inside = false; // A word, of which the first letter alone may be a capital.
+    while (*text) {
+        size_t taken = 1;
+        const char one[2] = { *text, 0 }, *sound = one;
+        for (unsigned i = 0; i < SOUNDS; ++i) {
+            const char *t = text, *part = sounds[i][0];
+            while (*part && boat_text_small(&t) == (unsigned char)*part)
+                ++part;
+            if (!*part && !(inside && i < STARTS)) {
+                sound = sounds[i][1];
+                taken = (size_t)(t - text);
                 break;
-            case 0xb6:
-            case 0xb8:
-                c = 'o';
-                break;
-            case 0xbc:
-                c = 'u';
-                break;
-            case 0xa9:
-                c = 'e';
-                break;
-            default:
-                continue;
             }
         }
-        if (c < 32 || c >= 127)
-            continue;
-        if (n && out[n - 1] != ' ' && c >= 'A' && c <= 'Z')
-            c += 'a' - 'A';
-        out[n++] = (char)c;
+        const bool capital = (*text >= 'A' && *text <= 'Z')
+            || ((unsigned char)*text == 0xc3 && (unsigned char)text[1] < 0xa0);
+        for (; *sound; ++sound) {
+            char c = *sound;
+            if (c < 32 || c > 126)
+                continue;
+            const bool big = c >= 'A' && c <= 'Z', small = c >= 'a' && c <= 'z';
+            if (big && inside)
+                c = (char)(c + 'a' - 'A');
+            else if (small && capital && !inside)
+                c = (char)(c + 'A' - 'a');
+            inside = big || small;
+            if (n + 1 < size)
+                out[n++] = c;
+        }
+        text += taken;
     }
-    out[n] = 0;
+    if (size)
+        out[n] = 0;
 }
 
 static const char *number(unsigned n, char out[32])
@@ -67,7 +74,9 @@ static void add(BoatRadioMessage *m, const char *quip)
 {
     size_t n = strlen(m->text), k = strlen(m->spoken_text);
     snprintf(m->text + n, sizeof(m->text) - n, "%s%s", n ? " " : "", quip);
-    snprintf(m->spoken_text + k, sizeof(m->spoken_text) - k, "%s%s", k ? " " : "", quip);
+    if (k && k + 1 < sizeof(m->spoken_text))
+        m->spoken_text[k++] = ' ';
+    boat_radio_speak(m->spoken_text + k, sizeof(m->spoken_text) - k, quip);
 }
 
 // Pip adds WORDS to it, or else what PICK chooses.
@@ -89,8 +98,8 @@ static BoatRadioMessage report(
     snprintf(m.text, sizeof(m.text), "%s%.31s, skipper. %02u:%02u, %u %s.", opening,
         place ? place : "", h, min, knots, unit);
 
-    char name[32], minute[32], speed_words[32], hour_words[32];
-    speak_name(name, place ? place : "");
+    char name[64], minute[32], speed_words[32], hour_words[32];
+    boat_radio_speak(name, sizeof(name), place ? place : "");
     snprintf(m.spoken_text, sizeof(m.spoken_text), "%s%s, skipper. It's %s%s%s %s Speed, %s %s.",
         opening, name, number(h % 12 ? h % 12 : 12, hour_words),
         min == 0       ? ""

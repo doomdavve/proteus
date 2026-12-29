@@ -1,13 +1,39 @@
 #include "audio/boat_radio_audio.h"
 #include "audio/boat_radio_dsp.h"
+#include "session/boat_radio_log.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+// Flite's own test of whether a word can be said. It spells out the others.
+int us_aswd(const char *word);
+
+// Every name that settle.c gives a place.
+static bool said(void)
+{
+    static const char *const names[] = { "SALTVIKA", "HAVNHOLMEN", "KIRKEVIK", "NORDVÅG",
+        "GRYTHOLMEN", "SKJÆRVIK", "GJESTEHAVN", "BÅTVIK", "SEILHAVN", "LUNVIK", "ROSHAVN",
+        "KALVHAVN", "FISKEVÆR", "SILDVIK", "LANGHAVN", "BADEHUS", "NOTHUS", "STRANDHUS", "BOTVIK",
+        "KLINTHUS", "SJØBOD", "NAUST", "VIKA", "HOLMEN", "BRYGGA", "SKAGET", "LILLEVIK", "STORVIK",
+        "ROSVIK", "ALHOLMEN", "KALVSUND", "SNEKKEVIK", "HAVNVIK", "BERGSHAVN", "BÅTHUS" };
+    bool all = !us_aswd("Gjestehavn");
+    for (unsigned i = 0; i < sizeof(names) / sizeof(*names); ++i) {
+        char word[64];
+        boat_radio_speak(word, sizeof(word), names[i]);
+        if (!us_aswd(word)) {
+            fprintf(stderr, "The voice spells out %s (%s)\n", names[i], word);
+            all = false;
+        }
+    }
+    return all;
+}
+
 int main(void)
 {
+    if (!said())
+        return 1;
     const char *line = "Saltvik harbour.";
     BoatRadioClip vhf = boat_radio_synthesize(line, false);
     BoatRadioClip pa = boat_radio_synthesize(line, true);
