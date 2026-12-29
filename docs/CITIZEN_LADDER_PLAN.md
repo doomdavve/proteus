@@ -3,11 +3,12 @@
 **State** — The ladder moves to Lofoten and to ordinary free boating (the user, 2026-12-28). LE1, the chart that
 remembers, is accepted by the user; so are LE2, calling at a village, and LE3, the first favours. LE4, villages
 that remember you, LE5, a bigger boat for enough favours, and LS1, the first three people of the story, are implemented
-and merged (#287, 2026-12-29). LS2 to LS6, the rest of the story, are being built on `feat/halvfem-story`: LS2, a look for everybody and what was carried, is implemented (2026-12-29). CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
-**Open** — The user's play of LS1 and LS2, and a verdict on LE4 and LE5, which they have gone on from.
+and merged (#287, 2026-12-29). LS2 to LS6, the rest of the story, are being built on `feat/halvfem-story`: LS2, a look for everybody and what was carried, and LS3, the newspaper and the
+herring, are implemented (2026-12-29). CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
+**Open** — The user's play of LS1 to LS3, and a verdict on LE4 and LE5, which they have gone on from.
 **Done when** — In Lofoten a player finds villages, does favours, is known there and earns a better boat; all of it
 survives quitting; and the user finds it fun.
-**Next** — LS3, [the rest of the story](#ls2-to-ls6-the-rest-of-the-story), in order; then LE6, the closing step.
+**Next** — LS4, [the rest of the story](#ls2-to-ls6-the-rest-of-the-story), in order; then LE6, the closing step.
 
 ## Lofoten first (decided 2026-12-28)
 
@@ -37,7 +38,7 @@ favours until the first boat is earned, switching boats at a quay, plugin conten
 | LE5 | Enough favours earn a bigger boat; change boats at a quay | `free.boats` with the fields of CL1a's catalogue, `boat.take` and `boat.refused` | Implemented 2026-12-28; the user's play is open |
 | LS1 | The story's first people: Halvard, the cook and Ingrid have looks and villages of their own, and one can ask about what one has heard | `free.cast`: people and things made of boxes; `thing.show` and `thing.hide`; portraits in the talk | Implemented 2026-12-29; the user's play is open |
 | LS2 | Everybody has a look of their own, and what was carried stays where it was left | More people and things; a way to take the cod out of Nordvåg | Implemented 2026-12-29, [see below](#ls2-people-and-what-was-carried) |
-| LS3 | Chapter 6: the newspaper, the question about the letters, the herring, and the postman in Sildvik | Whatever the chain needs beyond favours | Pending |
+| LS3 | Chapter 6: the newspaper, the question about the letters, the herring, and the postman in Sildvik | `radio.say`; people who can be `hidden`, as things can | Implemented 2026-12-29, [see below](#ls3-the-newspaper-and-the-herring) |
 | LS4 | Chapter 7: seven letters, the question to Halvard, and the confessions | Favours that depend on others; chairs on the quays | Pending |
 | LS5 | Chapter 8: PLAN B leads the way, and the second party | Boats that follow the player; one staged evening | Pending |
 | LS6 | Chapter 9: afterwards, boats go between the villages by themselves | Traffic that depends on the story | Pending |
@@ -289,6 +290,37 @@ says. `validate_gpu_sdl --window` renders a clearing and compares it with before
 
 Not checked: anybody in continuous motion, the talk played by hand, the frame time with the new boxes, Windows, Linux
 and the browser build.
+
+### LS3: the newspaper and the herring
+
+Implemented 2026-12-29 on `feat/halvfem-story`; the user has not played it.
+
+- **The chain** goes on beside the favours, with a row of its own at the top of the menu and a line of its own in the notebook.
+  It begins at the first call in Gjestehavn after the cod has been delivered, also for a save where that was long ago, and
+  can be declined and taken up later. The seven villages come in any order. While the menu would have more than six
+  rows, ANY NEWS? gives way to the chain's row until that has been used.
+- **A letter can be asked about everywhere** once the harbour master has said that he wrote. Asked before Tore, Ragna
+  says that she gets bills back and herring back, and no letters. Pip asks about the stamp on the radio.
+- **Nobody says who.** WHERE SHOULD I GO? gives the next link every other time it is asked, also with a favour in hand. With the
+  letter found, it only mentions who lives in Sildvik, and the notebook does not repeat it.
+- **Ashore:** the front page on a fish box in Gjestehavn until it is taken, the jar on Ragna's quay and then the opened herring, and
+  in Sildvik the rod put down across the bait box. From then on he is THE POSTMAN, in the talk and in the portrait.
+- **It rests** with the postman thinking of how to say it. LS4 begins at `done.postman`.
+- **State:** `tale` (who has seen the picture, who has been asked) and the links as stories in `done`: `picture`, `wrote`,
+  `herring`, `letter`, `postman`. All may be missing. The rules are in `modules/tale.lua`, the words in `modules/chapters.lua`;
+  with these the package has the eight modules that a package may have.
+
+Checked on macOS, Debug, 2026-12-29: `validate_boat_calls` plays the chain in two orders, whole and broken cod, with a favour in
+hand, declined and taken up, quitting at every link, Ragna before Tore, and Sildvik early; at each link it calls everywhere, counts
+the places that offer the row, and presses what is about the way and the letter. `validate_village_cast` shows the letter in the
+shipped world. A helper program played it all there twice, and the texts were read in order and some rewritten. GPU captures at rest
+were looked at of the four changes ashore and of five talks, one with Pip's question under it. 215 tests around the
+change and the 494 of the quick lane passed; the full suite was not run for this step.
+
+Not checked: the talk played by hand (the captures pressed the rows by themselves), the postman in motion, how Pip's question
+sounds, Windows, Linux and the browser build.
+
+Known: a talk with many rows covers the radio's caption, so Pip's question comes with a short menu.
 
 ## The Gothenburg ladder (November 2026)
 
