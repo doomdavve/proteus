@@ -16,9 +16,11 @@ typedef struct {
     const BoatFigure *figure; // Whose portrait hangs beside the talk, where there is room, or NULL.
 } BoatQuayView;
 
-// The sign stands in the lower left corner, its foot at BOTTOM, beside the instruments; the talk is
-// a panel at the top. WIDTH is the canvas's.
-void boat_quay_view_draw(BoatUiCanvas *canvas, int width, int bottom, const BoatQuayView *view);
+// The room that the sign or the talk needs in a picture WIDTH wide. The portrait needs 268.
+void boat_quay_view_size(
+    const BoatUiCanvas *canvas, const BoatQuayView *view, int width, int *needs, int *high);
+// With its top left corner at X, Y, in a picture WIDTH wide.
+void boat_quay_view_draw(BoatUiCanvas *canvas, int x, int y, int width, const BoatQuayView *view);
 
 // One line of the notebook: what lies in the boat, with a parcel beside it, or what was promised.
 typedef struct {
@@ -27,6 +29,13 @@ typedef struct {
     bool aboard;
 } BoatQuayNote;
 
+void boat_quay_notes_size(
+    const BoatUiCanvas *canvas, const BoatQuayNote *notes, unsigned count, int *width, int *height);
+// Different whenever the lines are.
+unsigned boat_quay_notes_mark(const BoatQuayNote *notes, unsigned count);
+// The notebook folded away: the key that opens it, a parcel if one is aboard, and a dot for NEWS.
+enum { BOAT_QUAY_TAB_WIDTH = 34, BOAT_QUAY_TAB_HEIGHT = 15 };
+void boat_quay_tab_draw(BoatUiCanvas *canvas, int x, int y, bool aboard, bool news);
 // The notebook, with its top left corner at X, Y.
 void boat_quay_notes_draw(
     BoatUiCanvas *canvas, int x, int y, const BoatQuayNote *notes, unsigned count);

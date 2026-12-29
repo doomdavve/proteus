@@ -72,9 +72,9 @@ void boat_minimap_destroy(BoatMinimap *minimap);
 bool boat_minimap_ready(const BoatMinimap *minimap);
 // The mode after MODE in the N-key cycle: corner, chart, hidden.
 BoatMinimapMode boat_minimap_next(BoatMinimapMode mode);
-// Scene-pixel rectangle of MODE's frame in a WIDTH x HEIGHT scene; empty when hidden or unready.
-BoatRect boat_minimap_bounds(
-    const BoatMinimap *minimap, BoatMinimapMode mode, int width, int height);
+// The size of MODE's frame in scene pixels, with no place yet (boat_hud_layout.h gives it one);
+// empty when hidden or unready.
+BoatRect boat_minimap_bounds(const BoatMinimap *minimap, BoatMinimapMode mode);
 // Frame pixel of simulation X/Z POSITION in MODE's frame, trim included.
 BoatVec2 boat_minimap_project(const BoatMinimap *minimap, BoatMinimapMode mode, BoatVec2 position);
 // Compose MODE's frame for a boat at simulation X/Z POSITION with HEADING (forward is

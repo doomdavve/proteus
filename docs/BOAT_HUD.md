@@ -13,6 +13,48 @@ The [title plan](TITLE_SCREEN_PLAN.md#warm-daylight-alternative-and-shared-game-
 owns verification and next review. Instrument geometry and semantic needle colours remain
 the same; standalone primitive reviews without UI assets keep built-in 3×5 fallback labels.
 
+## Where things go
+
+**State** — HW1 is implemented 2026-12-29 for free boating. **Next** — The user plays it. Then HW2.
+**Done when** — Everything on the picture has a home in one table, and the user finds nothing in the way.
+
+The user, 2026-12-29, with the notebook lying over the chart: "I think we need to make it predictable where we put
+information and make the hud aware of all of it. Then we can hide / show. Like a minimal windowing system."
+
+[`boat_hud_layout.c`](../src/render/boat_hud_layout.c) knows every window. Each frame the game first says what there is to
+show and how big it is, the layout decides, and only then is anything drawn. A new window needs a line in its table.
+
+| Window | Home | Shown |
+| --- | --- | --- |
+| Instruments, with the radio's strip on them | Bottom, middle; the strip's row is kept free while it is silent | Always |
+| Talk | Top, middle | While ashore. Only the instruments stay with it |
+| Mirror | Top, middle | Deathmatch, `V` |
+| Notice, one line at a time: capsized, paused, a place reached, airborne | Left, second row | When there is one. It may lie over the chart, so nothing moves for it |
+| Map, small or large | Top right | `N` |
+| Sign, **E GO ASHORE** | Bottom left | When somebody is there |
+| Menu hint | Top left | When the menu is closed |
+| Notebook | Left, below the notice | When something is written in it; `J` folds it |
+| Time and review labels | Bottom left | When time is altered; `F8` and `F9` |
+
+- They have the right of way in that order. A window that meets one above it moves straight down or up its own side. If
+  there is still no room, it folds or is not shown. What the player opened is always shown.
+- The map and the notebook are on different sides because one reads them together.
+- **`J`** folds the notebook to a small tab with its key, a parcel if one is aboard, and a dot when something new is
+  written in it. It never unfolds by itself.
+- **`H`** hides everything but a talk and an urgent notice. `H`, `N` or `J` brings it back. Holding Backspace shows
+  the instruments, with the reset. Like the map, neither choice is kept for the next trip.
+- Touch buttons, the working harbour's rows and the panels in window pixels are drawn elsewhere, and are avoided.
+
+**HW2**, not scheduled: move the rest in, which is still drawn in window pixels and gets small on large screens. These are the
+voyage's line, the timed course and its replays, a room's roster, objective, score, feed and notices, and the working
+harbour's rows. `H` hides them already, except for replays and a room's notices.
+
+Checked 2026-12-29 on macOS (M1 Max, Debug): `boat_hud_layout` tries every mix of windows on four picture sizes, and the
+full lane passes. GPU captures were read of Skarvik with the chart and notebook, the corner map and folded notebook, all hidden,
+and the talk, at 320x200 and the first also in high resolution; and of the voyage's chart and the timed course.
+Not checked: the keys by hand, deathmatch's mirror, rooms, the working harbour, Windows, Linux and the browser.
+With `--touch-menu --map chart` the wide paper chart lies under the driving buttons; touch has no map button.
+
 ## Minimap, 2026-10-28
 
 Every mapped location, solo or in a room, has a north-up map. `outer` has a nautical chart of
@@ -21,8 +63,8 @@ frame on the CPU at scene resolution, then uploaded and drawn before integer sca
 both layers of both maps takes about 40 ms in Debug.
 
 `N` cycles three states: **corner**, a 96×68-or-smaller frame in the top-right corner without
-labels (about 73 m per pixel on `outer`); **chart**, a larger frame centred above the
-instruments with labels, a scale bar and a compass rose (about 39 m per pixel on `outer`); and
+labels (about 73 m per pixel on `outer`); **chart**, a larger frame in the same corner
+with labels, a scale bar and a compass rose (about 39 m per pixel on `outer`); and
 **off**. It always starts off; Help lists `N` when a map is available. The user first saw a
 version that opened in the corner on the `outer` voyage and was solo-only, then asked
 (2026-10-28) for it to be available on `N` everywhere with off as the default. In rooms the
@@ -32,11 +74,11 @@ corner map, and the deathmatch rearview mirror is hidden while the chart is open
 ### Going ashore
 
 While a boat [calls](PLUGIN_API.md#places-and-the-quay-menu) at a place in a generated world, a sign with its name and
-**E GO ASHORE** stands in the lower left corner, beside the instruments. **E** opens the talk at the top of the picture:
+**E GO ASHORE** stands in the lower left corner. **E** opens the talk at the top of the picture:
 who speaks, the place, what they say and the answers. Up and down choose, **Enter** answers, **E** or **Escape** closes
 it. Meanwhile the helm is released and the world keeps moving. Five studs on the frame show the village's regard.
-Below the location's name, the **notebook** has a line for each promise and, with a small parcel, for what lies in the
-boat, in the order of the rows' IDs: the parcel, the promise, the village looked for, and the way there as it was told; it steps aside while the talk is open. The pause menu and the help hide all of it. The view is
+The **notebook** on the left has a line for each promise and, with a small parcel, for what lies in the
+boat, in the order of the rows' IDs: the parcel, the promise, the village looked for, and the way there as it was told; it steps aside while the talk is open, and **J** folds it. The pause menu and the help hide all of it. The view is
 [`boat_quay_view.c`](../src/render/boat_quay_view.c) and draws with the menus' colours.
 
 ### Cartoon chart
@@ -55,7 +97,7 @@ Generated worlds, such as Lofoten, Skerry Reach and the worlds you make, have a 
   ([its file](PROCEDURAL_WORLD.md#the-players-chart)). Some blank water carries an old chart maker's guess.
 - The orange arrow is you, with a yellow track of where you have been on this trip. Off the chart it waits at the edge.
 - The large chart names the nearest place in yellow and the others in white where there is room. It sits at the
-  top of the screen, clear of the radio's caption. The widest water is worth watching.
+  top right, clear of the radio's caption and beside the notebook. The widest water is worth watching.
 
 `--map corner|chart` starts with the map open. To review a chart without a window:
 
@@ -453,9 +495,7 @@ screenshots draw no HUD and no windowed run was possible when this was written.
 
 ## Structured contextual information, proposed 2026-11-07
 
-Proposed, unscheduled. The user's request after accepting the decluttered working-harbour HUD
+The user's request after accepting the decluttered working-harbour HUD
 ([sandbox plan](FREE_RIDE_SANDBOX_PLAN.md#sv1-local-save-and-resume)): "What I think we need is a
-structured way of showing this type of information and that's a bigger job than this." Contextual
-gameplay information (job state, prompts, notices, save state) is drawn as ad-hoc text lines, each
-placed by hand. A structured presentation would give it a common model and layout instead. This is
-larger than the sandbox branch and is not designed or scheduled; nothing here is implemented.
+structured way of showing this type of information and that's a bigger job than this." It is taken up in
+[Where things go](#where-things-go). The rows of the working harbour are still to move.

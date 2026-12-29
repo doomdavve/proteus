@@ -68,6 +68,8 @@ its own long hull and a camera pulled back to see it); timed courses use the sta
 | ? | Show controls |
 | E | Go ashore, when lying still at a village in a generated world |
 | N | Cycle corner minimap, full chart and off on mapped locations. In generated worlds the [chart is live](BOAT_HUD.md#cartoon-chart) |
+| J | Fold or open the notebook, where villages have favours |
+| H | Hide or show the instruments and everything else on the picture |
 | + / − | Move camera closer / farther |
 | PageUp / PageDown | Raise / lower camera |
 | C | Restore default camera |
@@ -170,7 +172,7 @@ curious, **I WANTED TO ASK...** lets you bring it up in every village. Not every
 again when something has happened. What you do for people can be seen on their quays.
 
 **Do a favour.** Ask **CAN I HELP?** and somebody has something to be fetched, carried or found out. They tell you the
-village and roughly which way it lies; finding it is up to you. The notebook at the top left has what you carry or
+village and roughly which way it lies; finding it is up to you. The notebook on the left, beside the chart (**N**), has what you carry or
 promised, and a parcel lies in the boat. Some things go cold and some must not jump the waves. **WHERE WAS I GOING?**, in any village,
 points the way from there and tells you what to look for. The notebook keeps the latest directions, such as NORTH-EAST
 OF SALTVIK, so ask in a second village and you have two bearings on the same place. You have one favour at a time, and whoever asked can take it back. The studs on the talk's

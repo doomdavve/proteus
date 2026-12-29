@@ -37,11 +37,8 @@ static const BoatColor hatch = { 204, 198, 184, 255 }; // Outside every map tria
 
 // Largest inner sizes, in scene pixels; each layer keeps the map's aspect inside them.
 static const int max_size[BOAT_MINIMAP_MODES][2] = { { 0, 0 }, { 90, 62 }, { 282, 120 } };
-#define CARTOON_CHART_HEIGHT 126
+#define CARTOON_CHART_HEIGHT 126 // The radio's caption fits below.
 #define CARTOON_SEA 400.0f // Metres of open sea kept around a generated world's land.
-#define CORNER_MARGIN 4
-#define CHART_TOP 22
-#define CARTOON_CHART_TOP 4 // No voyage above it, and the radio's caption fits below.
 
 // The crane origin's position (docs/adventure: origin_epsg4326) and the length of one minute
 // there. The SWEREF 99 12 00 grid is within 0.1 degrees of true north here, so minutes are
@@ -459,18 +456,11 @@ static const BoatMinimapLayer *layer_for(const BoatMinimap *minimap, BoatMinimap
     return &minimap->layers[mode];
 }
 
-BoatRect boat_minimap_bounds(
-    const BoatMinimap *minimap, BoatMinimapMode mode, int width, int height)
+BoatRect boat_minimap_bounds(const BoatMinimap *minimap, BoatMinimapMode mode)
 {
     const BoatMinimapLayer *layer = layer_for(minimap, mode);
-    if (!layer)
-        return (BoatRect) { 0 };
-    float w = (float)layer->frame.width, h = (float)layer->frame.height;
-    if (mode == BOAT_MINIMAP_CORNER)
-        return (BoatRect) { width - w - CORNER_MARGIN, CORNER_MARGIN, w, h };
-    (void)height;
-    const float top = layer->shade ? CARTOON_CHART_TOP : CHART_TOP;
-    return (BoatRect) { floorf((width - w) / 2), top, w, h };
+    return layer ? (BoatRect) { 0, 0, (float)layer->frame.width, (float)layer->frame.height }
+                 : (BoatRect) { 0 };
 }
 
 BoatVec2 boat_minimap_project(const BoatMinimap *minimap, BoatMinimapMode mode, BoatVec2 position)

@@ -8,6 +8,7 @@
  * N] [--scale N] writes one composition, over a 320x200 scene capture when given and nearest-scaled
  * N times, without opening a window. */
 #include "platform/boat_image.h"
+#include "render/boat_hud_layout.h"
 #include "render/boat_minimap.h"
 #include "scenery/boat_world_pack.h"
 #include "support/boat_fixtures.h"
@@ -85,6 +86,18 @@ static bool save_scaled(const BoatImage *scene, int scale, const char *path)
     return ok;
 }
 
+// Where the game puts it.
+static BoatRect placed(const BoatMinimap *minimap, BoatMinimapMode mode)
+{
+    BoatRect at = boat_minimap_bounds(minimap, mode);
+    BoatHudLayout layout;
+    boat_hud_layout_begin(&layout, WIDTH, HEIGHT, HEIGHT, false);
+    boat_hud_layout_want(&layout, BOAT_HUD_MAP, (int)at.width, (int)at.height);
+    boat_hud_layout_solve(&layout);
+    boat_hud_layout_at(&layout, BOAT_HUD_MAP, &at);
+    return at;
+}
+
 static int review(int argc, char **argv)
 {
     const char *screenshot = NULL, *background = NULL;
@@ -158,7 +171,7 @@ static int review(int argc, char **argv)
     }
     if (!background)
         boat_image_fill(&scene, (BoatColorRgba) { 14, 23, 32, 255 });
-    BoatRect bounds = boat_minimap_bounds(&minimap, mode, scene.width, scene.height);
+    BoatRect bounds = placed(&minimap, mode);
     draw_over(&scene, frame, (int)bounds.x, (int)bounds.y);
     bool ok = save_scaled(&scene, scale, screenshot);
     boat_image_free(&scene);
@@ -190,7 +203,7 @@ static int cartoon(const char *path)
     BoatMinimap minimap;
     CHECK(boat_minimap_init(&minimap, &pack.definition));
     const BoatVec2 spawn = pack.definition.spawn;
-    BoatRect chart = boat_minimap_bounds(&minimap, BOAT_MINIMAP_CHART, WIDTH, HEIGHT);
+    BoatRect chart = placed(&minimap, BOAT_MINIMAP_CHART);
     CHECK(chart.y >= 0 && chart.y + chart.height <= INSTRUMENTS_TOP - 14);
     CHECK(minimap.layers[BOAT_MINIMAP_CHART].lair_x > 0);
     for (int mode = BOAT_MINIMAP_CORNER; mode <= BOAT_MINIMAP_CHART; ++mode) {
@@ -286,12 +299,12 @@ int main(int argc, char **argv)
         CHECK(boat_minimap_init(&minimap, location));
         CHECK(boat_minimap_ready(&minimap));
         BoatRect scene = { 0, 0, WIDTH, HEIGHT };
-        BoatRect corner = boat_minimap_bounds(&minimap, BOAT_MINIMAP_CORNER, WIDTH, HEIGHT);
-        BoatRect chart = boat_minimap_bounds(&minimap, BOAT_MINIMAP_CHART, WIDTH, HEIGHT);
+        BoatRect corner = placed(&minimap, BOAT_MINIMAP_CORNER);
+        BoatRect chart = placed(&minimap, BOAT_MINIMAP_CHART);
         CHECK(contains(scene, corner) && contains(scene, chart));
         CHECK(corner.x + corner.width > WIDTH * .7f && corner.width <= 96);
         CHECK(chart.y + chart.height <= INSTRUMENTS_TOP && chart.height > corner.height * 1.5f);
-        BoatRect hidden = boat_minimap_bounds(&minimap, BOAT_MINIMAP_HIDDEN, WIDTH, HEIGHT);
+        BoatRect hidden = placed(&minimap, BOAT_MINIMAP_HIDDEN);
         CHECK(hidden.width == 0 && hidden.height == 0);
         CHECK(!boat_minimap_compose(&minimap, BOAT_MINIMAP_HIDDEN, NULL, location->spawn, 0));
 

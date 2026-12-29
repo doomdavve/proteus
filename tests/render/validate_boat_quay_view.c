@@ -47,7 +47,14 @@ static Seen draw(const BoatUiFonts *fonts, int width, int height, const BoatQuay
     Seen seen = { .width = width, .height = height, .left = width, .top = height };
     BoatUiCanvas canvas
         = { .ops = &ops, .ctx = &seen, .fonts = fonts, .width = width, .height = height };
-    boat_quay_view_draw(&canvas, width, height, view);
+    int wide, high;
+    boat_quay_view_size(&canvas, view, width, &wide, &high);
+    boat_quay_view_draw(&canvas, (width - wide) / 2,
+        view->open && high + 8 < height ? 8 : height - high, width, view);
+    if (view->place && (seen.right - seen.left != wide || seen.bottom - seen.top != high)) {
+        fprintf(stderr, "quay view: it is not the size it said\n");
+        exit(1);
+    }
     return seen;
 }
 
@@ -89,6 +96,16 @@ int main(void)
     bool ok = empty && book.glyphs == letters(notes[0].text) + letters(notes[1].text) + 1
         && book.left == 4 && book.right < 160
         && !draw(&fonts, 320, 200, &(BoatQuayView) { 0 }).glyphs;
+    // The notebook says how big it is, and its mark changes with what it says.
+    int wide, high;
+    boat_quay_notes_size(&page, notes, 2, &wide, &high);
+    ok = ok && book.right - book.left == wide && book.bottom - book.top == high
+        && boat_quay_notes_mark(notes, 2) != boat_quay_notes_mark(notes, 1);
+    Seen tab = { .width = 320, .height = 200, .left = 320, .top = 200 };
+    page.ctx = &tab;
+    boat_quay_tab_draw(&page, 4, 30, true, true);
+    ok = ok && tab.glyphs == 1 && tab.right - tab.left == BOAT_QUAY_TAB_WIDTH
+        && tab.bottom - tab.top == BOAT_QUAY_TAB_HEIGHT;
     const int sizes[][2] = { { 320, 200 }, { 640, 400 } };
     for (int i = 0; i < 2; ++i) {
         view.open = false;
@@ -102,8 +119,9 @@ int main(void)
         const BoatFigure figure = boat_figure_plain((BoatColor) { 1, 2, 3, 255 });
         view.figure = &figure;
         const Seen hung = draw(&fonts, sizes[i][0], sizes[i][1], &view);
-        ok = ok && hung.glyphs == talk.glyphs && hung.left < talk.left && hung.right == talk.right
-            && hung.top == talk.top && hung.bottom == talk.bottom;
+        ok = ok && hung.glyphs == talk.glyphs
+            && hung.right - hung.left == talk.right - talk.left + 43 && hung.top == talk.top
+            && hung.bottom == talk.bottom;
         view.figure = NULL;
         // A usual talk leaves the instruments free.
         BoatQuayView usual = view;

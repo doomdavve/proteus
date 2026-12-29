@@ -1116,7 +1116,8 @@ static int test_ui_canvas_scissor_and_quads(void)
     CHECK(sample.over_budget == 1 && sample.low_fps == 50 && sample.frame.percentile_99 < 9);
     profiler_add(&ring, 5, 1, 1);
     sample = profiler_snapshot_ex(&ring, 0, size, (BoatRect) { 0 }, display);
-    CHECK(sample.over_budget == 0 && fabsf(sample.low_fps - 120) < 0.01f && sample.latest_fps == 200);
+    CHECK(
+        sample.over_budget == 0 && fabsf(sample.low_fps - 120) < 0.01f && sample.latest_fps == 200);
     psnap.scene_label = "basin";
     psnap.renderer_label = "SDL_GPU Metal";
     int tex_before = stats.textures;
@@ -1705,7 +1706,8 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
         CHECK(ov != NULL);
         boat_hud_draw_canvas(ov, hud_telem, 320, 200);
         boat_hud_draw_rearview_canvas(ov, gpu_sdl_ui_rearview_texture(rearview), 320, false, false);
-        BoatRect mm_bounds = boat_minimap_bounds(&minimap, BOAT_MINIMAP_CORNER, 320, 200);
+        BoatRect mm_bounds = boat_minimap_bounds(&minimap, BOAT_MINIMAP_CORNER);
+        mm_bounds.x = 316 - mm_bounds.width, mm_bounds.y = 4;
         boat_ui_canvas_draw_texture(ov, gpu_sdl_ui_wrap_texture(minimap_tex),
             (BoatRect) { 0, 0, (float)chart1->width, (float)chart1->height }, mm_bounds,
             (BoatColor) { 255, 255, 255, 255 }, false);
@@ -1761,7 +1763,8 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
         CHECK(ov != NULL);
         boat_hud_draw_canvas(ov, hud_telem, 320, 200);
         boat_hud_draw_rearview_canvas(ov, gpu_sdl_ui_rearview_texture(rearview), 320, false, false);
-        BoatRect mm_bounds = boat_minimap_bounds(&minimap, BOAT_MINIMAP_CORNER, 320, 200);
+        BoatRect mm_bounds = boat_minimap_bounds(&minimap, BOAT_MINIMAP_CORNER);
+        mm_bounds.x = 316 - mm_bounds.width, mm_bounds.y = 4;
         boat_ui_canvas_draw_texture(ov, gpu_sdl_ui_wrap_texture(minimap_tex),
             (BoatRect) { 0, 0, (float)chart1->width, (float)chart1->height }, mm_bounds,
             (BoatColor) { 255, 255, 255, 255 }, false);

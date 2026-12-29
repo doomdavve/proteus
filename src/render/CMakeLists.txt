@@ -14,6 +14,7 @@ add_library(proteus_scene STATIC
   boat_glyph.c boat_glyph.h
   boat_grodan.c boat_grodan.h
   boat_hud.c boat_hud.h
+  boat_hud_layout.c boat_hud_layout.h
   boat_minimap.c boat_minimap.h boat_minimap_internal.h
   boat_minimap_cartoon.c
   boat_presentation.c boat_presentation.h
