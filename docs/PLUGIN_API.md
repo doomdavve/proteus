@@ -496,7 +496,7 @@ the boat makes more than 1.5 m/s, is not afloat, or when the new hull would touc
 stays in the boat they had. The change is hull, handling, look and camera distance; the package decides who may have
 which boat, and when. The bundled package asks for it only at a quay with nothing aboard.
 
-**Cast.** `free = { version = 1, cast = { people = { ... }, things = { ... }, flags = { ... }, boats = { ... } } }` puts up to 48 people, 64 things, 12 flags and
+**Cast.** `free = { version = 1, cast = { people = { ... }, things = { ... }, flags = { ... }, boats = { ... } } }` puts up to 56 people, 80 things, 12 flags and
 16 boats into the scene, made of up to 1536 boxes together. They are only drawn in a world where a place called `place` lies within 350 m of
 them. They are to look at: boats do not hit them.
 
@@ -543,7 +543,7 @@ boats = { {
 | `model` | `skiff`, `runabout`, `cruiser`, `sailboat`, `workboat` or `speedboat` |
 | `length`, `beam`, `engines`, `name`, `hull`, `deck`, `trim` | Optional changes to it, as in `free.boats`. At most 10 m long. Another `length` alone keeps the proportions |
 | `berths` | 1–4 of `{ place, x, z, heading, by }`, each within 350 m of its place. `by = { x, z }` is optional: a point at most 200 m off, by way of which a boat comes in where there is no straight line from the open water |
-| `route` | Optional: 2–24 `points` as `{ x, z }`, `speed` (0.5–10 m/s, 4 if left out) and `rest` at each end (seconds, 60 if left out) |
+| `route` | Optional: 2–24 `points` as `{ x, z }`, `speed` (0.5–10 m/s, 4 if left out) and `rest` at each end (seconds, 60 if left out). With an `hour`, above 0 and below 24, it comes to the last point at that hour of the clock: a round then takes whole days, and the boat rests at the first point for as long as that takes |
 | `boxes` | Optional, measured as for what is [aboard](#aboard) |
 | `hidden` | Optional; true until `boat.show`. Otherwise the boat lies in its first berth from the start |
 
@@ -559,7 +559,7 @@ what is moored, but nothing hits them.
   With a `berth` it follows until the player is within 160 m of that berth. Then it turns off, a few seconds after the one before it, where it sees
   a clear way in, straight or by the berth's `by`, and stays there. So a whole convoy can be brought to a party.
 - **`sails`**: back and forth along the route for ever, by the world's clock. The package sees to it that the route is in water;
-  it is not sought for. A boat waits for whoever is in its way.
+  it is not sought for. A boat waits for whoever is in its way. One with an `hour` that was held up is on time again the next round.
 
 #### Aboard
 

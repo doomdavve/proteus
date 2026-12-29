@@ -120,11 +120,12 @@ static void check_things(void)
     unsigned hidden = 0, early = 0;
     for (unsigned i = 0; i < cast->thing_count; ++i) {
         const BoatCastThing *t = &cast->things[i];
-        const bool out = calls.cast.things >> i & 1; // Nothing has happened yet.
+        const bool out = boat_cast_has(&calls.cast, i); // Nothing has happened yet.
         CHECK(out || t->hidden);
         early += out && t->hidden;
         hidden += t->hidden;
-        const BoatCastView view = { .cast = cast, .things = UINT64_C(1) << i };
+        BoatCastView view = { .cast = cast };
+        view.things[i / 64] = UINT64_C(1) << i % 64;
         look(&view, 0, (BoatVec3) { -t->spot.x, 0, t->spot.z }, (BoatVec3) { 0 });
         // What is aboard goes with its boat, and there is none here.
         CHECK(frame.scenery_count == (t->aboard[0] ? 0 : t->boxes.count));
@@ -153,7 +154,8 @@ static void check_clearing(void)
     while (hooks < cast->thing_count && strcmp(cast->things[hooks].id, "hooks"))
         ++hooks;
     CHECK(hooks < cast->thing_count);
-    const BoatCastView view = { .cast = cast, .things = UINT64_C(1) << hooks };
+    BoatCastView view = { .cast = cast };
+    view.things[hooks / 64] = UINT64_C(1) << hooks % 64;
     CHECK(boat_cast_clearings(&view, clearings) == 1);
     const BoatCastSpot *at = &cast->things[hooks].spot;
     unsigned inside = 0, near = 0;
@@ -287,7 +289,7 @@ static void check_afloat(void)
     cast.boats[0].look = boat_model_preset(BOAT_MODEL_SKIFF);
     BoatCastAfloat afloat[BOAT_CAST_BOATS] = { { .shown = true, .position = { 30, 0 } } };
     afloat[0].heading = BOAT_PI / 2; // East, which is towards -X here.
-    BoatCastView view = { .cast = &cast, .things = 3, .here = 1, .afloat = afloat };
+    BoatCastView view = { .cast = &cast, .things = { 3 }, .here = 1, .afloat = afloat };
     look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
     CHECK(frame.scenery_count == 1 && frame.harbor.berth_count == 1 && frame.harbor.visible[0]);
     CHECK(fabsf(frame.scenery[0].transform.position.x + 32) < .1f);
@@ -321,7 +323,7 @@ static void check_afloat(void)
         CHECK(day ? lit.b == 200 : lit.r > 120 && lit.r > lit.g && lit.g > lit.b);
         CHECK(frame.scenery[2].color.b == 200);
     }
-    view.things = 0;
+    view.things[0] = 0;
     look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
     CHECK(fabsf(frame.harbor.boats[0].position.y - laden - .2f) < 1e-4f);
     // Away it keeps its hull slot; in a world without its places it has none.
@@ -378,7 +380,7 @@ int main(void)
     const BoatGeneratedWorld other = { .places = &elsewhere, .place_count = 1 };
     CHECK(boat_calls_start(&calls, &revision, &other, &d));
     boat_calls_begin(&calls);
-    CHECK(!boat_calls_cast(&calls).people && !boat_calls_cast(&calls).things);
+    CHECK(!boat_calls_cast(&calls).people && !boat_calls_cast(&calls).things[0]);
     boat_plugin_revision_release(&revision);
     CHECK(boat_world_pack_leave(&pack));
     puts("village cast: who is there, their manners, their portraits and their things passed");

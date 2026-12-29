@@ -3273,7 +3273,8 @@ static int free_afloat(void)
           "name = 'ELSA', hidden = true, boxes = { { 0, 1, 2, 1, 1, 1, { 1, 2, 3 }, 0, 'glows' } "
           "}, berths = { { place = 'A', x = 1, z = 3, heading = 90 }, "
           "{ place = 'B', x = 5, z = 6, heading = 0, by = { 40, -7 } } }, "
-          "route = { points = { { 0, 0 }, { 90, 0 }, { 90, 80 } }, speed = 3, rest = 20 } } }, "
+          "route = { points = { { 0, 0 }, { 90, 0 }, { 90, 80 } }, speed = 3, rest = 20, hour = "
+          "18.5 } } }, "
           "people = { { id = 'a', name = 'A', manner = 'sits', aboard = 'smack', x = .5, y = .6, "
           "z = -2, heading = 180, sinks = .1 } }, "
           "things = { { id = 'cow', aboard = 'barge', x = 0, y = 1, z = 2, heading = 0, "
@@ -3305,6 +3306,9 @@ static int free_afloat(void)
             "free.cast" }, // Too near each other.
         { "boats = { { id = 'b', model = 'skiff', " CAST_BERTHS
           ", route = { points = { { 0, 0 }, { 9, 0 } }, speed = 30 } } }",
+            "free.cast" },
+        { "boats = { { id = 'b', model = 'skiff', " CAST_BERTHS
+          ", route = { points = { { 0, 0 }, { 9, 0 } }, hour = 24 } } }",
             "free.cast" },
         { "things = { { id = 't', aboard = 'nothing', x = 0, y = 0, z = 0, heading = 0, "
           "boxes = { " CAST_BOX " } } }",
@@ -3351,9 +3355,10 @@ static int free_afloat(void)
         CHECK(fabsf(boat->berths[0].heading - 1.5708f) < .001f && boat->look.length == 7);
         CHECK(boat->look.hull.r == 9 && !strcmp(boat->look.name, "ELSA"));
         CHECK(boat->route.count == 3 && boat->route.points[2].y == 80 && boat->route.rest == 20);
+        CHECK(boat->route.hour == 18.5f);
         CHECK(!strcmp(free.cast.people[0].aboard, "smack") && !free.cast.people[0].place[0]);
         CHECK(free.cast.boxes[boat->boxes.first].glows);
-        BoatCastView view = { .cast = &free.cast, .people = 1, .things = 1 };
+        BoatCastView view = { .cast = &free.cast, .people = 1, .things = { 1 } };
         CHECK(boat_cast_sink(&view, "smack") == .1f && boat_cast_sink(&view, "barge") == .25f);
         CHECK(!boat_cast_sink(&view, "own"));
         decoded = (BoatPluginDecoded) { .kind = BOAT_PLUGIN_KIND_FREE };
@@ -3376,6 +3381,9 @@ static int free_afloat(void)
         free.cast.boats[0].route.points[1].x += 1;
         CHECK(boat_cast_digest(&free.cast) != digest);
         free.cast.boats[0].route.points[1].x -= 1;
+        free.cast.boats[0].route.hour = 6;
+        CHECK(boat_cast_digest(&free.cast) != digest);
+        free.cast.boats[0].route.hour = 18.5f;
         free.cast.boxes[boat->boxes.first].glows = false;
         CHECK(boat_cast_digest(&free.cast) != digest);
     }

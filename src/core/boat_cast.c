@@ -80,9 +80,11 @@ static bool boats(const BoatCast *cast, const char **why)
         if (!b->route.count)
             continue;
         if (b->route.count < 2 || b->route.count > BOAT_CAST_ROUTE
-            || !within(b->route.speed, .5f, 10) || !within(b->route.rest, 0, 3600))
+            || !within(b->route.speed, .5f, 10) || !within(b->route.rest, 0, 3600)
+            || !(b->route.hour >= 0 && b->route.hour < 24))
             return fail(why,
-                "a route has 2 to 24 points, a speed of .5 to 10 m/s and a rest of 0 to 3600 s");
+                "a route has 2 to 24 points, a speed of .5 to 10 m/s, a rest of 0 to 3600 s and an "
+                "hour below 24");
         for (unsigned k = 0; k < b->route.count; ++k) {
             const BoatVec2 p = b->route.points[k];
             if (!within(p.x, -20000, 20000) || !within(p.y, -20000, 20000)
@@ -237,6 +239,8 @@ static void add_boat(uint64_t *hash, const BoatCastBoat *b)
         add_floats(hash, (const float[]) { b->route.points[i].x, b->route.points[i].y }, 2);
     if (b->route.count)
         add_floats(hash, (const float[]) { b->route.speed, b->route.rest }, 2);
+    if (b->route.count && b->route.hour > 0)
+        add_floats(hash, &b->route.hour, 1);
 }
 
 // What a cast without boats does not have leaves its digest as it was.
@@ -316,7 +320,7 @@ float boat_cast_sink(const BoatCastView *view, const char *id)
         if (view->people >> i & 1 && !strcmp(cast->people[i].aboard, id))
             sink += cast->people[i].sinks;
     for (unsigned i = 0; cast && id && i < cast->thing_count; ++i)
-        if (view->things >> i & 1 && !strcmp(cast->things[i].aboard, id))
+        if (boat_cast_has(view, i) && !strcmp(cast->things[i].aboard, id))
             sink += cast->things[i].sinks;
     return sink < BOAT_CAST_SINK ? sink : BOAT_CAST_SINK;
 }

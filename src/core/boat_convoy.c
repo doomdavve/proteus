@@ -1,5 +1,6 @@
 #include "core/boat_convoy.h"
 
+#include "core/boat_clock.h"
 #include "core/boat_math.h"
 #include "core/waterfront_service.h"
 
@@ -280,13 +281,41 @@ static double route_leg(const BoatCastBoat *b, float length)
     return v * ramp >= length ? 2 * sqrt(length / ROUTE_GATHER) : length / v + ramp;
 }
 
+// Seconds of rest at the first point. With an HOUR a round is a whole number of days.
+static double route_home(const BoatCastBoat *b, float length)
+{
+    const double busy = 2 * route_leg(b, length) + b->route.rest;
+    return b->route.hour > 0 ? BOAT_DAY_SECONDS * ceil((busy + 20) / BOAT_DAY_SECONDS) - busy
+                             : b->route.rest;
+}
+
+// The clock when it leaves the first point, or the last one; and at the end of its round.
+static double route_leaves(const BoatCastBoat *b, float length, bool last)
+{
+    return route_home(b, length) + (last ? route_leg(b, length) + b->route.rest : 0);
+}
+static double route_round(const BoatCastBoat *b, float length)
+{
+    return route_leaves(b, length, true) + route_leg(b, length);
+}
+
+// The clock that brings it to the last point at its HOUR, TIME seconds into the world.
+static double route_timed(const BoatCastBoat *b, float length, double time)
+{
+    const double due = (b->route.hour - BOAT_START_HOUR) / 24 * BOAT_DAY_SECONDS;
+    const double round = route_round(b, length);
+    const double clock
+        = fmod(time - due + route_leaves(b, length, false) + route_leg(b, length), round);
+    return clock < 0 ? clock + round : clock;
+}
+
 // Metres from the first point at CLOCK: a rest, there, a rest, and back.
 static float route_along(const BoatCastBoat *b, float length, double clock)
 {
-    const double leg = route_leg(b, length), rest = b->route.rest;
-    double t = fmod(clock, 2 * (leg + rest));
-    const bool back = t >= leg + rest;
-    t = fmax(0, t - (back ? leg + 2 * rest : rest));
+    const double leg = route_leg(b, length);
+    double t = fmod(clock, route_round(b, length));
+    const bool back = t >= route_leaves(b, length, false) + leg;
+    t = fmax(0, t - route_leaves(b, length, back));
     const double ramp = fmin(leg / 2, b->route.speed / ROUTE_GATHER), left = leg - t;
     double along;
     if (t < ramp)
@@ -740,7 +769,7 @@ static void take_order(const Step *s, unsigned i, BoatCastOrder order)
         if (cast->route.count && b->state != UNDER_WAY) { // By its route, if that ends there.
             const BoatVec2 ends[]
                 = { cast->route.points[0], cast->route.points[cast->route.count - 1] };
-            const double rest = cast->route.rest, leg = route_leg(cast, route_length(cast));
+            const float length = route_length(cast);
             for (int end = 0; end < 2; ++end) {
                 if (b->state == ON_ROUTE && boat_vec2_dist(ends[end], to) < 3
                     && boat_vec2_dist(b->at, ends[end]) < 3 && boat_vec2_len(b->velocity) < .1f) {
@@ -755,7 +784,7 @@ static void take_order(const Step *s, unsigned i, BoatCastOrder order)
                     && boat_vec2_dist(b->at, ends[end]) < 3) {
                     const BoatVec2 off = boat_vec2_sub(b->at, ends[end]);
                     const float heading = b->heading;
-                    begin_route(s, i, (end ? leg + rest : 0) + fmax(0, rest - 1));
+                    begin_route(s, i, route_leaves(cast, length, end) - fmin(1, cast->route.rest));
                     put(b, ON_ROUTE, boat_vec2_add(ends[end], off), heading);
                     b->off = off;
                     return;
@@ -831,11 +860,12 @@ static void take_order(const Step *s, unsigned i, BoatCastOrder order)
             take_order(s, i, (BoatCastOrder) { .errand = BOAT_CAST_LIES, .now = order.now });
             return;
         }
-        const double rest = cast->route.rest, leg = route_leg(cast, route_length(cast));
+        const float length = route_length(cast);
         // They do not all leave at once.
-        const double clock = 2 * (rest + leg) * fmod(.13 + .618034 * i, 1);
-        const BoatVec2 p
-            = route_at(cast, route_along(cast, route_length(cast), clock), route_length(cast));
+        const double clock = cast->route.hour > 0
+            ? route_timed(cast, length, c->time)
+            : route_round(cast, length) * fmod(.13 + .618034 * i, 1);
+        const BoatVec2 p = route_at(cast, route_along(cast, length, clock), length);
         if (now || (out_of_sight(s, b->at) && out_of_sight(s, p))) {
             begin_route(s, i, clock);
             return;
@@ -846,7 +876,8 @@ static void take_order(const Step *s, unsigned i, BoatCastOrder order)
                 continue;
             const BoatVec2 off = boat_vec2_sub(b->at, q);
             const float heading = b->heading;
-            begin_route(s, i, (end ? leg + rest : 0) + fmax(0, rest - 4 - 3 * (i % 5)));
+            begin_route(
+                s, i, route_leaves(cast, length, end) - fmin(4 + 3 * (i % 5), cast->route.rest));
             put(b, ON_ROUTE, boat_vec2_add(q, off), heading);
             b->off = off;
             return;
@@ -988,6 +1019,15 @@ static void sail_route(const Step *s, unsigned i)
     BoatConvoyBoat *b = &s->c->boats[i];
     const BoatCastBoat *cast = &s->cast->cast->boats[i];
     const float length = route_length(cast);
+    // Others may have held it up, but whoever has an hour to keep is on time again the next day.
+    const double leaves = route_leaves(cast, length, false);
+    if (cast->route.hour > 0 && b->clock < leaves) {
+        const double timed = route_timed(cast, length, s->c->time);
+        if (timed < leaves)
+            b->clock = timed;
+        else if (timed < route_round(cast, length) - 60) // It ought to have left.
+            b->clock = fmax(b->clock, leaves - 15);
+    }
     const float along = route_along(cast, length, b->clock);
     // SPEED is how fast its clock goes, 0 to 1, while it is on its route.
     const double next = b->clock + b->speed * DT;
@@ -1001,7 +1041,7 @@ static void sail_route(const Step *s, unsigned i)
         b->astern = true;
     }
     if (advance(s, i, route_at(cast, along, length), route_at(cast, then, length))) {
-        b->clock = fmod(next, 2 * (route_leg(cast, length) + cast->route.rest));
+        b->clock = fmod(next, route_round(cast, length));
         b->speed = fminf(1, b->speed + .5f * DT);
     } else
         b->speed = fmaxf(0, b->speed - DT);

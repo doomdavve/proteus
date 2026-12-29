@@ -554,6 +554,7 @@ static void cast_boat_wire(Wire *w, BoatCastBoat *b)
     }
     real_wire(w, &b->route.speed);
     real_wire(w, &b->route.rest);
+    real_wire(w, &b->route.hour);
 }
 
 // boat_plugin_decode_free validates what comes out.

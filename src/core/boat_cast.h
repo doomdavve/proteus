@@ -11,8 +11,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define BOAT_CAST_PEOPLE 48
-#define BOAT_CAST_THINGS 64
+#define BOAT_CAST_PEOPLE 56 // At most 64: BoatCastView has a bit for each.
+#define BOAT_CAST_THINGS 80
 #define BOAT_CAST_FLAGS 12
 #define BOAT_CAST_BOATS 16
 #define BOAT_CAST_BERTHS 4 // Of one boat.
@@ -117,6 +117,9 @@ typedef struct {
         BoatVec2 points[BOAT_CAST_ROUTE]; // It lies still at the first and the last.
         unsigned count; // 0: none.
         float speed, rest; // Metres a second, and seconds at each end.
+        // The hour of the day at which it is to come to the last point, or 0 for any. It rests
+        // at the first for as long as that takes.
+        float hour;
     } route;
 } BoatCastBoat;
 
@@ -161,13 +164,19 @@ typedef struct {
 // Who and what is there now, as bits by index. A zero view is empty.
 typedef struct {
     const BoatCast *cast; // Borrowed.
-    uint64_t people, things;
+    uint64_t people;
+    uint64_t things[(BOAT_CAST_THINGS + 63) / 64]; // See boat_cast_has.
     uint32_t flags;
     uint32_t here; // The boats whose places this world has.
     BoatCastOrder orders[BOAT_CAST_BOATS];
     const BoatCastAfloat *afloat; // One for each boat, borrowed from a BoatConvoy, or NULL.
     const char *sails; // The boat of free.boats that the player is in, borrowed, or NULL.
 } BoatCastView;
+
+static inline bool boat_cast_has(const BoatCastView *view, unsigned thing)
+{
+    return view->things[thing / 64] >> thing % 64 & 1;
+}
 
 // Counts, unique ids, finite and bounded values. WHY may be NULL, and gets static text.
 bool boat_cast_validate(const BoatCast *cast, const char **why);

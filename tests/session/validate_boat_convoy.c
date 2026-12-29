@@ -1,5 +1,6 @@
 // The boats of a cast under way in the shipped Lofoten: behind a player who wanders, stops, backs,
 // turns round and sprints, along a route, and to and from their berths. All on a virtual clock.
+#include "core/boat_clock.h"
 #include "core/boat_convoy.h"
 #include "core/boat_math.h"
 #include "scenery/boat_world_pack.h"
@@ -291,6 +292,48 @@ static int routes(void)
     return 0;
 }
 
+// With an hour to keep it comes to the far end then, whenever the world was opened, and is on time
+// again when somebody has held it up on the way.
+static int on_time(void)
+{
+    BoatCastBoat *b = &cast.boats[0];
+    const BoatCastBoat before = *b;
+    b->route.hour = 18;
+    const BoatVec2 far_end = b->route.points[b->route.count - 1];
+    const double due = (18. - BOAT_START_HOUR) / 24 * BOAT_DAY_SECONDS;
+    for (int start = 0; start < 2; ++start) {
+        begin();
+        frame_seconds = .1;
+        now = 100 + 400 * start;
+        order(BOAT_CAST_AWAY, false);
+        view.orders[0] = (BoatCastOrder) { .errand = BOAT_CAST_SAILS };
+        player.position = boat_vec2_add(b->route.points[0], (BoatVec2) { 1000, 1000 });
+        unsigned calls = 0;
+        double late = 0;
+        bool there = true, held = false;
+        for (int n = 0; n < 3 * BOAT_DAY_SECONDS / frame_seconds && calls < (start ? 1 : 3); ++n) {
+            frame();
+            const BoatCastAfloat *a = &convoy.shown[0];
+            const bool at = boat_vec2_dist(a->position, far_end) < 1;
+            if (at && !there) {
+                const double off_by = remainder(now - due, BOAT_DAY_SECONDS);
+                late = fmax(late, off_by);
+                CHECK(fabs(off_by) < 8 || (held && calls == 1));
+                ++calls;
+            }
+            there = at;
+            if (!start && calls == 1 && !held && a->speed > 2 && now > due + 600) {
+                held = true; // As if it had waited for somebody on its way out.
+                convoy.boats[0].clock -= 30;
+            }
+        }
+        CHECK(start ? calls == 1 : calls == 3 && late > 10);
+    }
+    frame_seconds = 1.0 / 60;
+    *b = before;
+    return 0;
+}
+
 // A boat that lies at one end of its route and is told to lie at the other sails there by it, and
 // lies still when it is there.
 static int calls_in(void)
@@ -419,7 +462,7 @@ static void build(void)
 }
 
 static const TestCase cases[] = { TEST_CASE(follows), TEST_CASE(steady), TEST_CASE(berths),
-    TEST_CASE(routes), TEST_CASE(calls_in), TEST_CASE(into) };
+    TEST_CASE(routes), TEST_CASE(on_time), TEST_CASE(calls_in), TEST_CASE(into) };
 
 int main(int argc, char **argv)
 {

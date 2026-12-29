@@ -2050,7 +2050,7 @@ static const char *const CAST_THING[] = { "id", "place", "x", "y", "z", "heading
 static const char *const CAST_BOAT[] = { "id", "model", "length", "beam", "engines", "name", "hull",
     "deck", "trim", "boxes", "hidden", "berths", "route", NULL };
 static const char *const CAST_BERTH[] = { "place", "x", "z", "heading", "by", NULL };
-static const char *const CAST_ROUTE[] = { "points", "speed", "rest", NULL };
+static const char *const CAST_ROUTE[] = { "points", "speed", "rest", "hour", NULL };
 static const char *const CAST_FLAG[]
     = { "place", "x", "y", "z", "tall", "size", "reach", "field", "edge", "cross", NULL };
 
@@ -2321,7 +2321,7 @@ static bool cast_berths(lua_State *L, Vm *vm, int entry, const char *path, BoatC
     return true;
 }
 
-// Optional { points = { { x, z }, ... }, speed, rest }.
+// Optional { points = { { x, z }, ... }, speed, rest, hour }.
 static bool cast_route(lua_State *L, Vm *vm, int entry, const char *path, BoatCastBoat *b)
 {
     char at[64], list[64], one[64];
@@ -2338,6 +2338,7 @@ static bool cast_route(lua_State *L, Vm *vm, int entry, const char *path, BoatCa
     if (!only(L, vm, route, at, CAST_ROUTE)
         || !optional_positive(L, vm, route, at, "speed", &b->route.speed)
         || !optional_positive(L, vm, route, at, "rest", &b->route.rest)
+        || !optional_positive(L, vm, route, at, "hour", &b->route.hour)
         || !cast_list(L, vm, route, at, "points", BOAT_CAST_ROUTE, list, &b->route.count))
         return false;
     if (b->route.count < 2)

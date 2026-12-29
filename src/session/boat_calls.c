@@ -186,7 +186,7 @@ static void show_cast(BoatCalls *calls)
     const BoatPluginObjective *o = &calls->objective;
     const BoatCast *cast = calls->cast.cast;
     calls->cast.people = 0;
-    calls->cast.things = 0;
+    memset(calls->cast.things, 0, sizeof(calls->cast.things));
     for (unsigned i = 0; i < cast->person_count; ++i) {
         const BoatCastPerson *p = &cast->people[i];
         if ((p->aboard[0] ? afloat(calls, p->aboard) : calls->homes[i] >= 0)
@@ -198,7 +198,7 @@ static void show_cast(BoatCalls *calls)
         if ((!t->hidden || brought_out(o, t->id))
             && (t->aboard[0] ? afloat(calls, t->aboard)
                              : home_at(calls, t->place, t->spot.x, t->spot.z) >= 0))
-            calls->cast.things |= UINT64_C(1) << i;
+            calls->cast.things[i / 64] |= UINT64_C(1) << i % 64;
     }
     send_boats(calls);
 }

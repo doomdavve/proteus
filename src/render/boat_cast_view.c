@@ -141,7 +141,7 @@ int boat_cast_clearings(const BoatCastView *view, WaterfrontClearing out[WATERFR
     for (unsigned i = 0; view->cast && i < view->cast->thing_count; ++i) {
         const BoatCastThing *t = &view->cast->things[i];
         const BoatVec3 base = t->clears.base, size = t->clears.size;
-        if (!(view->things >> i & 1) || !(size.x > 0))
+        if (!boat_cast_has(view, i) || !(size.x > 0))
             continue;
         out[count++] = (WaterfrontClearing) { .origin = at(&t->spot),
             .heading = turned(&t->spot),
@@ -191,7 +191,7 @@ static void aboard(const BoatCastView *view, const char *id, Transform3D hull, d
             person(cast, &p, time + i * 1.7, player, velocity, frame);
         }
     for (unsigned i = 0; i < cast->thing_count; ++i)
-        if (view->things >> i & 1 && !strcmp(cast->things[i].aboard, id)) {
+        if (boat_cast_has(view, i) && !strcmp(cast->things[i].aboard, id)) {
             BoatCastSpot spot = cast->things[i].spot;
             spot.z = -spot.z;
             boxes(cast, cast->things[i].boxes, at(&spot), turned(&spot), frame);
@@ -292,7 +292,7 @@ void boat_cast_evaluate(const BoatCastView *view, BoatWater water, double time, 
     }
     for (unsigned i = 0; i < cast->thing_count; ++i) {
         const BoatCastThing *t = &cast->things[i];
-        if (view->things >> i & 1 && !t->aboard[0] && !far_off(at(&t->spot), player, 600))
+        if (boat_cast_has(view, i) && !t->aboard[0] && !far_off(at(&t->spot), player, 600))
             boxes(cast, t->boxes, at(&t->spot), turned(&t->spot), frame);
     }
     if (view->sails) {
