@@ -29,7 +29,7 @@ show and how big it is, the layout decides, and only then is anything drawn. A n
 | Instruments, with the radio's strip on them | Bottom, middle; the strip's row is kept free while it is silent | Always |
 | Talk | Top, middle | While ashore. Only the instruments stay with it |
 | Mirror | Top, middle | Deathmatch, `V` |
-| Notice, one line at a time: capsized, paused, a place reached, airborne | Left, second row | When there is one. It may lie over the chart, so nothing moves for it |
+| Notice, one line at a time: capsized, paused or a place reached | Left, second row | When there is one. It may lie over the chart, so nothing moves for it |
 | Map, small or large | Top right | `N` |
 | Sign, **E GO ASHORE** | Bottom left | When somebody is there |
 | Menu hint | Top left | When the menu is closed |

@@ -1949,9 +1949,7 @@ static const char *hud_notice(WakePlay *play, const WakeControls *controls, Wake
         snprintf(text, size, "%s / %s", options->location->title, place);
         return text;
     }
-    return view->boat.motion_state == BOAT_AIRBORNE ? "AIRBORNE"
-        : view->boat.motion_state == BOAT_LANDING   ? "LANDING"
-                                                    : NULL;
+    return NULL;
 }
 
 static bool render_hud(

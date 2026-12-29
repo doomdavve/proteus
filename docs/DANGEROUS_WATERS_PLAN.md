@@ -4,7 +4,7 @@
 **Open** — Wave feel, hull dimensions, progression timing and how the player opts in.
 **Done when** — Sailing rewards reading the sea, rescue protects every favour, and the player can
 take a battered dinghy through to the night gathering in a fleet they helped equip.
-**Next** — Review wave feel together, starting with C at 0.75 scale. Choose the sea before DW2.
+**Next** — Test broadside turns and recovery before choosing the baseline for DW2.
 
 ## What makes a good crossing
 
@@ -74,7 +74,13 @@ steeply upwards. Its rain, darker lighting and local falloff also differ from B 
 The `wake_launch_options` test covers parsing, isolation, swell height and shader inputs.
 Inspected CPU stills of both hulls, GPU stills of PLAN B at launch and 10 s in all three seas,
 and the revised longer camera arm for PLAN B at 12 s on CPU and GPU (A). The muted GPU
-C dinghy demo ran for 360 frames. No player review yet.
+C dinghy demo ran for 360 frames.
+
+The player liked the feel of the waves and found them unthreatening so far. The trial and
+scale were unspecified. Keep the current tuning for comparison. The shared HUD now leaves
+airtime and landing feedback to the boat motion and effects. Capsize warnings remain.
+On macOS Debug, all 726 full-preset tests passed. A muted 480-frame GPU demo of trial A
+recorded 1.88 s airborne and one landing. The captured HUD showed neither motion label.
 
 No straight run capsized. A turning test and hands-on judgement of visibility, recovery and
 camera comfort remain open. The trials use the chase camera and existing hull meshes.
@@ -138,7 +144,7 @@ with [The second party](LOFOTEN_STORY.md) and its owner before integration.
 
 | Step | Deliver and check |
 | --- | --- |
-| DW1 | Three seas implemented. Review motion together and select a baseline. |
+| DW1 | First drive reviewed. Test turns and select a baseline. |
 | DW2 | Build the dinghy, fishing boat and PLAN B with crew. Check transfers, camera and loaded handling. |
 | DW3 | Add damage, flooding, capsize and rescue together. Replay each failure and reload around it. |
 | DW4 | Add shelter, evolving conditions, forecasts, night and story windows. Replay a wind shift and a morning departure. |
