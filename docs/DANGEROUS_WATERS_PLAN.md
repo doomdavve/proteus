@@ -1,10 +1,10 @@
 # Dangerous waters in HALVFEM
 
-**State** — Design draft, 2026-12-29. No gameplay changes yet.
+**State** — DW1 [wave trials](COMMAND_LINE.md#halvfem-wave-trials) playable in the local build.
 **Open** — Wave feel, hull dimensions, progression timing and how the player opts in.
 **Done when** — Sailing rewards reading the sea, rescue protects every favour, and the player can
 take a battered dinghy through to the night gathering in a fleet they helped equip.
-**Next** — DW1, compare three seas on one crossing before setting damage thresholds.
+**Next** — Review wave feel together, starting with C at 0.75 scale. Choose the sea before DW2.
 
 ## What makes a good crossing
 
@@ -48,6 +48,40 @@ For the stationary patch, ignoring phase bends, the leading component has wave n
 sqrt(0.27² + 0.32²) rad/m and angular speed 3.2 rad/s. Dividing 2π by each gives 15 m and
 1.96 s. Heading straight into it at 24 knots gives about 0.75 s between crests, versus
 about 1.9 s in trial B. These are estimates from source, pending actual drives.
+
+### DW1 trials · 2026-12-29
+
+On macOS Debug, the muted CPU screenshot drive ran 36 twelve-second crossings from
+`5170,-1850`. Both temporary hulls drove into, across and with each sea at 40% and full
+throttle. The figures below use full throttle. Distance is straight-line displacement from
+launch. Roll comes from the beam run, other columns from the head-on run.
+
+| Trial | Hull | Distance | Crest interval | Airborne | Peak roll on beam |
+| --- | --- | ---: | ---: | ---: | ---: |
+| A | Dinghy | 11 m | 1.77 s | 4.60 s | 26.7° |
+| B | Dinghy | 49 m | 3.18 s | 0.00 s | 11.2° |
+| C | Dinghy | 51 m | 2.44 s | 1.82 s | 19.7° |
+| A | PLAN B | 38 m | 1.38 s | 4.31 s | 27.6° |
+| B | PLAN B | 127 m | 2.04 s | 2.27 s | 11.8° |
+| C | PLAN B | 105 m | 1.58 s | 3.27 s | 17.0° |
+
+Another 24 runs repeated C at 0.75 and 1.25 scale. In the full-throttle head sea the
+dinghy spent 0.54 and 2.61 seconds airborne respectively. Its largest pre-landing descent
+speed rose from 5.04 to 10.37 m/s. Try 0.75 first for ordinary exposed water. The regular
+swell in B helps separate timing from chop. A can stall a small boat and pitch PLAN B
+steeply upwards. Its rain, darker lighting and local falloff also differ from B and C.
+
+The `wake_launch_options` test covers parsing, isolation, swell height and shader inputs.
+Inspected CPU stills of both hulls, GPU stills of PLAN B at launch and 10 s in all three seas,
+and the revised longer camera arm for PLAN B at 12 s on CPU and GPU (A). The muted GPU
+C dinghy demo ran for 360 frames. No player review yet.
+
+No straight run capsized. A turning test and hands-on judgement of visibility, recovery and
+camera comfort remain open. The trials use the chase camera and existing hull meshes.
+A helm view, bespoke boats and a geographically sheltered detour are outside this first
+comparison. B and C use the shared ambient waves everywhere until exposure work in DW4.
+Crest intervals include peaks from chop. The 12-second samples cover only the opening of
+the crossing and are too short to judge a full following-sea cycle near wave speed.
 
 ## Boats and crew
 
@@ -98,13 +132,13 @@ route to each reward with the equipment already available. No purchases or repai
 
 ## Delivery order
 
-Each step is pending. Keep generic physics in core, journey and rescue state in the session,
+Keep generic physics in core, journey and rescue state in the session,
 and story choices with the package. Coordinate save changes, unlocks and authored evenings
 with [The second party](LOFOTEN_STORY.md) and its owner before integration.
 
 | Step | Deliver and check |
 | --- | --- |
-| DW1 | Compare the three seas above. Review motion together and select a baseline. |
+| DW1 | Three seas implemented. Review motion together and select a baseline. |
 | DW2 | Build the dinghy, fishing boat and PLAN B with crew. Check transfers, camera and loaded handling. |
 | DW3 | Add damage, flooding, capsize and rescue together. Replay each failure and reload around it. |
 | DW4 | Add shelter, evolving conditions, forecasts, night and story windows. Replay a wind shift and a morning departure. |

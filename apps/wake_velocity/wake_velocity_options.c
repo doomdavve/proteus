@@ -83,6 +83,11 @@ static void usage(void)
         stdout, "--location basin|outer|archipelago", "Water map (archipelago is solo-only)");
     cli_usage_line(stdout, "--world ID", "A world of the registry (solo free boating only)");
     cli_usage_line(stdout, "--world made/NAME", "A world you have made, e.g. made/stor-vik");
+    cli_usage_line(
+        stdout, "--wave-trial A|B|C", "With --world lofoten, compare storm, swell and wave sets");
+    cli_usage_line(stdout, "--trial-boat dinghy|plan-b", "Handling profile (default dinghy)");
+    cli_usage_line(stdout, "--trial-scale N", "Wave amplitude multiplier (0.25..2, default 1)");
+    cli_usage_line(stdout, "--trial-throttle N", "Scripted trial throttle (0..1, default 1)");
     cli_usage_line(stdout, "--harbour-trace SECONDS",
         "With --world lofoten, replay 0..86400 seconds as JSONL without a window");
     cli_usage_line(stdout, "--harbour-inspect",
@@ -589,6 +594,25 @@ static void resolve_camera(WakeLaunchOptions *o)
 
 static WakeLaunchResult validate_launch(WakeLaunchOptions *o, int argc)
 {
+    if (o->trial.sea || o->trial.boat_set || o->trial.scale || o->trial.throttle >= 0) {
+        if (!o->trial.sea || !o->world_id || strcmp(o->world_id, "lofoten") || o->harbour.trace
+            || o->harbour.inspect || o->skin_set || o->ashore || o->waves || o->current
+            || o->crossing_wake
+            || (o->trial.throttle >= 0 && (o->demo_idle || (!o->demo && !o->screenshot)))) {
+            fprintf(stderr,
+                "Use --world lofoten --wave-trial A|B|C alone with its trial settings. "
+                "--trial-throttle requires a non-idle demo or screenshot.\n");
+            return WAKE_LAUNCH_ERROR;
+        }
+        if (!o->trial.scale)
+            o->trial.scale = 1;
+        if (o->trial.throttle < 0)
+            o->trial.throttle = 1;
+        if (!o->start_set) {
+            o->start_set = true;
+            o->start = (BoatVec3) { 5170, -1850, -140 };
+        }
+    }
     if ((o->harbour.options || o->harbour.inspect)
         && (!o->world_id || strcmp(o->world_id, "lofoten")
             || (!o->harbour.trace && !o->harbour.inspect))) {
@@ -621,6 +645,7 @@ static WakeLaunchResult validate_launch(WakeLaunchOptions *o, int argc)
 static void launch_defaults(WakeLaunchOptions *o)
 {
     *o = (WakeLaunchOptions) {
+        .trial.throttle = -1,
         .harbour = { .config = saltvik_defaults() },
         .skin = BOAT_SKIN_SWEDEN,
         .soundtrack = BOAT_MUSIC_AUTO,
@@ -867,6 +892,18 @@ static bool parse_session_value(WakeLaunchOptions *o, const char *name, const ch
         if (!boat_skin_parse(value, &o->skin))
             return false;
         o->skin_set = true;
+    } else if (!strcmp(name, "--wave-trial")) {
+        if (!value[0] || value[1] || !strchr("ABC", value[0]))
+            return false;
+        o->trial.sea = value[0];
+    } else if (!strcmp(name, "--trial-boat")) {
+        o->trial.plan_b = !strcmp(value, "plan-b");
+        o->trial.boat_set = true;
+        return o->trial.plan_b || !strcmp(value, "dinghy");
+    } else if (!strcmp(name, "--trial-scale")) {
+        return parse_float(value, .25f, 2, &o->trial.scale);
+    } else if (!strcmp(name, "--trial-throttle")) {
+        return parse_float(value, 0, 1, &o->trial.throttle);
     } else if (!strcmp(name, "--start")) {
         return parse_start(o, value);
     } else if (!strcmp(name, "--wake-life-ticks")) {

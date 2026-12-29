@@ -152,6 +152,38 @@ stops the launch. Omit the patch on the original pack to see the old skyline.
 ./build/wake_velocity --no-audio --world-pack build/lofoten-base/world.pack --terrain-patch build/ng8.terrain --demo --frames 120
 ```
 
+### HALVFEM wave trials
+
+Use `--world lofoten --wave-trial A|B|C` to drive toward Badehus in a temporary dinghy.
+The trial runs the usual solo physics with village calls and chart persistence disabled.
+Hold Backspace for one second to restart the comparison. Omit the trial switches to play
+normally. Other worlds, skins, shore visits, harbour inspection and separate water settings
+cannot be combined with a trial.
+
+- **A** puts the fully developed Långedrag storm at the launch point. Its 700 m patch
+  includes rain and a dark sky. **B** gives the whole world a single 40 m swell with a
+  five-second period. **C** adds a second swell and short chop, making groups of larger crests.
+- `--trial-boat dinghy|plan-b` switches between a 3.2 m skiff and a 9.4 m workboat. The
+  camera moves back for the longer boat. The usual camera overrides still apply.
+- `--trial-scale 0.75` multiplies all component heights without changing timing (0.25–2,
+  default 1). The default start is `5170,-1850,-140` into the waves. Use
+  `--start 5170,-1850,-50` for waves on the beam or `--start 5170,-1850,40` to follow them.
+- `--demo` and `--screenshot` drive straight at full throttle. Use `--trial-throttle 0.4`
+  for a slower drive (0–1) or `--demo-idle` for a neutral helm. The script does not
+  steer around land.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --wave-trial C --demo --frames 360
+./build/wake_velocity --no-audio --world lofoten --wave-trial A --trial-boat plan-b --renderer cpu --screenshot build/final-A.png --time 12
+```
+
+At reset or exit, the `wave_trial=` line on stderr gives the final position and speed,
+peak absolute roll, total airborne time, landings and maximum downward speed just before
+contact. The mean crest interval counts local peaks above 0.25 m at the moving boat, excluding
+its wake. Chop can add peaks. Zero means fewer than two peaks. Recovery is the longest
+completed time from landing to waterborne within 10° of level roll. `recovering=1` marks
+an unfinished recovery and `capsized=1` an overturned boat.
+
 ### Saltvik replay and inspection
 
 For a native [Saltvik replay](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds), use `--world lofoten` with

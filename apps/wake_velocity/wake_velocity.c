@@ -65,6 +65,7 @@
 #include "wake_velocity/wake_velocity_work.h"
 #include "wake_velocity/wake_velocity_worlds.h"
 #include "wake_velocity/wake_village_boat.h"
+#include "wake_velocity/wake_wave_trial.h"
 #ifdef PROTEUS_BOAT_NET
 #include "room/boat_server.h"
 #include "wake_velocity/wake_velocity_host.h"
@@ -172,11 +173,13 @@ static bool scenery_ready(const BoatWorldDefinition *location)
     return !location->mapped || boat_scenery_of(location->map);
 }
 
-static BoatWater session_water(
-    const BoatWorldDefinition *location, bool waves, bool current, bool crossing, bool player)
+static BoatWater session_water(const WakeLaunchOptions *options)
 {
-    BoatWater water = boat_world_test_water(location, waves, current, crossing);
-    water.player_wake_enabled = player;
+    if (options->trial.sea)
+        return wake_wave_water(options->trial);
+    BoatWater water = boat_world_test_water(
+        options->location, options->waves, options->current, options->crossing_wake);
+    water.player_wake_enabled = options->player_wake;
     return water; // A solo session's voyage adds its exposure; rooms keep calm water.
 }
 
@@ -726,6 +729,7 @@ typedef struct {
     BoatCalls *calls; // Going ashore in a generated world.
     BoatCallsSave *calls_save;
     WakeVillageBoat *village_boat;
+    WakeWaveLog wave_log;
     bool plugin_active, networked;
 #ifdef PROTEUS_BOAT_NET
     WakeRoom *net;
@@ -757,11 +761,8 @@ static bool local_eligible(const WakePlay *play)
 #endif
 
 // Change to the boat a village lets the player have, or back, and step the camera with it.
-static void follow_village_boat(WakePlay *play)
+static void adjust_boat_camera(WakePlay *play, BoatVec2 before)
 {
-    const BoatVec2 before = wake_village_boat_camera(play->village_boat);
-    if (!wake_village_boat_update(play->village_boat, play->calls, play->session))
-        return;
     const BoatVec2 step = boat_vec2_sub(wake_village_boat_camera(play->village_boat), before);
     WakeLaunchOptions *options = play->options;
     options->camera_default.distance += step.x;
@@ -772,6 +773,14 @@ static void follow_village_boat(WakePlay *play)
     if (!options->camera_height_set)
         options->camera_settings.height
             = fmaxf(4, fminf(36, options->camera_settings.height + step.y));
+}
+
+static void follow_village_boat(WakePlay *play)
+{
+    const BoatVec2 before = wake_village_boat_camera(play->village_boat);
+    if (!wake_village_boat_update(play->village_boat, play->calls, play->session))
+        return;
+    adjust_boat_camera(play, before);
 }
 
 typedef struct {
@@ -1278,9 +1287,11 @@ static bool restart_session(WakePlay *play, WakeControls *controls, WakeFrame *f
     WakeLocal *local = play->local;
 #endif
     frame->thrust_target = 0;
-    boat_session_restart(session,
-        session_water(options->location, options->waves, options->current, options->crossing_wake,
-            options->player_wake));
+    if (options->trial.sea)
+        wake_wave_report(&play->wave_log, session, options->trial);
+    boat_session_restart(session, session_water(options));
+    if (options->trial.sea)
+        wake_wave_begin(&play->wave_log, play->local, options, session);
     if (options->course && frame->plugin_restart) {
         // An applied course edit is another course: its runs and bests are its own.
         boat_replay_destroy(&session->runs.last);
@@ -2483,9 +2494,7 @@ static bool init_session(WakePlay *play)
     BoatSession *session = play->session;
     const BoatWorldResources *resources
         = options->pack_world ? &wake_world()->resources : &play->worlds[options->location->id];
-    boat_session_init(session, resources,
-        session_water(options->location, options->waves, options->current, options->crossing_wake,
-            options->player_wake));
+    boat_session_init(session, resources, session_water(options));
     session->runs.ghost_visible = true;
     session->runs.export_path = options->export_path;
     wake_console_init(play->console);
@@ -2528,6 +2537,10 @@ static void world_file(
 {
     char data[1024] = "";
     const bool plain = !options->demo && !options->demo_idle && !options->frame_limit;
+    if (options->trial.sea) {
+        path[0] = 0;
+        return;
+    }
     if (options->data_dir)
         snprintf(data, sizeof(data), "%s", options->data_dir);
     else if (!plain || !boat_file_data_directory(data, sizeof(data)))
@@ -2551,7 +2564,8 @@ static void open_calls(WakePlay *play)
     *play->calls = (BoatCalls) { .near = -1, .at = -1 };
     *play->calls_save = (BoatCallsSave) { 0 };
     const BoatPluginCatalogEntry *entry = boat_plugin_catalog_find("proteus.village-favours");
-    if (!world || !entry || touch_screen || play->networked || play->options->demo)
+    if (!world || !entry || touch_screen || play->networked || play->options->demo
+        || play->options->trial.sea)
         return;
     BoatPluginDiagnostic d = { 0 };
     if (!decoded)
@@ -2643,7 +2657,10 @@ static bool configure_play(WakePlay *play)
     else if (!options->connect_to && options->skin == BOAT_SKIN_GRODAN)
         session->handling = &boat_handling_grodan;
     *play->village_boat = (WakeVillageBoat) { 0 };
-    if (play->calls->revision) {
+    if (options->trial.sea) {
+        wake_wave_boat(play->village_boat, session, options->trial.plan_b);
+        adjust_boat_camera(play, (BoatVec2) { 0 });
+    } else if (play->calls->revision) {
         wake_village_boat_open(play->village_boat, session);
         follow_village_boat(play); // The one they had the last time.
     }
@@ -2703,8 +2720,7 @@ static bool prepare_runs(WakePlay *play)
             return false;
         }
         options->waves = session->runs.last.waves;
-        session->world.water = session_water(options->location, options->waves, options->current,
-            options->crossing_wake, options->player_wake);
+        session->world.water = session_water(options);
     }
     if (options->course) {
         select_course_best(session, options->data_dir, options->waves);
@@ -2740,6 +2756,10 @@ static bool configure_local(WakePlay *play)
     uint64_t clock_tick = (uint64_t)llround(options->clock_seconds * BOAT_TICK_HZ);
     play->local->start_tick = clock_tick;
     play->local->script = options->demo_idle ? &idle_script : NULL;
+    play->local->traced = NULL;
+    play->local->traced_context = NULL;
+    if (options->trial.sea)
+        wake_wave_begin(&play->wave_log, play->local, options, session);
     // L1b: the plugin's objective and commits run on the local authority while it is active.
     static LocalAuthority local_authority;
     local_authority = (LocalAuthority) { play->local, play->objects };
@@ -3342,6 +3362,8 @@ static int run_session(int argc, char **argv)
         result = 1;
 
 cleanup:
+    if (options.trial.sea && play.wave_log.ticks)
+        wake_wave_report(&play.wave_log, &session, options.trial);
     if (!stop_simulation(&play, &profile))
         result = 1;
     close_audio(&audio);

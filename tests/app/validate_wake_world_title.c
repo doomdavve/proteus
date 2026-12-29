@@ -116,6 +116,42 @@ static int launch_options(void)
     char *missing[] = { "game", "--camera-height", "--help" };
     CHECK(wake_launch_parse(&options, 3, missing) == WAKE_LAUNCH_ERROR);
 
+    char *trial[] = { "game", "--world", "lofoten", "--wave-trial", "A" };
+    CHECK(wake_launch_parse(&options, 5, trial) == WAKE_LAUNCH_SESSION);
+    CHECK(options.trial.throttle == 1 && !options.trial.plan_b && options.start_set);
+    BoatWater water = session_water(&options);
+    CHECK(water.storm.height == 1.6f && water.storm.centre.x == options.start.x
+        && water.storm.centre.y == options.start.y);
+    char *swell[] = { "game", "--trial-boat", "plan-b", "--wave-trial", "B", "--world", "lofoten",
+        "--start", "5170,-1850,-50", "--trial-throttle", "0.4", "--demo", "--trial-scale", "1.5" };
+    CHECK(wake_launch_parse(&options, 14, swell) == WAKE_LAUNCH_SESSION);
+    CHECK(options.trial.plan_b && options.trial.throttle == .4f && options.start.z == -50);
+    water = session_water(&options);
+    CHECK(!water.storm.height && !water.crossing[0].amplitude && water.wavelength == 40);
+    // Check the scaled crest and waterline a quarter period later.
+    const BoatVec2 crest = boat_vec2_scale(water.direction, 10);
+    CHECK(fabsf(boat_water_query(water, crest, 0).height - 1.92f) < .001f);
+    CHECK(fabsf(boat_water_query(water, crest, 1.25).height) < .001f);
+    trial[4] = "C";
+    CHECK(wake_launch_parse(&options, 5, trial) == WAKE_LAUNCH_SESSION);
+    water = session_water(&options);
+    CHECK(water.crossing[0].amplitude && water.crossing[1].amplitude);
+    float terms[12];
+    boat_water_wave_uniforms(water, 3.25, terms);
+    float height = 0;
+    for (int i = 0; i < 12; i += 4)
+        height += terms[i + 2] * sinf(-crest.x * terms[i] + crest.y * terms[i + 1] - terms[i + 3]);
+    CHECK(fabsf(boat_water_query(water, crest, 3.25).height - height) < .001f);
+    trial[2] = "made/other";
+    CHECK(wake_launch_parse(&options, 5, trial) == WAKE_LAUNCH_ERROR);
+    trial[2] = "lofoten";
+    trial[3] = "--trial-boat";
+    trial[4] = "dinghy";
+    CHECK(wake_launch_parse(&options, 5, trial) == WAKE_LAUNCH_ERROR);
+    CHECK(wake_launch_parse(&options, 3, trial) == WAKE_LAUNCH_SESSION);
+    CHECK(
+        !options.trial.sea && !options.start_set && !boat_water_displaced(session_water(&options)));
+
     char *trace[] = { "game", "--world", "lofoten", "--harbour-trace", "10" };
     CHECK(wake_launch_parse(&options, 5, trace) == WAKE_LAUNCH_TRACE);
     CHECK(options.world_id == trace[2] && !options.clock_set && !options.catalog);

@@ -11,7 +11,15 @@
 #include "wake_velocity/wake_velocity_host.h"
 #endif
 
+// DW1 is a private drive. Water and hull use the same local authority as ordinary boating.
 typedef struct {
+    char sea; // Zero disables the trial.
+    bool plan_b, boat_set;
+    float scale, throttle;
+} WakeWaveTrial;
+
+typedef struct {
+    WakeWaveTrial trial;
     WakeHarbour harbour;
     const char *screenshot;
     unsigned int skin;
