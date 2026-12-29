@@ -1,0 +1,119 @@
+# Dangerous waters in HALVFEM
+
+**State** — Design draft, 2026-12-29. No gameplay changes yet.
+**Open** — Wave feel, hull dimensions, progression timing and how the player opts in.
+**Done when** — Sailing rewards reading the sea, rescue protects every favour, and the player can
+take a battered dinghy through to the night gathering in a fleet they helped equip.
+**Next** — DW1, compare three seas on one crossing before setting damage thresholds.
+
+## What makes a good crossing
+
+The player leaves in daylight with a sandwich. A headland offers a choice. Follow the shore
+home or cut across the sound before dark. Out in the sound, a line of white water gives them
+time to lift off and turn the bow. They land hard, ship water and spot two yellow coats in a
+fast boat. They can still duck behind the next island. The last stretch to the quay is quiet.
+
+Keep the existing arcade controls. Give the player short bursts of concentration separated by
+time to enjoy the scenery. After a wreck they should be able to say what they would try next.
+
+## One experiment before building the campaign
+
+Use the same exposed leg, sheltered detour, camera and departure time for three repeatable runs.
+Start with temporary handling profiles spanning the proposed dinghy and PLAN B. Drive each
+into, across and with the waves at low speed and full throttle. Keep the existing harbour intact.
+
+| Trial | Dominant wavelength | Period at rest | Purpose |
+| --- | ---: | ---: | --- |
+| A · Långedrag reference | 15 m | 2 s | Establish the current response |
+| B · Longer swell | 40 m | 5 s | Hold the main amplitude constant and isolate spacing and timing |
+| C · Wave sets | 40 m | 5 s | Add small chop and occasional groups of two or three larger crests with lulls |
+
+Then vary amplitude alone in the best candidate. Judge from the helm and chase camera. A steep
+crest should be visible before the player commits. A careful approach should get through where
+a fast broadside turn can overturn the same hull. A following sea should invite a thrilling run.
+Watch for a hull stuck to the surface, repeated bouncing, unreadable troughs and camera nausea.
+Record encounter intervals, roll, airtime, landing speed and recovery alongside player impressions.
+Check the visible crest against hull contact on CPU and GPU. Keep fine visual ripples harmless.
+
+### Reference checked 2026-12-29
+
+The [Långedrag voyage](../plugins/langedrag/main.lua) uses a stationary 700 m radius patch
+with a 60 s build. The [harbour race](../plugins/harbor-race/main.lua) moves a 140 m patch.
+Both set height to 1.6. In [the physical surface](../src/core/boat_water.c) and
+[the water vertex shader](../assets/shaders/sdl/water.vert.hlsl) that scales four components.
+At full strength in the centre the strongest sine has amplitude 1.28 m. Total crest-to-trough
+height varies with the other components, harmonics and position.
+
+For the stationary patch, ignoring phase bends, the leading component has wave number
+sqrt(0.27² + 0.32²) rad/m and angular speed 3.2 rad/s. Dividing 2π by each gives 15 m and
+1.96 s. Heading straight into it at 24 knots gives about 0.75 s between crests, versus
+about 1.9 s in trial B. These are estimates from source, pending actual drives.
+
+## Boats and crew
+
+Build custom story boats. Leave the old competitive speedboat available to its existing modes.
+The first two hulls and their speeds are proposals to try on the real map.
+
+| Boat | What it feels like | What it opens up |
+| --- | --- | --- |
+| Patched 3.2 m open dinghy, old 9-knot outboard | Low seat, lively roll, quick turns, bucket and oars | Short sheltered errands and shallow shortcuts |
+| 5.5 m wooden fishing boat, 16 knots | Higher bow, steady diesel, canvas hood | Longer island hops and room for provisions |
+| PLAN B, 9.4 m workboat, about 24 knots | Heavy, slower to turn, high sides and a wheelhouse | Heavy cargo and exposed passages |
+
+Keep each boat worth revisiting. Time the first sandwich run at dinghy speed before committing
+to distances. The [citizen ladder](CITIZEN_LADDER_PLAN.md) currently awards PLAN B after five
+favours. Preserve that entitlement in existing saves. Try the fishing boat as an early loan if
+there is too little space for two permanent rewards. A fast vintage cruiser can wait.
+
+Give the skipper a yellow raincoat and Pip a physical place aboard every hull. Pip has no arms.
+The skipper lifts Pip from the dinghy bench to a bracket beside the wheel when changing boats.
+Keep Pip visible during spray, turns and rescue. One companion, one memory across boats and saves.
+
+Earn equipment through favours. Let the player see each change and try it on familiar water.
+A patched hull tolerates harder landings, a hood deflects spray, an automatic pump buys time,
+and a lamp reveals rocks at night. A weather receiver gives earlier warning. Keep an accessible
+route to each reward with the equipment already available. No purchases or repair grind.
+
+## Conditions and consequences
+
+- Let wind and weather evolve on the world clock. Islands shelter their lee, open reaches
+  build seas, and quays remain safe. Forecast locally through Pip, radio and the chart.
+- Let the story request a window of better or worse weather before a leg. Ease into it,
+  announce it before departure and blend back afterwards. Never spring a storm on pickup.
+  Allow waiting ashore, a detour or a later retry. Save the forecast and active window.
+- Day is generally safer. At night rocks are harder to see and rogues range farther.
+  Leave room for calm moonlit crossings and daytime squalls. Keep warnings legible under
+  fixed lighting. Offer a morning departure without a real-time wait.
+- Hard impacts open leaks. Waves can come aboard over the side. Water lowers the boat,
+  dulls steering and makes the next roll dangerous. Show the list and hear the engine falter.
+  Give the player a chance to find shelter. Gentle docking stays harmless.
+- A sound boat can capsize. Try the existing inversion logic first. A leaking boat can sink
+  upright. Either way rescue returns crew, serviceable boat and current delivery to the last
+  safe quay. Reattempt only the leg. Preserve every discovery, choice, upgrade and friendship.
+  Handle rescue before the first landing and reloading during a wreck without duplicating cargo.
+- Try one pair of self-appointed Toll Collectors in yellow waterproofs. They hail, bluff,
+  overtake and cut across the bow. Their wake obeys the same rules as other dangerous waves.
+  Telegraph it, leave an escape into shallows and break pursuit before the harbour. No guns,
+  stolen story items or ambushes on the first errand. Keep them offshore and outside the cast.
+
+## Delivery order
+
+Each step is pending. Keep generic physics in core, journey and rescue state in the session,
+and story choices with the package. Coordinate save changes, unlocks and authored evenings
+with [The second party](LOFOTEN_STORY.md) and its owner before integration.
+
+| Step | Deliver and check |
+| --- | --- |
+| DW1 | Compare the three seas above. Review motion together and select a baseline. |
+| DW2 | Build the dinghy, fishing boat and PLAN B with crew. Check transfers, camera and loaded handling. |
+| DW3 | Add damage, flooding, capsize and rescue together. Replay each failure and reload around it. |
+| DW4 | Add shelter, evolving conditions, forecasts, night and story windows. Replay a wind shift and a morning departure. |
+| DW5 | Connect favour rewards and boats. Check existing saves, short first trips and every required destination. |
+| DW6 | Try one pursuit with a physical wake. Demonstrate escape in the least capable eligible hull. |
+| DW7 | Play the arc through the seven letters in any order. Give the final convoy a safe approach into a calm, lit Gjestehavn. Protect followers and allow retries. |
+| DW8 | Verify opt-in isolation, run full qualification, document controls and behaviour in [Playing](PLAYING.md), resolve leftovers and close. |
+
+Proposed scope is story sailing in the shipped HALVFEM world. Offer peaceful exploration
+alongside it. Defer the wider [open loops](README.md#open-loops) including the general wake
+redesign and offshore fishing. Leave generated worlds, multiplayer, existing races and
+Gothenburg weather unchanged. No story chapter changes belong to this draft.
