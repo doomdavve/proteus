@@ -167,7 +167,7 @@ It also selects `saltvik` for fishing decisions and `terrain_field` for native t
 source/library boundaries and one basin plus one mapped CPU asset-loading capture.
 `boat_route_search` runs the native route planner on a made-up map on every native platform.
 Only quick cases from the selected validator families are promoted. The guard rejects fewer
-than 50 or more than 150 checks, missing essential checks, and disabled/GPU/exhaustive cases.
+than 50 or more than 200 checks, missing essential checks, and disabled/GPU/exhaustive cases.
 Its own test covers those failure paths. The local preset's ten-second timeout is CTest's
 fallback; the hosted one-minute test-step cap is the total test budget.
 

@@ -13,10 +13,10 @@ def lane(count=50):
 class Budget(unittest.TestCase):
     def test_supported_lane(self):
         check(lane())
-        check(lane(150))
+        check(lane(200))
 
     def test_count_limits(self):
-        for count in (49, 151):
+        for count in (49, 201):
             with self.subTest(count=count), self.assertRaises(ValueError):
                 check(lane(count))
 
