@@ -9,9 +9,10 @@
 --   herring     Tore has told of the paper in the herring
 --   letter      Ragna has opened it
 --   postman     the man with the rod has seen the letter, and has put down the rod
--- From there on it is modules/known.lua that tells it, and every question here is passed on.
+-- From there on it is modules/known.lua that tells it, and once everybody is ready modules/party.lua;
+-- every question here is passed on.
 -- s.tale = { SEEN, ASKED = by village; HOLE: they have looked at the back of the letter }.
-local words, known = require("chapters"), require("known")
+local words, known, party = require("chapters"), require("known"), require("party")
 local HOST, TORE, RAGNA, ROD = "GJESTEHAVN", "SALTVIKA", "FISKEVÆR", "SILDVIK"
 local SEVEN = { TORE, "HAVNHOLMEN", "KIRKEVIK", "NORDVÅG", "GRYTHOLMEN", "SKJÆRVIK", RAGNA }
 
@@ -23,6 +24,11 @@ function tale.possible(places)
     if p.people > 0 and (words.looks[p.name] or p.name == HOST or p.name == ROD) then n = n + 1 end
   end
   return n == #SEVEN + 2
+end
+
+-- Who tells it by now, when that is not this module.
+local function later(s)
+  return s.done.ready and party or s.done.postman and known or nil
 end
 
 -- What is next: "paper", "show", "tell", "ask", "jar", "letter", "postman", or nothing yet.
@@ -43,9 +49,9 @@ end
 -- On calling at a place, where they have SAID something already or not: what is said there once.
 function tale.called(s, at, said)
   s.not_today = nil
-  if s.done.postman then
+  if later(s) then
     s.tale = s.tale or { seen = {}, asked = {} }
-    return known.called(s, at, said)
+    return later(s).called(s, at, said)
   end
   local step = tale.step(s)
   if step == "paper" and at == HOST then s.found = true end
@@ -60,12 +66,12 @@ end
 
 -- They have sailed.
 function tale.left(s)
-  if s.done.postman and s.tale then known.left(s) end
+  if later(s) and s.tale then later(s).left(s) end
 end
 
 -- What can be brought up at the place AT: the row's id and label, or nothing.
 function tale.row(s, at)
-  if s.done.postman then return known.row(s, at) end
+  if later(s) then return later(s).row(s, at) end
   local step, t = tale.step(s), s.tale
   local what
   if step == "paper" then
@@ -87,7 +93,7 @@ end
 -- The row ID was chosen at the place AT: the scene that follows, or nothing. ABOUT(topic) is what
 -- they answer there to a question about it. And whether they are the happier for it there.
 function tale.choose(s, at, id, about)
-  if s.done.postman and id ~= "tale_answer" then return known.choose(s, at, id) end
+  if later(s) and id ~= "tale_answer" then return later(s).choose(s, at, id) end
   local scenes, t = words.scenes, s.tale
   if id == "tale_paper" then
     return s.broke and s.broke.exhibition and scenes.paper_broken or scenes.paper
@@ -138,7 +144,7 @@ end
 
 -- Somebody at AT has been asked about TOPIC, by that row or among the other questions.
 function tale.asked(s, at, topic)
-  if s.done.postman then return known.asked(s, at, topic) end
+  if later(s) then return later(s).asked(s, at, topic) end
   if topic ~= "letter" or not s.tale then return end
   s.tale.asked[at] = true
   if at == TORE then s.done.herring = true end
@@ -146,7 +152,7 @@ end
 
 -- The lines in the notebook, each { label, number }: up to three, and any may be missing.
 function tale.notes(s)
-  if s.done.postman then return known.notes(s) end
+  if later(s) then return later(s).notes(s) end
   local step = tale.step(s)
   if step == "show" then
     local n = count(s.tale.seen)
@@ -159,7 +165,7 @@ end
 -- Where the story goes on, as a list of { NAMES it may be, of which the nearest will do; what is
 -- said of it, the HINT, if a name is not enough; HUSHED: that is all they get }.
 function tale.goals(s)
-  if s.done.postman then return known.goals(s) end
+  if later(s) then return later(s).goals(s) end
   local step, t = tale.step(s), s.tale
   local at = step == "paper" and HOST or step == "tell" and HOST or step == "jar" and RAGNA
     or step == "letter" and ROD
@@ -174,7 +180,7 @@ function tale.goals(s)
 end
 
 function tale.pip(s, name)
-  if s.done.postman then return s.tale and known.pip(s, name) end
+  if later(s) then return s.tale and later(s).pip(s, name) end
   local said = words.pip[tale.step(s)]
   return said and said[name]
 end

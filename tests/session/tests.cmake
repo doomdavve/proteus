@@ -70,6 +70,11 @@ target_link_libraries(validate_boat_convoy PRIVATE proteus_scene proteus_boat_co
 target_compile_options(validate_boat_convoy PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_convoy COMMAND validate_boat_convoy)
 set_tests_properties(boat_convoy PROPERTIES LABELS "cpu")
+add_executable(validate_village_party tests/session/validate_village_party.c)
+target_link_libraries(validate_village_party
+  PRIVATE proteus_calls proteus_plugin_catalog proteus_scene proteus_boat_core)
+target_compile_options(validate_village_party PRIVATE ${PROTEUS_WARNINGS})
+proteus_add_case_tests(village_party validate_village_party LABELS cpu)
 add_executable(validate_boat_chart_save tests/session/validate_boat_chart_save.c)
 target_link_libraries(validate_boat_chart_save PRIVATE proteus_chart_save)
 target_compile_options(validate_boat_chart_save PRIVATE ${PROTEUS_WARNINGS})

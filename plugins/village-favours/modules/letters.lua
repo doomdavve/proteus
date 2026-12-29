@@ -183,8 +183,6 @@ return {
     wheel = function(go) return "Only one man knows what he saw that evening. He is in Gjestehavn, and people do not like to ask. " .. go end,
     goodnight = function(go) return "Agda ought to hear about that. She is in Havnholmen, waving her lamp. " .. go end,
     blessing = function(go) return "The vicar in Kirkevik has wondered about that wheel for a long time. " .. go end,
-    -- Nowhere: this is as far as it goes by itself.
-    ready = function() return "The chairs are out, and we all have boats. It is only that nobody likes to go first. Somebody ought to ring a bell." end
   },
 
   -- What Pip says on the way in, by link and place.

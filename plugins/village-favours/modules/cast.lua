@@ -1,8 +1,10 @@
 -- Who stands where in Halvfem, what they look like, and what lies around them. The game draws a
 -- person or a thing only where PLACE is within 350 m, so other worlds have none of this.
 -- A person's NAME is that of modules/people.lua, whose words get the portrait. modules/boxes.lua says
--- what a box is, and modules/chairs.lua has what comes out in chapter 7 of the story.
+-- what a box is, and modules/chairs.lua has what comes out in chapter 7 of the story, and
+-- modules/guests.lua the party of chapter 8.
 local boxes, chairs = require("boxes"), require("chairs")
+local guests, party = require("guests"), require("party")
 local c, at, chair, with, face, like = boxes.colours, boxes.at, boxes.chair, boxes.with, boxes.face, boxes.like
 local black, iron, grey, white, cream, yellow = c.black, c.iron, c.grey, c.white, c.cream, c.yellow
 local wood, pine, red, orange, brass = c.wood, c.pine, c.red, c.orange, c.brass
@@ -433,6 +435,45 @@ local when = {
 with(things, chairs.things)
 for id, due in pairs(chairs.when) do when[id] = due end
 
+-- And the second party. Whoever has gone there is not at home, and nor is what they have taken along.
+local one, taken = {}, {}
+for _, p in ipairs(people) do one[p.id] = p end
+for _, t in ipairs(things) do taken[t.id] = t end
+local evening = guests(one, fish, patch, taken.rosa.boxes, taken.piano.boxes)
+local function gone(id, place, after)
+  local due = when[id] or function() return true end
+  local thing = one[id] or taken[id]
+  thing.hidden = true
+  when[id] = function(s)
+    local away
+    if after then away = party.since(s, after) and not party.since(s, "morning") else away = party.fetched(s, place) end
+    return not away and due(s)
+  end
+end
+for _, p in ipairs(people) do
+  if p.place == "SKJÆRVIK" then gone(p.id, p.place, "serve")
+  elseif p.place == "SILDVIK" then gone(p.id, p.place, "music")
+  elseif p.id ~= "harbour master" and p.id ~= "his wife" then gone(p.id, p.place) end
+end
+for _, t in ipairs(chairs.things) do
+  if t.id:sub(1, 6) == "chair " then gone(t.id, t.place) end
+end
+gone("bell", "GRYTHOLMEN")
+gone("piano", "KIRKEVIK")
+gone("rosa", "HAVNHOLMEN")
+gone("blessed", "KIRKEVIK")
+gone("the cod", nil, "come")
+gone("the front of the cod", nil, "come")
+gone("the back of the cod", nil, "come")
+one["his wife"].hidden = true
+when["his wife"] = function(s)
+  local phase = party.phase(s)
+  return phase ~= "out" and (phase ~= "table" or party.since(s, "morning"))
+end
+with(people, evening.people)
+with(things, evening.things)
+for id, due in pairs(evening.when) do when[id] = due end
+
 -- These islands are Norwegian. The harbour master's wife came for a weekend in 1974, from the
 -- country next door, and has a flag of her own beside his, a little lower. They stand at the end of
 -- the longest jetty. The rest are the villages' own flags, over their wharves and at their doors.
@@ -455,4 +496,5 @@ local flags = {
   flies(sweden, "GJESTEHAVN", 3772.0, -2167.7, { tall = 6.4, size = 2 })
 }
 
-return { cast = { people = people, things = things, flags = flags }, when = when }
+return { cast = { people = people, things = things, flags = flags, boats = require("boats").cast }, when = when,
+  sails = evening.sails }

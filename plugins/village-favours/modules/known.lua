@@ -140,7 +140,6 @@ end
 -- Where it goes on, one thing at a time: { NAMES, of which the nearest will do, HINT }.
 function known.goals(s)
   local goals, by = {}, {}
-  if s.done.ready then return { { names = {}, hint = words.hints.ready } } end
   for _, link in ipairs(all_open(s)) do
     if link.id ~= "bowls" or s.done.delivered then -- Until then, the letters lead there.
       local goal = by[link.id]

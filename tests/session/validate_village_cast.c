@@ -102,6 +102,8 @@ static void check_manners(void)
     *busy = before;
     // Everybody is drawn, whether a boat is there or not.
     for (unsigned i = 0; i < revision.free.cast.person_count; ++i) {
+        if (revision.free.cast.people[i].aboard[0])
+            continue;
         top(&revision.free.cast.people[i], 1, 100, 0);
         CHECK(frame.scenery_count > 8 && frame.scenery_count < 60);
         top(&revision.free.cast.people[i], 1, 12, 3);
@@ -124,7 +126,8 @@ static void check_things(void)
         hidden += t->hidden;
         const BoatCastView view = { .cast = cast, .things = UINT64_C(1) << i };
         look(&view, 0, (BoatVec3) { -t->spot.x, 0, t->spot.z }, (BoatVec3) { 0 });
-        CHECK(frame.scenery_count == t->boxes.count);
+        // What is aboard goes with its boat, and there is none here.
+        CHECK(frame.scenery_count == (t->aboard[0] ? 0 : t->boxes.count));
         for (int k = 0; k < frame.scenery_count; ++k)
             CHECK(frame.scenery[k].transform.position.y > t->spot.y - .5f);
     }
@@ -321,13 +324,13 @@ int main(void)
     const BoatCast *cast = &revision.free.cast;
     CHECK(boat_calls_start(&calls, &revision, &pack.world, &d));
     boat_calls_begin(&calls);
-    // Everybody, and once: the others are how they are later on.
-    static const char *const later[]
-        = { "postman", "ingrid seated", "halvard upright", "agda asleep" };
-    unsigned waiting = 0;
-    for (int i = 0; i < 4; ++i)
-        waiting |= 1u << (person(later[i]) - cast->people);
-    CHECK(cast->person_count == 14 && boat_calls_cast(&calls).people == ((1u << 14) - 1) - waiting);
+    // Ten people are there from the start; the others are how they are later on.
+    static const char *const first[] = { "ingrid", "cook", "halvard", "tore", "agda", "vicar",
+        "harbour master", "his wife", "ragna", "man with a rod" };
+    uint64_t there = 0;
+    for (int i = 0; i < 10; ++i)
+        there |= UINT64_C(1) << (person(first[i]) - cast->people);
+    CHECK(cast->person_count > 14 && boat_calls_cast(&calls).people == there);
     check_things();
     check_clearing();
     check_flags();
@@ -337,7 +340,7 @@ int main(void)
     // Whoever lies off the quay in front of somebody gets to talk to that very person.
     for (unsigned i = 0; i < cast->person_count; ++i) {
         const BoatCastPerson *p = &cast->people[i];
-        if (waiting >> i & 1)
+        if (!(there >> i & 1))
             continue;
         for (int n = 0; n < 40; ++n)
             boat_calls_update(&calls,

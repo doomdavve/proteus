@@ -1,6 +1,6 @@
--- What people say once their letter has come, once a confession has been heard, and when everybody
--- is READY: more of people.lua's LATER, in its format. The last one that fits takes the place of
--- those before it, so they are in the order of the story.
+-- What people say once their letter has come, once a confession has been heard, when everybody is
+-- READY, and after the PARTY: more of people.lua's LATER, in its format. The last one that fits
+-- takes the place of those before it, so they are in the order of the story.
 return {
   { story = "letters",
     ask = { SILDVIK = "Ask. I would rather answer than begin." },
@@ -145,5 +145,67 @@ return {
         "The herring are biting. I have noticed it. That is all.",
         "I have polished the horn on the cap. I blew it, once. Nobody came. They were not meant to.",
         "I had a chair, at the end of the table. I wonder if somebody has it." } }
+    } },
+
+  -- They have all been to a party, and gone home from it in each other's boats.
+  { story = "party",
+    ask = { GRYTHOLMEN = "Ask. Ask what is in it!" },
+    pip = {
+      SALTVIKA = "There is a blue boat by the red houses. It is not Tore's.",
+      HAVNHOLMEN = "One blink. It is only to say hello.",
+      KIRKEVIK = "I can hear a piano. It is moving away from the moss.",
+      ["NORDVÅG"] = "Two boats, and Ingrid has none of them. She is waving.",
+      GRYTHOLMEN = "He is ringing. I think that it only means dinner.",
+      ["SKJÆRVIK"] = "Halvard waved. Do not tell anybody. He would stop.",
+      GJESTEHAVN = "The sign is still up. Somebody has moored to it.",
+      ["FISKEVÆR"] = "That boat is Ingrid's. It lies a little deep, from habit.",
+      SILDVIK = "He is standing at the end of the jetty. He is only standing."
+    },
+    villages = {
+      SALTVIKA = { "TORE, FISHERMAN", "Home again! That is not my boat. Mine is in Havnholmen. This one steers itself towards the lighthouse.",
+        "There you are! The coffee is from the party. It has been in two boats since.", {
+        "I have to go to Havnholmen with this boat. I went yesterday, too. We drank coffee, and I sailed home in it again.",
+        "I have told the fish everything. They asked who made the soup.",
+        "My brother came by. He said nothing for an hour. It was very pleasant." } },
+      HAVNHOLMEN = { "AGDA, LIGHTHOUSE KEEPER", "Mind the step. I have painted it. Now there is one.",
+        "It is you! The lamp is up again. It smells of soup. The ships have remarked on it.", {
+        "Tore's boat is here. It smells of herring. The cat has moved into it.",
+        "I have been away from the light for one whole evening. Everybody found their way. I try not to think about it.",
+        "He looked up yesterday, when he sailed past. I went in and sat down for a while." } },
+      KIRKEVIK = { "THE VICAR", "Welcome! We are nine now, and a piano.",
+        "My favourite sailor! Sit down. Not on that one, it is Halvard's. He comes on Sundays, to look at it.", {
+        "Somebody from Nordvåg has mowed our roof. We did not have grass on it before, he says. He could not find any.",
+        "I have blessed all the boats. I have asked them first whether there was a wheel, and who had it.",
+        "The gulls have forgiven me. I had not done anything. But it was nice of them." } },
+      ["NORDVÅG"] = { "BIG INGRID", "Come in! Whose boat is that? RAGNA'S! She weighs it every time she comes to look at it!",
+        "It is you! I have danced so that I cannot get up! Sit down! We can both sit!", {
+        "He was here! With a pot! We ate it on the quay, and nobody looked at anything!",
+        "I have a boat in Fiskevær. She sends me a bill for the mooring. I send her one for the view!",
+        "The hooks can hang there. One day I shall catch another. And then I EAT it!" } },
+      GRYTHOLMEN = { "THE COOK", "Sit down! There is soup. There is a little less than yesterday.",
+        "Your bowl is on the table. It has been on the shelf long enough.", {
+        "The black boat from Skjærvik was here at dinner time. He does not like soup, he said. He was only passing.",
+        "I ring at six. It is flat. They come anyway. They say that they come because it is flat.",
+        "I have given back six mittens. ...Nobody wants the seventh. It fits me very well." } },
+      ["SKJÆRVIK"] = { "OLD HALVARD", "Hm. Sit down. ...Any chair.", "Hm. You. ...I have kept you a chair. It is only a chair.", {
+        "My back? What about it? ...Oh. It hurts. In the daytime.",
+        "Somebody has left a pink boat here. I have looked at it. It wants tar.",
+        "I said one word at that party. People still talk about it. That is what comes of it." } },
+      GJESTEHAVN = { "THE HARBOUR MASTER", "Guests! ...Yes! You! Write your name in the book. No, in the second book. The first one is FULL.",
+        "Our regular! Take any jetty. No, not that one, he only went to buy bread.", {
+        "Three boats yesterday! They wanted nothing. They only lay here. I did not sleep, I was so happy.",
+        "The postman has been here with a letter. He wrote it himself. It says: Thank you for the chair.",
+        { "HIS WIFE", "He wants to buy a third towel. I said: Well. Not: Well? ...He noticed." },
+        { "HIS WIFE", "I have hung up my coat. It took a while to find a hook. There has never been one." } } },
+      ["FISKEVÆR"] = { "RAGNA, FISH BUYER", "Are you buying or selling? ...Or just coming by? People do that now. I have made a column for it.",
+        "For you, the friend's price. For them, too. I have had to order a new book.", {
+        "Ingrid's boat weighs what it should. I had to use the quay.",
+        "Tore has paid for a herring that he has not had yet. It is irregular. I have put a flower by it.",
+        "Halvard danced for two hours and ten minutes. I had nothing else to count." } },
+      SILDVIK = { "THE POSTMAN", "It is you! There is post! Three letters! ...I have already delivered them. I could not wait.",
+        "Come and sit down. I have a chair. They said that I should take it home with me. I have put it by the window.", {
+        "Somebody in Havnholmen has written to somebody in Saltvika. One can see it across the water. She used a STAMP.",
+        "I fish with worms now. They are not as good. It is better this way.",
+        "He asked whether I got his letter. I had got all of them. ...I say it to the herring sometimes. It was a good evening." } }
     } }
 }

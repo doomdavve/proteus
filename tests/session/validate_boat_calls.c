@@ -474,7 +474,7 @@ static void check_questions(void)
         // Nothing has happened: the cod is at home, with what belongs to it.
         CHECK(shown("patch") && shown("ladder") && shown("man with a rod"));
         CHECK(shown("ingrid") && shown("halvard") && shown("agda") && shown("cloth"));
-        CHECK(calls.objective.thing_count == 7);
+        CHECK(calls.objective.thing_count == 12);
 
         // What the player does can be seen, and asked about.
         take(GRYTHOLMEN);
