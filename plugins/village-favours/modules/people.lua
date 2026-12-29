@@ -3,9 +3,9 @@
 -- LOOKS finish "Look for ..."; PIP, KNOWN and FRIENDLY are the radio's words on the way in, with at
 -- most 64 characters: to friends in that village, to anyone we have helped, and to any friends.
 -- LATER has what takes the place of that once what a STORY carries has been fetched, and of the ASK
--- in modules/talk.lua.
+-- in modules/talk.lua. modules/changed.lua has more of them.
 -- A place that VILLAGES does not name, as in the worlds that players make, gets one of STRANGERS.
-return {
+local people = {
   looks = {
     SALTVIKA = "red boathouses, painted on purpose",
     HAVNHOLMEN = "blue houses and a lighthouse",
@@ -113,7 +113,7 @@ return {
         SILDVIK = { "THE POSTMAN", "I am still thinking of how to say it. It has to be short.",
           "It is you. Sit down. You need not be quiet, I am not fishing.", {
           "I had a chair, at the end of the table. I hardly dared to sit in it.",
-          "One cannot deliver an invitation to last week. I have thought about that a good deal.",
+          "This cap is heavier than the rod. I had forgotten that.",
           "I have been meaning to mention it. Once I was really on my way.",
           "The herring have come up to look. They do not know what to do with themselves." } } } }
   },
@@ -132,3 +132,6 @@ return {
       "We waved at you. You have to wave back. It is the law." } }
   }
 }
+
+for _, more in ipairs(require("changed")) do people.later[#people.later + 1] = more end
+return people

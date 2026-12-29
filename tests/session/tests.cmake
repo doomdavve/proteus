@@ -58,9 +58,8 @@ set_tests_properties(boat_made_worlds PROPERTIES LABELS "cpu;quick")
 add_executable(validate_boat_calls tests/session/validate_boat_calls.c)
 target_link_libraries(validate_boat_calls PRIVATE proteus_calls proteus_plugin_catalog)
 target_compile_options(validate_boat_calls PRIVATE ${PROTEUS_WARNINGS})
-add_test(NAME boat_calls
-  COMMAND validate_boat_calls ${CMAKE_CURRENT_BINARY_DIR}/calls-tests)
-set_tests_properties(boat_calls PROPERTIES LABELS "cpu")
+proteus_add_case_tests(boat_calls validate_boat_calls LABELS cpu
+  ARGS ${CMAKE_CURRENT_BINARY_DIR}/calls-tests)
 add_executable(validate_village_cast tests/session/validate_village_cast.c)
 target_link_libraries(validate_village_cast PRIVATE proteus_calls proteus_plugin_catalog proteus_scene)
 target_compile_options(validate_village_cast PRIVATE ${PROTEUS_WARNINGS})

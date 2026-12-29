@@ -93,13 +93,22 @@ local function unseen(places, from)
   return best
 end
 
+-- What is said of the favour F since another story has been told: its own words, or those of SINCE.
+local function now(s, f)
+  if not f.since or not s.done[f.since.story] then return f end
+  local out = {}
+  for k, v in pairs(f) do out[k] = v end
+  for k, v in pairs(f.since) do out[k] = v end
+  return out
+end
+
 -- What a job asks for: a story, or a small (or BULKY) favour made up to look like one.
-local function favour(job)
+local function favour(s, job)
   for _, f in ipairs(favours.stories) do
-    if f.id == job.id then return f end
+    if f.id == job.id then return now(s, f) end
   end
   local kind = job.bulky and favours.bulky or favours.small
-  local small = kind[job.small or 1] or kind[1]
+  local small = now(s, kind[job.small or 1] or kind[1])
   local label = small[1] .. " FOR " .. job.to
   return { id = job.id, from = job.from, to = job.to, small = true,
            aboard = #label <= 23 and label or small[1], ask = small[2](shown(job.to)),
@@ -114,7 +123,7 @@ local function wish(c, s, at)
   end
   local function story(big)
     for _, f in ipairs(favours.stories) do
-      if f.from == at and not s.done[f.id] and (f.big or false) == big
+      if f.from == at and not s.done[f.id] and not s.done[f.never_after] and (f.big or false) == big
         and (not f.to or lived_in(c.places, f.to)) and #others >= (f.rounds or 1) then
         return { id = f.id, from = at, to = f.to }
       end
@@ -205,35 +214,44 @@ local function summons(t)
     .. ". The harbour master has a boat, and nobody to blame for it. Go and see him."
 end
 
--- The line of the long story in the notebook. Only in a world that has all of it.
+-- The lines of the long story in the notebook, one for each thing that is going on in it. Only in
+-- a world that has all of it.
 local function write_tale(t)
-  local label, value = tale.note(t.s)
-  if label and tale.possible(t.c.places) then
-    hud(t, "paper", label, value)
-  elseif t.s.tale then
-    forget(t, "paper")
+  local lines = tale.possible(t.c.places) and tale.notes(t.s) or {}
+  for i, id in ipairs({ "paper", "paper 2", "paper 3" }) do
+    if lines[i] then
+      hud(t, id, lines[i][1], lines[i][2])
+    elseif t.s.tale then
+      forget(t, id)
+    end
   end
 end
 
--- Where the long story goes on, or nil. The notebook gets it only when there is no JOB, whose place
--- it would take.
+-- Where the long story goes on, or nil: another thing of all that is going on in it each time they
+-- are asked. The notebook gets it only when there is no JOB, whose place it would take.
 local function tale_goal(t)
   local s, places = t.s, t.c.places
-  local names, hint, hushed = tale.goal(s, s.at)
-  if not names or not tale.possible(places) then return end
-  local here, best = find(places, s.at), nil
-  for _, name in ipairs(names) do
-    local p = find(places, name)
-    if name ~= s.at and (not best or away(here, p) < away(here, best)) then best = p end
+  if not tale.possible(places) then return end
+  local here, goals, all = find(places, s.at), {}, tale.goals(s)
+  for _, goal in ipairs(all) do
+    local best
+    for _, name in ipairs(goal.names) do
+      local p = find(places, name)
+      if name ~= s.at and (not best or away(here, p) < away(here, best)) then best = p end
+    end
+    if best or #goal.names == 0 then goals[#goals + 1] = { to = best, hint = goal.hint, hushed = goal.hushed } end
   end
-  if not best then return end
-  local text = way(s, places, here, best, (s.regard[s.at] or 0) >= FRIEND)
-  if not s.job and not hushed then direct(t, best, true) end
-  return hint and hint(go(here, best), (wind(here, best))) or text
+  local goal = goals[(s.pointed or 0) % math.max(1, #goals) + 1]
+  if not goal then return #all > 0 and tale.here or nil end
+  s.pointed = (s.pointed or 0) + 1
+  if not goal.to then return goal.hint() end
+  local text = way(s, places, here, goal.to, (s.regard[s.at] or 0) >= FRIEND)
+  if not s.job and not goal.hushed then direct(t, goal.to, true) end
+  return goal.hint and goal.hint(go(here, goal.to), (wind(here, goal.to))) or text
 end
 
--- Every other time they are asked the way it is about the long story, if that goes on elsewhere.
--- FIRST: it is the one they begin with.
+-- Every other time they are asked the way it is about the long story, if there is one. FIRST: it is
+-- the one they begin with.
 local function in_turn(t, first, other)
   local s = t.s
   s.turn = not s.turn
@@ -247,6 +265,8 @@ local function directions(t)
   end
   local to = unseen(t.c.places, find(t.c.places, t.s.at))
   if not to then
+    local story = tale_goal(t)
+    if story then return story end
     lost_interest(t)
     return "You have seen every place there is. I would sit down for a while."
   end
@@ -257,7 +277,7 @@ end
 local function business(t)
   local s, job = t.s, t.s.job
   if not job then return end
-  local f = favour(job)
+  local f = favour(s, job)
   if job.back then
     return s.at == job.from and f.back or nil
   elseif f.rounds then
@@ -326,7 +346,7 @@ end
 
 local function where_to(t)
   local job, places = t.s.job, t.c.places
-  local f, here = favour(job), find(places, t.s.at)
+  local f, here = favour(t.s, job), find(places, t.s.at)
   if f.rounds and not job.back then
     local best -- The nearest that has not been asked. It is one of many, so it is named.
     for _, p in ipairs(places) do
@@ -364,7 +384,7 @@ local function accept(t)
   local s = t.s
   local offer = s.offer
   s.offer = nil
-  local f = favour(offer)
+  local f = favour(s, offer)
   s.job = { id = offer.id, from = offer.from, to = offer.to, small = offer.small, bulky = offer.bulky,
             since = t.c.tick, visited = {}, calls = 0 }
   if f.aboard then hud(t, "aboard", f.aboard) end
@@ -375,7 +395,7 @@ end
 local function do_business(t)
   local s, job = t.s, t.s.job
   if not business(t) then return end
-  local f = favour(job)
+  local f = favour(s, job)
   if job.back and f.answers then
     say(t, f.report, f.answers)
   elseif job.back then
@@ -401,16 +421,15 @@ local function do_business(t)
   else
     local from, to = job.from, job.to
     if not f.small then s.done[f.id] = true end
-    local after = f.since and s.done[f.since.story] and f.since.after or f.after
     finish(t, job.spoiled and f.spoiled or f.done,
       { [from] = (f.small or job.spoiled) and 1 or 2, [to] = 1 },
-      job.spoiled and f.spoiled_after or after)
+      job.spoiled and f.spoiled_after or f.after)
   end
 end
 
 local function answer(t, id)
   local s, job = t.s, t.s.job
-  local f = job and job.back and s.at == job.from and favour(job)
+  local f = job and job.back and s.at == job.from and favour(s, job)
   for _, a in ipairs(f and f.answers or {}) do
     if a.id == id then
       s.done[f.id] = true
@@ -471,8 +490,11 @@ end
 
 -- The row ID of the long story. False when it is none of its rows.
 local function tell(t, id)
-  local scene = tale.choose(t.s, t.s.at, id, function(topic) return answer_about(t, topic) end)
+  local s = t.s
+  local scene, glad = tale.choose(s, s.at, id, function(topic) return answer_about(t, topic) end)
   if not scene then return false end
+  s.offer = nil -- It may be out of date by now.
+  if glad then please(s, s.at, 1) end
   write_tale(t)
   if scene[4] then
     t.out[#t.out + 1] = { kind = "radio.say", generation = t.c.generation, text = scene[4] }
@@ -493,7 +515,7 @@ local function radio(t, name)
   local job, regard = s.job, s.regard[name] or 0
   local told = t.tale and tale.pip(s, name)
   if job and not job.back and job.to == name then
-    return favour(job).pip or "This is the place. Look like a delivery."
+    return favour(s, job).pip or "This is the place. Look like a delivery."
   elseif job and job.back and job.from == name then
     return "Back where we started, and this time with news."
   elseif told then
@@ -568,7 +590,7 @@ local function called(t, name)
   if s.seek == name then lost_interest(t) end
   s.calls = s.calls or {}
   s.calls[name] = (s.calls[name] or 0) + 1
-  s.turn = nil
+  s.turn, s.pointed = nil, nil
   s.recalled = s.recall and s.recall[name]
   if s.recalled then s.recall[name] = nil end
   if tale.possible(places) then s.recalled = tale.called(s, name, s.recalled) end
@@ -605,7 +627,7 @@ local function selected(t, id)
       say(t, "Help? With what? There is only us here.")
       return
     end
-    say(t, favour(s.offer).ask,
+    say(t, favour(s, s.offer).ask,
       { { id = "yes", label = "I WILL DO IT" }, { id = "no", label = "NOT TODAY" } })
   elseif id == "boat" then
     about_a_boat(t)
@@ -650,7 +672,7 @@ local function look_after(t)
     forget(t, "note")
     return
   end
-  local f = favour(job)
+  local f = favour(s, job)
   if f.warm and t.c.tick - job.since > f.warm * SECOND then job.spoiled = true end
 end
 
@@ -675,7 +697,7 @@ return {
   -- ASKED: how often each was asked about, by village; TOLD: which answer a story got; BROKE: the
   -- stories whose parcel arrived cold or in pieces; OUT: what thing.show has brought out. TALE and
   -- the links of the long story in DONE are in modules/tale.lua, which also keeps what has been
-  -- GREETED with; TURN: whether they were last asked the way in it.
+  -- GREETED with; TURN: whether they were last asked the way in it, and POINTED: how often.
   -- All of these may be missing: they are younger than some saves.
   init = function(c)
     return { heard = {}, regard = {}, done = {}, count = 0 }, {}
@@ -687,7 +709,7 @@ return {
     forget(t, "way") -- It was a bearing from somewhere: they will gladly say it again.
     if s.seek then hud(t, "seek", "LOOK FOR " .. s.seek) end
     if job then
-      local f = favour(job)
+      local f = favour(s, job)
       local aboard = job.back and f.found or f.aboard
       if job.spoiled then aboard = f.hurt_label or aboard end
       if aboard then hud(t, "aboard", aboard, f.counted and job.calls or 0) end
@@ -715,11 +737,12 @@ return {
         say(t, "Not here, there is no room to change. Lie still a little farther out, and ask again.")
       elseif e.kind == "place.left" then
         s.at, s.recalled, closed = nil, nil, true
+        tale.left(s)
       elseif e.kind == "quay.select" then
         selected(t, e.id)
-      elseif s.job and favour(s.job).gentle and not s.job.spoiled then
+      elseif s.job and favour(s, s.job).gentle and not s.job.spoiled then
         s.job.spoiled = true
-        hud(t, "aboard", favour(s.job).hurt_label)
+        hud(t, "aboard", favour(s, s.job).hurt_label)
       end
     end
     show(t)

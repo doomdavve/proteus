@@ -1,52 +1,12 @@
 -- Who stands where in Halvfem, what they look like, and what lies around them. The game draws a
 -- person or a thing only where PLACE is within 350 m, so other worlds have none of this.
--- A box is { x, y, z, wide, tall, deep, colour, lean in degrees }: x to the side, y from its
--- underside, z ahead. A person's NAME is that of modules/people.lua, whose words get the portrait.
-local black, iron, grey = { 40, 38, 44 }, { 58, 60, 68 }, { 134, 134, 130 }
-local white, cream, yellow = { 250, 248, 238 }, { 250, 236, 196 }, { 255, 203, 40 }
-local wood, pine, rope = { 150, 106, 66 }, { 187, 142, 90 }, { 214, 190, 140 }
-local red, orange, brass = { 200, 48, 38 }, { 214, 112, 58 }, { 226, 176, 60 }
-local navy, blue, plaster = { 38, 54, 92 }, { 62, 116, 168 }, { 240, 238, 230 }
-
--- The wharves and jetties: a corner, and the way along them in degrees. AT goes ALONG and towards
--- the WATER, and adds TURN to the way they face: 0 along, 90 to the water, 180 back, 270 to the houses.
-local wharves = {
-  ["NORDVÅG"] = { 3535.43, -2360.55, 119.0 },
-  GRYTHOLMEN = { 1261.37, 274.39, 29.4 },
-  ["SKJÆRVIK"] = { 3483.53, -554.55, -178.8 },
-  SALTVIKA = { -27.51, 99.45, 8.1 },
-  HAVNHOLMEN = { 2278.28, -495.09, 59.2 },
-  KIRKEVIK = { 3068.15, 778.04, 154.2 },
-  GJESTEHAVN = { 3765.62, -2165.72, 58.5 }, -- The longest jetty, from its end.
-  ["FISKEVÆR"] = { 2122.37, -324.45, 108.0 },
-  SILDVIK = { 4420.57, 2813.47, 1.1 } -- The same.
-}
-local function at(place, along, water, turn, what)
-  local w = wharves[place]
-  local h = math.rad(w[3])
-  what.place, what.y = place, 1.6
-  what.x = w[1] + along * math.sin(h) + water * math.cos(h)
-  what.z = w[2] - along * math.cos(h) + water * math.sin(h)
-  what.heading = w[3] + turn
-  return what
-end
-
--- SIZE 1 is for people as big as everybody else.
-local function chair(size, colour, seat)
-  local boxes = { { 0, .42, 0, .56, .1, .54, seat or colour }, { 0, .52, -.25, .56, .7, .08, colour } }
-  for x = -1, 1, 2 do
-    for z = -1, 1, 2 do boxes[#boxes + 1] = { x * .22, 0, z * .2, .08, .42, .08, colour } end
-  end
-  for _, b in ipairs(boxes) do
-    for i = 1, 6 do b[i] = b[i] * size end
-  end
-  return boxes
-end
-
-local function with(boxes, more)
-  for _, b in ipairs(more) do boxes[#boxes + 1] = b end
-  return boxes
-end
+-- A person's NAME is that of modules/people.lua, whose words get the portrait. modules/boxes.lua says
+-- what a box is, and modules/chairs.lua has what comes out in chapter 7 of the story.
+local boxes, chairs = require("boxes"), require("chairs")
+local c, at, chair, with, face, like = boxes.colours, boxes.at, boxes.chair, boxes.with, boxes.face, boxes.like
+local black, iron, grey, white, cream, yellow = c.black, c.iron, c.grey, c.white, c.cream, c.yellow
+local wood, pine, red, orange, brass = c.wood, c.pine, c.red, c.orange, c.brass
+local navy, blue, plaster, paper = c.navy, c.blue, c.plaster, c.paper
 
 -- A picture of a cod, lying down in the frame. MIDDLE is the colour of what is not cod.
 local function picture(x, y, wide, middle)
@@ -61,14 +21,8 @@ local function picture(x, y, wide, middle)
   }
 end
 
--- A pair of eyes, and a nose of the colour NOSE.
-local function face(nose, more)
-  return with({ { -.08, .19, .15, .05, .05, .03, black }, { .08, .19, .15, .05, .05, .03, black },
-                { 0, .1, .17, .07, .1, .08, nose } }, more)
-end
-
 -- The biggest cod ever landed, as the world draws it in Nordvåg: its FRONT, its BACK or both.
-local spot, gum, paper = { 176, 82, 44 }, { 150, 40, 44 }, { 226, 224, 212 }
+local spot, gum = { 176, 82, 44 }, { 150, 40, 44 }
 local function fish(front, back)
   local boxes = {}
   local function part(z, thick, tall, along)
@@ -124,21 +78,58 @@ local function postman(what)
   return whole
 end
 
+-- Large, red-cheeked and yellow-booted, with a rag. She faces the cod.
+local ingrid = at("NORDVÅG", 41.3, .5, 180, { id = "ingrid", name = "BIG INGRID", manner = "polishes", hidden = true, size = 1.35,
+  coat = { 206, 52, 60 }, trousers = navy, skin = { 226, 172, 140 }, wide = 1.45, tall = 1.16,
+  head = {
+    { 0, .22, -.02, .4, .16, .38, { 236, 196, 92 } }, { 0, .06, -.17, .4, .22, .08, { 236, 196, 92 } },
+    { 0, .36, -.06, .2, .16, .2, { 236, 196, 92 } }, -- Hair, and a bun.
+    { -.1, .19, .15, .05, .06, .03, black }, { .1, .19, .15, .05, .06, .03, black },
+    { -.11, .09, .15, .08, .06, .02, { 226, 110, 96 } }, { .11, .09, .15, .08, .06, .02, { 226, 110, 96 } },
+    { 0, .12, .16, .07, .08, .06, { 218, 146, 118 } }, { 0, .04, .15, .12, .03, .02, { 160, 40, 44 } } },
+  body = {
+    { 0, 1.05, .01, .78, .09, .46, white }, { 0, 1.27, .01, .78, .09, .46, white }, -- Stripes.
+    { 0, .5, .2, .66, .56, .08, { 236, 226, 200 } }, -- An apron.
+    { -.22, 0, .04, .32, .34, .38, yellow }, { .22, 0, .04, .32, .34, .38, yellow } },
+  hand = { { 0, -.12, .1, .3, .16, .1, white } } })
+
+-- All in black, with dark hair, a blanket and a stick. He faces the water, from his step.
+local halvard = at("SKJÆRVIK", 42.6, -.9, 90, { id = "halvard", name = "OLD HALVARD", manner = "practises", hidden = true, size = 1.35,
+  coat = { 52, 50, 56 }, trousers = { 74, 66, 60 }, skin = { 206, 160, 126 },
+  head = {
+    { 0, .3, 0, .36, .1, .36, black }, { 0, .3, .2, .3, .05, .16, black }, -- A cap.
+    { 0, .1, -.15, .34, .24, .08, { 74, 46, 32 } },
+    { -.16, .1, 0, .05, .22, .22, { 74, 46, 32 } }, { .16, .1, 0, .05, .22, .22, { 74, 46, 32 } },
+    { -.08, .18, .15, .05, .05, .03, black }, { .08, .18, .15, .05, .05, .03, black },
+    { 0, .24, .15, .27, .04, .04, { 74, 46, 32 } }, { 0, .1, .17, .08, .11, .08, { 194, 138, 108 } },
+    { 0, -.08, .1, .32, .13, .16, { 74, 46, 32 } }, { 0, .04, .16, .14, .02, .02, { 120, 60, 50 } } },
+  body = {
+    { 0, 1.22, .02, .6, .12, .4, yellow }, -- Somebody knitted that scarf, and he wears it.
+    { .16, .86, .16, .12, .36, .06, yellow } },
+  hand = { { 0, -.95, .04, .07, 1.02, .07, wood }, { 0, .02, .1, .07, .08, .24, wood } } })
+
+-- Tall and thin in lighthouse blue, with white hair and the lamp. She raises it to every boat.
+local agda = at("HAVNHOLMEN", 39.2, 1.2, 90, { id = "agda", name = "AGDA, LIGHTHOUSE KEEPER", manner = "stirs", hidden = true, size = 1.35,
+  coat = { 30, 116, 134 }, trousers = { 30, 116, 134 }, skin = { 232, 188, 160 }, wide = .84, tall = 1.14,
+  head = face({ 220, 160, 134 }, {
+    { 0, .28, -.03, .36, .14, .36, white }, { 0, .04, -.17, .36, .3, .08, white },
+    { -.17, .06, -.02, .06, .28, .26, white }, { .17, .06, -.02, .06, .28, .26, white },
+    { 0, .38, -.08, .16, .16, .16, white }, { 0, .05, .15, .1, .03, .02, { 170, 70, 70 } } }),
+  body = {
+    { 0, .16, 0, .52, .66, .42, { 30, 116, 134 } }, { 0, .16, 0, .56, .09, .46, white }, -- A long skirt.
+    { 0, 1.34, .02, .4, .14, .34, red }, { -.1, 1.0, .17, .1, .36, .05, red } },
+  hand = { { 0, -.6, .06, .34, .08, .34, iron }, { 0, -.52, .06, .26, .34, .26, { 255, 232, 130 } },
+    { 0, -.18, .06, .36, .08, .36, iron }, { 0, -.1, .06, .05, .1, .05, iron },
+    { -.15, -.52, .21, .04, .34, .04, iron }, { .15, -.52, .21, .04, .34, .04, iron } } })
+
 local people = {
-  -- Large, red-cheeked and yellow-booted, with a rag. She faces the cod.
-  at("NORDVÅG", 41.3, .5, 180, { id = "ingrid", name = "BIG INGRID", manner = "polishes", size = 1.35,
-    coat = { 206, 52, 60 }, trousers = navy, skin = { 226, 172, 140 }, wide = 1.45, tall = 1.16,
-    head = {
-      { 0, .22, -.02, .4, .16, .38, { 236, 196, 92 } }, { 0, .06, -.17, .4, .22, .08, { 236, 196, 92 } },
-      { 0, .36, -.06, .2, .16, .2, { 236, 196, 92 } }, -- Hair, and a bun.
-      { -.1, .19, .15, .05, .06, .03, black }, { .1, .19, .15, .05, .06, .03, black },
-      { -.11, .09, .15, .08, .06, .02, { 226, 110, 96 } }, { .11, .09, .15, .08, .06, .02, { 226, 110, 96 } },
-      { 0, .12, .16, .07, .08, .06, { 218, 146, 118 } }, { 0, .04, .15, .12, .03, .02, { 160, 40, 44 } } },
+  -- And when she has laughed, in the good chair. Her boots are out in front.
+  ingrid,
+  like(ingrid, at("NORDVÅG", 46.8, .55, 90, { id = "ingrid seated", manner = "sits", up = .16,
     body = {
-      { 0, 1.05, .01, .78, .09, .46, white }, { 0, 1.27, .01, .78, .09, .46, white }, -- Stripes.
-      { 0, .5, .2, .66, .56, .08, { 236, 226, 200 } }, -- An apron.
-      { -.22, 0, .04, .32, .34, .38, yellow }, { .22, 0, .04, .32, .34, .38, yellow } },
-    hand = { { 0, -.12, .1, .3, .16, .1, white } } }),
+      { 0, 1.05, .01, .78, .09, .46, white }, { 0, 1.27, .01, .78, .09, .46, white },
+      { 0, .84, .24, .62, .12, .56, { 236, 226, 200 } }, { 0, .5, .5, .6, .4, .05, { 236, 226, 200 } },
+      { -.22, .2, .42, .32, .3, .42, yellow }, { .22, .2, .42, .32, .3, .42, yellow } } })),
 
   -- Thin and white, with a hat like a chimney and a ladle. He faces the boats.
   at("GRYTHOLMEN", 41.6, 1.1, 90, { id = "cook", name = "THE COOK", manner = "stirs", size = 1.35,
@@ -155,20 +146,9 @@ local people = {
     hand = { { 0, -.1, .05, .06, .86, .06, { 150, 156, 164 } },
       { .04, .72, .12, .28, .2, .26, { 150, 156, 164 } }, { .04, .9, .12, .2, .04, .2, { 250, 196, 92 } } } }),
 
-  -- All in black, with dark hair, a blanket and a stick. He faces the water, from his step.
-  at("SKJÆRVIK", 42.6, -.9, 90, { id = "halvard", name = "OLD HALVARD", manner = "practises", size = 1.35,
-    coat = { 52, 50, 56 }, trousers = { 74, 66, 60 }, skin = { 206, 160, 126 },
-    head = {
-      { 0, .3, 0, .36, .1, .36, black }, { 0, .3, .2, .3, .05, .16, black }, -- A cap.
-      { 0, .1, -.15, .34, .24, .08, { 74, 46, 32 } },
-      { -.16, .1, 0, .05, .22, .22, { 74, 46, 32 } }, { .16, .1, 0, .05, .22, .22, { 74, 46, 32 } },
-      { -.08, .18, .15, .05, .05, .03, black }, { .08, .18, .15, .05, .05, .03, black },
-      { 0, .24, .15, .27, .04, .04, { 74, 46, 32 } }, { 0, .1, .17, .08, .11, .08, { 194, 138, 108 } },
-      { 0, -.08, .1, .32, .13, .16, { 74, 46, 32 } }, { 0, .04, .16, .14, .02, .02, { 120, 60, 50 } } },
-    body = {
-      { 0, 1.22, .02, .6, .12, .4, yellow }, -- Somebody knitted that scarf, and he wears it.
-      { .16, .86, .16, .12, .36, .06, yellow } },
-    hand = { { 0, -.95, .04, .07, 1.02, .07, wood }, { 0, .02, .1, .07, .08, .24, wood } } }),
+  -- As he is, and for as long as it takes to say one thing: quite straight, and without a stick.
+  halvard,
+  like(halvard, at("SKJÆRVIK", 42.6, .1, 90, { id = "halvard upright", manner = "stands", tall = 1.08, hand = {} })),
 
   -- Oilskins and a sou'wester, and the cook's brown eyebrows. He is telling the fish something.
   at("SALTVIKA", 52, .6, 90, { id = "tore", name = "TORE, FISHERMAN", manner = "chats", size = 1.35,
@@ -182,19 +162,14 @@ local people = {
       { -.2, 0, .04, .28, .36, .36, { 62, 84, 70 } }, { .2, 0, .04, .28, .36, .36, { 62, 84, 70 } } },
     hand = { { 0, -.1, .1, .16, .2, .16, { 62, 116, 168 } } } }), -- His mug. It is from Tuesday.
 
-  -- Tall and thin in lighthouse blue, with white hair and the lamp. She raises it to every boat.
-  at("HAVNHOLMEN", 39.2, 1.2, 90, { id = "agda", name = "AGDA, LIGHTHOUSE KEEPER", manner = "stirs", size = 1.35,
-    coat = { 30, 116, 134 }, trousers = { 30, 116, 134 }, skin = { 232, 188, 160 }, wide = .84, tall = 1.14,
-    head = face({ 220, 160, 134 }, {
-      { 0, .28, -.03, .36, .14, .36, white }, { 0, .04, -.17, .36, .3, .08, white },
-      { -.17, .06, -.02, .06, .28, .26, white }, { .17, .06, -.02, .06, .28, .26, white },
-      { 0, .38, -.08, .16, .16, .16, white }, { 0, .05, .15, .1, .03, .02, { 170, 70, 70 } } }),
+  -- Awake, and for the afternoon: in the good chair, with the cat, who has always slept there.
+  agda,
+  like(agda, at("HAVNHOLMEN", 36.9, .35, 90, { id = "agda asleep", manner = "sleeps", up = .55, hand = {},
     body = {
-      { 0, .16, 0, .52, .66, .42, { 30, 116, 134 } }, { 0, .16, 0, .56, .09, .46, white }, -- A long skirt.
-      { 0, 1.34, .02, .4, .14, .34, red }, { -.1, 1.0, .17, .1, .36, .05, red } },
-    hand = { { 0, -.6, .06, .34, .08, .34, iron }, { 0, -.52, .06, .26, .34, .26, { 255, 232, 130 } },
-      { 0, -.18, .06, .36, .08, .36, iron }, { 0, -.1, .06, .05, .1, .05, iron },
-      { -.15, -.52, .21, .04, .34, .04, iron }, { .15, -.52, .21, .04, .34, .04, iron } } }),
+      { 0, .52, .24, .54, .42, .6, { 30, 116, 134 } }, { 0, .46, .5, .56, .09, .12, white },
+      { 0, 1.34, .02, .4, .14, .34, red }, { -.1, 1.0, .17, .1, .36, .05, red },
+      { 0, .94, .32, .46, .2, .3, c.grey }, { .22, 1.02, .4, .2, .18, .18, c.grey }, -- Grey, one ear, proud.
+      { .28, 1.18, .4, .06, .1, .06, c.grey }, { -.26, .96, .42, .1, .08, .3, c.grey } } })),
 
   -- A black gown and a ruff as wide as his shoulders. He is waving. Or conducting.
   at("KIRKEVIK", 34.4, 1.1, 90, { id = "vicar", name = "THE VICAR", manner = "conducts", size = 1.35,
@@ -281,9 +256,7 @@ local things = {
     { -.8, 0, -.06, .14, 1.2, .14, wood }, { .8, 0, -.06, .14, 1.2, .14, wood } },
     picture(0, 1, 2.2, plaster)) }),
 
-  -- GRYTHOLMEN. The good chair, and the bowls of all those who have not come.
-  at("GRYTHOLMEN", 44.2, .3, 90, { id = "good chair", boxes = with(chair(1.7, blue, red), {
-    { 0, 2.06, -.42, 1.1, .16, .18, brass }, { 0, .9, 0, .8, .14, .74, { 246, 150, 138 } } }) }),
+  -- GRYTHOLMEN. The bowls of all those who have not come.
   at("GRYTHOLMEN", 45.9, -.9, 90, { id = "bowls", boxes = {
     { 0, .72, 0, 2.6, .1, .8, pine }, { -1.1, 0, 0, .12, .72, .6, wood }, { 1.1, 0, 0, .12, .72, .6, wood },
     { -.95, .82, .1, .34, .16, .34, white }, { -.48, .82, .1, .34, .16, .34, white },
@@ -431,7 +404,13 @@ local function broken(s) return s.broke and s.broke.exhibition end
 local when = {
   newspaper = function(s) return s.done.exhibition and not s.tale end,
   jar = function(s) return s.done.herring and not s.done.letter end,
-  opened = function(s) return s.done.letter end,
+  opened = function(s) return s.done.letter and not s.done.margin end,
+  ingrid = function(s) return not s.done.laugh end,
+  ["ingrid seated"] = function(s) return s.done.laugh end,
+  halvard = function(s) return not (s.tale and s.tale.up) end,
+  ["halvard upright"] = function(s) return s.tale and s.tale.up end,
+  agda = function(s) return not (s.tale and s.tale.asleep) end,
+  ["agda asleep"] = function(s) return s.tale and s.tale.asleep end,
   ["man with a rod"] = function(s) return not s.done.postman end,
   postman = function(s) return s.done.postman end,
   ["the rod"] = function(s) return s.done.postman end,
@@ -450,6 +429,9 @@ local when = {
   ["your bowl"] = function(s) return (s.regard.GRYTHOLMEN or 0) >= 3 end,
   bell = function(s) return s.done.bell end
 }
+
+with(things, chairs.things)
+for id, due in pairs(chairs.when) do when[id] = due end
 
 -- These islands are Norwegian. The harbour master's wife came for a weekend in 1974, from the
 -- country next door, and has a flag of her own beside his, a little lower. They stand at the end of

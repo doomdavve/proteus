@@ -489,7 +489,7 @@ ctest --test-dir build -R '^boat_banking\.' --output-on-failure
 
 Case tests: `wake_objects` (`wake_objects_review`), `boat_handling` (`validate_boat`),
 `boat_banking`, `boat_world_isolation` (`validate_boat_world`), `boat_map_index`, `boat_clock`,
-`boat_net`, `boat_environment`, `boat_fleet`, `boat_race` and `boat_map`. Their tests are named
+`boat_net`, `boat_environment`, `boat_fleet`, `boat_race`, `boat_map` and `boat_calls`. Their tests are named
 `<prefix>.<case>`; for example, the former `wake_objects_contracts_jumps` is now
 `wake_objects.contracts`, `wake_objects.jumps` and so on. Whole-program tests heavier than the
 quick budget are listed in `PROTEUS_SLOW_TESTS`; configure warns about a name that matches no test.
@@ -843,7 +843,7 @@ The former demo's `cube_render_checksum` (an exact opening-frame CPU baseline) w
 with the demo on 2026-10-25; no test now pins a rendered image hash.
 
 `PROTEUS_OPTIMIZE_TESTS=ON` compiles the long numerical validators and the shared boating
-libraries (core, render, session and drive) at `-O2` even in Clang/GCC Debug builds. The
+libraries (core, render, session and drive) with Lua and the package host at `-O2` even in Clang/GCC Debug builds. The
 validators are boat handling, banking, turn entry, environment, replay, clock, world isolation,
 core, fleet, scripted server, network library and validator, water routes and object-wake
 review. Debug symbols and assertions remain enabled; there

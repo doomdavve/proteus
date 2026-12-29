@@ -12,7 +12,7 @@ version leaves it out.
   what a story carries has been fetched. `looks` finish "Look for ...", and `pip`, `known` and `friendly` are the radio's words, up to 64 characters.
 - `modules/favours.lua` has what they ask. `stories` are told once, where their villages exist; `small` ones never end.
   `never` names a village that one of the small ones has nothing to do with. A story's `after` is what each village says of it the next time you call, and `pip` the radio's remark on arrival.
-  `since` gives another `after` once some other story has been told.
+  `since` gives other words, in a small favour too, once some other story has been told. `never_after` names a story that makes the question pointless.
   `big` stories and `bulky` favours are asked of somebody who comes in the bigger boat.
   What is asked must say what to do and when it is done. One that makes rounds says so again in `how` when it is accepted,
   because any village will do.
@@ -22,9 +22,14 @@ version leaves it out.
 - `modules/cast.lua` has the people of Halvfem who have a look of their own, the things on their quays, all made of boxes, and the flags.
   `when` says which of the hidden things and people are out; they come and go with the state of the story. A person's `name` must be
   one that speaks in `people.lua`. The cod in Nordvåg is part of the world: `hooks` has `clears`, which hides it while it is away.
+- `modules/chairs.lua` has the good chairs and what else chapter 7 leaves on the quays, with their `when`, and `modules/boxes.lua` the colours, wharves
+  and shapes that both are put together from. Somebody who sits down or falls asleep is a second, hidden person with the same `name`.
 - `modules/tale.lua` has the rules of the long story, link by link, and `modules/chapters.lua` its words. It goes on beside
   the favours, only where all its villages have people, and has a row of the menu and a line of the notebook of its own. Each
   link that is closed is in `done`, as a story is, so that `later`, `after` and `when` can go by it.
+- `modules/known.lua` takes over from `tale.lua` when the postman has been found: which link opens which, in two strands that do not wait
+  for each other. `modules/letters.lua` has its words: a panel for each row, notes, hints and greetings. `modules/changed.lua` has the news that go with it,
+  as more `later`. All seven letters read and everything told is `done.ready`.
 - `modules/renamed.lua` gives saves from before the Norwegian names of the villages the new ones.
 - `main.lua` has the rules: what a favour needs, what late and broken mean, regard, directions, and who gets the boat (`EARNED`, `GIVER`).
 - A place without residents has a note on its door.

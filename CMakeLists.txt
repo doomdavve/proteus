@@ -227,7 +227,7 @@ if(PROTEUS_OPTIMIZE_TESTS)
       ambient_bake
       boat_server
       proteus_boat_net validate_boat_net validate_boat_net_enet validate_boat_local
-      proteus_local_drive)
+      proteus_local_drive proteus_lua proteus_plugins proteus_plugin_data)
     target_compile_options(${target} PRIVATE
       $<$<AND:$<CONFIG:Debug>,$<C_COMPILER_ID:AppleClang,Clang,GNU>>:-O2>)
   endforeach()

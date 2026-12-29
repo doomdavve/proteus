@@ -4,7 +4,8 @@
 --   Rounds: rounds = how many other villages to call at, and then home again. HOW says so once
 --           it is accepted: any village will do.
 -- AFTER, SPOILED_AFTER: what they say of it the next time we call, by village. PIP is the radio's
--- remark on arriving with it, at most 64 characters. SINCE another STORY, AFTER may be another.
+-- remark on arriving with it, at most 64 characters. SINCE another STORY has been told, these take
+-- the place of its other words. NEVER_AFTER is one after which nobody asks for it any more.
 -- BIG ones need the bigger boat, and are asked only of somebody who has come in her.
 -- NEVER is a village that has nothing to do with it, neither as the one that asks nor as the other.
 -- Labels have at most 23 characters, and texts 160.
@@ -28,9 +29,11 @@ return {
       after = { GRYTHOLMEN = "He wanted more? He said nothing? That is a yes. I shall frame the pot.",
         ["SKJÆRVIK"] = "Hm. You. ...You have not got any soup with you? No. I can see that. I looked." },
       spoiled_after = { GRYTHOLMEN = "Cold?! We do not speak of it. We speak of it a little. Cold!",
-        ["SKJÆRVIK"] = "Hm. The cold one. I finished it. Out of spite." } },
+        ["SKJÆRVIK"] = "Hm. The cold one. I finished it. Out of spite." },
+      since = { story = "cook",
+        ask = "Halvard. In Skjærvik. He will not ask for soup, and I dare not offer it. Take him this. Quickly, while it is hot! Do not say anything." } },
 
-    { id = "cod", from = "NORDVÅG", to = "SKJÆRVIK", note = "ASK SKJÆRVIK ABOUT COD",
+    { id = "cod", from = "NORDVÅG", to = "SKJÆRVIK", never_after = "laugh", note = "ASK SKJÆRVIK ABOUT COD",
       ask = "They talk about my cod in Skjærvik. Find out what they say. I will not be angry. I will only remember it.",
       row = "WHAT ABOUT THE COD?",
       question = "The cod? Plaster. I know plaster. My cousin made it. Now you will go and tell her, I suppose.",
@@ -47,7 +50,18 @@ return {
           says = "I knew it! I shall send him a photograph. Framed. Two photographs!",
           regard = { ["NORDVÅG"] = 3 },
           after = { ["NORDVÅG"] = "I sent him the photographs. He has not answered. He must be moved.",
-            ["SKJÆRVIK"] = "She sent me a photograph. Of a cod. Framed. TWO. What did you say to her?" } } } },
+            ["SKJÆRVIK"] = "She sent me a photograph. Of a cod. Framed. TWO. What did you say to her?" } } },
+      since = { story = "laugh", -- With the question still on its way.
+        report = "Skjærvik? I know what they say there. Say it anyway! Go on!",
+        answers = {
+          { id = "truth", label = "THEY SAY IT IS PLASTER",
+            says = "PLASTER! Ha! And we threw him in for it! ...I ought to send him a towel.",
+            regard = { ["NORDVÅG"] = 1, ["SKJÆRVIK"] = 2 },
+            after = { ["SKJÆRVIK"] = "She has sent me a towel. It is dry. That is new." } },
+          { id = "lie", label = "THEY ADMIRE IT",
+            says = "They do NOT! ...You are a terrible liar. I like it. I shall send him two photographs. Framed.",
+            regard = { ["NORDVÅG"] = 1 },
+            after = { ["SKJÆRVIK"] = "She has sent me two photographs of a cod. On the back it says: Ha. Both of them." } } } } },
 
     { id = "tar", from = "SKJÆRVIK", to = "KIRKEVIK", aboard = "TAR FOR KIRKEVIK",
       ask = "The church in Kirkevik wants tar. It does not know that yet. Give it to the vicar.",
@@ -164,11 +178,17 @@ return {
     { "MITTENS", function(to) return "My sister in " .. to .. " is cold. She is always cold. Take her these mittens. All seven." end,
       function() return "Seven mittens. She still thinks I have a friend with one hand." end },
     { "A CHAIR", function(to) return "This chair belongs in " .. to .. ". It has been here since a party in 1974." end,
-      function() return "The chair! We have been standing since 1974. Sit down. No, not you. Well, you too." end },
+      function() return "The chair! We have been standing since 1974. Sit down. No, not you. Well, you too." end,
+      since = { story = "letters", -- By now they come out by themselves.
+        [2] = function(to) return "This chair belongs in " .. to .. ". No, not the good one. The good one stays where it is, until we know." end,
+        [3] = function() return "A chair! Put it beside the good one. ...No, do not sit there. We are only looking at them." end } },
     { "A GOOSE", function(to) return "Take this goose to " .. to .. ". Do not look it in the eye." end,
       function() return "There he is. You looked him in the eye, did you not. I am sorry. He will write to you now." end },
     { "A LETTER", never = "SILDVIK", function(to) return "A letter for " .. to .. ". The postman has gone fishing. He took the other letters as bait." end,
-      function() return "A letter! It says that somebody is coming with a letter." end },
+      function() return "A letter! It says that somebody is coming with a letter." end,
+      since = { story = "letters",
+        [2] = function(to) return "A letter for " .. to .. ". The postman has put down his rod, and does not know what to do with his hands. So: you." end,
+        [3] = function() return "ANOTHER letter? We have only just stopped reading the first one." end } },
     { "A CLOCK", function(to) return "They keep asking the time in " .. to .. ". Give them this clock. It is right twice a day." end,
       function() return "At last. Half past four. It has always felt like half past four here." end },
     { "JAM", function(to) return "Cloudberry jam for " .. to .. ". One jar. If there are two when you get there, do not open the other." end,
