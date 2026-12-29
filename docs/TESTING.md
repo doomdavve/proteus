@@ -333,7 +333,8 @@ applications and tools are real subdirectories with their own `CMakeLists.txt`.
 
 Every test carries exactly one lane label. `quick` tests take under about 100 ms on their own;
 `slow` holds everything heavier: long sweeps, soaks, the process smoke and every GPU test.
-Use the quick lane while editing and the full suite before handing off:
+Run the tests that a change touches (`ctest -R`) or the quick lane while the work is local, and the full suite once
+before opening a pull request:
 
 ```sh
 cmake --preset dev            # Same as: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
