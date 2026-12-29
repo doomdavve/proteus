@@ -3,8 +3,9 @@
 The story behind Lofoten's villages. It is what the game's favours, texts and village changes are to be based on. The
 prose comes first; [what the game takes from it](#what-the-game-takes-from-it) follows. It gives everything away.
 
-**State** — Fourth draft, 2026-12-29, after three reviews that the user passed on, with the user's Halvard. None of it
-is implemented beyond the favours that [the citizen ladder](CITIZEN_LADDER_PLAN.md) lists. The user asked for it:
+**State** — Fourth draft, 2026-12-29, after three reviews that the user passed on, with the user's Halvard. The
+favours, and the first look and questions of Halvard, the cook and Ingrid, are in the game: see
+[the citizen ladder](CITIZEN_LADDER_PLAN.md#ls1-halvard-the-cook-and-ingrid). The user asked for it:
 "please flesh out the story in prose so that we can then base the game on it".
 
 ## 1. The party
@@ -408,7 +409,5 @@ and Gasthamn's many jetties. All the favours of LE3 and LE5 fit into chapters 4 
 
 ### Open
 
-- Three lines in the game make Halvard bend the truth, and change when he is built: the cook's "says he does not like
-  soup"; over the cold soup, his own "Tell them I did not like it"; and afterwards "No. I was not asking."
 - Batvik, Segelhamn and Lugnvik have one resident each, and Badhus and Nothus have none. They are free for more.
 - Skerry Reach and the worlds that players make have no story. This one is Lofoten's own.

@@ -444,13 +444,13 @@ compatibility and error behavior. This does not provide a room save or authority
 
 `["free.define", "objective.places"]` with location `archipelago` lets a package speak for the people of a generated
 world. It returns `init` and `update`, and optionally `migrate`, under the [objective contract](#objective-transactions-p31--p32), and
-may declare [boats](#places-and-the-quay-menu), but no work, marks or scene. [`boat_calls`](../src/session/boat_calls.h) runs it, and
+may declare [boats and a cast](#places-and-the-quay-menu), but no work, marks or scene. [`boat_calls`](../src/session/boat_calls.h) runs it, and
 [`plugins/village-favours`](../plugins/village-favours/) is the reference and the only one that the game runs. It runs in
 every native solo session of Lofoten, Skerry Reach and made worlds, separately from any `--package`. `--plugin` refuses
 such a package.
 
 A boat **calls** at a place when it has lain beside it at 1 m/s or less for one second. Beside it is within the place's
-circle, or within 25 m of any quay or lane where its residents walk. The call lasts until the boat is more than 20 m
+circle, or within 25 m of any quay or lane where its residents walk or of anybody in the cast who lives there. The call lasts until the boat is more than 20 m
 farther out.
 
 | Event | `id` |
@@ -477,6 +477,7 @@ latest call. Names differ from world to world, so a package needs something to s
 | `quay.close` | None | Nobody is there; the batch's only quay command |
 | `place.set` | `id` (one of `context.places`), optional `regard` (0–5) and `radio` (1–64 characters) | How that place stands to the player, replacing what was set for it. Better regard makes its residents wave and hop sooner; `radio` is what [Pip](RADIO.md#small-talk) says on the way in, instead of words of his own |
 | `boat.take` | `id`: one of `free.boats`, or `own` for the boat the player came in; once in a batch | The boat the player sails from now on. See below |
+| `thing.show`, `thing.hide` | `id`: one of `free.cast.things`; each at most once in a batch, and 24 shown at a time | Bring out a thing that is declared `hidden`, or put it away again. IDs that the cast does not have do nothing |
 | `hud.set`, `hud.remove` | As [elsewhere](#objective-transactions-p31--p32) | A line of the player's notebook. A value of 0 is not shown. Lines are in the order of their IDs. The row `aboard` is a parcel, which also lies in the boat |
 
 All text is printable ASCII. A batch with any quay command replaces the whole menu; one without leaves it. The player
@@ -490,8 +491,27 @@ the boat makes more than 1.5 m/s, is not afloat, or when the new hull would touc
 stays in the boat they had. The change is hull, handling, look and camera distance; the package decides who may have
 which boat, and when. The bundled package asks for it only at a quay with nothing aboard.
 
-The menu, the boat and what `place.set` told are in the objective digest, and are not in the encoded checkpoint: a boat
-that resumes calls anew, and `world.opened` is the time to tell the standings and take the boat again. State, notebook, random
+**Cast.** `free = { version = 1, cast = { people = { ... }, things = { ... } } }` puts up to 8 people and 24 things into the
+scene, made of up to 384 boxes together. They are only drawn in a world where a place called `place` lies within 350 m of
+them. They are to look at: boats do not hit them.
+
+| Field | Of | Meaning |
+| --- | --- | --- |
+| `id`, `place` | Both | 1–23 characters; IDs differ among people and among things |
+| `x`, `y`, `z`, `heading` | Both | Map metres, the height they stand at (a quay's deck is at 1.6), and degrees as in `--start` |
+| `name` | People | When `quay.say` has this as its `who`, their portrait hangs beside the talk |
+| `manner` | People | `waits`: waves at boats. `stirs`: raises what is in the hand to boats that come. `polishes`: until a boat is near. `practises`: sits still, and jumps about when no boat is within 60 m |
+| `coat`, `trousers`, `skin` | People | Optional `{ r, g, b }` |
+| `wide`, `tall`, `size` | People | Optional, 0.5–2, where 1 is everybody else; `size` scales all of it |
+| `head`, `body`, `hand` | People | Optional lists of boxes, measured from the chin, the feet and the right hand |
+| `boxes` | Things | A list of boxes, measured from the thing's position |
+| `hidden` | Things | Optional; true until `thing.show` |
+
+A box is `{ x, y, z, wide, tall, deep, { r, g, b }, lean }`: the middle of its underside, to the side, up and ahead; its
+size in metres, 0.01–20; its colour; and optional degrees that it leans about its middle.
+
+The menu, the boat, the things brought out and what `place.set` told are in the objective digest, and are not in the encoded checkpoint: a boat
+that resumes calls anew, and `world.opened` is the time to tell the standings, bring the things out and take the boat again. State, notebook, random
 numbers and clock are kept in [the world's favours file](PROCEDURAL_WORLD.md#the-players-favours), so a package that changes
 its state raises `state_version` and returns `migrate`. An error stops the package for the session, with a line on the terminal,
 and the boat sails on.

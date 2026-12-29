@@ -61,6 +61,7 @@ return {
       "Pink house, yellow house. We ran out of quarrel before we ran out of paint." } },
     SKARVIK = { "OLD HALVARD", "Hm.", "Hm. You.", {
       "Tar. That is what a house wants. Tar.",
+      "Your boat leans a little. So do you. I only mention it.",
       "The cormorant has been drying its wings since Easter. We think it is showing off.",
       "It is plaster, you know. The cod." } },
     GASTHAMN = { "THE HARBOUR MASTER", "Guests! We have a harbour for that. This is it.",

@@ -27,6 +27,8 @@ typedef struct {
         float radius;
     } circles[BOAT_CALLS_PLACES];
     unsigned place_count;
+    int homes[BOAT_CAST_PEOPLE]; // Of the package's cast, by index into PLACES, or -1.
+    BoatCastView cast;
     BoatPlaceStanding standings[BOAT_CALLS_PLACES]; // Of PLACES, by index.
     BoatPluginObjective objective;
     BoatPluginEvent events[BOAT_PLUGIN_EVENTS];
@@ -67,6 +69,8 @@ const BoatSceneWorkBoat *boat_calls_boat(const BoatCalls *calls);
 void boat_calls_refuse_boat(BoatCalls *calls, const char *id);
 // What each place makes of the player. Borrowed from CALLS, until its next update or input.
 BoatStandings boat_calls_standings(const BoatCalls *calls);
+// Who and what the package has put into the world. Borrowed as the standings.
+BoatCastView boat_calls_cast(const BoatCalls *calls);
 // The menu of the place called at, open or not, or NULL.
 const BoatPluginQuay *boat_calls_quay(const BoatCalls *calls);
 const char *boat_calls_place(const BoatCalls *calls); // Its name, or NULL.

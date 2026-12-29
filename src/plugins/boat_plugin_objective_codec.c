@@ -376,6 +376,10 @@ uint64_t boat_plugin_objective_digest(const BoatPluginObjective *objective)
         }
         if (objective->boat[0])
             hash_bytes(&hash, objective->boat, sizeof(objective->boat));
+        if (objective->thing_count > BOAT_PLUGIN_THINGS)
+            return 0;
+        for (unsigned i = 0; i < objective->thing_count; ++i)
+            hash_bytes(&hash, objective->things[i], sizeof(objective->things[i]));
     }
     if (objective->timers_enabled) {
         hash_bytes(&hash, "timers", 6);

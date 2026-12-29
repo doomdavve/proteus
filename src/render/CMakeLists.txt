@@ -5,9 +5,11 @@ add_library(proteus_scene STATIC
   boat_archipelago_view.c boat_archipelago_view.h
   boat_cabin.c boat_cabin.h
   boat_cargo_view.c boat_cargo_view.h
+  boat_cast_view.c boat_cast_view.h
   boat_chart_ink.c boat_chart_ink.h
   boat_course_hud.c boat_course_hud.h
   boat_course_view.c boat_course_view.h
+  boat_figure.c boat_figure.h
   boat_flag.c boat_flag.h
   boat_glyph.c boat_glyph.h
   boat_grodan.c boat_grodan.h

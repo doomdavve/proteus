@@ -277,6 +277,15 @@ def schema():
         "type": "array", "minItems": 1, "maxItems": 8,
         "items": {"type": "object", "required": ["id", "model"]},
         "description": "Entries as in scene.work.boats; needs objective.places"}
+    free["properties"]["cast"] = {
+        "type": "object", "additionalProperties": False,
+        "properties": {
+            "people": {"type": "array", "maxItems": 8, "items": {
+                "type": "object",
+                "required": ["id", "place", "name", "x", "y", "z", "heading", "manner"]}},
+            "things": {"type": "array", "maxItems": 24, "items": {
+                "type": "object", "required": ["id", "place", "x", "y", "z", "heading", "boxes"]}}},
+        "description": "People and things made of at most 384 boxes; needs objective.places"}
     free["properties"]["marks"]["description"] = "P5a room objective marks; needs objective.hud"
     match = object_schema({"version": {"const": 1}, "rules": match_rules, "combat": combat,
                            "scene": scene}, required=("version", "rules", "combat"))
@@ -354,10 +363,12 @@ def schema():
                     "kinds": {"hud.set": ["label", "value"], "hud.remove": [],
                               "timer.set": ["tick"], "timer.cancel": [],
                               "quay.say": ["who", "text"], "quay.row": ["label"], "quay.close": [],
-                              "place.set": [], "boat.take": []}},
+                              "place.set": [], "boat.take": [],
+                              "thing.show": [], "thing.hide": []}},
                 "command_constraints": ["Generation must equal context.generation",
                     "Quay commands require objective.places; quay.say and quay.close take no id",
                     "boat.take requires objective.places; id is one of free.boats, or own",
+                    "thing.show and thing.hide require objective.places; id is one of free.cast.things",
                     "place.set requires objective.places; id is one of context.places; optional "
                     "regard 0..5 and radio 1..64 characters",
                     "Timer commands require objective.timers; tick > context.tick",

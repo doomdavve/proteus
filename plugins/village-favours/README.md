@@ -13,6 +13,10 @@ version leaves it out.
   A story's `after` is what each village says of it the next time you call, and `pip` the radio's remark on arrival.
   `big` stories and `bulky` favours are asked of somebody who comes in the bigger boat.
 - `modules/boats.lua` has the bigger boat: her size, colours, name and handling.
+- `modules/talk.lua` has what can be asked about once somebody has mentioned it, and everybody's answers. They keep to
+  [the story](../../docs/LOFOTEN_STORY.md): nobody gives away too much, and Halvard never says anything untrue.
+- `modules/cast.lua` has the people of Lofoten who have a look of their own, and the things on their quays, all made of boxes.
+  `when` says which of the hidden things have come out. A person's `name` must be the one in `people.lua`.
 - `main.lua` has the rules: what a favour needs, what late and broken mean, regard, directions, and who gets the boat (`EARNED`, `GIVER`).
 - A place without residents has a note on its door.
 

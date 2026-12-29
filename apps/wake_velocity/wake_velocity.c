@@ -1678,6 +1678,7 @@ static void prepare_view(WakePlay *play, const WakeControls *controls, const Wak
         scene->live.props = &scene->archipelago_light;
     }
     scene->live.standings = boat_calls_standings(play->calls);
+    scene->live.cast = boat_calls_cast(play->calls);
     show_village_boat(play, scene);
 #ifdef PROTEUS_BOAT_NET
     if (net) {
@@ -1866,6 +1867,10 @@ static bool render_hud(
             .open = play->calls->open };
         for (unsigned i = 0; i < quay->row_count; ++i)
             talk.rows[i] = quay->rows[i].label;
+        const BoatCast *cast = boat_calls_cast(play->calls).cast;
+        const BoatCastPerson *person = boat_cast_named(cast, quay->who);
+        const BoatFigure figure = person ? boat_figure_of(cast, person) : (BoatFigure) { 0 };
+        talk.figure = person ? &figure : NULL;
         boat_quay_view_draw(&hud_canvas, hw, hh, &talk);
     }
     if (play->calls->revision && !(quay && play->calls->open) && !controls->menu.open
@@ -2703,6 +2708,7 @@ static bool prepare_scene(WakePlay *play, WakeScene *scene)
         scene->live.props = &scene->archipelago_light;
     }
     scene->live.standings = boat_calls_standings(play->calls);
+    scene->live.cast = boat_calls_cast(play->calls);
     show_village_boat(play, scene);
     if (scene->view == &scene->playback)
         scene->playback.skin = options->skin;

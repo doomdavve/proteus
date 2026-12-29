@@ -98,6 +98,13 @@ int main(void)
         const Seen talk = draw(&fonts, sizes[i][0], sizes[i][1], &view);
         // The place gives way to a long name; everything else is there.
         ok = ok && talk.glyphs == letters(view.who) + letters(text) + letters(view.rows[0]) + 5;
+        // A portrait hangs beside the talk, and takes nothing away from it.
+        const BoatFigure figure = boat_figure_plain((BoatColor) { 1, 2, 3, 255 });
+        view.figure = &figure;
+        const Seen hung = draw(&fonts, sizes[i][0], sizes[i][1], &view);
+        ok = ok && hung.glyphs == talk.glyphs && hung.left < talk.left && hung.right == talk.right
+            && hung.top == talk.top && hung.bottom == talk.bottom;
+        view.figure = NULL;
         // A usual talk leaves the instruments free.
         BoatQuayView usual = view;
         usual.place = "HAMNHOLM";

@@ -17,14 +17,14 @@ return {
         GRYTHOLM = "It is you, with the lunch! I have looked inside the sandwich. I still have questions." } },
 
     { id = "soup", from = "GRYTHOLM", to = "SKARVIK", aboard = "HOT SOUP FOR SKARVIK", warm = 300,
-      ask = "Old Halvard in Skarvik says he does not like soup. Bring him some. Quickly, while it is hot!",
+      ask = "Old Halvard in Skarvik never takes soup, and will not say why. Bring him some. Quickly, while it is hot!",
       row = "SOUP, STILL HOT",
       done = "Hm. ...Hm! Tell them it was acceptable. No. Tell them nothing. Is there more?",
       spoiled_row = "SOUP, NO LONGER HOT",
-      spoiled = "Cold. Good. Hot soup is showing off. Tell them I did not like it, but slowly.",
+      spoiled = "Cold. Good. Hot soup is showing off. Tell them it was cold. It was.",
       pip = "Skarvik. Try to look warm.",
       after = { GRYTHOLM = "He wanted more? He said nothing? That is a yes. I shall frame the pot.",
-        SKARVIK = "Hm. You. ...You have not got any soup with you? No. I was not asking." },
+        SKARVIK = "Hm. You. ...You have not got any soup with you? No. I can see that. I looked." },
       spoiled_after = { GRYTHOLM = "Cold?! We do not speak of it. We speak of it a little. Cold!",
         SKARVIK = "Hm. The cold one. I finished it. Out of spite." } },
 

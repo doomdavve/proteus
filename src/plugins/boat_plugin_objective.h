@@ -47,6 +47,7 @@ typedef struct {
 #define BOAT_PLUGIN_REGARD 5
 #define BOAT_PLUGIN_STANDINGS 32
 #define BOAT_PLUGIN_RADIO_TEXT 65
+#define BOAT_PLUGIN_THINGS 24
 
 // What is said on a quay and what can be answered. Empty TEXT and no rows: nothing.
 typedef struct {
@@ -100,6 +101,9 @@ typedef struct {
     unsigned standing_count;
     char boat[BOAT_PLUGIN_TEXT]; // By boat.take {id}: one of free.boats, or "" for the own boat.
                                  // As STANDINGS, not in the codec. The host may refuse it.
+    // What thing.show {id} brought out and thing.hide {id} has not put away again. As STANDINGS.
+    char things[BOAT_PLUGIN_THINGS][BOAT_PLUGIN_TEXT];
+    unsigned thing_count;
     bool music_control_enabled; // Host capability grant (music.control); scripts cannot change it.
     uint32_t rng;
     int64_t acknowledged, tick;

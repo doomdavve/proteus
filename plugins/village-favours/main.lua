@@ -1,8 +1,9 @@
 -- Who you meet when you call at a place in a generated world, what they say and what they ask for.
 -- The game reports world.opened, place.called, place.left, quay.select, boat.refused, and boat.leapt
--- or boat.capsized with something aboard. modules/people.lua and modules/favours.lua hold the words.
+-- or boat.capsized with something aboard. modules/people.lua, modules/favours.lua and
+-- modules/talk.lua hold the words, and modules/cast.lua what there is to see.
 local people, favours = require("people"), require("favours")
-local boats = require("boats")
+local boats, talk, scene = require("boats"), require("talk"), require("cast")
 local SECOND = 120 -- Ticks.
 local FRIEND, MOST = 3, 5 -- Regard.
 local EARNED, GIVER = 5, "GASTHAMN" -- So many favours, and somebody there has a boat for you.
@@ -214,10 +215,28 @@ local function business(t)
   end
 end
 
+local function mentions(text, word)
+  for i = 1, #text - #word + 1 do
+    if text:sub(i, i + #word - 1) == word then return true end
+  end
+end
+
+-- Whatever somebody mentions can be asked about from then on.
+local function hear(s, text)
+  text = text:lower()
+  s.knows = s.knows or {}
+  for _, topic in ipairs(talk.topics) do
+    for _, word in ipairs(topic.words) do
+      if not s.knows[topic.id] and mentions(text, word) then s.knows[topic.id] = true end
+    end
+  end
+end
+
 local function say(t, text, rows)
   local s, g = t.s, t.c.generation
   if not s.at then return end
   local who = person(t.c.places, s.at)[1]
+  hear(s, who .. " " .. text)
   -- The last thing said wins: the menu goes out once, at the end.
   t.menu = { { kind = "quay.say", generation = g, who = who, text = text,
                regard = s.regard[s.at] or 0 } }
@@ -238,6 +257,7 @@ local function say(t, text, rows)
     row("boat", s.boat and "MY OLD BOAT, PLEASE" or "MY BIG BOAT, PLEASE")
   end
   row("news", "ANY NEWS?")
+  if next(s.knows) then row("ask", "I WANTED TO ASK...") end
   if not job then
     row("where", "WHERE SHOULD I GO?")
   elseif not here then
@@ -326,10 +346,45 @@ local function answer(t, id)
   for _, a in ipairs(f and f.answers or {}) do
     if a.id == id then
       s.done[f.id] = true
+      s.told = s.told or {}
+      s.told[f.id] = id
       finish(t, a.says, a.regard, a.after)
       return
     end
   end
+end
+
+-- The things that can be asked about, under TEXT.
+local function questions(t, text)
+  local rows = {}
+  for _, topic in ipairs(talk.topics) do
+    if t.s.knows and t.s.knows[topic.id] then
+      rows[#rows + 1] = { id = topic.id, label = topic.label }
+    end
+  end
+  rows[#rows + 1] = { id = "enough", label = "THAT WAS ALL" }
+  say(t, text, rows)
+end
+
+-- Answer a question about TOPIC, a new way each time. False when it is no such thing.
+local function reply(t, topic)
+  local s = t.s
+  local all = talk.says[topic]
+  if not all or not (s.knows and s.knows[topic]) then return false end
+  local known = people.villages[s.at] and all[s.at]
+  local answers, key, only = {}, topic .. " " .. s.at, false
+  for _, more in ipairs(known and known.after or {}) do
+    if s.done[more.story] and (not more.told or s.told and s.told[more.story] == more.told) then
+      key, only = key .. " " .. more.story, only or more.instead
+      for _, a in ipairs(more) do answers[#answers + 1] = a end
+    end
+  end
+  for _, a in ipairs(not only and (known or all.ANY) or {}) do answers[#answers + 1] = a end
+  s.asked = s.asked or {}
+  local n = s.asked[key] or 0
+  s.asked[key] = (n + 1) % #answers
+  questions(t, answers[n % #answers + 1])
+  return true
 end
 
 local function greet(t)
@@ -357,6 +412,14 @@ end
 -- Let the scene and the radio know how we stand, where that has changed. SHOWN is what they know.
 local function show(t)
   local s = t.s
+  s.out = s.out or {}
+  for _, thing in ipairs(scene.cast.things) do
+    local due = scene.when[thing.id]
+    if due and not s.out[thing.id] and due(s) and #t.out < 24 then
+      s.out[thing.id] = true
+      t.out[#t.out + 1] = { kind = "thing.show", generation = t.c.generation, id = thing.id }
+    end
+  end
   s.shown = s.shown or {}
   for _, p in ipairs(t.c.places) do
     local regard = s.regard[p.name] or 0
@@ -422,6 +485,10 @@ local function selected(t, id)
     local n = s.heard[s.at] or 0
     s.heard[s.at] = n + 1
     say(t, p[4][n % #p[4] + 1])
+  elseif id == "ask" and s.knows then
+    questions(t, talk.ask[s.at] or talk.ask.ANY)
+  elseif id == "enough" then
+    say(t, "Well. Now you know as much as we do.")
   elseif id == "where" then
     say(t, directions(t))
   elseif id == "help" and not s.job then
@@ -454,7 +521,7 @@ local function selected(t, id)
     do_business(t)
   elseif id == "bye" then
     greet(t) -- For the next time ashore.
-  else
+  elseif not reply(t, id) then
     answer(t, id)
   end
 end
@@ -476,12 +543,15 @@ local function look_after(t)
 end
 
 return {
-  free = { version = 1, boats = boats },
+  free = { version = 1, boats = boats, cast = scene.cast },
   -- HEARD news and REGARD by place, stories DONE, favours COUNTed, the JOB in hand, what is on
   -- OFFER, and the place the boat is AT. CALLS counts visits, RECALL holds what a place will say of
   -- the last favour (RECALLED while it does), SEEK is the place in the notebook, and SHOWN what
   -- place.set has told. SUMMONED: they know of the bigger boat; FLEET: they have her; BOAT: the
-  -- one they are in, nil for their own, and BEFORE the one before that. All of these may be missing: they are younger than some saves.
+  -- one they are in, nil for their own, and BEFORE the one before that. KNOWS: the topics heard of;
+  -- ASKED: how often each was asked about, by village; TOLD: which answer a story got; OUT: the
+  -- things that thing.show has brought out. All of these may be missing: they are younger than some
+  -- saves.
   init = function(c)
     return { heard = {}, regard = {}, done = {}, count = 0 }, {}
   end,
@@ -493,7 +563,7 @@ return {
       if e.kind == "place.called" then
         called(t, e.id)
       elseif e.kind == "world.opened" then
-        s.shown = {} -- Nobody has been told yet.
+        s.shown, s.out = {}, {} -- Nobody has been told yet.
         if s.boat then
           t.out[#t.out + 1] = { kind = "boat.take", generation = c.generation, id = s.boat }
         end

@@ -6,6 +6,17 @@
 
 enum { TICKS = 120, CADENCE = 12 }; // The objective's clock (docs/PLUGIN_API.md).
 
+// Whether the place called NAME is there, near (X, Z): the index, or -1.
+static int home_at(const BoatCalls *calls, const char *name, float x, float z)
+{
+    for (unsigned i = 0; i < calls->place_count; ++i)
+        if (!strcmp(calls->places[i].name, name)
+            && hypotf(x - calls->circles[i].position.x, z - calls->circles[i].position.y)
+                < BOAT_CAST_REACH)
+            return (int)i;
+    return -1;
+}
+
 // The place where RESIDENT lives, the nearest within reach of it, or -1.
 static int home_of(const BoatCalls *calls, const BoatArchipelagoResident *resident)
 {
@@ -68,6 +79,15 @@ bool boat_calls_start(BoatCalls *calls, const BoatPluginRevision *revision,
         if (home >= 0)
             ++calls->places[home].people;
     }
+    // The cast belongs to one world; in another its places are elsewhere, or not there at all.
+    const BoatCast *cast = &revision->free.cast;
+    calls->cast.cast = cast;
+    for (unsigned i = 0; i < cast->person_count; ++i) {
+        const BoatCastPerson *p = &cast->people[i];
+        calls->homes[i] = home_at(calls, p->place, p->spot.x, p->spot.z);
+        if (calls->homes[i] >= 0)
+            calls->cast.people |= 1u << i;
+    }
     calls->revision = revision;
     calls->objective = (BoatPluginObjective) { .generation = 1,
         .rng = world->identity.seed_set && world->identity.seed ? world->identity.seed : 12345,
@@ -118,6 +138,21 @@ bool boat_calls_decode(BoatCalls *calls, const unsigned char *bytes, size_t size
     return true;
 }
 
+static void show_things(BoatCalls *calls)
+{
+    const BoatPluginObjective *o = &calls->objective;
+    const BoatCast *cast = calls->cast.cast;
+    calls->cast.things = 0;
+    for (unsigned i = 0; i < cast->thing_count; ++i) {
+        const BoatCastThing *t = &cast->things[i];
+        bool there = !t->hidden;
+        for (unsigned k = 0; k < o->thing_count; ++k)
+            there = there || !strcmp(o->things[k], t->id);
+        if (there && home_at(calls, t->place, t->spot.x, t->spot.z) >= 0)
+            calls->cast.things |= 1u << i;
+    }
+}
+
 static void show_standings(BoatCalls *calls)
 {
     const BoatPluginObjective *o = &calls->objective;
@@ -139,6 +174,11 @@ BoatStandings boat_calls_standings(const BoatCalls *calls)
                            : (BoatStandings) { 0 };
 }
 
+BoatCastView boat_calls_cast(const BoatCalls *calls)
+{
+    return calls->revision ? calls->cast : (BoatCastView) { 0 };
+}
+
 static void dispatch(BoatCalls *calls, const char *kind, const char *id)
 {
     BoatPluginEvent *event = &calls->events[calls->event_count++];
@@ -154,6 +194,7 @@ static void dispatch(BoatCalls *calls, const char *kind, const char *id)
         ++calls->changes;
     calls->event_count = 0;
     show_standings(calls);
+    show_things(calls);
 }
 
 void boat_calls_begin(BoatCalls *calls)
@@ -204,6 +245,12 @@ static float outside(const BoatCalls *calls, int place, BoatVec2 position)
     float least = centre - calls->circles[place].radius;
     if (least <= 0 || centre > 1000)
         return least;
+    for (unsigned i = 0; i < calls->cast.cast->person_count; ++i) {
+        const BoatCastSpot *spot = &calls->cast.cast->people[i].spot;
+        if (calls->homes[i] == place)
+            least = fminf(
+                least, hypotf(position.x - spot->x, position.y - spot->z) - BOAT_CALLS_QUAY);
+    }
     for (size_t n = 0; world->residents && n < world->resident_count; ++n) {
         const BoatArchipelagoResident *r = &world->residents[n];
         if (home_of(calls, r) != place)

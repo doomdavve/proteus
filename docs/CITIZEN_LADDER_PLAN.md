@@ -2,12 +2,12 @@
 
 **State** — The ladder moves to Lofoten and to ordinary free boating (the user, 2026-12-28). LE1, the chart that
 remembers, is accepted by the user; so are LE2, calling at a village, and LE3, the first favours. LE4, villages
-that remember you, and LE5, a bigger boat for enough favours, are implemented. CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
-**Open** — The user's play of LE5. They went on to LE5 without a verdict on LE4.
+that remember you, LE5, a bigger boat for enough favours, and LS1, the first three people of the story, are implemented. CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
+**Open** — The user's play of LS1, and a verdict on LE4 and LE5, which they have gone on from.
 **Done when** — In Lofoten a player finds villages, does favours, is known there and earns a better boat; all of it
 survives quitting; and the user finds it fun.
-**Next** — The user reads [the story of Lofoten](LOFOTEN_STORY.md), which later favours are to follow. Its first link,
-Halvard and the soup, comes before LE6, the closing step.
+**Next** — The user plays LS1. Then the rest of [the story of Lofoten](LOFOTEN_STORY.md), a link at a time, before LE6,
+the closing step.
 
 ## Lofoten first (decided 2026-12-28)
 
@@ -35,6 +35,7 @@ favours until the first boat is earned, switching boats at a quay, plugin conten
 | LE3 | Five or six favours with a reason and a joke, parcels aboard, and standing per village, saved | A notebook, a parcel aboard, what the boat does to it, regard, and saved state | Done; the user played it on 2026-12-28: "I tested village favours and it works" |
 | LE4 | Villages remember you: people wave sooner and Pip mentions it | `place.set`: standing that the scene and the radio can read | Implemented 2026-12-28; the user's play is open |
 | LE5 | Enough favours earn a bigger boat; change boats at a quay | `free.boats` with the fields of CL1a's catalogue, `boat.take` and `boat.refused` | Implemented 2026-12-28; the user's play is open |
+| LS1 | The story's first people: Halvard, the cook and Ingrid have looks and villages of their own, and one can ask about what one has heard | `free.cast`: people and things made of boxes; `thing.show` and `thing.hide`; portraits in the talk | Implemented 2026-12-29; the user's play is open |
 | LE6 | Close: the contract moves to a spec, and leftovers are placed or dropped | | Pending |
 
 Each step is played before the next is called good. LE2 names its events and commands in
@@ -163,6 +164,35 @@ after a last camera change; `validate_village_boat` sails her under the local au
 five favours, the offer and the four big stories in the real Lofoten, and the texts were read; and captures, a GPU one at
 rest with the piano aboard and a CPU one under way. Not checked: changing boats and sailing her by hand, Windows, Linux
 and the browser build.
+
+### LS1: Halvard, the cook and Ingrid
+
+The user, on [the story](LOFOTEN_STORY.md): "Yes, start with Halvard, the cook and Ingrid. They should all have separate
+visual appearances and the surrounding village should reflect the story."
+
+- **Who they are** can be seen from the boat and in a portrait beside the talk, which is the same figure from the front.
+  Ingrid polishes the cod until somebody comes. The cook raises his ladle to boats that come, and lowers it as they go.
+  Halvard sits still with his stick; when no boat is within 60 m he jumps about on the quay.
+- **Asking.** Whoever mentions the soup, the cod or Halvard makes it something that can be asked about in every village,
+  under **I WANTED TO ASK...**. Everybody has an answer of their own, and some change with what the player has done. Halvard
+  never says anything untrue, and the three lines in which he did are changed.
+- **The villages.** Nordvag has a rope before the cod, a ladder to the tail and a paler patch in the middle. Grytholm has
+  the good chair and a table of empty bowls. Skarvik has Halvard's step, and tar.
+- **What the player has done** is seen there from then on: Halvard's empty bowl, Ingrid's sign of a cod that is partly
+  plaster or the two photographs in Skarvik, Kyrkvik's bell over a fire of its own, and soup in one bowl for a friend.
+- People, things, words and rules are in the package. C validates and draws them. They belong to the shipped Lofoten;
+  elsewhere the villages of the same names have the words and portraits only.
+
+Residents of all villages used to walk backwards, with what they carried behind them. They walk forwards now.
+
+Deferred: the cod still hangs in Nordvag after its journey to Gasthamn, because it is baked into the world; the piano and the
+vicar's tarred boat are not seen; the other five villages' people have no looks of their own; places without lines
+share one answer to each question.
+
+Checked 2026-12-29 on macOS (M1 Max, Debug): all 727 tests of the full lane, run in two halves; GPU captures at rest of the
+three wharves, near and from 30 m, before and after the favours, and of the three portraits; a helper program played the
+favours in the real Lofoten and asked everybody everything, and the answers were read; and a copy of an older
+save opened with its favours kept. Not checked: the people in motion on the GPU, Windows, Linux and the browser build.
 
 Limits:
 

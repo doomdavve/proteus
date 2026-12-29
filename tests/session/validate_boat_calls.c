@@ -384,6 +384,99 @@ static void check_everyone(void)
 
 static int summoned(const char *text) { return strstr(text, "message for you") != NULL; }
 
+// Every topic, four times. COUNT gets how many different things were said about it.
+static void ask_all(int place, int count[3])
+{
+    static const char *const topics[] = { "soup", "cod", "halvard" };
+    const BoatPluginQuay *quay = &calls.objective.quay;
+    go(place);
+    choose("ask");
+    for (int i = 0; i < 3; ++i) {
+        char said[4][BOAT_PLUGIN_QUAY_TEXT];
+        count[i] = 0;
+        for (int n = 0; n < 4; ++n) {
+            choose(topics[i]);
+            CHECK(offered(topics[i]) && quay->row_count == 4);
+            memcpy(said[n], quay->text, sizeof(said[n]));
+            bool heard = false;
+            for (int k = 0; k < n; ++k)
+                heard = heard || !strcmp(said[k], said[n]);
+            count[i] += !heard;
+        }
+    }
+    choose("enough");
+    CHECK(offered("news"));
+}
+
+static bool shown(const char *id)
+{
+    for (unsigned i = 0; i < calls.objective.thing_count; ++i)
+        if (!strcmp(calls.objective.things[i], id))
+            return true;
+    return false;
+}
+
+static void check_questions(void)
+{
+    const BoatPluginQuay *quay = &calls.objective.quay;
+    int count[3];
+    for (int lie_to_her = 0; lie_to_her < 2; ++lie_to_her) {
+        CHECK(boat_calls_start(&calls, &revision, &all, NULL));
+        calls.eager = true;
+        // One can only ask about what somebody has mentioned.
+        go(KYRKVIK);
+        CHECK(!offered("ask"));
+        go(GRYTHOLM);
+        choose("ask");
+        CHECK(offered("soup") && !offered("cod") && !offered("halvard"));
+        choose("soup");
+        CHECK(strstr(quay->text, "Warm"));
+        go(NORDVAG);
+        choose("ask");
+        CHECK(offered("soup") && offered("cod") && !offered("halvard"));
+        go(SKARVIK); // Everybody else calls him old; asked, he does not.
+        choose("ask");
+        choose("halvard");
+        CHECK(strstr(quay->text, "I am not old"));
+        choose("soup");
+        CHECK(!strcmp(quay->text, "No soup."));
+        for (int i = 0; i < NAMES; ++i) {
+            ask_all(i, count);
+            CHECK(count[0] && count[1] && count[2]);
+        }
+        ask_all(SKARVIK, count);
+        CHECK(count[0] == 3 && count[1] == 3 && count[2] == 3);
+        CHECK(!calls.objective.thing_count);
+
+        // What the player does can be seen, and asked about.
+        take(GRYTHOLM);
+        go(SKARVIK);
+        choose("business");
+        CHECK(shown("his bowl") && !shown("photographs"));
+        ask_all(SKARVIK, count);
+        CHECK(count[0] == 2);
+        ask_all(GRYTHOLM, count);
+        CHECK(count[0] == 4);
+        take(NORDVAG);
+        go(SKARVIK);
+        choose("business");
+        go(NORDVAG);
+        choose("business");
+        choose(lie_to_her ? "lie" : "truth");
+        CHECK(shown("photographs") == lie_to_her && shown("partly") == !lie_to_her);
+        ask_all(NORDVAG, count);
+        CHECK(count[1] == 3 + !lie_to_her);
+        ask_all(SKARVIK, count);
+        CHECK(count[1] == 3 + lie_to_her);
+        // It is all still there tomorrow, and so is what one has heard.
+        sleep_on_it();
+        CHECK(shown("his bowl") && shown(lie_to_her ? "photographs" : "partly"));
+        go(HAMNHOLM);
+        choose("ask");
+        CHECK(offered("soup") && offered("cod") && offered("halvard"));
+    }
+}
+
 static void check_bigger_boat(void)
 {
     const BoatPluginQuay *quay = &calls.objective.quay;
@@ -554,12 +647,14 @@ int main(int argc, char **argv)
         .residents = inhabitants,
         .resident_count = NAMES + 1 };
     check_everyone();
+    check_questions();
     check_favours();
     check_bigger_boat();
     check_crowd();
     check_file(argv[1]);
     boat_plugin_revision_release(&revision);
-    puts("calls: lying still, leaving, the talk, directions, strangers, favours and their file "
+    puts("calls: lying still, leaving, the talk, questions, directions, strangers, favours and "
+         "their file "
          "passed");
     return 0;
 }

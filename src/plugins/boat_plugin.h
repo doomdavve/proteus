@@ -5,6 +5,7 @@
 // evaluates one plugin's manifest and Lua entry text and decodes its voyage into owned native
 // data. Input is immutable bytes; nothing here touches files (boat_plugin_io.h acquires them).
 // Every load uses a fresh restricted Lua state that is closed before the call returns.
+#include "core/boat_cast.h"
 #include "core/boat_course.h"
 #include "core/boat_location.h"
 #include "core/boat_marks.h"
@@ -174,6 +175,7 @@ typedef struct {
     // free.boats: what a package with objective.places can put the player in (boat.take).
     BoatSceneWorkBoat boats[BOAT_SCENE_WORK_BOATS];
     unsigned boat_count;
+    BoatCast cast; // free.cast: people and things for the scene (thing.show, thing.hide).
     uint64_t digest;
 } BoatPluginFree;
 

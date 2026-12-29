@@ -1851,7 +1851,19 @@ BoatPluginStatus boat_plugin_decode_free(const BoatPluginManifest *manifest,
         candidate.boat_count = data->boat_count;
         memcpy(candidate.boats, data->boats, sizeof(candidate.boats));
     }
+    const bool cast = data->cast.person_count || data->cast.thing_count;
+    if (cast) {
+        const char *why = "";
+        if (!manifest->places)
+            return diagnose(d, BOAT_PLUGIN_SCHEMA, manifest->entry, "free.cast",
+                "requires the objective.places capability");
+        if (!boat_cast_validate(&data->cast, &why))
+            return diagnose(d, BOAT_PLUGIN_SCHEMA, manifest->entry, "free.cast", "%s", why);
+        candidate.cast = data->cast;
+    }
     candidate.digest = candidate.scene_digest;
+    if (cast)
+        candidate.digest ^= boat_cast_digest(&candidate.cast);
     if (candidate.boat_count)
         candidate.digest ^= boat_scene_work_boats_digest(candidate.boats, candidate.boat_count);
     if (candidate.marks.count)

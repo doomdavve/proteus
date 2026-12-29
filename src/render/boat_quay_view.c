@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { PANEL = 224, MARGIN = 9, LINE = 11, LINES = 8, BYTES = 80 };
+enum { PORTRAIT = 44, PANEL = 224, MARGIN = 9, LINE = 11, LINES = 8, BYTES = 80 };
 
 // Whole words, as many as fit in WIDTH. Returns the lines used.
 static int wrap(const BoatUiCanvas *canvas, const char *text, int width, char lines[LINES][BYTES])
@@ -73,6 +73,14 @@ void boat_quay_view_draw(BoatUiCanvas *canvas, int width, int bottom, const Boat
     const int room = bottom - height, x = (width - PANEL) / 2, top = room < 18 ? room : 18;
     const int rows = top + 21 + count * LINE + 4;
     frame(canvas, x, top, PANEL, height);
+    if (view->figure && x >= PORTRAIT + 2) {
+        const int left = x - PORTRAIT + 1; // The frames share an edge.
+        frame(canvas, left, top, PORTRAIT, PORTRAIT + 8);
+        boat_ui_canvas_fill_rect_i(canvas, left + 1, top + 1, PORTRAIT - 2, PORTRAIT + 6,
+            (BoatColor) { 118, 176, 190, 255 });
+        boat_figure_portrait(canvas, view->figure,
+            (BoatRect) { (float)left + 1, (float)top + 1, PORTRAIT - 2, PORTRAIT + 6 });
+    }
     for (int i = 0; i < BOAT_QUAY_VIEW_REGARD; ++i) { // On the frame, like brass studs.
         const int stud = x + PANEL - MARGIN - (BOAT_QUAY_VIEW_REGARD - i) * 9;
         boat_ui_canvas_fill_rect_i(canvas, stud, top - 3, 7, 7, palette.edge);

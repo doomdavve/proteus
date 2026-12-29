@@ -1,4 +1,5 @@
 #include "render/boat_archipelago_view.h"
+#include "render/boat_figure.h"
 
 #include "core/boat_archipelago.h"
 #include "core/boat_clock.h"
@@ -22,14 +23,7 @@ BoatViewProps boat_archipelago_lighting(double time)
 static void part(WaterfrontSceneFrame *frame, BoatVec3 origin, float heading, BoatVec3 offset,
     BoatVec3 size, BoatColor color, float swing)
 {
-    if (frame->scenery_count >= (int)(sizeof(frame->scenery) / sizeof(frame->scenery[0])))
-        return;
-    offset = boat_vec3_transform(offset, boat_mat4_rotate_y(heading));
-    int i = frame->scenery_count++;
-    frame->scenery[i].transform = (Transform3D) {
-        .position = boat_vec3_add(origin, offset), .rotation = { swing, heading, 0 }, .scale = size
-    };
-    frame->scenery[i].color = color;
+    boat_figure_part(frame, origin, heading, offset, size, color, swing);
 }
 
 static BoatArchipelagoResidentPose walk_pose(
@@ -108,53 +102,13 @@ static void tie_hull(const BoatGeneratedWorld *world, WaterfrontSceneFrame *fram
     }
 }
 
-// The skiff and its landing share the resident figure. REACH raises the hands:
-// 0 at rest, 1 carrying a box, 2 hauling a line. Local +Z points towards the hands.
-// WAVE lifts one arm overhead, up to BOAT_PI; the other follows REACH.
-static BoatVec3 person_waving(WaterfrontSceneFrame *frame, BoatVec3 position, float heading,
-    float stride, BoatColor coat, float reach, bool seated, float wave)
-{
-    BoatColor trousers = { 51, 62, 70, 255 }, skin = { 186, 153, 117, 255 };
-    for (int side = -1; side <= 1; side += 2) {
-        if (seated) {
-            part(frame, position, heading, (BoatVec3) { side * .15f, .72f, .17f },
-                (BoatVec3) { .2f, .2f, .48f }, trousers, 0);
-            part(frame, position, heading, (BoatVec3) { side * .15f, .54f, .36f },
-                (BoatVec3) { .2f, .46f, .24f }, trousers, 0);
-        } else
-            part(frame, position, heading, (BoatVec3) { side * .15f, .4f, 0 },
-                (BoatVec3) { .2f, .75f, .24f }, trousers, -side * stride);
-    }
-    part(frame, position, heading, (BoatVec3) { 0, 1.03f, 0 }, (BoatVec3) { .52f, .65f, .3f }, coat,
-        0);
-    BoatVec3 hand = { 0 };
-    for (int side = -1; side <= 1; side += 2) {
-        float upper = -.65f * reach - side * stride * .55f * (1 - fminf(1, reach));
-        float lower = upper - .18f - .37f * reach;
-        if (side > 0 && wave > 0) {
-            upper = boat_lerp(upper, -wave, fminf(1, wave));
-            lower = upper - .12f;
-        }
-        BoatVec3 shoulder = { side * .33f, 1.29f, 0 };
-        BoatVec3 elbow = boat_vec3_add(
-            shoulder, boat_vec3_transform((BoatVec3) { 0, -.29f, 0 }, boat_mat4_rotate_x(upper)));
-        hand = boat_vec3_add(
-            elbow, boat_vec3_transform((BoatVec3) { 0, -.27f, 0 }, boat_mat4_rotate_x(lower)));
-        part(frame, position, heading, boat_vec3_lerp(shoulder, elbow, .5f),
-            (BoatVec3) { .16f, .31f, .18f }, coat, upper);
-        part(frame, position, heading, boat_vec3_lerp(elbow, hand, .5f),
-            (BoatVec3) { .14f, .29f, .16f }, coat, lower);
-        part(frame, position, heading, hand, (BoatVec3) { .13f, .13f, .14f }, skin, lower);
-    }
-    part(frame, position, heading, (BoatVec3) { 0, 1.56f, 0 }, (BoatVec3) { .3f, .34f, .3f }, skin,
-        0);
-    return boat_vec3_add(position, boat_vec3_transform(hand, boat_mat4_rotate_y(heading)));
-}
-
+// The skiff and its landing share the resident figure. REACH raises the hands.
 static BoatVec3 person(WaterfrontSceneFrame *frame, BoatVec3 position, float heading, float stride,
     BoatColor coat, float reach, bool seated)
 {
-    return person_waving(frame, position, heading, stride, coat, reach, seated, 0);
+    const BoatFigure figure = boat_figure_plain(coat);
+    return boat_figure_draw(frame, &figure, position, heading,
+        (BoatFigurePose) { .stride = stride, .reach = reach, .seated = seated });
 }
 
 static float ease(float t, float begin, float end)
@@ -638,7 +592,7 @@ static void residents(const BoatGeneratedWorld *world, double time, BoatVec3 pla
         position.x = -position.x;
         if (!near(position, player, 600))
             continue;
-        float heading = pose.heading;
+        float heading = pose.heading + BOAT_PI; // Their faces are where a boat has its stern.
         float stride = pose.walking ? (float)sin(remainder(time, 120) * 5 + i) * .32f : 0;
         float clock = isfinite(time) ? (float)remainder(time, 40 * BOAT_PI) + (float)i * 1.7f : 0;
         float dx = player.x - position.x, dz = player.z - position.z;
@@ -652,8 +606,11 @@ static void residents(const BoatGeneratedWorld *world, double time, BoatVec3 pla
             : look * ease(speed, boat_lerp(11, 5, regard), boat_lerp(17, 9, regard));
         position.y += hop * .42f * fabsf(sinf(clock * 5));
         float wave = r->carry ? 0 : look * (2.65f + .4f * sinf(clock * 9));
-        person_waving(frame, position, heading, stride, r->coat,
-            r->carry ? 1 : hop * (1.6f + .4f * sinf(clock * 9)), false, wave);
+        const BoatFigure figure = boat_figure_plain(r->coat);
+        boat_figure_draw(frame, &figure, position, heading,
+            (BoatFigurePose) { .stride = stride,
+                .reach = r->carry ? 1 : hop * (1.6f + .4f * sinf(clock * 9)),
+                .wave = wave });
         if (r->carry)
             part(frame, position, heading, (BoatVec3) { 0, 1.05f, .48f },
                 (BoatVec3) { .65f, .45f, .45f }, (BoatColor) { 151, 116, 71, 255 }, 0);

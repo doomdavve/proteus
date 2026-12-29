@@ -1,7 +1,7 @@
 #ifndef PROTEUS_BOAT_QUAY_VIEW_H
 #define PROTEUS_BOAT_QUAY_VIEW_H
 
-#include "render/boat_ui_canvas.h"
+#include "render/boat_figure.h"
 
 enum { BOAT_QUAY_VIEW_ROWS = 6, BOAT_QUAY_VIEW_REGARD = 5, BOAT_QUAY_VIEW_NOTES = 8 };
 
@@ -13,6 +13,7 @@ typedef struct {
     unsigned row_count, selected;
     unsigned regard; // Filled studs of BOAT_QUAY_VIEW_REGARD.
     bool open;
+    const BoatFigure *figure; // Whose portrait hangs beside the talk, where there is room, or NULL.
 } BoatQuayView;
 
 // The sign stands in the lower left corner, its foot at BOTTOM, beside the instruments; the talk is
