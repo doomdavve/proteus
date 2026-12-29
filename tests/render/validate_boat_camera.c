@@ -36,7 +36,7 @@ static View3D camera(const BoatWorld *world, BoatVec2 position, float camera_hea
 {
     Boat boat = { .position = position, .heading = camera_heading };
     BoatPresentation presentation = { .camera_heading = camera_heading };
-    return boat_view_camera(&boat, &presentation, world, BOAT_CAMERA_DEFAULT);
+    return boat_view_camera(&boat, &presentation, world, 0, BOAT_CAMERA_DEFAULT);
 }
 
 static BoatVec2 sim(BoatVec3 p) { return (BoatVec2) { -p.x, p.z }; }
@@ -122,6 +122,45 @@ int main(void)
     // The plain arm's tip moves 20 m * (pi/2) / 1000 = 0.031 m per step.
     printf("sweep largest_step=%.3f\n", largest);
     CHECK(largest < .25f);
+
+    // Low dinghy camera over a steep Trial D wave set: never dips below the local water
+    // surface at eye.xz (or just ahead toward the near plane) and rises smoothly.
+    BoatWorld rough = without_land;
+    rough.water = (BoatWater) { .swell_scale = 1.5f };
+    BoatCamera dinghy
+        = { .distance = BOAT_DINGHY_DISTANCE, .height = BOAT_DINGHY_HEIGHT, .dinghy = true };
+    BoatCamera rear = { .rear_view = true };
+    float worst_margin = INFINITY, max_step = 0, prev_y = NAN;
+    int lifted = 0;
+    const float headings[] = { -140 * BOAT_DEG2RAD, -50 * BOAT_DEG2RAD, 40 * BOAT_DEG2RAD };
+    for (int hi = 0; hi < 3; ++hi) {
+        prev_y = NAN;
+        for (int step = 0; step <= 200; ++step) {
+            double t = 140.0 + step * .05;
+            BoatVec2 pos = { 5170, -1850 };
+            Boat b = { .position = pos,
+                .heading = headings[hi],
+                .height = boat_water_query(rough.water, pos, t).height };
+            BoatPresentation pres = { .camera_heading = headings[hi] };
+            View3D v = boat_view_camera(&b, &pres, &rough, t, dinghy);
+            BoatVec2 eye_sim = sim(v.position);
+            float water_eye = boat_water_query(rough.water, eye_sim, t).height;
+            float margin = v.position.y - water_eye;
+            worst_margin = fminf(worst_margin, margin);
+            CHECK(margin >= .74f);
+            float raw_y = fmaxf(1.0f, BOAT_DINGHY_HEIGHT + .68f * b.height);
+            if (v.position.y > raw_y + .2f)
+                ++lifted;
+            if (isfinite(prev_y))
+                max_step = fmaxf(max_step, fabsf(v.position.y - prev_y));
+            prev_y = v.position.y;
+            View3D rv = boat_view_camera(&b, &pres, &rough, t, rear);
+            float r_water = boat_water_query(rough.water, sim(rv.position), t).height;
+            CHECK(rv.position.y - r_water >= .74f);
+        }
+    }
+    printf("wave_cam worst_margin=%.3f lifted=%d max_step=%.3f\n", worst_margin, lifted, max_step);
+    CHECK(lifted > 0 && max_step < .35f);
 
     boat_world_resources_destroy(&resources);
     puts("boat_camera=ok");

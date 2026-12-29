@@ -240,6 +240,14 @@ static int run(Probe *p)
     swell.coast = &coast;
     CHECK(compare(p, swell, 5.25, -24, -24, tolerance, "coastal swell") == 0);
     CHECK(compare(p, swell, 5.25, -18, -24, tolerance, "shifted coast") == 0);
+    // Coastal wake taper: verify CPU/GPU height and product-rule slope across the shore band.
+    for (int z = 0; z < 64; z++)
+        for (int x = 0; x < 64; x++) {
+            int adv = x <= 26 ? 255 : x >= 38 ? 0 : 255 - (x - 26) * 21;
+            nodes[64 * z + x] = (uint16_t)((x * 4) | (adv << 8));
+        }
+    BoatWater wake_coast = { .wake_amplitude = .6f, .coast = &coast };
+    CHECK(compare(p, wake_coast, 8.25, -24, -24, tolerance, "coastal wake") == 0);
     return 0;
 }
 

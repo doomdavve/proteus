@@ -445,6 +445,15 @@ BoatStormSample boat_water_storm_query(BoatStorm storm, BoatVec2 position, doubl
     return sample;
 }
 
+// Shoreline wake taper from coastal phase advance (5 m at shore -> 0, <= 3.75 m -> 1).
+// Independent of upwind island shelter so sheltered bays keep healthy wakes.
+static float coast_wake_gain(float advance, float *derivative)
+{
+    float s = boat_clamp(4 * (1 - advance / 5), 0, 1);
+    *derivative = s > 0 && s < 1 ? -4.8f * s * (1 - s) : 0;
+    return s * s * (3 - 2 * s);
+}
+
 static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double time)
 {
     BoatWaterSample sample = { .normal = { 0, 1, 0 } };
@@ -460,10 +469,12 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
     bool natural = water->swell_scale > 0;
     BoatCoastSample coast = { .gain = 1 };
     BoatVec2 wind = { 0 }, sample_at = position;
-    if (natural && water->coast) {
+    if (water->coast) {
         coast = boat_coast_sample(water->coast, position);
-        wind = boat_vec2_norm(swell[0].direction);
-        sample_at = boat_vec2_add(position, boat_vec2_scale(wind, coast.advance));
+        if (natural) {
+            wind = boat_vec2_norm(swell[0].direction);
+            sample_at = boat_vec2_add(position, boat_vec2_scale(wind, coast.advance));
+        }
     }
     for (int i = 0; i < (natural ? BOAT_SWELL_COUNT : 3); ++i) {
         BoatWave w = natural ? swell_component(i, water->swell_scale) : waves[i];
@@ -507,43 +518,54 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
         sample.crest_foam = boat_clamp((face - .17f) / .22f, 0, 1)
             * boat_clamp((sample.height - .6f) / 1.1f, 0, 1);
     }
+    float wake_height = 0, wake_vy = 0;
+    BoatVec2 wake_gradient = { 0 };
+    float wake_scale = 1, wake_scale_dadv = 0;
+    if (water->coast)
+        wake_scale = coast_wake_gain(coast.advance, &wake_scale_dadv);
     if (water->radial)
         for (unsigned i = 0; i < BOAT_RADIAL_WAVES; ++i) {
             BoatStormSample ring = boat_water_radial_query(water->radial[i], position, time);
-            sample.height += ring.height;
-            gradient = boat_vec2_add(gradient, ring.gradient);
-            sample.velocity.y += ring.vertical_velocity;
-            sample.crest_foam = fmaxf(sample.crest_foam, boat_clamp(ring.height / .8f, 0, 1));
+            wake_height += ring.height;
+            wake_gradient = boat_vec2_add(wake_gradient, ring.gradient);
+            wake_vy += ring.vertical_velocity;
+            sample.crest_foam
+                = fmaxf(sample.crest_foam, boat_clamp(wake_scale * ring.height / .8f, 0, 1));
         }
     if (water->storm.radius > 0 && water->storm.height > 0) {
         BoatStormSample storm = boat_water_storm_query(water->storm, position, time);
-        sample.height += storm.height;
-        gradient = boat_vec2_add(gradient, storm.gradient);
-        sample.velocity.y += storm.vertical_velocity;
-        sample.crest_foam = boat_clamp(storm.height / .8f, 0, 1);
+        wake_height += storm.height;
+        wake_gradient = boat_vec2_add(wake_gradient, storm.gradient);
+        wake_vy += storm.vertical_velocity;
+        sample.crest_foam = boat_clamp(wake_scale * storm.height / .8f, 0, 1);
     }
-    crossing_wake(water, position, time, &sample.height, &gradient, &sample.velocity.y);
+    crossing_wake(water, position, time, &wake_height, &wake_gradient, &wake_vy);
     if (water->vessel.height > 0) {
         BoatVesselWakeSample q = boat_vessel_wake_query(water->vessel, position, time);
-        sample.height += q.height;
-        gradient = boat_vec2_add(gradient, q.gradient);
-        sample.velocity.y += q.vertical_velocity;
+        wake_height += q.height;
+        wake_gradient = boat_vec2_add(wake_gradient, q.gradient);
+        wake_vy += q.vertical_velocity;
     }
-    player_wake(water, position, time, &sample.height, &gradient, &sample.velocity.y);
+    player_wake(water, position, time, &wake_height, &wake_gradient, &wake_vy);
     if (water->objects) {
         BoatWakeObjectSample q = boat_wake_objects_query(water->objects, position);
-        sample.height += q.height;
-        sample.crest_foam += q.crest_foam;
-        gradient = boat_vec2_add(gradient, q.gradient);
-        sample.velocity.y += q.vertical_velocity;
+        wake_height += q.height;
+        sample.crest_foam += wake_scale * q.crest_foam;
+        wake_gradient = boat_vec2_add(wake_gradient, q.gradient);
+        wake_vy += q.vertical_velocity;
     }
     if (water->traffic_objects) {
         BoatWakeObjectSample q = boat_wake_objects_query(water->traffic_objects, position);
-        sample.height += q.height;
-        sample.crest_foam += q.crest_foam;
-        gradient = boat_vec2_add(gradient, q.gradient);
-        sample.velocity.y += q.vertical_velocity;
+        wake_height += q.height;
+        sample.crest_foam += wake_scale * q.crest_foam;
+        wake_gradient = boat_vec2_add(wake_gradient, q.gradient);
+        wake_vy += q.vertical_velocity;
     }
+    sample.height += wake_scale * wake_height;
+    gradient = boat_vec2_add(gradient,
+        boat_vec2_add(boat_vec2_scale(wake_gradient, wake_scale),
+            boat_vec2_scale(coast.advance_gradient, wake_scale_dadv * wake_height)));
+    sample.velocity.y += wake_scale * wake_vy;
     // Material surface velocity includes the current's travel along the local slope.
     sample.velocity.y += boat_vec2_dot(current, gradient);
     sample.normal = boat_vec3_norm((BoatVec3) { -gradient.x, 1, -gradient.y });

@@ -876,8 +876,13 @@ float4 main(FsIn input) : SV_Target0
     float footprint = max(length(ddx(input.worldPosition.xz)),
         length(ddy(input.worldPosition.xz))) * detailPhase_wakeAmp_surfScale.w;
     float boatDistance = length(input.worldPosition.xz - wavePatch.xy);
+    int physicalWaves = flagsA.x;
     int waterPatchPass = flagsA.y;
-    if (waterPatchPass == 1 && boatDistance < wavePatch.w) {
+    float2 coastField, coastDx, coastDz;
+    coastSample(input.worldPosition.xz, coastField, coastDx, coastDz);
+    bool flatShore = physicalWaves == 2 && coastRect.z > 0.0
+        && coastField.x == 0.0 && coastField.y >= 5.0;
+    if (waterPatchPass == 1 && boatDistance < wavePatch.w && !flatShore) {
         discard;
     }
     if (waterPatchPass == 2 && boatDistance >= wavePatch.w) {
@@ -896,10 +901,13 @@ float4 main(FsIn input) : SV_Target0
     float swellFoam = 0.0;
     float objectCrestFoam = 0.0;
     float3 wake = float3(0.0, 0.0, 0.0);
+    float3 wakeScale = coastWakeScale(input.worldPosition.xz);
     float3 vessel = vesselWake(input.worldPosition.xz).xyz;
     float3 storm = stormWave(input.worldPosition.xz).xyz;
     float3 radial = radialWave(input.worldPosition.xz).xyz;
-    int physicalWaves = flagsA.x;
+    vessel = float3(vessel.x * wakeScale.x, vessel.yz * wakeScale.x + vessel.x * wakeScale.yz);
+    storm = float3(storm.x * wakeScale.x, storm.yz * wakeScale.x + storm.x * wakeScale.yz);
+    radial = float3(radial.x * wakeScale.x, radial.yz * wakeScale.x + radial.x * wakeScale.yz);
     int waterfrontWater = flagsA.z;
 
     if (physicalWaves != 0) {
@@ -910,9 +918,12 @@ float4 main(FsIn input) : SV_Target0
         }
         float2 slope = ambient.yz;
         float surfaceHeight = ambient.x;
-        wake = crossingWake(input.worldPosition.xz, cameraPosition_crossingTime.w)
-            + playerWake(input.worldPosition.xz, objectCrestFoam)
-            + vessel + storm + radial;
+        float3 localWake = crossingWake(input.worldPosition.xz, cameraPosition_crossingTime.w)
+            + playerWake(input.worldPosition.xz, objectCrestFoam);
+        localWake = float3(
+            localWake.x * wakeScale.x, localWake.yz * wakeScale.x + localWake.x * wakeScale.yz);
+        objectCrestFoam *= wakeScale.x;
+        wake = localWake + vessel + storm + radial;
         slope += wake.yz;
         surfaceHeight += wake.x;
         if (waterPatchPass != 0) {

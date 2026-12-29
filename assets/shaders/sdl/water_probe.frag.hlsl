@@ -7,5 +7,13 @@
 float4 main(FsIn input) : SV_Target0
 {
     // Height comes from water.vert; w marks a covered pixel.
-    return float4(input.worldPosition.y, ambientWaves(input.worldPosition.xz, 0.0).yz, 1.0);
+    float2 p = input.worldPosition.xz;
+    float2 slope = ambientWaves(p, 0.0).yz;
+    float unusedFoam = 0.0;
+    float3 wake = crossingWake(p, cameraPosition_crossingTime.w)
+        + playerWake(p, unusedFoam) + vesselWake(p).xyz + stormWave(p).xyz
+        + radialWave(p).xyz;
+    float3 wakeScale = coastWakeScale(p);
+    slope += wake.yz * wakeScale.x + wake.x * wakeScale.yz;
+    return float4(input.worldPosition.y, slope, 1.0);
 }

@@ -332,8 +332,11 @@ VsOut main(VsIn input)
                 position.y += w.z * sin(dot(w.xy, position.xz) - w.w);
             }
         }
-        position.y += crossingWake(position.xz, wakeParams.y).x + playerWake(position.xz).x
+        float wakeY = crossingWake(position.xz, wakeParams.y).x + playerWake(position.xz).x
             + vesselWake(position.xz).x + stormWave(position.xz).x + radialWave(position.xz).x;
+        if (wakeY != 0.0) {
+            position.y += wakeY * coastWakeScale(position.xz).x;
+        }
         if (waterPatchPass == 2) {
             position.y *= 1.0 - smoothstep(
                 wavePatch.z, wavePatch.w, length(position.xz - wavePatch.xy));

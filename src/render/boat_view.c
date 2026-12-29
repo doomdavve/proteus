@@ -37,6 +37,32 @@ static const float CAMERA_RISE = .5f;
 // (narrower near the boat), sampled every CAMERA_ARM_STEP and refined at each shore it crosses.
 static const float CAMERA_LAND_MARGIN = 1.0f, CAMERA_LAND_BAND = 4.0f, CAMERA_LAND_PAD = 1.0f;
 static const float CAMERA_NEAREST = 3.0f, CAMERA_ARM_WIDTH = 1.0f, CAMERA_ARM_STEP = 1.0f;
+// Keep the eye and near plane above local wave crests, easing smoothly into the lift so a rising
+// wave face does not snap the vertical velocity.
+static const float CAMERA_WATER_CLEARANCE = .75f, CAMERA_WATER_BLEND = .50f;
+
+static float smooth_max(float a, float b, float band)
+{
+    float d = fabsf(a - b);
+    if (d >= band)
+        return fmaxf(a, b);
+    float t = (band - d) / band;
+    return fmaxf(a, b) + .25f * band * t * t;
+}
+
+static float camera_water_floor(const BoatWorld *world, BoatVec3 eye, BoatVec3 forward, double time)
+{
+    if (!boat_world_displaced(world))
+        return -INFINITY;
+    float h = boat_water_query_borrowed(&world->water, (BoatVec2) { -eye.x, eye.z }, time).height;
+    const float offsets[] = { .35f, .75f };
+    for (int i = 0; i < 2; ++i) {
+        BoatVec3 p = boat_vec3_add(eye, boat_vec3_scale(forward, offsets[i]));
+        h = fmaxf(
+            h, boat_water_query_borrowed(&world->water, (BoatVec2) { -p.x, p.z }, time).height);
+    }
+    return h + CAMERA_WATER_CLEARANCE;
+}
 
 void boat_player_pose(
     const BoatViewState *view, const BoatFlag *flag, WaterfrontPlayerState *player)
@@ -131,13 +157,16 @@ static float terrain_arm(
 }
 
 View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
-    const BoatWorld *world, BoatCamera camera_settings)
+    const BoatWorld *world, double time, BoatCamera camera_settings)
 {
     const BoatWorldDefinition *definition = world->definition;
     if (camera_settings.rear_view) {
         BoatVec3 aft = { sinf(boat->heading), 0, cosf(boat->heading) };
         BoatVec3 eye = { -boat->position.x + aft.x * 2.4f, boat->height + 2.4f,
             boat->position.y + aft.z * 2.4f };
+        float water_floor = camera_water_floor(world, eye, aft, time);
+        if (isfinite(water_floor))
+            eye.y = smooth_max(eye.y, water_floor, CAMERA_WATER_BLEND);
         BoatVec3 target = boat_vec3_add(eye, boat_vec3_scale(aft, 40));
         target.y = boat->height + .3f;
         return (View3D) { .position = eye,
@@ -178,16 +207,18 @@ View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
     // The bounds come from the pose alone, so the view needs no history.
     WaterfrontOverhead overhead = waterfront_overhead(definition->map);
     float reach = camera_settings.distance + camera_settings.height / CAMERA_RISE;
+    float deck_ceiling = INFINITY;
     for (float b = .5f; overhead && b <= reach; b += .5f) {
         BoatVec3 p = boat_vec3_sub(boat_position, boat_vec3_scale(follow, b));
         float under = overhead(p.x, p.z) - CAMERA_DECK_MARGIN;
         if (!isfinite(under))
             continue;
-        eye.y = fminf(eye.y,
-            b <= camera_settings.distance
-                ? CAMERA_BOAT_SIGHT + (under - CAMERA_BOAT_SIGHT) * camera_settings.distance / b
-                : under + (b - camera_settings.distance) * CAMERA_RISE);
+        float bound = b <= camera_settings.distance
+            ? CAMERA_BOAT_SIGHT + (under - CAMERA_BOAT_SIGHT) * camera_settings.distance / b
+            : under + (b - camera_settings.distance) * CAMERA_RISE;
+        deck_ceiling = fminf(deck_ceiling, bound);
     }
+    eye.y = fminf(eye.y, deck_ceiling);
     eye.y = fmaxf(eye.y, CAMERA_LOWEST);
     BoatVec3 look_at = boat_vec3_add(boat_position, boat_vec3_scale(follow, 5));
     look_at.y = 0.6f;
@@ -197,6 +228,13 @@ View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
         eye.y = fmaxf(CAMERA_LOWEST, eye.y + .68f * boat->height);
         look_at = boat_vec3_add(boat_position, boat_vec3_scale(follow, 1.0f));
         look_at.y = boat->height + .16f;
+    }
+    float water_floor = camera_water_floor(world, eye, follow, time);
+    if (isfinite(water_floor)) {
+        float lifted = smooth_max(eye.y, water_floor, CAMERA_WATER_BLEND);
+        if (isfinite(deck_ceiling))
+            lifted = fminf(lifted, fmaxf(deck_ceiling, fmaxf(eye.y, water_floor)));
+        eye.y = lifted;
     }
     return (View3D) { .position = eye,
         .target = look_at,
@@ -210,7 +248,7 @@ bool boat_view_project(const BoatViewState *view, const BoatPresentation *presen
     const BoatWorld *world, BoatCamera settings, BoatVec3 point, int width, int height,
     BoatVec2 *screen)
 {
-    View3D camera = boat_view_camera(&view->boat, presentation, world, settings);
+    View3D camera = boat_view_camera(&view->boat, presentation, world, view->time, settings);
     BoatVec3 forward = boat_vec3_norm(boat_vec3_sub(camera.target, camera.position));
     BoatVec3 right = boat_vec3_norm(boat_vec3_cross(camera.up, forward));
     BoatVec3 up = boat_vec3_cross(forward, right);
@@ -841,7 +879,7 @@ void boat_scene_frame(const BoatViewState *view, const BoatPresentation *present
     else
         waterfront_scene_evaluate_ground_scene(
             view->scene, time, world->water, waterfront_kit_ground(world->definition->map), frame);
-    frame->camera = boat_view_camera(boat, presentation, world, camera);
+    frame->camera = boat_view_camera(boat, presentation, world, time, camera);
     frame->player_active = true;
     frame->hide_player = view->props && view->props->hide_player;
     if (!world->definition->mapped)
@@ -1210,7 +1248,7 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, BoatColor *pixels, 
     double time = view->time;
     for (int i = 0; i < width * height; ++i)
         pixels[i] = (BoatColor) { 21, 36, 48, 255 };
-    View3D camera = boat_view_camera(boat, presentation, world, camera_settings);
+    View3D camera = boat_view_camera(boat, presentation, world, time, camera_settings);
     WaterfrontLighting lighting = cpu_lighting(cpu, view);
     if (!draw_cpu_background(renderer, cpu, pixels, width, height, camera, world, time, &lighting))
         return false;

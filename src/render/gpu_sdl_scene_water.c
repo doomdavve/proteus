@@ -469,7 +469,7 @@ static void set_water_waves(
     vsu->wave_flags[0] = natural ? 2 : physical_waves ? 1 : 0;
     vsu->wave_patch[0] = frame->player.hull.position.x;
     vsu->wave_patch[1] = frame->player.hull.position.z;
-    boat_coast_window(&vsu->coast, natural ? water.coast : NULL,
+    boat_coast_window(&vsu->coast, physical_waves ? water.coast : NULL,
         (BoatVec2) { vsu->wave_patch[0], vsu->wave_patch[1] });
     fsu->coast = vsu->coast;
     vsu->wave_patch[2] = BOAT_WATER_PATCH_FULL;

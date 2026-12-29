@@ -216,6 +216,38 @@ static int wave_turns(void)
                    - boat_water_query(waterD, (BoatVec2) { at.x - .125f, at.y }, 3).height)
         / .25f;
     CHECK(fabsf(dx + q.normal.x / q.normal.y) < .003f);
+    // An active object wake next to a Lofoten shore or quay cannot dip below y = 0 at the edge,
+    // while sheltered bay water well off the shore retains its wake.
+    BoatWakeObjects shore_wakes;
+    CHECK(boat_wake_objects_init(&shore_wakes, 1920, 1.2f));
+    BoatVec2 edge_mid = { 0 };
+    bool found_edge = false;
+    for (size_t i = 0; i < map->shore_count && !found_edge; i++) {
+        BoatVec3 a = v[map->shore[i].a], b = v[map->shore[i].b];
+        BoatVec2 m = { -.5f * (a.x + b.x), .5f * (a.z + b.z) };
+        if (boat_ocean_clearance(map->description->ocean, m, NULL) >= 0) {
+            edge_mid = m;
+            found_edge = true;
+        }
+    }
+    CHECK(found_edge);
+    shore_wakes.tick = 180;
+    shore_wakes.objects[0] = (BoatWakeObject) { .position = { edge_mid.x, edge_mid.y + 4 },
+        .direction = { 1, 0 },
+        .length = 12,
+        .amplitude = 1.2f,
+        .inverse_speed = .1f,
+        .born = 60 };
+    BoatWater wake_only = { .objects = &shore_wakes };
+    BoatWater wake_coast = { .objects = &shore_wakes, .coast = &coast };
+    CHECK(fabsf(boat_water_query(wake_only, edge_mid, 1.5).height) > .01f);
+    CHECK(boat_water_query(wake_coast, edge_mid, 1.5).height == 0);
+    // Sheltered open bay (-11, -138 has gain < 0.4, > 21 m from shore) keeps its wake.
+    BoatVec2 bay = { -11, -138 };
+    shore_wakes.objects[0].position = (BoatVec2) { bay.x, bay.y + 4 };
+    float bay_raw = boat_water_query(wake_only, bay, 1.5).height;
+    float bay_coastal = boat_water_query(wake_coast, bay, 1.5).height;
+    CHECK(fabsf(bay_raw) > .01f && fabsf(bay_coastal - bay_raw) < 1e-5f);
     boat_coast_destroy(&coast);
 
     static WakeLocal local;

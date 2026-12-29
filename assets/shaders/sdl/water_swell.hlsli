@@ -24,13 +24,11 @@ float2 coastNode(uint2 cell)
     return float2(n & 255u, (n >> 8u) & 255u) * float2(1.0, 5.0) / 255.0;
 }
 
-// The same deep-water profile as boat_water.c. All three passes use render-space X/Z.
-// xy = wave vector, z = amplitude, w = reduced clock phase plus initial phase.
-float3 naturalSwell(float2 world)
+void coastSample(float2 world, out float2 field, out float2 dx, out float2 dz)
 {
-    float2 field = float2(1.0, 0.0);
-    float2 dx = float2(0.0, 0.0), dz = dx;
-    float2 wind = normalize(waveParameters[0].xy);
+    field = float2(1.0, 0.0);
+    dx = float2(0.0, 0.0);
+    dz = float2(0.0, 0.0);
     if (coastRect.z > 0.0) {
         float2 p = clamp((world - coastRect.xy) * coastRect.z, 0.0, 46.999);
         uint2 cell = (uint2)p;
@@ -42,8 +40,32 @@ float3 naturalSwell(float2 world)
         field = lerp(lerp(a, b, t.x), lerp(c, d, t.x), t.y);
         dx = lerp(b - a, d - c, t.y) * coastRect.z;
         dz = lerp(c - a, d - b, t.x) * coastRect.z;
-        world += wind * field.y;
     }
+}
+
+// Shoreline wake taper from coastal phase advance (5 m at shore -> 0, <= 3.75 m -> 1).
+// Independent of upwind island shelter so sheltered bays keep healthy wakes.
+float3 coastWakeScale(float2 world)
+{
+    if (coastRect.z <= 0.0) {
+        return float3(1.0, 0.0, 0.0);
+    }
+    float2 field, dx, dz;
+    coastSample(world, field, dx, dz);
+    float s = clamp(4.0 * (1.0 - field.y / 5.0), 0.0, 1.0);
+    float gain = s * s * (3.0 - 2.0 * s);
+    float dg = (s > 0.0 && s < 1.0) ? (-4.8 * s * (1.0 - s)) : 0.0;
+    return float3(gain, dg * dx.y, dg * dz.y);
+}
+
+// The same deep-water profile as boat_water.c. All three passes use render-space X/Z.
+// xy = wave vector, z = amplitude, w = reduced clock phase plus initial phase.
+float3 naturalSwell(float2 world)
+{
+    float2 field, dx, dz;
+    coastSample(world, field, dx, dz);
+    float2 wind = normalize(waveParameters[0].xy);
+    world += wind * field.y;
     float3 surface = float3(0.0, 0.0, 0.0);
     for (int i = 0; i < 10; ++i) {
         float4 w = waveParameters[i];

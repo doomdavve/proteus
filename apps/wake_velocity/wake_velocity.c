@@ -122,7 +122,7 @@ static void report_world_shot(const BoatViewState *view, const BoatPresentation 
     const BoatMapDescription *map = world->definition->map;
     const BoatGeneratedIdentity *id = &boat_generated_world(map)->identity;
     const Boat *boat = &view->boat;
-    View3D camera = boat_view_camera(boat, presentation, world, settings);
+    View3D camera = boat_view_camera(boat, presentation, world, view->time, settings);
     char overlay[48] = "";
     if (wake_world()->terrain_version)
         snprintf(

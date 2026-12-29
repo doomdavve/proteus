@@ -13,12 +13,12 @@
   "includes": [
     {
       "path": "assets/shaders/sdl/water_swell.hlsli",
-      "sha256": "58b4e6f1e5274b5f4dee45f4d50fefafc344caeb5f7f9eb6cfb25782939f253b"
+      "sha256": "06dccef6ee36246244720175a80053af86d6cd2581ed0207d16080ead6c0b255"
     }
   ],
   "c_bundle": {
     "header": "src/render/gpu_sdl_shaders_gen.h",
-    "header_sha256": "d19f695d5f2cfc696d4928a65a46679c8c71c6db0d1cba3a9d4397691355b9b4"
+    "header_sha256": "e01fe6184112568e2d3446eb1c507fb156047b72c570763bc1fe9906c8f5bf76"
   },
   "shaders": [
     {
@@ -394,7 +394,7 @@
       "enum_id": "GPU_SDL_SHADER_WATER_VERT",
       "stage": "vertex",
       "source": "assets/shaders/sdl/water.vert.hlsl",
-      "source_sha256": "ed756ea62b8fc9808c71711e9d202bc0f92b720431ecfeb834fc09306233e1ff",
+      "source_sha256": "de916f1de2ce1835fbe67e5cf1b18d2a02e2c13d14dc2d4c27f88b7b54cdb6b0",
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
@@ -410,18 +410,18 @@
       "outputs": {
         "msl": {
           "path": "assets/shaders/sdl/generated/water.vert.msl",
-          "size": 21361,
-          "sha256": "61a2640f229cb2478bec44da0d3e9c89dcc2d2bb0c6af80983a4bc08261170a6"
+          "size": 23738,
+          "sha256": "7c1a454527f3a5aff233bdef97a512505e3af2f92cc8bcf2f5e9ae16e2f57de6"
         },
         "spirv": {
           "path": "assets/shaders/sdl/generated/water.vert.spv",
-          "size": 21688,
-          "sha256": "5db6ecc28a338e3f7134703f7a415c87288b27220f699ff1560341b5f72b99bc"
+          "size": 24216,
+          "sha256": "785007d61fcd3c81fb61fb2167bcdc2a727ef1a58b936e0867f26eab64b6a838"
         },
         "dxil": {
           "path": "assets/shaders/sdl/generated/water.vert.dxil",
-          "size": 12844,
-          "sha256": "34c69cdfe4f748d5cead5679fdda5ab363926ef55f8829e8ab360c00815bdd82"
+          "size": 13704,
+          "sha256": "7425a21d9d0f61c0cd4de68e28eeb6b9567fe00daeee7d5d6a859281f7086d7c"
         },
         "json": {
           "path": "assets/shaders/sdl/generated/water.vert.json",
@@ -430,8 +430,8 @@
         },
         "wgsl": {
           "path": "assets/shaders/sdl/generated/water.vert.wgsl",
-          "size": 20883,
-          "sha256": "04b02b09fa5694b6804d56576b8e1156e37aecd7b951c9da49cc601308c768d5"
+          "size": 23139,
+          "sha256": "2f426beae649081e9b81e433441a66090a68e582f8156b7fded055b44d3a8b4e"
         }
       }
     },
@@ -440,7 +440,7 @@
       "enum_id": "GPU_SDL_SHADER_WATER_FRAG",
       "stage": "fragment",
       "source": "assets/shaders/sdl/water.frag.hlsl",
-      "source_sha256": "52e48c17a7b62f7977421ed6d173d32ef7c390da6494697cfb0533c613336c83",
+      "source_sha256": "256ee31d0bbaf87a0be31a29c2d239fb1383fa1536aad60e416f40fe45eaa03d",
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
@@ -456,18 +456,18 @@
       "outputs": {
         "msl": {
           "path": "assets/shaders/sdl/generated/water.frag.msl",
-          "size": 107175,
-          "sha256": "f256e174dec203658a3b5d647bfee4908cd32f2f53c2ee83a7b06227c1368c36"
+          "size": 113058,
+          "sha256": "2e9016d4515bece3cb20dfda276374128017e149a024b33a6f78ebb266b0105c"
         },
         "spirv": {
           "path": "assets/shaders/sdl/generated/water.frag.spv",
-          "size": 92288,
-          "sha256": "a699b1ddaa8a970623f29200a4316c9ac8e310516c9bb75ca592c0a26d00bda5"
+          "size": 98108,
+          "sha256": "0a244ffda8197dd188f39bd80bb731dd6c6568bdf84e6e34778367d13bdf76d4"
         },
         "dxil": {
           "path": "assets/shaders/sdl/generated/water.frag.dxil",
-          "size": 40664,
-          "sha256": "1561c1e2d89cf960b7ccb038567fab9ef127a52b60db0b367fed396320d18240"
+          "size": 42748,
+          "sha256": "f5d78bf68aa38fa58263cf2e1c3e7b66800dfd8dd39135dfaaef5708254e654d"
         },
         "json": {
           "path": "assets/shaders/sdl/generated/water.frag.json",
@@ -476,8 +476,8 @@
         },
         "wgsl": {
           "path": "assets/shaders/sdl/generated/water.frag.wgsl",
-          "size": 107358,
-          "sha256": "c8e38e080645dcb3e4452a03b2e9a63e7969c0716605f9eda25b9e9b4d9d2065"
+          "size": 113309,
+          "sha256": "9c4c9310c21922427ca7a6f8ece59ebcb495680932167d9c3e5b7b8aad7f4cb0"
         }
       }
     },
@@ -640,18 +640,18 @@
       "outputs": {
         "msl": {
           "path": "assets/shaders/sdl/generated/water_history.frag.msl",
-          "size": 29637,
-          "sha256": "4f873fd49148af8f018db6c45d0fea348b2a5f82bb9ea8dfa8e9dd2cd6c18e0d"
+          "size": 29550,
+          "sha256": "9bfc473371fe5ab23d8332c9f9545d028f3f3809e94ade0872b64df0b408b066"
         },
         "spirv": {
           "path": "assets/shaders/sdl/generated/water_history.frag.spv",
-          "size": 26716,
-          "sha256": "11351ebd783a58a92151d7272102db2c75125f1ec51a5be3e3ffe235ed27cf75"
+          "size": 26688,
+          "sha256": "069b04e97268a9c9bed2181510086dc530f5a3550db9087118360138c7ec378d"
         },
         "dxil": {
           "path": "assets/shaders/sdl/generated/water_history.frag.dxil",
-          "size": 11084,
-          "sha256": "4119f644dfc5fd9632ed46f739f9768f912ccc74df583c3f9b26c7036d749ff8"
+          "size": 11076,
+          "sha256": "bc460773610b8e1d01f9e1b3888809160b89726474b2d9af3c11fde29db58f4e"
         },
         "json": {
           "path": "assets/shaders/sdl/generated/water_history.frag.json",
@@ -660,8 +660,8 @@
         },
         "wgsl": {
           "path": "assets/shaders/sdl/generated/water_history.frag.wgsl",
-          "size": 28132,
-          "sha256": "0c8f223333dcb164b0f25f8186e0a61636245d64a401c812d546b4234d7eb316"
+          "size": 27993,
+          "sha256": "a0b21e290a1ae2d5742de15837dee3deda106eaad3130791882c27a192c12ea2"
         }
       }
     },
@@ -1038,7 +1038,7 @@
       "enum_id": "GPU_SDL_SHADER_WATER_PROBE_FRAG",
       "stage": "fragment",
       "source": "assets/shaders/sdl/water_probe.frag.hlsl",
-      "source_sha256": "8b0d87ee5ee56d5ac507f853b4fa33ee78767d53f99f4efee82d9d2dec355a94",
+      "source_sha256": "743eed6078964de636c784f7ed5dcf43d10ac3e05bcc1ab44e924c3dfb5fbe6d",
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
@@ -1046,36 +1046,36 @@
         "wgsl": "main"
       },
       "reflection": {
-        "samplers": 0,
+        "samplers": 2,
         "storage_textures": 0,
         "storage_buffers": 0,
-        "uniform_buffers": 1
+        "uniform_buffers": 2
       },
       "outputs": {
         "msl": {
           "path": "assets/shaders/sdl/generated/water_probe.frag.msl",
-          "size": 6166,
-          "sha256": "5865536fb9b050760384c3fc631a475fd266c3f33b97895006e9d88d1b52542b"
+          "size": 34680,
+          "sha256": "f43ffa405391adb4cd60a2a9cc8ba77b1a34490892a70cd937e4833903424136"
         },
         "spirv": {
           "path": "assets/shaders/sdl/generated/water_probe.frag.spv",
-          "size": 10596,
-          "sha256": "27d5840e4cb2d87354167e3542df64e8bf53af3191b3ea1159f4ce2adec0fbbe"
+          "size": 35548,
+          "sha256": "510dffa48d5d1e09241aad6256a58582b3de270dbd35f928c73e320997c008c1"
         },
         "dxil": {
           "path": "assets/shaders/sdl/generated/water_probe.frag.dxil",
-          "size": 7796,
-          "sha256": "d902c1131b43ed072325b722e814a28b4020343b60ff46d438a9cbd2c89ebfb7"
+          "size": 16116,
+          "sha256": "89a050b185fe28645dea3f0e16376533cbba41ff29ca45f9885dbea981993f95"
         },
         "json": {
           "path": "assets/shaders/sdl/generated/water_probe.frag.json",
           "size": 242,
-          "sha256": "1da93c088bf373d74d5420be8f7d5b4703e1bb4895cf228f2bf291cb1d1716dd"
+          "sha256": "30512822d30171945295e443fe078ff431e7c9a78ff97016a83eb2b7797b9656"
         },
         "wgsl": {
           "path": "assets/shaders/sdl/generated/water_probe.frag.wgsl",
-          "size": 7928,
-          "sha256": "6c6cbfb665da56462cdc6e54a7c8f7567d4889d2e5c74ce7176f53b94754d1a5"
+          "size": 35736,
+          "sha256": "eb3a65cb3beb6c0d55c7d58e7aee1e6fe2d9185c72065d905484e847f5f3fe13"
         }
       }
     }

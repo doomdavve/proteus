@@ -177,6 +177,46 @@ static int water(void)
             / (2 * d);
         CHECK(fabsf(q.normal.x / q.normal.y + dx) < .001f);
     }
+    // Coastal shoreline wake taper: zero at the bank (advance == 5 m), full strength offshore
+    // (advance <= 3.75 m) even in sheltered water (gain == 0), with matching derivatives.
+    uint16_t coast_nodes[16 * 16];
+    for (int z = 0; z < 16; ++z)
+        for (int x = 0; x < 16; ++x) {
+            int adv = x <= 6 ? 255 : x >= 10 ? 0 : 255 - (x - 6) * 32;
+            coast_nodes[z * 16 + x]
+                = (uint16_t)(adv << 8); // Zero swell gain everywhere (sheltered).
+        }
+    BoatCoast coast = { { -32, -32 }, 16, 16, coast_nodes };
+    BoatWater coastal_wake = { .wake_amplitude = .6f, .coast = &coast };
+    BoatWater open_wake = { .wake_amplitude = .6f };
+    // Sim X = 12 (render X = -12, cell x = 5, advance = 5 m): open wake is active, coastal is zero.
+    BoatWaterSample shore_open = boat_water_query(open_wake, (BoatVec2) { 12, 0 }, 12.0);
+    BoatWaterSample shore_w = boat_water_query(coastal_wake, (BoatVec2) { 12, 0 }, 12.0);
+    CHECK(fabsf(shore_open.height) > .1f && shore_w.height == 0 && shore_w.velocity.y == 0
+        && boat_vec3_equals(shore_w.normal, (BoatVec3) { 0, 1, 0 }));
+    // Sim X = -12 (render X = 12, cell x = 11, advance = 0 m, gain = 0): full wake in sheltered
+    // bay.
+    BoatWaterSample open_ref = boat_water_query(open_wake, (BoatVec2) { -12, 0 }, 6.0);
+    BoatWaterSample bay_w = boat_water_query(coastal_wake, (BoatVec2) { -12, 0 }, 6.0);
+    CHECK(fabsf(open_ref.height) > .1f && fabsf(bay_w.height - open_ref.height) < 1e-6f);
+    // Sim X = 3 (render X = -3, cell x = 7.25, inside the taper band): check analytic derivatives.
+    BoatVec2 tp = { 3, 0 };
+    double tt = 9.75;
+    float dd = .005f;
+    BoatWaterSample tq = boat_water_query(coastal_wake, tp, tt);
+    BoatWaterSample topen = boat_water_query(open_wake, tp, tt);
+    float tdx = (boat_water_query(coastal_wake, (BoatVec2) { tp.x + dd, tp.y }, tt).height
+                    - boat_water_query(coastal_wake, (BoatVec2) { tp.x - dd, tp.y }, tt).height)
+        / (2 * dd);
+    float tdz = (boat_water_query(coastal_wake, (BoatVec2) { tp.x, tp.y + dd }, tt).height
+                    - boat_water_query(coastal_wake, (BoatVec2) { tp.x, tp.y - dd }, tt).height)
+        / (2 * dd);
+    float tvy = (boat_water_query(coastal_wake, tp, tt + dd).height
+                    - boat_water_query(coastal_wake, tp, tt - dd).height)
+        / (2 * dd);
+    CHECK(fabsf(tq.height) > .01f && fabsf(tq.height) < fabsf(topen.height)
+        && fabsf(tq.normal.x / tq.normal.y + tdx) < .002f
+        && fabsf(tq.normal.z / tq.normal.y + tdz) < .002f && fabsf(tq.velocity.y - tvy) < .002f);
     puts("water=ok");
     return 0;
 }
