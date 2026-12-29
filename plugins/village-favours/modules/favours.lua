@@ -1,7 +1,8 @@
 -- What people ask. A favour in STORIES is asked once, and only in a world that has its villages.
 --   Carry:  to, aboard; warm = seconds until it is cold, or gentle = true for no leaps.
 --   Ask:    to, note, question, answers: what the player reports decides who is pleased.
---   Rounds: rounds = how many other villages to call at, and then home again.
+--   Rounds: rounds = how many other villages to call at, and then home again. HOW says so once
+--           it is accepted: any village will do.
 -- AFTER, SPOILED_AFTER: what they say of it the next time we call, by village. PIP is the radio's
 -- remark on arriving with it, at most 64 characters.
 -- BIG ones need the bigger boat, and are asked only of somebody who has come in her.
@@ -69,9 +70,10 @@ return {
       hurt_label = "WEDDING CAKE, LOWER" },
 
     { id = "cat", from = "HAMNHOLM", rounds = 3, note = "FIND AGDA'S CAT",
-      ask = "The cat went off with a boat again. Grey, one ear, proud. Ask in the villages. She likes to be asked for.",
+      ask = "The cat went off with a boat again. Grey, one ear, proud. Somebody has her. Ask in the villages until you find her, and bring her home.",
+      how = "Any village will do. If she has moved on, ask in the next one. She always moves on.",
       row = "HAVE YOU SEEN A CAT?",
-      says = { "Grey, one ear? She was here. She ate, complained and left. We thought she was from the council.",
+      says = { "Grey, one ear? She was here. She ate, complained and left on the next boat. We thought she was from the council.",
         "Oh yes. She slept in the good chair for two days. Nobody dared to sit. Then she took another boat.",
         "That is your cat? Take her. Please. She has been managing us since Monday." },
       found = "CAT, DISPLEASED",
@@ -79,8 +81,10 @@ return {
       done = "There you are, you terrible animal! ...The cat, I mean. You are wonderful. She will be gone by Friday.",
       after = { HAMNHOLM = "It is Friday. Do not ask about the cat." } },
 
-    { id = "book", from = "GASTHAMN", rounds = 3, aboard = "GUEST BOOK", counted = true,
+    { id = "book", from = "GASTHAMN", rounds = 3, note = "GET THREE NAMES", aboard = "GUEST BOOK",
+      counted = true,
       ask = "The guest book has one name in it, and it is mine. Take it round. Three names, from three villages!",
+      how = "Any three villages will do. One name from each, and then bring it home. Do not let them read the first page.",
       row = "SIGN THE BOOK, PLEASE",
       says = { "Is it a contract? No? Then I sign. Nice book. I put that I enjoyed the breakfast.",
         "Who is this first name, seven times? Oh. I will write large, to help him.",
@@ -102,7 +106,7 @@ return {
       row = "SOMEBODY ORDER A PIANO?",
       done = "A piano! We had an organ, but it went to sea. Put it where the moss is. It will like the moss.",
       pip = "Kyrkvik. The piano has been humming since we left.",
-      after = { GASTHAMN = "It is so quiet now. I sing instead. Still no guests. I do not understand it.",
+      after = { GASTHAMN = "It is so quiet now. I sing instead. Still no guests.",
         KYRKVIK = "We sang to the piano on Sunday. All five of us. The gulls left before the end." } },
 
     { id = "cow", from = "SALTVIK", to = "HAMNHOLM", big = true, aboard = "COW FOR HAMNHOLM",
@@ -118,7 +122,7 @@ return {
       row = "ONE BELL, FLAT",
       done = "Turn it over! There! The biggest soup pot in the north. And when dinner is ready, we hit it.",
       pip = "Grytholm. We are ringing. It is not me.",
-      after = { KYRKVIK = "It is peaceful without the bell. Nobody knows when to come. Nobody comes. Very peaceful.",
+      after = { KYRKVIK = "It is peaceful without the bell. Nobody knows when to come.",
         GRYTHOLM = "The soup tastes a little of hymns. People take their hats off to it." } },
 
     { id = "exhibition", from = "NORDVAG", to = "GASTHAMN", big = true, gentle = true,
@@ -159,12 +163,12 @@ return {
     { "A GOOSE", function(to) return "Take this goose to " .. to .. ". Do not look it in the eye." end,
       function() return "There he is. You looked him in the eye, did you not. I am sorry. He will write to you now." end },
     { "A LETTER", function(to) return "A letter for " .. to .. ". The postman has gone fishing. He took the other letters as bait." end,
-      function() return "A letter! It says that somebody is coming with a letter. How exciting." end },
+      function() return "A letter! It says that somebody is coming with a letter." end },
     { "A CLOCK", function(to) return "They keep asking the time in " .. to .. ". Give them this clock. It is right twice a day." end,
       function() return "At last. Half past four. It has always felt like half past four here." end },
     { "JAM", function(to) return "Cloudberry jam for " .. to .. ". One jar. If there are two when you get there, do not open the other." end,
       function() return "Jam! From them? We must have done something right. Or they want the ladder back." end },
-    { "AN ANCHOR", function(to) return "They have lost their anchor in " .. to .. ". Take ours. Drive before it changes its mind." end,
-      function() return "An anchor! Now we only need to find the boat. It left without one. That is how it left." end }
+    { "AN ANCHOR", function(to) return "They have lost their anchor in " .. to .. ". Take ours. We are not going anywhere." end,
+      function() return "An anchor! Good. ...You did not pass a boat on the way? Blue? Nobody in it?" end }
   }
 }

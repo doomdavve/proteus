@@ -315,7 +315,15 @@ static void check_favours(void)
     // Rounds: three others, each once, and home.
     static const int homes[] = { HAMNHOLM, GASTHAMN };
     for (int n = 0; n < 2; ++n) {
-        take(homes[n]);
+        go(homes[n]);
+        choose("help");
+        choose("yes");
+        // Any village will do, and none is pointed out until somebody asks the way.
+        CHECK(strstr(quay->text, "Any ") && !note("seek")[0] && note("note")[0]);
+        choose("bye");
+        press((BoatCallsInput) { .toggle = true });
+        choose("remind");
+        CHECK(strstr(note("seek"), "LOOK FOR ") && strlen(quay->text) <= 160);
         static const int asked[] = { SALTVIK, SALTVIK, X, Y };
         for (int i = 0; i < 4; ++i) {
             go(asked[i]);
@@ -326,6 +334,7 @@ static void check_favours(void)
         go(FISKELAGE);
         CHECK(!offered("business"));
         CHECK(n ? boat_calls_aboard(&calls)->value == 3 : !strcmp(aboard(), "CAT, DISPLEASED"));
+        CHECK(!strcmp(note("note"), n ? "BACK TO GASTHAMN" : "BACK TO HAMNHOLM"));
         go(homes[n]);
         choose("business");
         CHECK(!aboard()[0] && !calls.objective.hud_count);

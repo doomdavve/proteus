@@ -12,6 +12,8 @@ version leaves it out.
 - `modules/favours.lua` has what they ask. `stories` are told once, where their villages exist; `small` ones never end.
   A story's `after` is what each village says of it the next time you call, and `pip` the radio's remark on arrival.
   `big` stories and `bulky` favours are asked of somebody who comes in the bigger boat.
+  What is asked must say what to do and when it is done. One that makes rounds says so again in `how` when it is accepted,
+  because any village will do.
 - `modules/boats.lua` has the bigger boat: her size, colours, name and handling.
 - `modules/talk.lua` has what can be asked about once somebody has mentioned it, and everybody's answers. They keep to
   [the story](../../docs/LOFOTEN_STORY.md): nobody gives away too much, and Halvard never says anything untrue.

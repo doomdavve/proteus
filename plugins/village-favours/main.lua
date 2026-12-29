@@ -271,8 +271,14 @@ local function where_to(t)
   local job, places = t.s.job, t.c.places
   local f, here = favour(job), find(places, t.s.at)
   if f.rounds and not job.back then
-    if unseen(places, here) then return directions(t) end
-    return "Ask in the villages, any of them. Not here. We would have said."
+    local best -- The nearest that has not been asked. It is one of many, so it is named.
+    for _, p in ipairs(places) do
+      if p.people > 0 and p.name ~= here.name and p.name ~= job.from and not job.visited[p.name]
+        and (not best or away(here, p) < away(here, best)) then
+        best = p
+      end
+    end
+    return best and direct(t, best, true) or f.how
   end
   local to = find(places, job.back and job.from or job.to)
   if to.name == here.name then return "Here! You are here. It is a good start." end
@@ -302,7 +308,7 @@ local function accept(t)
             since = t.c.tick, visited = {}, calls = 0 }
   if f.aboard then hud(t, "aboard", f.aboard) end
   if f.note then hud(t, "note", f.note) end
-  say(t, where_to(t), { { id = "bye", label = "I AM ON MY WAY" } })
+  say(t, f.how or where_to(t), { { id = "bye", label = "I AM ON MY WAY" } })
 end
 
 local function do_business(t)
@@ -320,10 +326,10 @@ local function do_business(t)
     please(s, s.at, 1)
     job.back = job.calls >= f.rounds or nil
     if f.counted then hud(t, "aboard", f.aboard, job.calls) end
-    if job.back then lost_interest(t) end
-    if job.back and f.found then
-      forget(t, "note")
-      hud(t, "aboard", f.found)
+    lost_interest(t)
+    if job.back then
+      hud(t, "note", "BACK TO " .. job.from)
+      if f.found then hud(t, "aboard", f.found) end
     end
     say(t, f.says[(job.calls - 1) % #f.says + 1])
   elseif f.answers then

@@ -398,6 +398,7 @@ and Gasthamn's many jetties. All the favours of LE3 and LE5 fit into chapters 4 
 
 ### Rules for the texts
 
+- A joke stops before it explains itself. The last sentence goes if it only says what the one before it meant.
 - Dry, kind and short: at most 160 characters at a time, and never an explanation of the joke.
 - No secret is told before the player has had a fair chance to guess it.
 - The player's own choices are remembered. Who told Ingrid the truth about "plaster", and who broke the cod, hears about
