@@ -1,10 +1,10 @@
 # Dangerous waters in HALVFEM
 
-**State** — DW2 in progress. DW4 coastal work started early in [trial D](COMMAND_LINE.md#halvfem-wave-trials).
-**Open** — Dinghy review, the larger boats, transfers, progression timing and how the player opts in.
+**State** — DW2 dinghy in progress; DW4 coastal Trial D milestones implemented and verified (shore sealing, surf foam, rock splash, weak reflected swell, 360° wind sweeps, paired field crossfading, and wind shifts).
+**Open** — Dinghy review, larger boats/transfers, damage/rescue, beach run-up, overturning breakers, world-clock weather/forecasts/night/story windows, non-trial Lofoten integration, and Windows/Linux/browser playback.
 **Done when** — Sailing rewards reading the sea, rescue protects every favour, and the player can
 take a battered dinghy through to the night gathering in a fleet they helped equip.
-**Next** — Review coastal transitions and finish shoreline visuals before damage. See [handoff](#coastal-handoff).
+**Next** — Resume DW2/DW3 and non-trial Lofoten integration. See [coastal progress](#coastal-handoff).
 
 ## What makes a good crossing
 
@@ -198,33 +198,65 @@ DW4 started early on 2026-12-29 after the player saw a peach-coloured opening ne
 red houses. Keep work on this local branch. The separate story branch lands first.
 Reconcile weather and story events after that merge. No story files or saves changed here.
 
-- [boat_coast.c](../src/core/boat_coast.c) builds one 4 m grid from unshared collision-water
-  edges at Trial D startup. The ocean apron is open. An upwind sweep spreads incoming
-  swell across adjacent rays and lets it rebuild over roughly 575 m of open water.
-  The coastal envelope tapers from 36 m to zero within about 8 m. A phase shift of up to
-  5 m bends and compresses crests approaching the bank. This approximates refraction
-  using distance to land. There is no measured bathymetry.
-- [boat_water.c](../src/core/boat_water.c) differentiates both fields for the hull.
-  [water_swell.hlsli](../assets/shaders/sdl/water_swell.hlsli) reads the same packed
-  nodes for displacement, lighting and foam. A 48 × 48 sliding window covers the 80 m
-  displacement radius and foam history. Keep that margin if changing patch size.
-  The cosmetic atlas remains independent. The sweep assumes D's fixed direction.
-- On macOS Debug, all 727 full-preset tests passed.
-  All 28,236 in-bounds shore edge midpoints had zero swell gain. The
-  exposed launch retained full gain. Near Badehus at 4862,-1482 the gain was about
-  0.22. The Metal probe passed 118,784 points including two overlapping coastal grids
-  (worst height error 0.287 mm). Inspected the muted [4× approach](COMMAND_LINE.md#halvfem-wave-trials)
-  and stills near Badehus, Saltvik and the open start. The gap was absent in those views.
-  The exact player position, wave phase and camera were unavailable.
-- **Next agent** — Compare a low camera and trough near the red houses over a full set.
-  Distinguish shore gaps from camera immersion or a missing patch triangle. The swell
-  taper leaves independent wakes alone. Test wake contact at quays before claiming a
-  watertight shore. Add steep-face foam and rock splash on exposed banks, retain calm
-  water behind islands, and decide whether weak reflected swell is worth adding.
-  Beach run-up, true breaking, reflected waves and changing wind remain open.
-  Before changing wind, generalise the sweep and crossfade paired fields. Keep
-  CPU and GPU gradients in agreement. Run `wake_wave_turns`, `validate_gpu_sdl_sea`
-  and the full preset. Rebuild shader payloads after any HLSL change.
+- [boat_coast.c](../src/core/boat_coast.c) builds 4 m grids from unshared collision-water
+  edges at Trial D startup (`boat_coast_init_wind` generalizes upwind sweeps across 360°
+  with angle-compensated fetch over ~575.7 m, matching the baseline heading bit-for-bit).
+  The coastal envelope tapers from 36 m to zero within about 8 m, with a phase shift up
+  to 5 m approximating refraction by distance to land (no measured bathymetry), plus an
+  optional uint8 `exposure` field for incoming windward wave energy.
+- [boat_water.c](../src/core/boat_water.c) differentiates both fields for the hull and
+  supports staggered 10-component wind crossfades (`BoatSwellWind`) with analytic `dh/dt`
+  and paired field blending (`boat_coast_sample_blend`/`boat_coast_window_blend`, zero extra
+  GPU uniforms). [water_swell.hlsli](../assets/shaders/sdl/water_swell.hlsli) reads the
+  packed 48 × 48 sliding window for displacement, lighting, foam and wind alignment.
+
+### DW4 coastal milestones · 2026-12-29
+
+- **Implemented & verified (Trial D coastal sea)**:
+  - *Shore sealing & low-camera clearance*: [boat_view.c](../src/render/boat_view.c)
+    (`boat_view_camera` takes `double time`) lifts smoothly above local wave crests (0.75 m
+    clearance, 0.50 m blend, respecting bridge ceilings); wake and local-wave displacement
+    and slopes taper to zero at the bank via `coast.advance`
+    ([boat_water.c](../src/core/boat_water.c), [water.vert.hlsl](../assets/shaders/sdl/water.vert.hlsl),
+    [water.frag.hlsl](../assets/shaders/sdl/water.frag.hlsl)) while preserving wakes in
+    sheltered bays; `water.frag.hlsl` retains Pass 1 flat water along the flat shore strip
+    (`coastField.x == 0 && coastField.y >= 5`) to seal 1-px GPU T-junction pinholes.
+  - *Exposed surf foam & rock splash*: water-triangle interior masking plus `BoatCoast.exposure`
+    drive shoaling/breaking surf in `coastalWhitecap`, windward `waterMask` shoreline pulsing in
+    [water_history.frag.hlsl](../assets/shaders/sdl/water_history.frag.hlsl), brighter Trial D
+    surf tint, CPU Trial D `crest_foam` shading, and a deterministic 20 Hz rock-splash emitter
+    using 256 `BOAT_COAST_SPLASH_PARTICLES` slots on CPU and GPU; sheltered island lees (such
+    as Badehus at `4862,-1482`) stay calm with zero foam or splash.
+  - *Weak reflected swell*: four counter-propagating/oblique reflected components derived from
+    `waveParameters[0,3,5,7]` (~17% RMS height, ~22% RMS slope, zero extra GPU uniforms), gated
+    by `smoothstep(0.20, 0.68, gain) * smoothstep(0.0, 2.5, advance)` with exact analytic CPU
+    and GPU derivatives.
+  - *360° wind sweep, paired crossfading & Trial D wind shifts*: `boat_coast_init_wind`, paired
+    field blending, staggered `BoatSwellWind` crossfading, and shader wind alignment across
+    swell, surf foam, ripples, 60 Hz foam drift and rock splash; exposed via
+    `--trial-wind DEG` and `--trial-wind-shift TO,START,DUR` in
+    [trial D](COMMAND_LINE.md#halvfem-wave-trials).
+- **Open items**:
+  - Beach run-up and true overturning breaking waves.
+  - Evolving world-clock weather, local forecasts (Pip, radio, chart), night visibility/rogue
+    rules, and authored story weather windows / morning departures.
+  - Non-trial Lofoten campaign integration (plus DW2 larger boats/transfers and DW3
+    damage/flooding/rescue).
+  - Windows, Linux and browser playback/qualification.
+- **Verification (2026-12-29, macOS Debug)**:
+  - `python3 tools/compile_sdl_shaders.py --check` passed (`sdl_shaders_manifest=ok (23 shaders)`).
+  - `cmake --build build -j` succeeded cleanly.
+  - `./build/validate_gpu_sdl_sea` passed on Metal across `131072` samples
+    (`height_error=0.000287`, `slope_error=9.12e-05`).
+  - Muted GPU demo `--trial-wind 180 --trial-wind-shift 270,2,10 --demo --frames 480`
+    (`verify-wind-shift.png`) and exposed headland capture at `-56,-2681,82` (`--demo-idle
+    --frames 240`, `verify-headland.png`) were inspected: crests, whitecaps, drifting surf
+    foam, rock splash, calm lee water and sealed rocky shorelines rendered without gaps.
+  - `ctest --preset full`: `727/727` passed (`100% tests passed, 0 tests failed out of 727`
+    unsandboxed) after updating `GPU_SDL_SHADER_WATER_PROBE_FRAG` expected metadata in
+    `tests/render/validate_gpu_sdl.c` to `2u` samplers / `2u` uniform buffers matching
+    `gpu_sdl_shaders_gen.h`. (Inside the sandbox, 16 socket/ENet tests fail due to sandbox
+    restrictions while `453 - gpu_sdl` passes.)
 
 ## Boats and crew
 
@@ -284,7 +316,7 @@ with [The second party](LOFOTEN_STORY.md) and its owner before integration.
 | DW1 | Natural swell in D selected. Continue to assess broadside risk with the new hulls. |
 | DW2 | Trial dinghy and crew playable. Review framing, add the fishing boat and PLAN B, check transfers and loaded handling. |
 | DW3 | Add damage, flooding, capsize and rescue together. Replay each failure and reload around it. |
-| DW4 | Trial D has fixed-direction shelter. Finish shore effects, evolving conditions, forecasts, night and story windows. Replay a wind shift and a morning departure. |
+| DW4 | Trial D has 360° coastal shelter, surf foam, rock splash, weak reflected swell, shore sealing and scripted wind shifts. Beach run-up, overturning breakers, evolving world-clock conditions, forecasts, night, story windows and morning departure remain. |
 | DW5 | Connect favour rewards and boats. Check existing saves, short first trips and every required destination. |
 | DW6 | Try one pursuit with a physical wake. Demonstrate escape in the least capable eligible hull. |
 | DW7 | Play the arc through the seven letters in any order. Give the final convoy a safe approach into a calm, lit Gjestehavn. Protect followers and allow retries. |

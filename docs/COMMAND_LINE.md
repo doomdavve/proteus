@@ -166,9 +166,10 @@ cannot be combined with a trial.
 - **D** combines ten components from 5 to 56 m. The long waves overtake the short ones.
   The fine ripples follow the main swell with a small spread. Whitecaps form high on steep
   advancing faces. The GPU leaves drifting foam behind them while water history is active.
-  The CPU renderer shows the current crests only. In D, islands shelter the water downwind.
-  The swell bends and subsides near the shore, reaching mean water level at the bank.
-  The direction is fixed. B and C retain their open-water settings everywhere.
+  The CPU renderer shows the current crests only. In D, islands shelter the water downwind,
+  exposed rocky banks reflect a weak counter-swell, shoaling crests carry surf foam and
+  windward rock splash, and swells plus local wakes subside to mean water level at the shore.
+  B and C retain their open-water settings everywhere.
 - `--trial-boat dinghy|plan-b` switches between the 3.2 m dinghy with the skipper and Pip
   and a 9.4 m workboat. The dinghy starts with the camera 5.85 m behind and 2.65 m up.
   It follows the hull over the swell and keeps the horizon level. The usual camera
@@ -176,6 +177,13 @@ cannot be combined with a trial.
 - `--trial-scale 0.75` multiplies all component heights without changing timing (0.25–2,
   default 1). The default start is `5170,-1850,-140` into the waves. Use
   `--start 5170,-1850,-50` for waves on the beam or `--start 5170,-1850,40` to follow them.
+- `--trial-wind DEG` sets Trial D's swell travel bearing in degrees (`-360`–`360`, where `0`
+  faces `−Z`, matching `--start`; default follows the baseline Trial D heading). Requires
+  `--wave-trial D`.
+- `--trial-wind-shift TO,START,DUR` smoothly turns Trial D's wind and swell toward `TO`
+  degrees (`-360`–`360`) starting at `START` seconds (`0`–`900`) over `DUR` seconds (`1`–`300`),
+  crossfading the coastal shelter field, swell, surf foam, ripples and rock splash. Requires
+  `--wave-trial D`.
 - `--trial-capsize` lets a rising wave push the trial dinghy over from the side. Try C at
   scale 1.5 with `--start 5170,-1850,-50`. Holding a straight course at speed across the
   swell can capsize the boat. Try again at lower throttle or turn the bow
@@ -189,6 +197,7 @@ cannot be combined with a trial.
 
 ```sh
 ./build/wake_velocity --no-audio --world lofoten --wave-trial D --trial-scale 1.25 --trial-capsize
+./build/wake_velocity --no-audio --world lofoten --wave-trial D --trial-wind 180 --trial-wind-shift 270,2,10 --demo --frames 480 --frame-capture build/verify-wind-shift.png
 ./build/wake_velocity --no-audio --world lofoten --wave-trial C --demo --frames 360
 ./build/wake_velocity --no-audio --world lofoten --wave-trial A --trial-boat plan-b --renderer cpu --screenshot build/final-A.png --time 12
 ```
