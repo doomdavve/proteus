@@ -4,18 +4,20 @@
 #include "core/boat_map.h"
 
 // Immutable once built. Map east/Z, four metres per node. Low byte is swell
-// transmission, high byte is shoreward phase advance (0..5 metres).
+// transmission, high byte is shoreward phase advance (0..5 metres). Optional
+// exposure stores incoming windward swell energy (0..255), including shore banks.
 typedef struct {
     BoatVec2 origin;
     int width, height;
     uint16_t *nodes;
+    uint8_t *exposure;
 } BoatCoast;
 
 bool boat_coast_init(BoatCoast *coast, const BoatMap *map);
 void boat_coast_destroy(BoatCoast *coast);
 
 typedef struct {
-    float gain, advance;
+    float gain, advance, exposure;
     BoatVec2 gain_gradient, advance_gradient; // Simulation X/Z.
 } BoatCoastSample;
 

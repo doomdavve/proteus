@@ -95,3 +95,75 @@ float whitecap(float3 surface, float2 world)
     float lace = smoothstep(0.30, 0.78, 0.55 * clump + 0.45 * flecks);
     return smoothstep(0.6, 1.7, surface.x) * steep * lace;
 }
+
+// Incoming swell exposure (0..1) from the coast window without extra uniforms.
+// Upwind samples look out into the approaching sea; island interiors have gain = 0.
+float coastExposure(float2 world, float2 wind)
+{
+    if (coastRect.z <= 0.0) {
+        return 1.0;
+    }
+    float2 f0, f1, f2, dx, dz;
+    coastSample(world, f0, dx, dz);
+    coastSample(world - wind * 18.0, f1, dx, dz);
+    coastSample(world - wind * 30.0, f2, dx, dz);
+    float nearExp = smoothstep(0.10, 0.42, f1.x) * smoothstep(0.35, 0.80, f2.x);
+    float openExp = smoothstep(0.28, 0.72, f0.x);
+    return max(openExp, nearExp);
+}
+
+// Phase-warped incident Trial D swell before coastal amplitude attenuation.
+// Drives shoaling breakers and shore surf where surface height tapers to zero at rocks.
+float3 naturalSwellIncident(float2 world, out float2 field)
+{
+    float2 dx, dz;
+    coastSample(world, field, dx, dz);
+    float2 wind = normalize(waveParameters[0].xy);
+    world += wind * field.y;
+    float3 surface = float3(0.0, 0.0, 0.0);
+    for (int i = 0; i < 10; ++i) {
+        float4 w = waveParameters[i];
+        float phase = dot(w.xy, world) - w.w;
+        float sn = sin(phase);
+        float ka = length(w.xy) * w.z;
+        float height = w.z * (sn + ka * (sn * sn - 0.5));
+        float derivative = w.z * cos(phase) * (1.0 + 2.0 * ka * sn);
+        surface += float3(height, derivative * w.xy);
+    }
+    surface.yz += float2(dx.y, dz.y) * dot(surface.yz, wind);
+    return surface;
+}
+
+// Open-sea whitecaps plus coastal shoaling breakers and surf bands on exposed banks.
+// Sheltered lee water has low coastExposure and stays calm.
+float coastalWhitecap(float3 surface, float2 world)
+{
+    float cap = whitecap(surface, world);
+    if (coastRect.z <= 0.0) {
+        return cap;
+    }
+    float2 field, dx, dz;
+    coastSample(world, field, dx, dz);
+    if (field.y <= 0.25) {
+        return cap;
+    }
+    float2 wind = normalize(waveParameters[0].xy);
+    float exposed = coastExposure(world, wind);
+    if (exposed <= 0.005) {
+        return cap;
+    }
+    float3 raw = naturalSwellIncident(world, field);
+    float rawFace = -dot(raw.yz, wind);
+    float2 p = float2(dot(world, wind), dot(world, float2(-wind.y, wind.x)));
+    float clump = shoreNoise(p * float2(0.85, 0.42));
+    float flecks = shoreNoise(p * float2(3.6, 2.2));
+    float lace = smoothstep(0.24, 0.74, 0.55 * clump + 0.45 * flecks);
+    float shoal = smoothstep(0.35, 4.2, field.y) * exposed;
+    float breakSteep = smoothstep(0.09, 0.30, rawFace + 0.16 * (clump - 0.5));
+    float breakHigh = smoothstep(0.22, 1.05, raw.x);
+    float breaker = shoal * breakSteep * breakHigh * lace;
+    float nearShore = smoothstep(3.8, 4.95, field.y) * exposed;
+    float surge = smoothstep(-0.28, 0.55, raw.x + 0.24 * (clump - 0.5));
+    float surf = nearShore * surge * lace * 0.90;
+    return max(cap, max(breaker, surf));
+}

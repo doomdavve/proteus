@@ -186,7 +186,7 @@ static int water(void)
             coast_nodes[z * 16 + x]
                 = (uint16_t)(adv << 8); // Zero swell gain everywhere (sheltered).
         }
-    BoatCoast coast = { { -32, -32 }, 16, 16, coast_nodes };
+    BoatCoast coast = { { -32, -32 }, 16, 16, coast_nodes, NULL };
     BoatWater coastal_wake = { .wake_amplitude = .6f, .coast = &coast };
     BoatWater open_wake = { .wake_amplitude = .6f };
     // Sim X = 12 (render X = -12, cell x = 5, advance = 5 m): open wake is active, coastal is zero.
@@ -217,6 +217,27 @@ static int water(void)
     CHECK(fabsf(tq.height) > .01f && fabsf(tq.height) < fabsf(topen.height)
         && fabsf(tq.normal.x / tq.normal.y + tdx) < .002f
         && fabsf(tq.normal.z / tq.normal.y + tdz) < .002f && fabsf(tq.velocity.y - tvy) < .002f);
+    // Coastal breaking/surf foam reacts to exposure while leaving sheltered banks calm and
+    // preserving exact zero height at the shoreline.
+    uint8_t exp_high[16 * 16], exp_zero[16 * 16];
+    for (int i = 0; i < 16 * 16; ++i) {
+        exp_high[i] = 255;
+        exp_zero[i] = 0;
+    }
+    BoatCoast exposed_coast = { { -32, -32 }, 16, 16, coast_nodes, exp_high };
+    BoatCoast sheltered_coast = { { -32, -32 }, 16, 16, coast_nodes, exp_zero };
+    BoatWater swell_exposed = { .swell_scale = 1.f, .coast = &exposed_coast };
+    BoatWater swell_sheltered = { .swell_scale = 1.f, .coast = &sheltered_coast };
+    float peak_exposed = 0, peak_sheltered = 0;
+    for (int step = 0; step < 32; ++step) {
+        double t = step * .25;
+        BoatWaterSample se = boat_water_query(swell_exposed, (BoatVec2) { 12, 0 }, t);
+        BoatWaterSample ss = boat_water_query(swell_sheltered, (BoatVec2) { 12, 0 }, t);
+        CHECK(se.height == 0 && ss.height == 0 && boat_vec3_equals(se.normal, ss.normal));
+        peak_exposed = fmaxf(peak_exposed, se.crest_foam);
+        peak_sheltered = fmaxf(peak_sheltered, ss.crest_foam);
+    }
+    CHECK(peak_exposed > .5f && peak_sheltered == 0);
     puts("water=ok");
     return 0;
 }

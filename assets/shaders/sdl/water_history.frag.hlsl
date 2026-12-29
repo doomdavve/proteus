@@ -137,7 +137,36 @@ float4 main(FsIn input) : SV_Target0
     float foam = previousFoam(float2(texel) + 0.5 - foamCoefficients.zw, historySize, historySizeF)
         * foamCoefficients.x;
     if (waveParameters[0].z > 0.0) {
-        foam = max(foam, whitecap(naturalSwell(world), world));
+        float3 sw = naturalSwell(world);
+        foam = max(foam, coastalWhitecap(sw, world));
+        if (coastRect.z > 0.0) {
+            float2 wind = normalize(waveParameters[0].xy);
+            float2 side = float2(-wind.y, wind.x);
+            bool landNear = closedAt(texel + int2(round(wind * 2.0)), historySize, historySizeF)
+                || closedAt(texel + int2(round(wind * 4.0)), historySize, historySizeF)
+                || closedAt(
+                    texel + int2(round(wind * 2.0 + side * 2.0)), historySize, historySizeF)
+                || closedAt(
+                    texel + int2(round(wind * 2.0 - side * 2.0)), historySize, historySizeF);
+            bool landBand = landNear
+                || closedAt(texel + int2(round(wind * 8.0)), historySize, historySizeF)
+                || closedAt(texel + int2(round(wind * 13.0)), historySize, historySizeF);
+            bool waterUpwind
+                = !closedAt(texel - int2(round(wind * 4.0)), historySize, historySizeF)
+                && !closedAt(texel - int2(round(wind * 10.0)), historySize, historySizeF);
+            if (landBand && waterUpwind) {
+                float exposed = coastExposure(world, wind);
+                if (exposed > 0.01) {
+                    float2 cf;
+                    float3 raw = naturalSwellIncident(world, cf);
+                    float n
+                        = 0.6 * shoreNoise(world * 0.55) + 0.4 * shoreNoise(world * 1.9 + 11.3);
+                    float pulse = smoothstep(-0.35, 0.50, raw.x + 0.30 * (n - 0.5));
+                    float band = landNear ? (0.30 + 0.70 * pulse) : (0.85 * pulse);
+                    foam = max(foam, band * exposed * smoothstep(0.22, 0.70, n));
+                }
+            }
+        }
     }
     float stampCrest = 0.0;
     if (stampRect.z > 0.0) {

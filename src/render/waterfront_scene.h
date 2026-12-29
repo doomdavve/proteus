@@ -18,7 +18,7 @@
 #define WATERFRONT_HARBOR_GULLS 32
 #define WATERFRONT_CAR_COUNT 20
 #define WATERFRONT_MAX_LAMPS 32
-#define WATERFRONT_PLAYER_PARTICLES 384
+#define WATERFRONT_PLAYER_PARTICLES 640
 
 typedef struct {
     Transform3D transform;
@@ -85,7 +85,8 @@ typedef struct {
     bool map_only; // Baked scenery without the compiled Gothenburg actors and fixtures.
     int scenery_count;
     // Baked window panes (three per window within 430 m) and lantern faces for the archipelago, and
-    // the basin's boxes: G3b doubled this from 1,536 so a 60-house village fits with its neighbours.
+    // the basin's boxes: G3b doubled this from 1,536 so a 60-house village fits with its
+    // neighbours.
     struct {
         Transform3D transform;
         BoatColor color;

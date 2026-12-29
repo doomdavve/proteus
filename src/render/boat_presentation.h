@@ -8,6 +8,7 @@
 #include <math.h>
 
 #define BOAT_WATER_PARTICLES 384
+#define BOAT_COAST_SPLASH_PARTICLES 256
 
 typedef struct {
     BoatVec2 position, velocity;
@@ -23,8 +24,9 @@ typedef struct {
     BoatFlag flag; // Visual cloth only; never contributes forces to the hull.
     float camera_heading; // Smoothed follow direction; replays record it as a view value.
     BoatWaterParticle water[BOAT_WATER_PARTICLES];
-    unsigned int next_particle, emission, wake_emission;
-    float wake_distance, spray_time, propeller_time;
+    BoatWaterParticle coast_splash[BOAT_COAST_SPLASH_PARTICLES];
+    unsigned int next_particle, next_coast_splash, emission, wake_emission;
+    float wake_distance, spray_time, propeller_time, coast_splash_time;
     // Last landing: 0..1 strength from the fall speed, seconds since touchdown and a serial
     // that advances once per landing (splash and slap). Replays reset it.
     float landing_strength, landing_age;
@@ -34,8 +36,8 @@ typedef struct {
 } BoatPresentation;
 
 // One tick of the camera follow toward HEADING. Pure and header-only: the presentation steps it,
-// and the time trial's authority recorder (apps/wake_velocity/wake_velocity_course.c) keeps its own copy of
-// the value without linking presentation code (L2), so replay bytes match.
+// and the time trial's authority recorder (apps/wake_velocity/wake_velocity_course.c) keeps its own
+// copy of the value without linking presentation code (L2), so replay bytes match.
 static inline float boat_camera_follow(float camera_heading, float heading)
 {
     float camera_delta = remainderf(heading - camera_heading, 2 * BOAT_PI);

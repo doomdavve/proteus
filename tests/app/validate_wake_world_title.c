@@ -196,7 +196,7 @@ static int wave_turns(void)
     CHECK(waterD.coast == &coast);
     CHECK(boat_coast_sample(&coast, (BoatVec2) { 5170, -1850 }).gain == 1);
     BoatCoastSample near = boat_coast_sample(&coast, (BoatVec2) { 4862, -1482 });
-    CHECK(near.gain > 0 && near.gain < .4f && near.advance > 0);
+    CHECK(near.gain > 0 && near.gain < .4f && near.advance > 0 && near.exposure < .25f);
     CHECK(boat_coast_sample(&coast, (BoatVec2) { -11, -138 }).gain < .4f);
     const BoatVec3 *v = map->description->mesh->vertices;
     size_t tested = 0;
@@ -248,6 +248,126 @@ static int wave_turns(void)
     float bay_raw = boat_water_query(wake_only, bay, 1.5).height;
     float bay_coastal = boat_water_query(wake_coast, bay, 1.5).height;
     CHECK(fabsf(bay_raw) > .01f && fabsf(bay_coastal - bay_raw) < 1e-5f);
+
+    // Exposed rocky headland vs sheltered lee bank: breaking/surf foam and rock splash.
+    float swell_params[BOAT_SWELL_COUNT * 4];
+    boat_water_swell_uniforms(1.f, 0, swell_params);
+    BoatVec2 swell_dir = boat_vec2_norm((BoatVec2) { -swell_params[0], swell_params[1] });
+    BoatVec2 exposed_mid = { 0 }, exposed_normal = { 0 }, exposed_boat = { 0 };
+    bool found_exposed = false;
+    for (size_t i = 0; i < map->shore_count && !found_exposed; i++) {
+        BoatVec3 va = v[map->shore[i].a], vb = v[map->shore[i].b];
+        BoatVec2 a = { -va.x, va.z }, b = { -vb.x, vb.z };
+        BoatVec2 m = boat_vec2_scale(boat_vec2_add(a, b), .5f);
+        if (boat_ocean_clearance(map->description->ocean, m, NULL) < 120)
+            continue;
+        BoatVec2 t = boat_vec2_sub(b, a);
+        float len = boat_vec2_len(t);
+        if (len < 3.f)
+            continue;
+        BoatVec2 n = { -t.y / len, t.x / len };
+        if (!boat_map_physical_water(map, boat_vec2_add(m, boat_vec2_scale(n, 2.f)), 0))
+            n = boat_vec2_scale(n, -1.f);
+        if (!boat_map_physical_water(map, boat_vec2_add(m, boat_vec2_scale(n, 2.f)), 0))
+            continue;
+        if (-boat_vec2_dot(n, swell_dir) < .75f)
+            continue;
+        BoatCoastSample cs = boat_coast_sample(&coast, boat_vec2_add(m, boat_vec2_scale(n, 3.f)));
+        BoatVec2 view_pos = boat_vec2_add(m, boat_vec2_scale(n, 36.f));
+        if (cs.exposure > .85f && boat_map_water(map, view_pos, 10.f)) {
+            exposed_mid = m;
+            exposed_normal = n;
+            exposed_boat = view_pos;
+            found_exposed = true;
+        }
+    }
+    CHECK(found_exposed);
+    float exposed_shore_foam = 0, exposed_shoal_foam = 0, lee_foam = 0;
+    BoatVec2 exposed_shore_pt = boat_vec2_add(exposed_mid, boat_vec2_scale(exposed_normal, 2.f));
+    BoatVec2 exposed_shoal_pt = boat_vec2_add(exposed_mid, boat_vec2_scale(exposed_normal, 14.f));
+    for (int step = 0; step < 36; ++step) {
+        double t = 2.0 + step * .25;
+        exposed_shore_foam
+            = fmaxf(exposed_shore_foam, boat_water_query(waterD, exposed_shore_pt, t).crest_foam);
+        exposed_shoal_foam
+            = fmaxf(exposed_shoal_foam, boat_water_query(waterD, exposed_shoal_pt, t).crest_foam);
+        lee_foam
+            = fmaxf(lee_foam, boat_water_query(waterD, (BoatVec2) { 4862, -1482 }, t).crest_foam);
+    }
+    CHECK(exposed_shore_foam > .45f && exposed_shoal_foam > .25f && lee_foam < .02f);
+
+    // Rock splash particles: active and deterministic on exposed banks, zero in Badehus lee
+    // or when Trial D swell / coast is disabled, and never starving boat spray slots.
+    BoatWorld worldD;
+    boat_world_init(&worldD, &wake_world()->resources, waterD);
+    Boat probe_boat = { .position = exposed_boat, .heading = 0 };
+    BoatPresentation pres_a, pres_b;
+    boat_presentation_reset(&pres_a);
+    boat_presentation_reset(&pres_b);
+    for (int i = 0; i < BOAT_WATER_PARTICLES; ++i)
+        pres_a.water[i] = (BoatWaterParticle) { .position = exposed_boat,
+            .height = 50.f,
+            .lift = 40.f,
+            .lifetime = 10.f,
+            .size = .3f,
+            .spray = true };
+    pres_b = pres_a;
+    int peak_splash = 0;
+    float max_splash_h = 0;
+    for (int tick = 1; tick <= 600; ++tick) {
+        double now = boat_tick_seconds((uint64_t)tick);
+        boat_presentation_step(&pres_a, &probe_boat, &worldD, now);
+        boat_presentation_step(&pres_b, &probe_boat, &worldD, now);
+        int live = 0;
+        for (int i = 0; i < BOAT_COAST_SPLASH_PARTICLES; ++i)
+            if (pres_a.coast_splash[i].lifetime > 0) {
+                ++live;
+                CHECK(pres_a.coast_splash[i].spray);
+                max_splash_h = fmaxf(max_splash_h, pres_a.coast_splash[i].height);
+            }
+        if (live > peak_splash)
+            peak_splash = live;
+    }
+    CHECK(peak_splash >= 6 && max_splash_h > .8f);
+    CHECK(memcmp(pres_a.coast_splash, pres_b.coast_splash, sizeof(pres_a.coast_splash)) == 0);
+    // Boat spray array was not touched by rock splash emission.
+    int boat_water_live = 0;
+    for (int i = 0; i < BOAT_WATER_PARTICLES; ++i)
+        if (pres_a.water[i].lifetime > 0)
+            ++boat_water_live;
+    CHECK(boat_water_live == BOAT_WATER_PARTICLES);
+    // Sheltered Badehus lee, sheltered Saltvik bay, swell_scale == 0, and coast == NULL stay dry.
+    BoatVec2 dry_spots[] = { { 4862, -1482 }, { -11, -138 } };
+    for (unsigned s_i = 0; s_i < 2; ++s_i) {
+        Boat dry_boat = { .position = dry_spots[s_i] };
+        BoatPresentation dry_pres;
+        boat_presentation_reset(&dry_pres);
+        for (int tick = 1; tick <= 600; ++tick) {
+            boat_presentation_step(
+                &dry_pres, &dry_boat, &worldD, boat_tick_seconds((uint64_t)tick));
+            for (int i = 0; i < BOAT_COAST_SPLASH_PARTICLES; ++i)
+                CHECK(dry_pres.coast_splash[i].lifetime <= 0);
+        }
+    }
+    BoatWorld world_no_swell = worldD;
+    world_no_swell.water.swell_scale = 0;
+    BoatWorld world_no_coast = worldD;
+    world_no_coast.water.coast = NULL;
+    BoatWorld *off_worlds[] = { &world_no_swell, &world_no_coast };
+    for (unsigned w_i = 0; w_i < 2; ++w_i) {
+        BoatPresentation off_pres;
+        boat_presentation_reset(&off_pres);
+        for (int tick = 1; tick <= 360; ++tick) {
+            boat_presentation_step(
+                &off_pres, &probe_boat, off_worlds[w_i], boat_tick_seconds((uint64_t)tick));
+            for (int i = 0; i < BOAT_COAST_SPLASH_PARTICLES; ++i)
+                CHECK(off_pres.coast_splash[i].lifetime <= 0);
+        }
+    }
+    printf("coastal_surf=ok headland=(%.0f,%.0f) boat=(%.0f,%.0f) shore_foam=%.2f shoal_foam=%.2f "
+           "lee_foam=%.3f splash_peak=%d splash_h=%.2f\n",
+        exposed_mid.x, exposed_mid.y, exposed_boat.x, exposed_boat.y, exposed_shore_foam,
+        exposed_shoal_foam, lee_foam, peak_splash, max_splash_h);
     boat_coast_destroy(&coast);
 
     static WakeLocal local;

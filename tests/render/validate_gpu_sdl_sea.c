@@ -236,7 +236,7 @@ static int run(Probe *p)
     for (int z = 0; z < 64; z++)
         for (int x = 0; x < 64; x++)
             nodes[64 * z + x] = (uint16_t)((3 * x + z) | ((x + 2 * z) << 8));
-    BoatCoast coast = { { -128, -128 }, 64, 64, nodes };
+    BoatCoast coast = { { -128, -128 }, 64, 64, nodes, NULL };
     swell.coast = &coast;
     CHECK(compare(p, swell, 5.25, -24, -24, tolerance, "coastal swell") == 0);
     CHECK(compare(p, swell, 5.25, -18, -24, tolerance, "shifted coast") == 0);

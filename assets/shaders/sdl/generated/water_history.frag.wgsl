@@ -238,587 +238,1265 @@ fn main_inner(v_1 : vec4<f32>) {
       var v_60 : f32;
       if ((WaterHistoryFsUniforms.waveParameters[0i].z > 0.0f)) {
         let v_61 = WaterHistoryFsUniforms.coastRect.z;
-        var v_62 : vec2<f32>;
+        let v_62 = (v_61 > 0.0f);
         var v_63 : vec2<f32>;
         var v_64 : vec2<f32>;
-        if ((v_61 > 0.0f)) {
-          let v_65 = clamp(((v_13 - WaterHistoryFsUniforms.coastRect.xy) * v_61), vec2<f32>(), vec2<f32>(46.99900054931640625f));
-          let v_66 = vec2<u32>(v_65);
-          let v_67 = fract(v_65);
-          let v_68 = ((v_66.y * 48u) + v_66.x);
-          let v_69 = (WaterHistoryFsUniforms.coastNodes[(v_68 / 8u)][((v_68 / 2u) % 4u)] >> ((16u * (v_68 % 2u)) & 31u));
-          let v_70 = (vec2<f32>(f32((v_69 & 255u)), f32(((v_69 >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
-          let v_71 = (v_66 + vec2<u32>(1u, 0u));
-          let v_72 = ((v_71.y * 48u) + v_71.x);
-          let v_73 = (WaterHistoryFsUniforms.coastNodes[(v_72 / 8u)][((v_72 / 2u) % 4u)] >> ((16u * (v_72 % 2u)) & 31u));
-          let v_74 = (vec2<f32>(f32((v_73 & 255u)), f32(((v_73 >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
-          let v_75 = (v_66 + vec2<u32>(0u, 1u));
-          let v_76 = ((v_75.y * 48u) + v_75.x);
-          let v_77 = (WaterHistoryFsUniforms.coastNodes[(v_76 / 8u)][((v_76 / 2u) % 4u)] >> ((16u * (v_76 % 2u)) & 31u));
-          let v_78 = (vec2<f32>(f32((v_77 & 255u)), f32(((v_77 >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
-          let v_79 = (v_66 + vec2<u32>(1u));
-          let v_80 = ((v_79.y * 48u) + v_79.x);
-          let v_81 = (WaterHistoryFsUniforms.coastNodes[(v_80 / 8u)][((v_80 / 2u) % 4u)] >> ((16u * (v_80 % 2u)) & 31u));
-          let v_82 = (vec2<f32>(f32((v_81 & 255u)), f32(((v_81 >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
-          let v_83 = v_67.x;
-          let v_84 = vec2<f32>(v_83, v_83);
-          let v_85 = v_67.y;
-          let v_86 = vec2<f32>(v_85, v_85);
-          let v_87 = mix(mix(v_70, v_74, v_84), mix(v_78, v_82, v_84), v_86);
-          let v_88 = (mix((v_74 - v_70), (v_82 - v_78), v_86) * v_61);
-          v_62 = (mix((v_78 - v_70), (v_82 - v_74), v_84) * v_61);
-          v_63 = v_88;
-          v_64 = v_87;
+        var v_65 : vec2<f32>;
+        if (v_62) {
+          let v_66 = clamp(((v_13 - WaterHistoryFsUniforms.coastRect.xy) * v_61), vec2<f32>(), vec2<f32>(46.99900054931640625f));
+          let v_67 = vec2<u32>(v_66);
+          let v_68 = fract(v_66);
+          let v_69 = ((v_67.y * 48u) + v_67.x);
+          let v_70 = (WaterHistoryFsUniforms.coastNodes[(v_69 / 8u)][((v_69 / 2u) % 4u)] >> ((16u * (v_69 % 2u)) & 31u));
+          let v_71 = (vec2<f32>(f32((v_70 & 255u)), f32(((v_70 >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+          let v_72 = (v_67 + vec2<u32>(1u, 0u));
+          let v_73 = ((v_72.y * 48u) + v_72.x);
+          let v_74 = (WaterHistoryFsUniforms.coastNodes[(v_73 / 8u)][((v_73 / 2u) % 4u)] >> ((16u * (v_73 % 2u)) & 31u));
+          let v_75 = (vec2<f32>(f32((v_74 & 255u)), f32(((v_74 >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+          let v_76 = (v_67 + vec2<u32>(0u, 1u));
+          let v_77 = ((v_76.y * 48u) + v_76.x);
+          let v_78 = (WaterHistoryFsUniforms.coastNodes[(v_77 / 8u)][((v_77 / 2u) % 4u)] >> ((16u * (v_77 % 2u)) & 31u));
+          let v_79 = (vec2<f32>(f32((v_78 & 255u)), f32(((v_78 >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+          let v_80 = (v_67 + vec2<u32>(1u));
+          let v_81 = ((v_80.y * 48u) + v_80.x);
+          let v_82 = (WaterHistoryFsUniforms.coastNodes[(v_81 / 8u)][((v_81 / 2u) % 4u)] >> ((16u * (v_81 % 2u)) & 31u));
+          let v_83 = (vec2<f32>(f32((v_82 & 255u)), f32(((v_82 >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+          let v_84 = v_68.x;
+          let v_85 = vec2<f32>(v_84, v_84);
+          let v_86 = v_68.y;
+          let v_87 = vec2<f32>(v_86, v_86);
+          let v_88 = mix(mix(v_71, v_75, v_85), mix(v_79, v_83, v_85), v_87);
+          let v_89 = (mix((v_75 - v_71), (v_83 - v_79), v_87) * v_61);
+          v_63 = (mix((v_79 - v_71), (v_83 - v_75), v_85) * v_61);
+          v_64 = v_89;
+          v_65 = v_88;
         } else {
-          v_62 = vec2<f32>();
           v_63 = vec2<f32>();
-          v_64 = vec2<f32>(1.0f, 0.0f);
+          v_64 = vec2<f32>();
+          v_65 = vec2<f32>(1.0f, 0.0f);
         }
-        let v_89 = v_64;
-        let v_90 = v_63;
-        let v_91 = v_62;
-        let v_92 = normalize(WaterHistoryFsUniforms.waveParameters[0i].xy);
-        var v_93 : vec3<f32>;
+        let v_90 = v_65;
+        let v_91 = v_64;
+        let v_92 = v_63;
+        let v_93 = normalize(WaterHistoryFsUniforms.waveParameters[0i].xy);
+        var v_94 : vec3<f32>;
         {
-          var v_94 : vec3<f32>;
-          v_94 = vec3<f32>();
-          var v_95 : i32;
-          v_95 = 0i;
+          var v_95 : vec3<f32>;
+          v_95 = vec3<f32>();
+          var v_96 : i32;
+          v_96 = 0i;
           loop {
-            let v_96 = v_95;
-            let v_97 = v_94;
-            if ((v_96 < 10i)) {
+            let v_97 = v_96;
+            let v_98 = v_95;
+            if ((v_97 < 10i)) {
               continue;
             } else {
-              v_93 = v_97;
+              v_94 = v_98;
               break;
             }
 
             continuing {
-              let v_98 = WaterHistoryFsUniforms.waveParameters[v_96];
-              let v_99 = v_98.xy;
-              let v_100 = (dot(v_99, (v_13 + (v_92 * v_89.y))) - v_98.w);
-              let v_101 = sin(v_100);
-              let v_102 = v_98.z;
-              let v_103 = (length(v_99) * v_102);
-              let v_104 = (v_99 * ((v_102 * cos(v_100)) * (1.0f + ((2.0f * v_103) * v_101))));
-              v_94 = (v_97 + vec3<f32>((v_102 * (v_101 + (v_103 * ((v_101 * v_101) - 0.5f)))), v_104.x, v_104.y));
-              v_95 = (v_96 + 1i);
+              let v_99 = WaterHistoryFsUniforms.waveParameters[v_97];
+              let v_100 = v_99.xy;
+              let v_101 = (dot(v_100, (v_13 + (v_93 * v_90.y))) - v_99.w);
+              let v_102 = sin(v_101);
+              let v_103 = v_99.z;
+              let v_104 = (length(v_100) * v_103);
+              let v_105 = (v_100 * ((v_103 * cos(v_101)) * (1.0f + ((2.0f * v_104) * v_102))));
+              v_95 = (v_98 + vec3<f32>((v_103 * (v_102 + (v_104 * ((v_102 * v_102) - 0.5f)))), v_105.x, v_105.y));
+              v_96 = (v_97 + 1i);
             }
           }
         }
-        let v_105 = v_93;
-        let v_106 = v_105.yz;
-        let v_107 = v_89.x;
-        let v_108 = v_105.x;
-        let v_109 = dot((((((v_106 + (vec2<f32>(v_90.y, v_91.y) * dot(v_106, v_92)))).xy * v_107) + (vec2<f32>(v_90.x, v_91.x) * v_108))).xy, v_92);
-        let v_110 = vec2<f32>(dot(v_13, v_92), dot(v_13, vec2<f32>(-(v_92.y), v_92.x)));
-        let v_111 = (v_110 * vec2<f32>(0.69999998807907104492f, 0.37000000476837158203f));
-        let v_112 = floor(v_111);
-        let v_113 = fract(v_111);
-        let v_114 = ((v_113 * v_113) * (vec2<f32>(3.0f) - (v_113 * 2.0f)));
-        let v_115 = v_114.x;
-        let v_116 = mix(mix(fract((sin(dot(v_112, vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), fract((sin(dot((v_112 + vec2<f32>(1.0f, 0.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), v_115), mix(fract((sin(dot((v_112 + vec2<f32>(0.0f, 1.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), fract((sin(dot((v_112 + vec2<f32>(1.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), v_115), v_114.y);
-        let v_117 = (v_110 * vec2<f32>(3.09999990463256835938f, 1.79999995231628417969f));
-        let v_118 = floor(v_117);
-        let v_119 = fract(v_117);
-        let v_120 = ((v_119 * v_119) * (vec2<f32>(3.0f) - (v_119 * 2.0f)));
-        let v_121 = v_120.x;
-        let v_122 = mix(mix(fract((sin(dot(v_118, vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), fract((sin(dot((v_118 + vec2<f32>(1.0f, 0.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), v_121), mix(fract((sin(dot((v_118 + vec2<f32>(0.0f, 1.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), fract((sin(dot((v_118 + vec2<f32>(1.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), v_121), v_120.y);
-        let v_123 = smoothstep(0.17000000178813934326f, 0.38999998569488525391f, ((0.18000000715255737305f * (v_116 - 0.5f)) - v_109));
-        let v_124 = smoothstep(0.30000001192092895508f, 0.77999997138977050781f, ((0.55000001192092895508f * v_116) + (0.44999998807907104492f * v_122)));
-        v_60 = max(v_59, ((smoothstep(0.60000002384185791016f, 1.70000004768371582031f, (v_108 * v_107)) * v_123) * v_124));
+        let v_106 = v_94;
+        let v_107 = v_106.yz;
+        let v_108 = v_90.x;
+        let v_109 = v_106.x;
+        let v_110 = ((((v_107 + (vec2<f32>(v_91.y, v_92.y) * dot(v_107, v_93)))).xy * v_108) + (vec2<f32>(v_91.x, v_92.x) * v_109));
+        var v_111 : f32;
+        var v_112 : vec2<f32>;
+        var v_113 : bool;
+        switch(0u) {
+          default: {
+            let v_114 = dot(v_110.xy, v_93);
+            let v_115 = vec2<f32>(-(v_93.y), v_93.x);
+            let v_116 = vec2<f32>(dot(v_13, v_93), dot(v_13, v_115));
+            let v_117 = (v_116 * vec2<f32>(0.69999998807907104492f, 0.37000000476837158203f));
+            let v_118 = floor(v_117);
+            let v_119 = fract(v_117);
+            let v_120 = ((v_119 * v_119) * (vec2<f32>(3.0f) - (v_119 * 2.0f)));
+            let v_121 = v_120.x;
+            let v_122 = mix(mix(fract((sin(dot(v_118, vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), fract((sin(dot((v_118 + vec2<f32>(1.0f, 0.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), v_121), mix(fract((sin(dot((v_118 + vec2<f32>(0.0f, 1.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), fract((sin(dot((v_118 + vec2<f32>(1.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), v_121), v_120.y);
+            let v_123 = (v_116 * vec2<f32>(3.09999990463256835938f, 1.79999995231628417969f));
+            let v_124 = floor(v_123);
+            let v_125 = fract(v_123);
+            let v_126 = ((v_125 * v_125) * (vec2<f32>(3.0f) - (v_125 * 2.0f)));
+            let v_127 = v_126.x;
+            let v_128 = mix(mix(fract((sin(dot(v_124, vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), fract((sin(dot((v_124 + vec2<f32>(1.0f, 0.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), v_127), mix(fract((sin(dot((v_124 + vec2<f32>(0.0f, 1.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), fract((sin(dot((v_124 + vec2<f32>(1.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), v_127), v_126.y);
+            let v_129 = smoothstep(0.17000000178813934326f, 0.38999998569488525391f, ((0.18000000715255737305f * (v_122 - 0.5f)) - v_114));
+            let v_130 = smoothstep(0.30000001192092895508f, 0.77999997138977050781f, ((0.55000001192092895508f * v_122) + (0.44999998807907104492f * v_128)));
+            let v_131 = ((smoothstep(0.60000002384185791016f, 1.70000004768371582031f, (v_109 * v_108)) * v_129) * v_130);
+            let v_132 = (v_61 <= 0.0f);
+            if (v_132) {
+              v_111 = v_131;
+              v_112 = v_115;
+              v_113 = v_132;
+              break;
+            }
+            var v_133 : vec2<f32>;
+            if (v_62) {
+              let v_134 = clamp(((v_13 - WaterHistoryFsUniforms.coastRect.xy) * v_61), vec2<f32>(), vec2<f32>(46.99900054931640625f));
+              let v_135 = vec2<u32>(v_134);
+              let v_136 = fract(v_134);
+              let v_137 = ((v_135.y * 48u) + v_135.x);
+              let v_138 = (vec2<f32>(0.0f, f32((((WaterHistoryFsUniforms.coastNodes[(v_137 / 8u)][((v_137 / 2u) % 4u)] >> ((16u * (v_137 % 2u)) & 31u)) >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+              let v_139 = (v_135 + vec2<u32>(1u, 0u));
+              let v_140 = ((v_139.y * 48u) + v_139.x);
+              let v_141 = (vec2<f32>(0.0f, f32((((WaterHistoryFsUniforms.coastNodes[(v_140 / 8u)][((v_140 / 2u) % 4u)] >> ((16u * (v_140 % 2u)) & 31u)) >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+              let v_142 = (v_135 + vec2<u32>(0u, 1u));
+              let v_143 = ((v_142.y * 48u) + v_142.x);
+              let v_144 = (vec2<f32>(0.0f, f32((((WaterHistoryFsUniforms.coastNodes[(v_143 / 8u)][((v_143 / 2u) % 4u)] >> ((16u * (v_143 % 2u)) & 31u)) >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+              let v_145 = (v_135 + vec2<u32>(1u));
+              let v_146 = ((v_145.y * 48u) + v_145.x);
+              let v_147 = (vec2<f32>(0.0f, f32((((WaterHistoryFsUniforms.coastNodes[(v_146 / 8u)][((v_146 / 2u) % 4u)] >> ((16u * (v_146 % 2u)) & 31u)) >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+              let v_148 = v_136.x;
+              let v_149 = vec2<f32>(v_148, v_148);
+              let v_150 = v_136.y;
+              v_133 = mix(mix(v_138, v_141, v_149), mix(v_144, v_147, v_149), vec2<f32>(v_150, v_150));
+            } else {
+              v_133 = vec2<f32>(1.0f, 0.0f);
+            }
+            if ((v_133.y <= 0.25f)) {
+              v_111 = v_131;
+              v_112 = v_115;
+              v_113 = v_132;
+              break;
+            }
+            var v_151 : f32;
+            switch(0u) {
+              default: {
+                if (v_132) {
+                  v_151 = 1.0f;
+                  break;
+                }
+                var v_152 : vec2<f32>;
+                if (v_62) {
+                  let v_153 = clamp(((v_13 - WaterHistoryFsUniforms.coastRect.xy) * v_61), vec2<f32>(), vec2<f32>(46.99900054931640625f));
+                  let v_154 = vec2<u32>(v_153);
+                  let v_155 = fract(v_153);
+                  let v_156 = ((v_154.y * 48u) + v_154.x);
+                  let v_157 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_156 / 8u)][((v_156 / 2u) % 4u)] >> ((16u * (v_156 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_158 = (v_154 + vec2<u32>(1u, 0u));
+                  let v_159 = ((v_158.y * 48u) + v_158.x);
+                  let v_160 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_159 / 8u)][((v_159 / 2u) % 4u)] >> ((16u * (v_159 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_161 = (v_154 + vec2<u32>(0u, 1u));
+                  let v_162 = ((v_161.y * 48u) + v_161.x);
+                  let v_163 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_162 / 8u)][((v_162 / 2u) % 4u)] >> ((16u * (v_162 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_164 = (v_154 + vec2<u32>(1u));
+                  let v_165 = ((v_164.y * 48u) + v_164.x);
+                  let v_166 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_165 / 8u)][((v_165 / 2u) % 4u)] >> ((16u * (v_165 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_167 = v_155.x;
+                  let v_168 = vec2<f32>(v_167, v_167);
+                  let v_169 = v_155.y;
+                  v_152 = mix(mix(v_157, v_160, v_168), mix(v_163, v_166, v_168), vec2<f32>(v_169, v_169));
+                } else {
+                  v_152 = vec2<f32>(1.0f, 0.0f);
+                }
+                let v_170 = v_152;
+                var v_171 : vec2<f32>;
+                if (v_62) {
+                  let v_172 = clamp((((v_13 - (v_93 * 18.0f)) - WaterHistoryFsUniforms.coastRect.xy) * v_61), vec2<f32>(), vec2<f32>(46.99900054931640625f));
+                  let v_173 = vec2<u32>(v_172);
+                  let v_174 = fract(v_172);
+                  let v_175 = ((v_173.y * 48u) + v_173.x);
+                  let v_176 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_175 / 8u)][((v_175 / 2u) % 4u)] >> ((16u * (v_175 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_177 = (v_173 + vec2<u32>(1u, 0u));
+                  let v_178 = ((v_177.y * 48u) + v_177.x);
+                  let v_179 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_178 / 8u)][((v_178 / 2u) % 4u)] >> ((16u * (v_178 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_180 = (v_173 + vec2<u32>(0u, 1u));
+                  let v_181 = ((v_180.y * 48u) + v_180.x);
+                  let v_182 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_181 / 8u)][((v_181 / 2u) % 4u)] >> ((16u * (v_181 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_183 = (v_173 + vec2<u32>(1u));
+                  let v_184 = ((v_183.y * 48u) + v_183.x);
+                  let v_185 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_184 / 8u)][((v_184 / 2u) % 4u)] >> ((16u * (v_184 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_186 = v_174.x;
+                  let v_187 = vec2<f32>(v_186, v_186);
+                  let v_188 = v_174.y;
+                  v_171 = mix(mix(v_176, v_179, v_187), mix(v_182, v_185, v_187), vec2<f32>(v_188, v_188));
+                } else {
+                  v_171 = vec2<f32>(1.0f, 0.0f);
+                }
+                let v_189 = v_171;
+                var v_190 : vec2<f32>;
+                if (v_62) {
+                  let v_191 = clamp((((v_13 - (v_93 * 30.0f)) - WaterHistoryFsUniforms.coastRect.xy) * v_61), vec2<f32>(), vec2<f32>(46.99900054931640625f));
+                  let v_192 = vec2<u32>(v_191);
+                  let v_193 = fract(v_191);
+                  let v_194 = ((v_192.y * 48u) + v_192.x);
+                  let v_195 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_194 / 8u)][((v_194 / 2u) % 4u)] >> ((16u * (v_194 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_196 = (v_192 + vec2<u32>(1u, 0u));
+                  let v_197 = ((v_196.y * 48u) + v_196.x);
+                  let v_198 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_197 / 8u)][((v_197 / 2u) % 4u)] >> ((16u * (v_197 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_199 = (v_192 + vec2<u32>(0u, 1u));
+                  let v_200 = ((v_199.y * 48u) + v_199.x);
+                  let v_201 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_200 / 8u)][((v_200 / 2u) % 4u)] >> ((16u * (v_200 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_202 = (v_192 + vec2<u32>(1u));
+                  let v_203 = ((v_202.y * 48u) + v_202.x);
+                  let v_204 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_203 / 8u)][((v_203 / 2u) % 4u)] >> ((16u * (v_203 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_205 = v_193.x;
+                  let v_206 = vec2<f32>(v_205, v_205);
+                  let v_207 = v_193.y;
+                  v_190 = mix(mix(v_195, v_198, v_206), mix(v_201, v_204, v_206), vec2<f32>(v_207, v_207));
+                } else {
+                  v_190 = vec2<f32>(1.0f, 0.0f);
+                }
+                let v_208 = v_190;
+                let v_209 = (smoothstep(0.10000000149011611938f, 0.41999998688697814941f, v_189.x) * smoothstep(0.34999999403953552246f, 0.80000001192092895508f, v_208.x));
+                v_151 = max(smoothstep(0.28000000119209289551f, 0.72000002861022949219f, v_170.x), v_209);
+              }
+            }
+            let v_210 = v_151;
+            if ((v_210 <= 0.00499999988824129105f)) {
+              v_111 = v_131;
+              v_112 = v_115;
+              v_113 = v_132;
+              break;
+            }
+            var v_211 : vec2<f32>;
+            var v_212 : vec2<f32>;
+            var v_213 : vec2<f32>;
+            if (v_62) {
+              let v_214 = clamp(((v_13 - WaterHistoryFsUniforms.coastRect.xy) * v_61), vec2<f32>(), vec2<f32>(46.99900054931640625f));
+              let v_215 = vec2<u32>(v_214);
+              let v_216 = fract(v_214);
+              let v_217 = ((v_215.y * 48u) + v_215.x);
+              let v_218 = (vec2<f32>(0.0f, f32((((WaterHistoryFsUniforms.coastNodes[(v_217 / 8u)][((v_217 / 2u) % 4u)] >> ((16u * (v_217 % 2u)) & 31u)) >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+              let v_219 = (v_215 + vec2<u32>(1u, 0u));
+              let v_220 = ((v_219.y * 48u) + v_219.x);
+              let v_221 = (vec2<f32>(0.0f, f32((((WaterHistoryFsUniforms.coastNodes[(v_220 / 8u)][((v_220 / 2u) % 4u)] >> ((16u * (v_220 % 2u)) & 31u)) >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+              let v_222 = (v_215 + vec2<u32>(0u, 1u));
+              let v_223 = ((v_222.y * 48u) + v_222.x);
+              let v_224 = (vec2<f32>(0.0f, f32((((WaterHistoryFsUniforms.coastNodes[(v_223 / 8u)][((v_223 / 2u) % 4u)] >> ((16u * (v_223 % 2u)) & 31u)) >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+              let v_225 = (v_215 + vec2<u32>(1u));
+              let v_226 = ((v_225.y * 48u) + v_225.x);
+              let v_227 = (vec2<f32>(0.0f, f32((((WaterHistoryFsUniforms.coastNodes[(v_226 / 8u)][((v_226 / 2u) % 4u)] >> ((16u * (v_226 % 2u)) & 31u)) >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+              let v_228 = v_216.x;
+              let v_229 = vec2<f32>(v_228, v_228);
+              let v_230 = v_216.y;
+              let v_231 = vec2<f32>(v_230, v_230);
+              let v_232 = mix(mix(v_218, v_221, v_229), mix(v_224, v_227, v_229), v_231);
+              let v_233 = (mix((v_221 - v_218), (v_227 - v_224), v_231) * v_61);
+              v_211 = (mix((v_224 - v_218), (v_227 - v_221), v_229) * v_61);
+              v_212 = v_233;
+              v_213 = v_232;
+            } else {
+              v_211 = vec2<f32>();
+              v_212 = vec2<f32>();
+              v_213 = vec2<f32>(1.0f, 0.0f);
+            }
+            let v_234 = v_213;
+            let v_235 = v_212;
+            let v_236 = v_211;
+            let v_237 = v_234.y;
+            var v_238 : vec3<f32>;
+            {
+              var v_239 : vec3<f32>;
+              v_239 = vec3<f32>();
+              var v_240 : i32;
+              v_240 = 0i;
+              loop {
+                let v_241 = v_240;
+                let v_242 = v_239;
+                if ((v_241 < 10i)) {
+                  continue;
+                } else {
+                  v_238 = v_242;
+                  break;
+                }
+
+                continuing {
+                  let v_243 = WaterHistoryFsUniforms.waveParameters[v_241];
+                  let v_244 = v_243.xy;
+                  let v_245 = (dot(v_244, (v_13 + (v_93 * v_237))) - v_243.w);
+                  let v_246 = sin(v_245);
+                  let v_247 = v_243.z;
+                  let v_248 = (length(v_244) * v_247);
+                  let v_249 = (v_244 * ((v_247 * cos(v_245)) * (1.0f + ((2.0f * v_248) * v_246))));
+                  v_239 = (v_242 + vec3<f32>((v_247 * (v_246 + (v_248 * ((v_246 * v_246) - 0.5f)))), v_249.x, v_249.y));
+                  v_240 = (v_241 + 1i);
+                }
+              }
+            }
+            let v_250 = v_238;
+            let v_251 = v_250.yz;
+            let v_252 = dot(((v_251 + (vec2<f32>(v_235.y, v_236.y) * dot(v_251, v_93)))).xy, v_93);
+            let v_253 = (v_116 * vec2<f32>(0.85000002384185791016f, 0.41999998688697814941f));
+            let v_254 = floor(v_253);
+            let v_255 = fract(v_253);
+            let v_256 = ((v_255 * v_255) * (vec2<f32>(3.0f) - (v_255 * 2.0f)));
+            let v_257 = v_256.x;
+            let v_258 = mix(mix(fract((sin(dot(v_254, vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), fract((sin(dot((v_254 + vec2<f32>(1.0f, 0.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), v_257), mix(fract((sin(dot((v_254 + vec2<f32>(0.0f, 1.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), fract((sin(dot((v_254 + vec2<f32>(1.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), v_257), v_256.y);
+            let v_259 = (v_116 * vec2<f32>(3.59999990463256835938f, 2.20000004768371582031f));
+            let v_260 = floor(v_259);
+            let v_261 = fract(v_259);
+            let v_262 = ((v_261 * v_261) * (vec2<f32>(3.0f) - (v_261 * 2.0f)));
+            let v_263 = v_262.x;
+            let v_264 = smoothstep(0.23999999463558197021f, 0.74000000953674316406f, ((0.55000001192092895508f * v_258) + (0.44999998807907104492f * mix(mix(fract((sin(dot(v_260, vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), fract((sin(dot((v_260 + vec2<f32>(1.0f, 0.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), v_263), mix(fract((sin(dot((v_260 + vec2<f32>(0.0f, 1.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), fract((sin(dot((v_260 + vec2<f32>(1.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), v_263), v_262.y))));
+            let v_265 = (smoothstep(0.34999999403953552246f, 4.19999980926513671875f, v_237) * v_210);
+            let v_266 = (v_258 - 0.5f);
+            let v_267 = smoothstep(0.09000000357627868652f, 0.30000001192092895508f, ((0.15999999642372131348f * v_266) - v_252));
+            let v_268 = v_250.x;
+            v_111 = max(v_131, max((((v_265 * v_267) * smoothstep(0.21999999880790710449f, 1.04999995231628417969f, v_268)) * v_264), ((((smoothstep(3.79999995231628417969f, 4.94999980926513671875f, v_237) * v_210) * smoothstep(-0.28000000119209289551f, 0.55000001192092895508f, (v_268 + (0.23999999463558197021f * v_266)))) * v_264) * 0.89999997615814208984f)));
+            v_112 = v_115;
+            v_113 = v_132;
+          }
+        }
+        let v_269 = v_113;
+        let v_270 = v_112;
+        let v_271 = max(v_59, v_111);
+        var v_272 : f32;
+        if (v_62) {
+          let v_273 = (v_93 * 2.0f);
+          let v_274 = (v_9 + vec2<i32>(round(v_273)));
+          var v_275 : bool;
+          switch(0u) {
+            default: {
+              let v_276 = v_274.x;
+              var v_277 : bool;
+              if ((v_276 >= 0i)) {
+                v_277 = (v_274.y < 0i);
+              } else {
+                v_277 = true;
+              }
+              var v_278 : bool;
+              if (!(v_277)) {
+                v_278 = (v_276 >= v_6);
+              } else {
+                v_278 = true;
+              }
+              var v_279 : bool;
+              if (!(v_278)) {
+                v_279 = (v_274.y >= v_7);
+              } else {
+                v_279 = true;
+              }
+              if (v_279) {
+                v_275 = false;
+                break;
+              }
+              v_275 = (textureSampleLevel(waterMask, waterMaskSmp, ((vec2<f32>(v_274) + vec2<f32>(0.5f)) / v_8), 0.0f).x <= 0.5f);
+            }
+          }
+          var v_280 : bool;
+          if (!(v_275)) {
+            let v_281 = (v_9 + vec2<i32>(round((v_93 * 4.0f))));
+            var v_282 : bool;
+            switch(0u) {
+              default: {
+                let v_283 = v_281.x;
+                var v_284 : bool;
+                if ((v_283 >= 0i)) {
+                  v_284 = (v_281.y < 0i);
+                } else {
+                  v_284 = true;
+                }
+                var v_285 : bool;
+                if (!(v_284)) {
+                  v_285 = (v_283 >= v_6);
+                } else {
+                  v_285 = true;
+                }
+                var v_286 : bool;
+                if (!(v_285)) {
+                  v_286 = (v_281.y >= v_7);
+                } else {
+                  v_286 = true;
+                }
+                if (v_286) {
+                  v_282 = false;
+                  break;
+                }
+                v_282 = (textureSampleLevel(waterMask, waterMaskSmp, ((vec2<f32>(v_281) + vec2<f32>(0.5f)) / v_8), 0.0f).x <= 0.5f);
+              }
+            }
+            v_280 = v_282;
+          } else {
+            v_280 = true;
+          }
+          var v_287 : bool;
+          if (!(v_280)) {
+            let v_288 = (v_9 + vec2<i32>(round((v_273 + (v_270 * 2.0f)))));
+            var v_289 : bool;
+            switch(0u) {
+              default: {
+                let v_290 = v_288.x;
+                var v_291 : bool;
+                if ((v_290 >= 0i)) {
+                  v_291 = (v_288.y < 0i);
+                } else {
+                  v_291 = true;
+                }
+                var v_292 : bool;
+                if (!(v_291)) {
+                  v_292 = (v_290 >= v_6);
+                } else {
+                  v_292 = true;
+                }
+                var v_293 : bool;
+                if (!(v_292)) {
+                  v_293 = (v_288.y >= v_7);
+                } else {
+                  v_293 = true;
+                }
+                if (v_293) {
+                  v_289 = false;
+                  break;
+                }
+                v_289 = (textureSampleLevel(waterMask, waterMaskSmp, ((vec2<f32>(v_288) + vec2<f32>(0.5f)) / v_8), 0.0f).x <= 0.5f);
+              }
+            }
+            v_287 = v_289;
+          } else {
+            v_287 = true;
+          }
+          var v_294 : bool;
+          if (!(v_287)) {
+            let v_295 = (v_9 + vec2<i32>(round((v_273 - (v_270 * 2.0f)))));
+            var v_296 : bool;
+            switch(0u) {
+              default: {
+                let v_297 = v_295.x;
+                var v_298 : bool;
+                if ((v_297 >= 0i)) {
+                  v_298 = (v_295.y < 0i);
+                } else {
+                  v_298 = true;
+                }
+                var v_299 : bool;
+                if (!(v_298)) {
+                  v_299 = (v_297 >= v_6);
+                } else {
+                  v_299 = true;
+                }
+                var v_300 : bool;
+                if (!(v_299)) {
+                  v_300 = (v_295.y >= v_7);
+                } else {
+                  v_300 = true;
+                }
+                if (v_300) {
+                  v_296 = false;
+                  break;
+                }
+                v_296 = (textureSampleLevel(waterMask, waterMaskSmp, ((vec2<f32>(v_295) + vec2<f32>(0.5f)) / v_8), 0.0f).x <= 0.5f);
+              }
+            }
+            v_294 = v_296;
+          } else {
+            v_294 = true;
+          }
+          let v_301 = v_294;
+          var v_302 : bool;
+          if (!(v_301)) {
+            let v_303 = (v_9 + vec2<i32>(round((v_93 * 8.0f))));
+            var v_304 : bool;
+            switch(0u) {
+              default: {
+                let v_305 = v_303.x;
+                var v_306 : bool;
+                if ((v_305 >= 0i)) {
+                  v_306 = (v_303.y < 0i);
+                } else {
+                  v_306 = true;
+                }
+                var v_307 : bool;
+                if (!(v_306)) {
+                  v_307 = (v_305 >= v_6);
+                } else {
+                  v_307 = true;
+                }
+                var v_308 : bool;
+                if (!(v_307)) {
+                  v_308 = (v_303.y >= v_7);
+                } else {
+                  v_308 = true;
+                }
+                if (v_308) {
+                  v_304 = false;
+                  break;
+                }
+                v_304 = (textureSampleLevel(waterMask, waterMaskSmp, ((vec2<f32>(v_303) + vec2<f32>(0.5f)) / v_8), 0.0f).x <= 0.5f);
+              }
+            }
+            v_302 = v_304;
+          } else {
+            v_302 = true;
+          }
+          var v_309 : bool;
+          if (!(v_302)) {
+            let v_310 = (v_9 + vec2<i32>(round((v_93 * 13.0f))));
+            var v_311 : bool;
+            switch(0u) {
+              default: {
+                let v_312 = v_310.x;
+                var v_313 : bool;
+                if ((v_312 >= 0i)) {
+                  v_313 = (v_310.y < 0i);
+                } else {
+                  v_313 = true;
+                }
+                var v_314 : bool;
+                if (!(v_313)) {
+                  v_314 = (v_312 >= v_6);
+                } else {
+                  v_314 = true;
+                }
+                var v_315 : bool;
+                if (!(v_314)) {
+                  v_315 = (v_310.y >= v_7);
+                } else {
+                  v_315 = true;
+                }
+                if (v_315) {
+                  v_311 = false;
+                  break;
+                }
+                v_311 = (textureSampleLevel(waterMask, waterMaskSmp, ((vec2<f32>(v_310) + vec2<f32>(0.5f)) / v_8), 0.0f).x <= 0.5f);
+              }
+            }
+            v_309 = v_311;
+          } else {
+            v_309 = true;
+          }
+          let v_316 = v_309;
+          let v_317 = (v_9 - vec2<i32>(round((v_93 * 4.0f))));
+          var v_318 : bool;
+          switch(0u) {
+            default: {
+              let v_319 = v_317.x;
+              var v_320 : bool;
+              if ((v_319 >= 0i)) {
+                v_320 = (v_317.y < 0i);
+              } else {
+                v_320 = true;
+              }
+              var v_321 : bool;
+              if (!(v_320)) {
+                v_321 = (v_319 >= v_6);
+              } else {
+                v_321 = true;
+              }
+              var v_322 : bool;
+              if (!(v_321)) {
+                v_322 = (v_317.y >= v_7);
+              } else {
+                v_322 = true;
+              }
+              if (v_322) {
+                v_318 = false;
+                break;
+              }
+              v_318 = (textureSampleLevel(waterMask, waterMaskSmp, ((vec2<f32>(v_317) + vec2<f32>(0.5f)) / v_8), 0.0f).x <= 0.5f);
+            }
+          }
+          var v_323 : bool;
+          if (!(v_318)) {
+            let v_324 = (v_9 - vec2<i32>(round((v_93 * 10.0f))));
+            var v_325 : bool;
+            switch(0u) {
+              default: {
+                let v_326 = v_324.x;
+                var v_327 : bool;
+                if ((v_326 >= 0i)) {
+                  v_327 = (v_324.y < 0i);
+                } else {
+                  v_327 = true;
+                }
+                var v_328 : bool;
+                if (!(v_327)) {
+                  v_328 = (v_326 >= v_6);
+                } else {
+                  v_328 = true;
+                }
+                var v_329 : bool;
+                if (!(v_328)) {
+                  v_329 = (v_324.y >= v_7);
+                } else {
+                  v_329 = true;
+                }
+                if (v_329) {
+                  v_325 = false;
+                  break;
+                }
+                v_325 = (textureSampleLevel(waterMask, waterMaskSmp, ((vec2<f32>(v_324) + vec2<f32>(0.5f)) / v_8), 0.0f).x <= 0.5f);
+              }
+            }
+            v_323 = !(v_325);
+          } else {
+            v_323 = false;
+          }
+          var v_330 : f32;
+          if (select(false, v_323, v_316)) {
+            var v_331 : f32;
+            switch(0u) {
+              default: {
+                if (v_269) {
+                  v_331 = 1.0f;
+                  break;
+                }
+                var v_332 : vec2<f32>;
+                if (v_62) {
+                  let v_333 = clamp(((v_13 - WaterHistoryFsUniforms.coastRect.xy) * v_61), vec2<f32>(), vec2<f32>(46.99900054931640625f));
+                  let v_334 = vec2<u32>(v_333);
+                  let v_335 = fract(v_333);
+                  let v_336 = ((v_334.y * 48u) + v_334.x);
+                  let v_337 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_336 / 8u)][((v_336 / 2u) % 4u)] >> ((16u * (v_336 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_338 = (v_334 + vec2<u32>(1u, 0u));
+                  let v_339 = ((v_338.y * 48u) + v_338.x);
+                  let v_340 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_339 / 8u)][((v_339 / 2u) % 4u)] >> ((16u * (v_339 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_341 = (v_334 + vec2<u32>(0u, 1u));
+                  let v_342 = ((v_341.y * 48u) + v_341.x);
+                  let v_343 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_342 / 8u)][((v_342 / 2u) % 4u)] >> ((16u * (v_342 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_344 = (v_334 + vec2<u32>(1u));
+                  let v_345 = ((v_344.y * 48u) + v_344.x);
+                  let v_346 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_345 / 8u)][((v_345 / 2u) % 4u)] >> ((16u * (v_345 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_347 = v_335.x;
+                  let v_348 = vec2<f32>(v_347, v_347);
+                  let v_349 = v_335.y;
+                  v_332 = mix(mix(v_337, v_340, v_348), mix(v_343, v_346, v_348), vec2<f32>(v_349, v_349));
+                } else {
+                  v_332 = vec2<f32>(1.0f, 0.0f);
+                }
+                let v_350 = v_332;
+                var v_351 : vec2<f32>;
+                if (v_62) {
+                  let v_352 = clamp((((v_13 - (v_93 * 18.0f)) - WaterHistoryFsUniforms.coastRect.xy) * v_61), vec2<f32>(), vec2<f32>(46.99900054931640625f));
+                  let v_353 = vec2<u32>(v_352);
+                  let v_354 = fract(v_352);
+                  let v_355 = ((v_353.y * 48u) + v_353.x);
+                  let v_356 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_355 / 8u)][((v_355 / 2u) % 4u)] >> ((16u * (v_355 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_357 = (v_353 + vec2<u32>(1u, 0u));
+                  let v_358 = ((v_357.y * 48u) + v_357.x);
+                  let v_359 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_358 / 8u)][((v_358 / 2u) % 4u)] >> ((16u * (v_358 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_360 = (v_353 + vec2<u32>(0u, 1u));
+                  let v_361 = ((v_360.y * 48u) + v_360.x);
+                  let v_362 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_361 / 8u)][((v_361 / 2u) % 4u)] >> ((16u * (v_361 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_363 = (v_353 + vec2<u32>(1u));
+                  let v_364 = ((v_363.y * 48u) + v_363.x);
+                  let v_365 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_364 / 8u)][((v_364 / 2u) % 4u)] >> ((16u * (v_364 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_366 = v_354.x;
+                  let v_367 = vec2<f32>(v_366, v_366);
+                  let v_368 = v_354.y;
+                  v_351 = mix(mix(v_356, v_359, v_367), mix(v_362, v_365, v_367), vec2<f32>(v_368, v_368));
+                } else {
+                  v_351 = vec2<f32>(1.0f, 0.0f);
+                }
+                let v_369 = v_351;
+                var v_370 : vec2<f32>;
+                if (v_62) {
+                  let v_371 = clamp((((v_13 - (v_93 * 30.0f)) - WaterHistoryFsUniforms.coastRect.xy) * v_61), vec2<f32>(), vec2<f32>(46.99900054931640625f));
+                  let v_372 = vec2<u32>(v_371);
+                  let v_373 = fract(v_371);
+                  let v_374 = ((v_372.y * 48u) + v_372.x);
+                  let v_375 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_374 / 8u)][((v_374 / 2u) % 4u)] >> ((16u * (v_374 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_376 = (v_372 + vec2<u32>(1u, 0u));
+                  let v_377 = ((v_376.y * 48u) + v_376.x);
+                  let v_378 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_377 / 8u)][((v_377 / 2u) % 4u)] >> ((16u * (v_377 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_379 = (v_372 + vec2<u32>(0u, 1u));
+                  let v_380 = ((v_379.y * 48u) + v_379.x);
+                  let v_381 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_380 / 8u)][((v_380 / 2u) % 4u)] >> ((16u * (v_380 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_382 = (v_372 + vec2<u32>(1u));
+                  let v_383 = ((v_382.y * 48u) + v_382.x);
+                  let v_384 = (vec2<f32>(f32(((WaterHistoryFsUniforms.coastNodes[(v_383 / 8u)][((v_383 / 2u) % 4u)] >> ((16u * (v_383 % 2u)) & 31u)) & 255u)), 0.0f) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                  let v_385 = v_373.x;
+                  let v_386 = vec2<f32>(v_385, v_385);
+                  let v_387 = v_373.y;
+                  v_370 = mix(mix(v_375, v_378, v_386), mix(v_381, v_384, v_386), vec2<f32>(v_387, v_387));
+                } else {
+                  v_370 = vec2<f32>(1.0f, 0.0f);
+                }
+                let v_388 = v_370;
+                let v_389 = (smoothstep(0.10000000149011611938f, 0.41999998688697814941f, v_369.x) * smoothstep(0.34999999403953552246f, 0.80000001192092895508f, v_388.x));
+                v_331 = max(smoothstep(0.28000000119209289551f, 0.72000002861022949219f, v_350.x), v_389);
+              }
+            }
+            let v_390 = v_331;
+            var v_391 : f32;
+            if ((v_390 > 0.00999999977648258209f)) {
+              var v_392 : vec2<f32>;
+              if (v_62) {
+                let v_393 = clamp(((v_13 - WaterHistoryFsUniforms.coastRect.xy) * v_61), vec2<f32>(), vec2<f32>(46.99900054931640625f));
+                let v_394 = vec2<u32>(v_393);
+                let v_395 = fract(v_393);
+                let v_396 = ((v_394.y * 48u) + v_394.x);
+                let v_397 = (vec2<f32>(0.0f, f32((((WaterHistoryFsUniforms.coastNodes[(v_396 / 8u)][((v_396 / 2u) % 4u)] >> ((16u * (v_396 % 2u)) & 31u)) >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                let v_398 = (v_394 + vec2<u32>(1u, 0u));
+                let v_399 = ((v_398.y * 48u) + v_398.x);
+                let v_400 = (vec2<f32>(0.0f, f32((((WaterHistoryFsUniforms.coastNodes[(v_399 / 8u)][((v_399 / 2u) % 4u)] >> ((16u * (v_399 % 2u)) & 31u)) >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                let v_401 = (v_394 + vec2<u32>(0u, 1u));
+                let v_402 = ((v_401.y * 48u) + v_401.x);
+                let v_403 = (vec2<f32>(0.0f, f32((((WaterHistoryFsUniforms.coastNodes[(v_402 / 8u)][((v_402 / 2u) % 4u)] >> ((16u * (v_402 % 2u)) & 31u)) >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                let v_404 = (v_394 + vec2<u32>(1u));
+                let v_405 = ((v_404.y * 48u) + v_404.x);
+                let v_406 = (vec2<f32>(0.0f, f32((((WaterHistoryFsUniforms.coastNodes[(v_405 / 8u)][((v_405 / 2u) % 4u)] >> ((16u * (v_405 % 2u)) & 31u)) >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+                let v_407 = v_395.x;
+                let v_408 = vec2<f32>(v_407, v_407);
+                let v_409 = v_395.y;
+                v_392 = mix(mix(v_397, v_400, v_408), mix(v_403, v_406, v_408), vec2<f32>(v_409, v_409));
+              } else {
+                v_392 = vec2<f32>(1.0f, 0.0f);
+              }
+              let v_410 = (v_13 + (v_93 * v_392.y));
+              var v_411 : vec3<f32>;
+              {
+                var v_412 : vec3<f32>;
+                v_412 = vec3<f32>();
+                var v_413 : i32;
+                v_413 = 0i;
+                loop {
+                  let v_414 = v_413;
+                  let v_415 = v_412;
+                  if ((v_414 < 10i)) {
+                    continue;
+                  } else {
+                    v_411 = v_415;
+                    break;
+                  }
+
+                  continuing {
+                    let v_416 = WaterHistoryFsUniforms.waveParameters[v_414];
+                    let v_417 = v_416.xy;
+                    let v_418 = sin((dot(v_417, v_410) - v_416.w));
+                    let v_419 = v_416.z;
+                    v_412 = (v_415 + vec3<f32>((v_419 * (v_418 + ((length(v_417) * v_419) * ((v_418 * v_418) - 0.5f)))), 0.0f, 0.0f));
+                    v_413 = (v_414 + 1i);
+                  }
+                }
+              }
+              let v_420 = v_411;
+              let v_421 = (v_13 * 0.55000001192092895508f);
+              let v_422 = floor(v_421);
+              let v_423 = fract(v_421);
+              let v_424 = ((v_423 * v_423) * (vec2<f32>(3.0f) - (v_423 * 2.0f)));
+              let v_425 = v_424.x;
+              let v_426 = (0.60000002384185791016f * mix(mix(fract((sin(dot(v_422, vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), fract((sin(dot((v_422 + vec2<f32>(1.0f, 0.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), v_425), mix(fract((sin(dot((v_422 + vec2<f32>(0.0f, 1.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), fract((sin(dot((v_422 + vec2<f32>(1.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), v_425), v_424.y));
+              let v_427 = ((v_13 * 1.89999997615814208984f) + vec2<f32>(11.30000019073486328125f));
+              let v_428 = floor(v_427);
+              let v_429 = fract(v_427);
+              let v_430 = ((v_429 * v_429) * (vec2<f32>(3.0f) - (v_429 * 2.0f)));
+              let v_431 = v_430.x;
+              let v_432 = (v_426 + (0.40000000596046447754f * mix(mix(fract((sin(dot(v_428, vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), fract((sin(dot((v_428 + vec2<f32>(1.0f, 0.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), v_431), mix(fract((sin(dot((v_428 + vec2<f32>(0.0f, 1.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), fract((sin(dot((v_428 + vec2<f32>(1.0f)), vec2<f32>(127.09999847412109375f, 311.70001220703125f))) * 43758.546875f)), v_431), v_430.y)));
+              let v_433 = smoothstep(-0.34999999403953552246f, 0.5f, (v_420.x + (0.30000001192092895508f * (v_432 - 0.5f))));
+              var v_434 : f32;
+              if (v_301) {
+                v_434 = (0.30000001192092895508f + (0.69999998807907104492f * v_433));
+              } else {
+                v_434 = (0.85000002384185791016f * v_433);
+              }
+              v_391 = max(v_271, ((v_434 * v_390) * smoothstep(0.21999999880790710449f, 0.69999998807907104492f, v_432)));
+            } else {
+              v_391 = v_271;
+            }
+            v_330 = v_391;
+          } else {
+            v_330 = v_271;
+          }
+          v_272 = v_330;
+        } else {
+          v_272 = v_271;
+        }
+        v_60 = v_272;
       } else {
         v_60 = v_59;
       }
-      let v_125 = v_60;
-      let v_126 = WaterHistoryFsUniforms.stampRect.z;
-      var v_127 : f32;
-      var v_128 : f32;
-      if ((v_126 > 0.0f)) {
-        let v_129 = ((v_13 - WaterHistoryFsUniforms.stampRect.xy) * v_126);
-        let v_130 = v_129.x;
-        let v_131 = WaterHistoryFsUniforms.stampRect.w;
-        var v_132 : bool;
-        if ((v_130 >= v_131)) {
-          v_132 = (v_129.y >= v_131);
+      let v_435 = v_60;
+      let v_436 = WaterHistoryFsUniforms.stampRect.z;
+      var v_437 : f32;
+      var v_438 : f32;
+      if ((v_436 > 0.0f)) {
+        let v_439 = ((v_13 - WaterHistoryFsUniforms.stampRect.xy) * v_436);
+        let v_440 = v_439.x;
+        let v_441 = WaterHistoryFsUniforms.stampRect.w;
+        var v_442 : bool;
+        if ((v_440 >= v_441)) {
+          v_442 = (v_439.y >= v_441);
         } else {
-          v_132 = false;
+          v_442 = false;
         }
-        var v_133 : bool;
-        if (v_132) {
-          v_133 = (v_130 <= (1.0f - v_131));
+        var v_443 : bool;
+        if (v_442) {
+          v_443 = (v_440 <= (1.0f - v_441));
         } else {
-          v_133 = false;
+          v_443 = false;
         }
-        var v_134 : bool;
-        if (v_133) {
-          v_134 = (v_129.y <= (1.0f - v_131));
+        var v_444 : bool;
+        if (v_443) {
+          v_444 = (v_439.y <= (1.0f - v_441));
         } else {
-          v_134 = false;
+          v_444 = false;
         }
-        var v_135 : f32;
-        var v_136 : f32;
-        if (v_134) {
-          let v_137 = textureSampleLevel(stampField, stampFieldSmp, v_129, 0.0f);
-          let v_138 = v_137.x;
-          let v_139 = (clamp(v_137.w, 0.0f, 1.0f) * clamp((v_138 * 3.33333325386047363281f), 0.0f, 1.0f));
-          let v_140 = max(v_138, 0.0f);
-          let v_141 = max(v_125, clamp((v_139 * WaterHistoryFsUniforms.foamCoefficients.y), 0.0f, 1.0f));
-          v_135 = v_140;
-          v_136 = v_141;
+        var v_445 : f32;
+        var v_446 : f32;
+        if (v_444) {
+          let v_447 = textureSampleLevel(stampField, stampFieldSmp, v_439, 0.0f);
+          let v_448 = v_447.x;
+          let v_449 = (clamp(v_447.w, 0.0f, 1.0f) * clamp((v_448 * 3.33333325386047363281f), 0.0f, 1.0f));
+          let v_450 = max(v_448, 0.0f);
+          let v_451 = max(v_435, clamp((v_449 * WaterHistoryFsUniforms.foamCoefficients.y), 0.0f, 1.0f));
+          v_445 = v_450;
+          v_446 = v_451;
         } else {
-          v_135 = 0.0f;
-          v_136 = v_125;
+          v_445 = 0.0f;
+          v_446 = v_435;
         }
-        let v_142 = v_136;
-        v_127 = v_135;
-        v_128 = v_142;
+        let v_452 = v_446;
+        v_437 = v_445;
+        v_438 = v_452;
       } else {
-        v_127 = 0.0f;
-        v_128 = v_125;
+        v_437 = 0.0f;
+        v_438 = v_435;
       }
-      let v_143 = v_128;
-      let v_144 = v_127;
-      var v_145 : vec4<f32>;
+      let v_453 = v_438;
+      let v_454 = v_437;
+      var v_455 : vec4<f32>;
       switch(0u) {
         default: {
-          let v_146 = (v_9 + v_35);
-          let v_147 = v_146.x;
-          var v_148 : bool;
-          if ((v_147 >= 0i)) {
-            v_148 = (v_146.y < 0i);
+          let v_456 = (v_9 + v_35);
+          let v_457 = v_456.x;
+          var v_458 : bool;
+          if ((v_457 >= 0i)) {
+            v_458 = (v_456.y < 0i);
           } else {
-            v_148 = true;
+            v_458 = true;
           }
-          var v_149 : bool;
-          if (!(v_148)) {
-            v_149 = (v_147 >= v_6);
+          var v_459 : bool;
+          if (!(v_458)) {
+            v_459 = (v_457 >= v_6);
           } else {
-            v_149 = true;
+            v_459 = true;
           }
-          var v_150 : bool;
-          if (!(v_149)) {
-            v_150 = (v_146.y >= v_7);
+          var v_460 : bool;
+          if (!(v_459)) {
+            v_460 = (v_456.y >= v_7);
           } else {
-            v_150 = true;
+            v_460 = true;
           }
-          if (v_150) {
-            v_145 = vec4<f32>();
+          if (v_460) {
+            v_455 = vec4<f32>();
             break;
           }
-          let v_151 = textureSampleLevel(previousState, previousStateSmp, ((vec2<f32>(v_146) + vec2<f32>(0.5f)) / v_8), 0.0f);
-          var v_152 : vec4<f32>;
+          let v_461 = textureSampleLevel(previousState, previousStateSmp, ((vec2<f32>(v_456) + vec2<f32>(0.5f)) / v_8), 0.0f);
+          var v_462 : vec4<f32>;
           if ((WaterHistoryFsUniforms.historyCounts.z != 0i)) {
-            let v_153 = (2.00787401199340820312f * WaterHistoryFsUniforms.rippleCoefficients.z);
-            var v_154 : vec4<f32> = vec4<f32>();
-            v_154.y = ((v_151.y - 0.50196081399917602539f) * v_153);
-            var v_155 : vec4<f32> = v_154;
-            v_155.z = ((v_151.z - 0.50196081399917602539f) * v_153);
-            v_152 = v_155;
+            let v_463 = (2.00787401199340820312f * WaterHistoryFsUniforms.rippleCoefficients.z);
+            var v_464 : vec4<f32> = vec4<f32>();
+            v_464.y = ((v_461.y - 0.50196081399917602539f) * v_463);
+            var v_465 : vec4<f32> = v_464;
+            v_465.z = ((v_461.z - 0.50196081399917602539f) * v_463);
+            v_462 = v_465;
           } else {
-            v_152 = v_151;
+            v_462 = v_461;
           }
-          v_145 = v_152;
+          v_455 = v_462;
         }
       }
-      let v_156 = v_145;
-      var v_157 : vec4<f32>;
+      let v_466 = v_455;
+      var v_467 : vec4<f32>;
       switch(0u) {
         default: {
-          let v_158 = ((v_9 + vec2<i32>(1i, 0i)) + v_35);
-          let v_159 = v_158.x;
-          var v_160 : bool;
-          if ((v_159 >= 0i)) {
-            v_160 = (v_158.y < 0i);
+          let v_468 = ((v_9 + vec2<i32>(1i, 0i)) + v_35);
+          let v_469 = v_468.x;
+          var v_470 : bool;
+          if ((v_469 >= 0i)) {
+            v_470 = (v_468.y < 0i);
           } else {
-            v_160 = true;
+            v_470 = true;
           }
-          var v_161 : bool;
-          if (!(v_160)) {
-            v_161 = (v_159 >= v_6);
+          var v_471 : bool;
+          if (!(v_470)) {
+            v_471 = (v_469 >= v_6);
           } else {
-            v_161 = true;
+            v_471 = true;
           }
-          var v_162 : bool;
-          if (!(v_161)) {
-            v_162 = (v_158.y >= v_7);
+          var v_472 : bool;
+          if (!(v_471)) {
+            v_472 = (v_468.y >= v_7);
           } else {
-            v_162 = true;
+            v_472 = true;
           }
-          if (v_162) {
-            v_157 = vec4<f32>();
+          if (v_472) {
+            v_467 = vec4<f32>();
             break;
           }
-          let v_163 = textureSampleLevel(previousState, previousStateSmp, ((vec2<f32>(v_158) + vec2<f32>(0.5f)) / v_8), 0.0f);
-          var v_164 : vec4<f32>;
+          let v_473 = textureSampleLevel(previousState, previousStateSmp, ((vec2<f32>(v_468) + vec2<f32>(0.5f)) / v_8), 0.0f);
+          var v_474 : vec4<f32>;
           if ((WaterHistoryFsUniforms.historyCounts.z != 0i)) {
-            var v_165 : vec4<f32> = vec4<f32>();
-            v_165.y = ((v_163.y - 0.50196081399917602539f) * (2.00787401199340820312f * WaterHistoryFsUniforms.rippleCoefficients.z));
-            v_164 = v_165;
+            var v_475 : vec4<f32> = vec4<f32>();
+            v_475.y = ((v_473.y - 0.50196081399917602539f) * (2.00787401199340820312f * WaterHistoryFsUniforms.rippleCoefficients.z));
+            v_474 = v_475;
           } else {
-            v_164 = v_163;
+            v_474 = v_473;
           }
-          v_157 = v_164;
+          v_467 = v_474;
         }
       }
-      let v_166 = v_157.y;
-      var v_167 : vec4<f32>;
+      let v_476 = v_467.y;
+      var v_477 : vec4<f32>;
       switch(0u) {
         default: {
-          let v_168 = ((v_9 - vec2<i32>(1i, 0i)) + v_35);
-          let v_169 = v_168.x;
-          var v_170 : bool;
-          if ((v_169 >= 0i)) {
-            v_170 = (v_168.y < 0i);
+          let v_478 = ((v_9 - vec2<i32>(1i, 0i)) + v_35);
+          let v_479 = v_478.x;
+          var v_480 : bool;
+          if ((v_479 >= 0i)) {
+            v_480 = (v_478.y < 0i);
           } else {
-            v_170 = true;
+            v_480 = true;
           }
-          var v_171 : bool;
-          if (!(v_170)) {
-            v_171 = (v_169 >= v_6);
+          var v_481 : bool;
+          if (!(v_480)) {
+            v_481 = (v_479 >= v_6);
           } else {
-            v_171 = true;
+            v_481 = true;
           }
-          var v_172 : bool;
-          if (!(v_171)) {
-            v_172 = (v_168.y >= v_7);
+          var v_482 : bool;
+          if (!(v_481)) {
+            v_482 = (v_478.y >= v_7);
           } else {
-            v_172 = true;
+            v_482 = true;
           }
-          if (v_172) {
-            v_167 = vec4<f32>();
+          if (v_482) {
+            v_477 = vec4<f32>();
             break;
           }
-          let v_173 = textureSampleLevel(previousState, previousStateSmp, ((vec2<f32>(v_168) + vec2<f32>(0.5f)) / v_8), 0.0f);
-          var v_174 : vec4<f32>;
+          let v_483 = textureSampleLevel(previousState, previousStateSmp, ((vec2<f32>(v_478) + vec2<f32>(0.5f)) / v_8), 0.0f);
+          var v_484 : vec4<f32>;
           if ((WaterHistoryFsUniforms.historyCounts.z != 0i)) {
-            var v_175 : vec4<f32> = vec4<f32>();
-            v_175.y = ((v_173.y - 0.50196081399917602539f) * (2.00787401199340820312f * WaterHistoryFsUniforms.rippleCoefficients.z));
-            v_174 = v_175;
+            var v_485 : vec4<f32> = vec4<f32>();
+            v_485.y = ((v_483.y - 0.50196081399917602539f) * (2.00787401199340820312f * WaterHistoryFsUniforms.rippleCoefficients.z));
+            v_484 = v_485;
           } else {
-            v_174 = v_173;
+            v_484 = v_483;
           }
-          v_167 = v_174;
+          v_477 = v_484;
         }
       }
-      let v_176 = (v_166 + v_167.y);
-      var v_177 : vec4<f32>;
+      let v_486 = (v_476 + v_477.y);
+      var v_487 : vec4<f32>;
       switch(0u) {
         default: {
-          let v_178 = ((v_9 + vec2<i32>(0i, 1i)) + v_35);
-          let v_179 = v_178.x;
-          var v_180 : bool;
-          if ((v_179 >= 0i)) {
-            v_180 = (v_178.y < 0i);
+          let v_488 = ((v_9 + vec2<i32>(0i, 1i)) + v_35);
+          let v_489 = v_488.x;
+          var v_490 : bool;
+          if ((v_489 >= 0i)) {
+            v_490 = (v_488.y < 0i);
           } else {
-            v_180 = true;
+            v_490 = true;
           }
-          var v_181 : bool;
-          if (!(v_180)) {
-            v_181 = (v_179 >= v_6);
+          var v_491 : bool;
+          if (!(v_490)) {
+            v_491 = (v_489 >= v_6);
           } else {
-            v_181 = true;
+            v_491 = true;
           }
-          var v_182 : bool;
-          if (!(v_181)) {
-            v_182 = (v_178.y >= v_7);
+          var v_492 : bool;
+          if (!(v_491)) {
+            v_492 = (v_488.y >= v_7);
           } else {
-            v_182 = true;
+            v_492 = true;
           }
-          if (v_182) {
-            v_177 = vec4<f32>();
+          if (v_492) {
+            v_487 = vec4<f32>();
             break;
           }
-          let v_183 = textureSampleLevel(previousState, previousStateSmp, ((vec2<f32>(v_178) + vec2<f32>(0.5f)) / v_8), 0.0f);
-          var v_184 : vec4<f32>;
+          let v_493 = textureSampleLevel(previousState, previousStateSmp, ((vec2<f32>(v_488) + vec2<f32>(0.5f)) / v_8), 0.0f);
+          var v_494 : vec4<f32>;
           if ((WaterHistoryFsUniforms.historyCounts.z != 0i)) {
-            var v_185 : vec4<f32> = vec4<f32>();
-            v_185.y = ((v_183.y - 0.50196081399917602539f) * (2.00787401199340820312f * WaterHistoryFsUniforms.rippleCoefficients.z));
-            v_184 = v_185;
+            var v_495 : vec4<f32> = vec4<f32>();
+            v_495.y = ((v_493.y - 0.50196081399917602539f) * (2.00787401199340820312f * WaterHistoryFsUniforms.rippleCoefficients.z));
+            v_494 = v_495;
           } else {
-            v_184 = v_183;
+            v_494 = v_493;
           }
-          v_177 = v_184;
+          v_487 = v_494;
         }
       }
-      let v_186 = (v_176 + v_177.y);
-      var v_187 : vec4<f32>;
+      let v_496 = (v_486 + v_487.y);
+      var v_497 : vec4<f32>;
       switch(0u) {
         default: {
-          let v_188 = ((v_9 - vec2<i32>(0i, 1i)) + v_35);
-          let v_189 = v_188.x;
-          var v_190 : bool;
-          if ((v_189 >= 0i)) {
-            v_190 = (v_188.y < 0i);
+          let v_498 = ((v_9 - vec2<i32>(0i, 1i)) + v_35);
+          let v_499 = v_498.x;
+          var v_500 : bool;
+          if ((v_499 >= 0i)) {
+            v_500 = (v_498.y < 0i);
           } else {
-            v_190 = true;
+            v_500 = true;
           }
-          var v_191 : bool;
-          if (!(v_190)) {
-            v_191 = (v_189 >= v_6);
+          var v_501 : bool;
+          if (!(v_500)) {
+            v_501 = (v_499 >= v_6);
           } else {
-            v_191 = true;
+            v_501 = true;
           }
-          var v_192 : bool;
-          if (!(v_191)) {
-            v_192 = (v_188.y >= v_7);
+          var v_502 : bool;
+          if (!(v_501)) {
+            v_502 = (v_498.y >= v_7);
           } else {
-            v_192 = true;
+            v_502 = true;
           }
-          if (v_192) {
-            v_187 = vec4<f32>();
+          if (v_502) {
+            v_497 = vec4<f32>();
             break;
           }
-          let v_193 = textureSampleLevel(previousState, previousStateSmp, ((vec2<f32>(v_188) + vec2<f32>(0.5f)) / v_8), 0.0f);
-          var v_194 : vec4<f32>;
+          let v_503 = textureSampleLevel(previousState, previousStateSmp, ((vec2<f32>(v_498) + vec2<f32>(0.5f)) / v_8), 0.0f);
+          var v_504 : vec4<f32>;
           if ((WaterHistoryFsUniforms.historyCounts.z != 0i)) {
-            var v_195 : vec4<f32> = vec4<f32>();
-            v_195.y = ((v_193.y - 0.50196081399917602539f) * (2.00787401199340820312f * WaterHistoryFsUniforms.rippleCoefficients.z));
-            v_194 = v_195;
+            var v_505 : vec4<f32> = vec4<f32>();
+            v_505.y = ((v_503.y - 0.50196081399917602539f) * (2.00787401199340820312f * WaterHistoryFsUniforms.rippleCoefficients.z));
+            v_504 = v_505;
           } else {
-            v_194 = v_193;
+            v_504 = v_503;
           }
-          v_187 = v_194;
+          v_497 = v_504;
         }
       }
-      let v_196 = v_156.y;
-      let v_197 = ((v_186 + v_187.y) - (4.0f * v_196));
-      let v_198 = ((((2.0f * v_196) - v_156.z) + (WaterHistoryFsUniforms.rippleCoefficients.x * v_197)) * WaterHistoryFsUniforms.rippleCoefficients.y);
-      var v_199 : f32;
+      let v_506 = v_466.y;
+      let v_507 = ((v_496 + v_497.y) - (4.0f * v_506));
+      let v_508 = ((((2.0f * v_506) - v_466.z) + (WaterHistoryFsUniforms.rippleCoefficients.x * v_507)) * WaterHistoryFsUniforms.rippleCoefficients.y);
+      var v_509 : f32;
       {
-        var v_200 : f32;
-        v_200 = v_198;
-        var v_201 : i32;
-        v_201 = 0i;
+        var v_510 : f32;
+        v_510 = v_508;
+        var v_511 : i32;
+        v_511 = 0i;
         loop {
-          var v_202 : f32;
-          let v_203 = v_201;
-          let v_204 = v_200;
-          if ((v_203 < 16i)) {
-            if ((v_203 >= WaterHistoryFsUniforms.historyCounts.x)) {
-              v_199 = v_204;
+          var v_512 : f32;
+          let v_513 = v_511;
+          let v_514 = v_510;
+          if ((v_513 < 16i)) {
+            if ((v_513 >= WaterHistoryFsUniforms.historyCounts.x)) {
+              v_509 = v_514;
               break;
             }
-            let v_205 = (distance(v_13, WaterHistoryFsUniforms.sources[v_203].xy) / WaterHistoryFsUniforms.sources[v_203].z);
-            var v_206 : f32;
-            if ((v_205 < 1.0f)) {
-              v_206 = (v_204 + (WaterHistoryFsUniforms.sources[v_203].w * (1.0f - (v_205 * v_205))));
+            let v_515 = (distance(v_13, WaterHistoryFsUniforms.sources[v_513].xy) / WaterHistoryFsUniforms.sources[v_513].z);
+            var v_516 : f32;
+            if ((v_515 < 1.0f)) {
+              v_516 = (v_514 + (WaterHistoryFsUniforms.sources[v_513].w * (1.0f - (v_515 * v_515))));
             } else {
-              v_206 = v_204;
+              v_516 = v_514;
             }
-            v_202 = v_206;
+            v_512 = v_516;
             continue;
           } else {
-            v_199 = v_204;
+            v_509 = v_514;
             break;
           }
 
           continuing {
-            v_200 = v_202;
-            v_201 = (v_203 + 1i);
+            v_510 = v_512;
+            v_511 = (v_513 + 1i);
           }
         }
       }
-      let v_207 = v_199;
-      let v_208 = WaterHistoryFsUniforms.rain.w;
-      var v_209 : bool;
-      if ((v_208 > 0.0f)) {
-        v_209 = (distance(v_13, WaterHistoryFsUniforms.rain.xy) < WaterHistoryFsUniforms.rain.z);
+      let v_517 = v_509;
+      let v_518 = WaterHistoryFsUniforms.rain.w;
+      var v_519 : bool;
+      if ((v_518 > 0.0f)) {
+        v_519 = (distance(v_13, WaterHistoryFsUniforms.rain.xy) < WaterHistoryFsUniforms.rain.z);
       } else {
-        v_209 = false;
+        v_519 = false;
       }
-      var v_210 : f32;
-      if (v_209) {
-        let v_211 = vec2<i32>(floor((v_13 / vec2<f32>(v_12, v_12))));
-        let v_212 = WaterHistoryFsUniforms.historyParams.w;
-        let v_213 = (((bitcast<u32>(v_211.x) * 1664525u) ^ (bitcast<u32>(v_211.y) * 22695477u)) ^ (bitcast<u32>(v_212) * 2654435761u));
-        let v_214 = ((v_213 ^ (v_213 >> 16u)) * 2146121005u);
-        let v_215 = ((v_214 ^ (v_214 >> 15u)) * 2221713035u);
-        var v_216 : f32;
-        if ((f32(((v_215 ^ (v_215 >> 16u)) & 16777215u)) < (v_208 * 16777216.0f))) {
-          v_216 = (v_207 + WaterHistoryFsUniforms.rippleCoefficients.w);
+      var v_520 : f32;
+      if (v_519) {
+        let v_521 = vec2<i32>(floor((v_13 / vec2<f32>(v_12, v_12))));
+        let v_522 = WaterHistoryFsUniforms.historyParams.w;
+        let v_523 = (((bitcast<u32>(v_521.x) * 1664525u) ^ (bitcast<u32>(v_521.y) * 22695477u)) ^ (bitcast<u32>(v_522) * 2654435761u));
+        let v_524 = ((v_523 ^ (v_523 >> 16u)) * 2146121005u);
+        let v_525 = ((v_524 ^ (v_524 >> 15u)) * 2221713035u);
+        var v_526 : f32;
+        if ((f32(((v_525 ^ (v_525 >> 16u)) & 16777215u)) < (v_518 * 16777216.0f))) {
+          v_526 = (v_517 + WaterHistoryFsUniforms.rippleCoefficients.w);
         } else {
-          v_216 = v_207;
+          v_526 = v_517;
         }
-        v_210 = v_216;
+        v_520 = v_526;
       } else {
-        v_210 = v_207;
+        v_520 = v_517;
       }
-      let v_217 = v_210;
-      let v_218 = WaterHistoryFsUniforms.rippleCoefficients.z;
-      let v_219 = clamp(v_217, -(v_218), v_218);
-      let v_220 = WaterHistoryFsUniforms.historyOrigin.w;
-      var v_221 : bool;
-      if ((v_220 > 0.0f)) {
-        let v_222 = (v_9 + vec2<i32>(2i, 0i));
-        var v_223 : bool;
+      let v_527 = v_520;
+      let v_528 = WaterHistoryFsUniforms.rippleCoefficients.z;
+      let v_529 = clamp(v_527, -(v_528), v_528);
+      let v_530 = WaterHistoryFsUniforms.historyOrigin.w;
+      var v_531 : bool;
+      if ((v_530 > 0.0f)) {
+        let v_532 = (v_9 + vec2<i32>(2i, 0i));
+        var v_533 : bool;
         switch(0u) {
           default: {
-            let v_224 = v_222.x;
-            var v_225 : bool;
-            if ((v_224 >= 0i)) {
-              v_225 = (v_222.y < 0i);
+            let v_534 = v_532.x;
+            var v_535 : bool;
+            if ((v_534 >= 0i)) {
+              v_535 = (v_532.y < 0i);
             } else {
-              v_225 = true;
+              v_535 = true;
             }
-            var v_226 : bool;
-            if (!(v_225)) {
-              v_226 = (v_224 >= v_6);
+            var v_536 : bool;
+            if (!(v_535)) {
+              v_536 = (v_534 >= v_6);
             } else {
-              v_226 = true;
+              v_536 = true;
             }
-            var v_227 : bool;
-            if (!(v_226)) {
-              v_227 = (v_222.y >= v_7);
+            var v_537 : bool;
+            if (!(v_536)) {
+              v_537 = (v_532.y >= v_7);
             } else {
-              v_227 = true;
+              v_537 = true;
             }
-            if (v_227) {
-              v_223 = false;
+            if (v_537) {
+              v_533 = false;
               break;
             }
-            v_223 = (textureSampleLevel(waterMask, waterMaskSmp, ((vec2<f32>(v_222) + vec2<f32>(0.5f)) / v_8), 0.0f).x <= 0.5f);
+            v_533 = (textureSampleLevel(waterMask, waterMaskSmp, ((vec2<f32>(v_532) + vec2<f32>(0.5f)) / v_8), 0.0f).x <= 0.5f);
           }
         }
-        var v_228 : bool;
-        if (!(v_223)) {
-          let v_229 = (v_9 - vec2<i32>(2i, 0i));
-          var v_230 : bool;
+        var v_538 : bool;
+        if (!(v_533)) {
+          let v_539 = (v_9 - vec2<i32>(2i, 0i));
+          var v_540 : bool;
           switch(0u) {
             default: {
-              let v_231 = v_229.x;
-              var v_232 : bool;
-              if ((v_231 >= 0i)) {
-                v_232 = (v_229.y < 0i);
+              let v_541 = v_539.x;
+              var v_542 : bool;
+              if ((v_541 >= 0i)) {
+                v_542 = (v_539.y < 0i);
               } else {
-                v_232 = true;
+                v_542 = true;
               }
-              var v_233 : bool;
-              if (!(v_232)) {
-                v_233 = (v_231 >= v_6);
+              var v_543 : bool;
+              if (!(v_542)) {
+                v_543 = (v_541 >= v_6);
               } else {
-                v_233 = true;
+                v_543 = true;
               }
-              var v_234 : bool;
-              if (!(v_233)) {
-                v_234 = (v_229.y >= v_7);
+              var v_544 : bool;
+              if (!(v_543)) {
+                v_544 = (v_539.y >= v_7);
               } else {
-                v_234 = true;
+                v_544 = true;
               }
-              if (v_234) {
-                v_230 = false;
+              if (v_544) {
+                v_540 = false;
                 break;
               }
-              v_230 = (textureSampleLevel(waterMask, waterMaskSmp, ((vec2<f32>(v_229) + vec2<f32>(0.5f)) / v_8), 0.0f).x <= 0.5f);
+              v_540 = (textureSampleLevel(waterMask, waterMaskSmp, ((vec2<f32>(v_539) + vec2<f32>(0.5f)) / v_8), 0.0f).x <= 0.5f);
             }
           }
-          v_228 = v_230;
+          v_538 = v_540;
         } else {
-          v_228 = true;
+          v_538 = true;
         }
-        var v_235 : bool;
-        if (!(v_228)) {
-          let v_236 = (v_9 + vec2<i32>(0i, 2i));
-          var v_237 : bool;
+        var v_545 : bool;
+        if (!(v_538)) {
+          let v_546 = (v_9 + vec2<i32>(0i, 2i));
+          var v_547 : bool;
           switch(0u) {
             default: {
-              let v_238 = v_236.x;
-              var v_239 : bool;
-              if ((v_238 >= 0i)) {
-                v_239 = (v_236.y < 0i);
+              let v_548 = v_546.x;
+              var v_549 : bool;
+              if ((v_548 >= 0i)) {
+                v_549 = (v_546.y < 0i);
               } else {
-                v_239 = true;
+                v_549 = true;
               }
-              var v_240 : bool;
-              if (!(v_239)) {
-                v_240 = (v_238 >= v_6);
+              var v_550 : bool;
+              if (!(v_549)) {
+                v_550 = (v_548 >= v_6);
               } else {
-                v_240 = true;
+                v_550 = true;
               }
-              var v_241 : bool;
-              if (!(v_240)) {
-                v_241 = (v_236.y >= v_7);
+              var v_551 : bool;
+              if (!(v_550)) {
+                v_551 = (v_546.y >= v_7);
               } else {
-                v_241 = true;
+                v_551 = true;
               }
-              if (v_241) {
-                v_237 = false;
+              if (v_551) {
+                v_547 = false;
                 break;
               }
-              v_237 = (textureSampleLevel(waterMask, waterMaskSmp, ((vec2<f32>(v_236) + vec2<f32>(0.5f)) / v_8), 0.0f).x <= 0.5f);
+              v_547 = (textureSampleLevel(waterMask, waterMaskSmp, ((vec2<f32>(v_546) + vec2<f32>(0.5f)) / v_8), 0.0f).x <= 0.5f);
             }
           }
-          v_235 = v_237;
+          v_545 = v_547;
         } else {
-          v_235 = true;
+          v_545 = true;
         }
-        var v_242 : bool;
-        if (!(v_235)) {
-          let v_243 = (v_9 - vec2<i32>(0i, 2i));
-          var v_244 : bool;
+        var v_552 : bool;
+        if (!(v_545)) {
+          let v_553 = (v_9 - vec2<i32>(0i, 2i));
+          var v_554 : bool;
           switch(0u) {
             default: {
-              let v_245 = v_243.x;
-              var v_246 : bool;
-              if ((v_245 >= 0i)) {
-                v_246 = (v_243.y < 0i);
+              let v_555 = v_553.x;
+              var v_556 : bool;
+              if ((v_555 >= 0i)) {
+                v_556 = (v_553.y < 0i);
               } else {
-                v_246 = true;
+                v_556 = true;
               }
-              var v_247 : bool;
-              if (!(v_246)) {
-                v_247 = (v_245 >= v_6);
+              var v_557 : bool;
+              if (!(v_556)) {
+                v_557 = (v_555 >= v_6);
               } else {
-                v_247 = true;
+                v_557 = true;
               }
-              var v_248 : bool;
-              if (!(v_247)) {
-                v_248 = (v_243.y >= v_7);
+              var v_558 : bool;
+              if (!(v_557)) {
+                v_558 = (v_553.y >= v_7);
               } else {
-                v_248 = true;
+                v_558 = true;
               }
-              if (v_248) {
-                v_244 = false;
+              if (v_558) {
+                v_554 = false;
                 break;
               }
-              v_244 = (textureSampleLevel(waterMask, waterMaskSmp, ((vec2<f32>(v_243) + vec2<f32>(0.5f)) / v_8), 0.0f).x <= 0.5f);
+              v_554 = (textureSampleLevel(waterMask, waterMaskSmp, ((vec2<f32>(v_553) + vec2<f32>(0.5f)) / v_8), 0.0f).x <= 0.5f);
             }
           }
-          v_242 = v_244;
+          v_552 = v_554;
         } else {
-          v_242 = true;
+          v_552 = true;
         }
-        v_221 = v_242;
+        v_531 = v_552;
       } else {
-        v_221 = false;
+        v_531 = false;
       }
-      var v_249 : f32;
-      if (v_221) {
-        v_249 = max(v_143, (smoothstep(0.05000000074505805969f, 0.20000000298023223877f, v_144) * v_220));
+      var v_559 : f32;
+      if (v_531) {
+        v_559 = max(v_453, (smoothstep(0.05000000074505805969f, 0.20000000298023223877f, v_454) * v_530));
       } else {
-        v_249 = v_143;
+        v_559 = v_453;
       }
-      let v_250 = v_249;
-      var v_251 : vec4<f32>;
+      let v_560 = v_559;
+      var v_561 : vec4<f32>;
       switch(0u) {
         default: {
           if ((WaterHistoryFsUniforms.historyCounts.z != 0i)) {
-            let v_252 = max(v_218, 0.00000999999974737875f);
-            v_251 = vec4<f32>(clamp(v_250, 0.0f, 1.0f), (0.50196081399917602539f + (clamp((v_219 / v_252), -1.0f, 1.0f) * 0.4980392158031463623f)), (0.50196081399917602539f + (clamp((v_196 / v_252), -1.0f, 1.0f) * 0.4980392158031463623f)), 0.0f);
+            let v_562 = max(v_528, 0.00000999999974737875f);
+            v_561 = vec4<f32>(clamp(v_560, 0.0f, 1.0f), (0.50196081399917602539f + (clamp((v_529 / v_562), -1.0f, 1.0f) * 0.4980392158031463623f)), (0.50196081399917602539f + (clamp((v_506 / v_562), -1.0f, 1.0f) * 0.4980392158031463623f)), 0.0f);
             break;
           }
-          v_251 = vec4<f32>(v_250, v_219, v_196, 0.0f);
+          v_561 = vec4<f32>(v_560, v_529, v_506, 0.0f);
         }
       }
-      v_2 = v_251;
+      v_2 = v_561;
     }
   }
   v = v_2;
 }
 
 @fragment
-fn main(@builtin(position) v_253 : vec4<f32>) -> @location(0u) vec4<f32> {
-  main_inner(v_253);
+fn main(@builtin(position) v_563 : vec4<f32>) -> @location(0u) vec4<f32> {
+  main_inner(v_563);
   return v;
 }

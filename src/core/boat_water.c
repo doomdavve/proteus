@@ -445,6 +445,12 @@ BoatStormSample boat_water_storm_query(BoatStorm storm, BoatVec2 position, doubl
     return sample;
 }
 
+static float smooth_ramp(float edge0, float edge1, float x)
+{
+    float t = boat_clamp((x - edge0) / (edge1 - edge0), 0, 1);
+    return t * t * (3 - 2 * t);
+}
+
 // Shoreline wake taper from coastal phase advance (5 m at shore -> 0, <= 3.75 m -> 1).
 // Independent of upwind island shelter so sheltered bays keep healthy wakes.
 static float coast_wake_gain(float advance, float *derivative)
@@ -467,14 +473,14 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
               water->crossing[0], water->crossing[1] };
     BoatVec2 gradient = { 0 };
     bool natural = water->swell_scale > 0;
-    BoatCoastSample coast = { .gain = 1 };
+    BoatCoastSample coast = { .gain = 1, .exposure = 1 };
     BoatVec2 wind = { 0 }, sample_at = position;
+    if (natural)
+        wind = boat_vec2_norm(swell[0].direction);
     if (water->coast) {
         coast = boat_coast_sample(water->coast, position);
-        if (natural) {
-            wind = boat_vec2_norm(swell[0].direction);
+        if (natural)
             sample_at = boat_vec2_add(position, boat_vec2_scale(wind, coast.advance));
-        }
     }
     for (int i = 0; i < (natural ? BOAT_SWELL_COUNT : 3); ++i) {
         BoatWave w = natural ? swell_component(i, water->swell_scale) : waves[i];
@@ -502,11 +508,14 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
         }
     }
     if (natural) {
+        float raw_height = sample.height;
+        BoatVec2 raw_gradient = gradient;
         if (water->coast) {
             // Differentiate the phase warp and the amplitude envelope. The field is
             // stationary so only transmission scales the vertical velocity.
             gradient = boat_vec2_add(
                 gradient, boat_vec2_scale(coast.advance_gradient, boat_vec2_dot(gradient, wind)));
+            raw_gradient = gradient;
             gradient = boat_vec2_add(boat_vec2_scale(gradient, coast.gain),
                 boat_vec2_scale(coast.gain_gradient, sample.height));
             sample.height *= coast.gain;
@@ -514,9 +523,23 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
         }
         // CPU mesh uses the same high, steep forward faces as the shader. The GPU
         // additionally breaks up the lip and keeps its foam in the history texture.
-        float face = -boat_vec2_dot(gradient, boat_vec2_norm(swell[0].direction));
+        float face = -boat_vec2_dot(gradient, wind);
         sample.crest_foam = boat_clamp((face - .17f) / .22f, 0, 1)
             * boat_clamp((sample.height - .6f) / 1.1f, 0, 1);
+        if (water->coast && coast.advance > .25f) {
+            // Exposed banks shoal and break into surf bands; sheltered lee water stays calm.
+            float exposed = smooth_ramp(.32f, .78f, coast.exposure);
+            if (exposed > 0) {
+                float raw_face = -boat_vec2_dot(raw_gradient, wind);
+                float shoal = smooth_ramp(.35f, 4.2f, coast.advance) * exposed;
+                float breaker = shoal * smooth_ramp(.09f, .30f, raw_face)
+                    * smooth_ramp(.22f, 1.05f, raw_height);
+                float near_shore = smooth_ramp(3.8f, 4.95f, coast.advance) * exposed;
+                float surge = smooth_ramp(-.28f, .55f, raw_height);
+                float surf = near_shore * surge * .85f;
+                sample.crest_foam = fmaxf(sample.crest_foam, fmaxf(breaker, surf));
+            }
+        }
     }
     float wake_height = 0, wake_vy = 0;
     BoatVec2 wake_gradient = { 0 };

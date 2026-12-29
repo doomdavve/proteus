@@ -251,6 +251,172 @@ static void landing_step(
     presentation->fall_speed = fmaxf(0, -boat->vertical_velocity);
 }
 
+static float coast_smooth(float edge0, float edge1, float x)
+{
+    float t = boat_clamp((x - edge0) / (edge1 - edge0), 0, 1);
+    return t * t * (3 - 2 * t);
+}
+
+static float coast_hash(uint32_t a, uint32_t b)
+{
+    uint32_t bits = (a * 2654435761u) ^ (b * 2246822519u);
+    bits = ((bits >> 15u) ^ bits) * 2246822519u;
+    bits ^= bits >> 13u;
+    return (float)((bits >> 8u) & 1023u) / 1023.f;
+}
+
+static void coast_splash_emit(BoatPresentation *presentation, BoatWaterParticle particle)
+{
+    for (unsigned int offset = 0; offset < BOAT_COAST_SPLASH_PARTICLES; ++offset) {
+        unsigned int slot
+            = (presentation->next_coast_splash + offset) % BOAT_COAST_SPLASH_PARTICLES;
+        if (presentation->coast_splash[slot].lifetime <= 0) {
+            presentation->coast_splash[slot] = particle;
+            presentation->next_coast_splash = (slot + 1) % BOAT_COAST_SPLASH_PARTICLES;
+            return;
+        }
+    }
+    unsigned int oldest = presentation->next_coast_splash;
+    float best_age = -1;
+    for (unsigned int i = 0; i < BOAT_COAST_SPLASH_PARTICLES; ++i) {
+        if (presentation->coast_splash[i].age > best_age) {
+            best_age = presentation->coast_splash[i].age;
+            oldest = i;
+        }
+    }
+    presentation->coast_splash[oldest] = particle;
+    presentation->next_coast_splash = (oldest + 1) % BOAT_COAST_SPLASH_PARTICLES;
+}
+
+// Deterministic rock splash plumes along exposed Trial D shores near the boat.
+// Sheltered lee banks (low coast exposure or facing away from the swell) stay dry.
+static void coast_splash_step(
+    BoatPresentation *presentation, const Boat *boat, const BoatWorld *world, double time)
+{
+    for (int i = 0; i < BOAT_COAST_SPLASH_PARTICLES; ++i) {
+        BoatWaterParticle *p = &presentation->coast_splash[i];
+        if (p->lifetime <= 0)
+            continue;
+        p->age += BOAT_STEP;
+        p->position = boat_vec2_add(p->position, boat_vec2_scale(p->velocity, BOAT_STEP));
+        p->lift -= 12 * BOAT_STEP;
+        p->height += p->lift * BOAT_STEP;
+        float surface
+            = fmaxf(0, boat_water_query_borrowed(&world->water, p->position, time).height);
+        if (p->age >= p->lifetime || p->height < surface)
+            p->lifetime = 0;
+    }
+
+    if (!(world->water.swell_scale > 0) || !world->water.coast || !world->definition->mapped
+        || !world->resources || !boat_map_ready(&world->resources->map)) {
+        presentation->coast_splash_time = 0;
+        return;
+    }
+    presentation->coast_splash_time += BOAT_STEP;
+    if (presentation->coast_splash_time < .05f)
+        return;
+    presentation->coast_splash_time -= .05f;
+
+    float swell_params[BOAT_SWELL_COUNT * 4];
+    boat_water_swell_uniforms(1.f, 0, swell_params);
+    BoatVec2 swell_dir = boat_vec2_norm((BoatVec2) { -swell_params[0], swell_params[1] });
+    BoatWater incident = { .swell_scale = world->water.swell_scale };
+
+    const BoatMap *map = &world->resources->map;
+    const BoatMapGrid *grid = &map->grid;
+    const BoatVec3 *verts = map->description->mesh->vertices;
+    const float range = 90.f;
+    BoatVec2 map_pos = { -boat->position.x, boat->position.y };
+    int col0 = (int)floorf((map_pos.x - range - grid->origin_x) / grid->cell_size);
+    int col1 = (int)floorf((map_pos.x + range - grid->origin_x) / grid->cell_size);
+    int row0 = (int)floorf((map_pos.y - range - grid->origin_z) / grid->cell_size);
+    int row1 = (int)floorf((map_pos.y + range - grid->origin_z) / grid->cell_size);
+    col0 = col0 < 0 ? 0 : col0;
+    row0 = row0 < 0 ? 0 : row0;
+    col1 = col1 >= grid->columns ? grid->columns - 1 : col1;
+    row1 = row1 >= grid->rows ? grid->rows - 1 : row1;
+
+    uint32_t bucket = (uint32_t)(int64_t)llround(time * 20.0);
+    for (int row = row0; row <= row1; ++row)
+        for (int col = col0; col <= col1; ++col) {
+            size_t cell = (size_t)row * (size_t)grid->columns + (size_t)col;
+            for (unsigned int k = grid->shore_start[cell]; k < grid->shore_start[cell + 1]; ++k) {
+                uint32_t edge_id = grid->shore[k];
+                BoatVec3 va = verts[map->shore[edge_id].a], vb = verts[map->shore[edge_id].b];
+                float mx = .5f * (va.x + vb.x), mz = .5f * (va.z + vb.z);
+                int mid_col = (int)floorf((mx - grid->origin_x) / grid->cell_size);
+                int mid_row = (int)floorf((mz - grid->origin_z) / grid->cell_size);
+                if (mid_col != col || mid_row != row)
+                    continue;
+                BoatVec2 a = { -va.x, va.z }, b = { -vb.x, vb.z }, mid = { -mx, mz };
+                if (boat_vec2_dist_sqr(mid, boat->position) > range * range)
+                    continue;
+                if (boat_ocean_clearance(map->description->ocean, mid, NULL) < 0)
+                    continue;
+                BoatVec2 tangent = boat_vec2_sub(b, a);
+                float len = boat_vec2_len(tangent);
+                if (len < .5f)
+                    continue;
+                tangent = boat_vec2_scale(tangent, 1.f / len);
+                BoatVec2 normal = { -tangent.y, tangent.x };
+                if (!boat_map_physical_water(
+                        map, boat_vec2_add(mid, boat_vec2_scale(normal, 1.5f)), 0)) {
+                    normal = boat_vec2_scale(normal, -1.f);
+                    if (!boat_map_physical_water(
+                            map, boat_vec2_add(mid, boat_vec2_scale(normal, 1.5f)), 0))
+                        continue;
+                }
+                float facing = -boat_vec2_dot(normal, swell_dir);
+                if (facing <= .15f)
+                    continue;
+                BoatCoastSample cs = boat_coast_sample(
+                    world->water.coast, boat_vec2_add(mid, boat_vec2_scale(normal, 3.f)));
+                float exposed
+                    = coast_smooth(.35f, .78f, cs.exposure) * coast_smooth(.15f, .70f, facing);
+                if (exposed <= .01f)
+                    continue;
+                BoatWaterSample wave = boat_water_query_borrowed(
+                    &incident, boat_vec2_add(mid, boat_vec2_scale(swell_dir, 5.f)), time);
+                if (wave.height <= .30f)
+                    continue;
+                float face = (wave.normal.x * swell_dir.x + wave.normal.z * swell_dir.y)
+                    / fmaxf(wave.normal.y, .1f);
+                float crest = coast_smooth(.30f, 1.25f, wave.height)
+                    * coast_smooth(-.30f, .80f, wave.velocity.y + 2.5f * fmaxf(face, 0));
+                float impact = exposed * crest;
+                if (impact <= .04f)
+                    continue;
+                float rock = .45f + .55f * coast_hash(edge_id, 0u);
+                float chance = fminf(1.f, impact * rock * fminf(len / 5.f, 1.4f));
+                if (coast_hash(edge_id, bucket * 7u + 1u) >= chance)
+                    continue;
+                int drops = 1 + (int)(2.5f * impact);
+                for (int d = 0; d < drops; ++d) {
+                    uint32_t seed = bucket * 31u + (uint32_t)d * 5u + 2u;
+                    float u = coast_hash(edge_id, seed);
+                    float v1 = coast_hash(edge_id, seed + 1u);
+                    float v2 = coast_hash(edge_id, seed + 2u);
+                    float v3 = coast_hash(edge_id, seed + 3u);
+                    float v4 = coast_hash(edge_id, seed + 4u);
+                    BoatVec2 origin = boat_vec2_add(
+                        boat_vec2_lerp(a, b, u), boat_vec2_scale(normal, .35f + .65f * v1));
+                    float out_speed = (.4f + 2.4f * impact) * (v2 - .15f);
+                    float side_speed = (v3 - .5f) * (1.2f + 1.6f * impact);
+                    coast_splash_emit(presentation,
+                        (BoatWaterParticle) { .position = origin,
+                            .velocity = boat_vec2_add(boat_vec2_scale(normal, out_speed),
+                                boat_vec2_scale(tangent, side_speed)),
+                            .height = .12f + .28f * v4,
+                            .lift = (2.8f + 4.4f * impact) * (.60f + .60f * v1),
+                            .lifetime = (.55f + .65f * impact) * (.75f + .45f * v4),
+                            .size = (.20f + .24f * impact) * (.65f + .60f * v3),
+                            .spray = true,
+                            .variation = v2 });
+                }
+            }
+        }
+}
+
 void boat_presentation_step(
     BoatPresentation *presentation, const Boat *boat, const BoatWorld *world, double now)
 {
@@ -260,4 +426,5 @@ void boat_presentation_step(
     boat_presentation_step_flag(&presentation->flag, boat, now);
     water_step(presentation, boat, world, now);
     landing_step(presentation, boat, world, now);
+    coast_splash_step(presentation, boat, world, now);
 }

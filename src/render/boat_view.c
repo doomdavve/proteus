@@ -273,6 +273,22 @@ static float water_particle_size(const BoatWaterParticle *water)
     return (water->size + water->age * .22f) * (1 - .45f * life * life);
 }
 
+static float coast_splash_size(const BoatWaterParticle *water)
+{
+    float life = boat_clamp(water->age / water->lifetime, 0, 1);
+    float grow = boat_clamp(life * 5.f, .45f, 1.f);
+    float shrink = 1.f - .65f * life * life;
+    return water->size * grow * shrink;
+}
+
+static BoatColor coast_splash_color(const BoatWaterParticle *water)
+{
+    float life = boat_clamp(water->age / water->lifetime, 0, 1);
+    float bright = 1.f - .16f * life * life;
+    return (BoatColor) { (uint8_t)(242 * bright), (uint8_t)(249 * bright), (uint8_t)(253 * bright),
+        255 };
+}
+
 static BoatColor water_particle_color(
     const BoatWorldDefinition *definition, const BoatWaterParticle *water)
 {
@@ -834,7 +850,7 @@ static void basin_scenery(
 
 // Live water particles of PRESENTATION as render pieces, at most CAPACITY.
 static int pose_particles(const BoatPresentation *presentation, const BoatWorld *world, double time,
-    WaterfrontPlayerParticle *out, int capacity)
+    bool include_coast, WaterfrontPlayerParticle *out, int capacity)
 {
     int count = 0;
     for (int i = 0; i < BOAT_WATER_PARTICLES && count < capacity; ++i) {
@@ -848,6 +864,18 @@ static int pose_particles(const BoatPresentation *presentation, const BoatWorld 
             = water_particle_pose(time, world, water, size),
             .color = water_particle_color(world->definition, water),
             .spray = water->spray };
+    }
+    if (!include_coast)
+        return count;
+    for (int i = 0; i < BOAT_COAST_SPLASH_PARTICLES && count < capacity; ++i) {
+        const BoatWaterParticle *splash = &presentation->coast_splash[i];
+        if (splash->lifetime <= 0)
+            continue;
+        float size = coast_splash_size(splash);
+        out[count++] = (WaterfrontPlayerParticle) { .transform
+            = water_particle_pose(time, world, splash, size),
+            .color = coast_splash_color(splash),
+            .spray = true };
     }
     return count;
 }
@@ -869,7 +897,9 @@ void boat_scene_frame(const BoatViewState *view, const BoatPresentation *present
 {
     const Boat *boat = &view->boat;
     double time = view->time;
-    _Static_assert(BOAT_WATER_PARTICLES <= WATERFRONT_PLAYER_PARTICLES, "Player particle capacity");
+    _Static_assert(
+        BOAT_WATER_PARTICLES + BOAT_COAST_SPLASH_PARTICLES <= WATERFRONT_PLAYER_PARTICLES,
+        "Player particle capacity");
     bool map_only
         = world->definition->mapped && !waterfront_map_has_river_kit(world->definition->map);
     if (map_only)
@@ -902,8 +932,8 @@ void boat_scene_frame(const BoatViewState *view, const BoatPresentation *present
             view->standings, &view->cast, frame);
     boat_cast_evaluate(&view->cast, time, p->hull.position,
         (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, frame);
-    p->particle_count
-        = pose_particles(presentation, world, time, p->particles, WATERFRONT_PLAYER_PARTICLES);
+    p->particle_count = pose_particles(
+        presentation, world, time, true, p->particles, WATERFRONT_PLAYER_PARTICLES);
 }
 
 static int pose_rivals(const BoatRivals *rivals, const BoatWorld *world, double time,
@@ -923,7 +953,7 @@ static int pose_rivals(const BoatRivals *rivals, const BoatWorld *world, double 
         r->flag = pose.flag;
         if (rival->presentation)
             r->particle_count = pose_particles(
-                rival->presentation, world, time, r->particles, WATERFRONT_RIVAL_PARTICLES);
+                rival->presentation, world, time, false, r->particles, WATERFRONT_RIVAL_PARTICLES);
     }
     return count;
 }
@@ -1172,6 +1202,13 @@ static void draw_cpu_water_particles(
             continue;
         renderer3d_draw_box(renderer, water_particle_pose(time, world, p, water_particle_size(p)),
             water_particle_color(world->definition, p));
+    }
+    for (int i = 0; i < BOAT_COAST_SPLASH_PARTICLES; ++i) {
+        const BoatWaterParticle *p = &presentation->coast_splash[i];
+        if (p->lifetime <= 0)
+            continue;
+        renderer3d_draw_box(renderer, water_particle_pose(time, world, p, coast_splash_size(p)),
+            coast_splash_color(p));
     }
 }
 

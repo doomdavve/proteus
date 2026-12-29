@@ -913,7 +913,7 @@ float4 main(FsIn input) : SV_Target0
     if (physicalWaves != 0) {
         float3 ambient = ambientWaves(input.worldPosition.xz, footprint);
         if (physicalWaves == 2) {
-            swellFoam = whitecap(ambient, input.worldPosition.xz)
+            swellFoam = coastalWhitecap(ambient, input.worldPosition.xz)
                 * (1.0 - smoothstep(wavePatch.z, wavePatch.w, boatDistance));
         }
         float2 slope = ambient.yz;
@@ -1101,7 +1101,12 @@ float4 main(FsIn input) : SV_Target0
         }
         color = lerp(color, float3(0.65, 0.78, 0.80) * waterLight, foam);
     }
-    color = lerp(color, float3(0.65, 0.78, 0.80) * waterLight, 0.55 * historyFoam);
+    float3 histColor = (physicalWaves == 2)
+        ? lerp(float3(0.68, 0.82, 0.85), float3(0.90, 0.98, 1.0),
+            smoothstep(0.35, 0.85, historyFoam))
+        : float3(0.65, 0.78, 0.80);
+    float histStrength = (physicalWaves == 2) ? lerp(0.55, 0.82, historyFoam) : 0.55;
+    color = lerp(color, histColor * waterLight, histStrength * historyFoam);
     if (physicalWaves == 2) {
         color = lerp(color, float3(0.90, 0.98, 1.0) * waterLight, swellFoam);
     }
