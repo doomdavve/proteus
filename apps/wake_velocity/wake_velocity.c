@@ -1189,7 +1189,7 @@ static bool frame_input(WakePlay *play, WakeControls *controls, WakeDisplay *dis
         && host_input_key_pressed(&app_window.input, HOST_KEY_N))
         display->minimap_mode = display->hud_hidden ? display->minimap_mode
                                                     : boat_minimap_next(display->minimap_mode);
-    if (frame->active && play->calls->revision && !options->harbour.enabled
+    if (frame->active && play->calls->revision && !options->harbour.inspect
         && host_input_key_pressed(&app_window.input, HOST_KEY_J))
         display->notes_folded = !display->hud_hidden && !display->notes_folded;
     if (frame->active && host_input_key_pressed(&app_window.input, HOST_KEY_H))

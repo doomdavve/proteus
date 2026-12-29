@@ -43,7 +43,8 @@ show and how big it is, the layout decides, and only then is anything drawn. A n
   is folded, Pip says nothing of the place where one already is, and no line repeats what Pip says. `P: MENU` is gone; `?` and
   [Playing](PLAYING.md) have the keys.
 - **`J`** opens the notebook, and folds it to a small tab with its key, a parcel if one is aboard, and a dot when something new is
-  written in it. It never unfolds by itself.
+  written in it. It never unfolds by itself. While the F10 panel of the
+  working village is open, `J` and `K` browse that instead.
 - **`H`** hides everything but a talk and an urgent notice. `H`, `N` or `J` brings it back. Holding Backspace shows
   the instruments, with the reset. Like the map, neither choice is kept for the next trip.
 - Touch buttons, the working harbour's rows and the panels in window pixels are drawn elsewhere, and are avoided.
