@@ -477,7 +477,8 @@ latest call. Names differ from world to world, so a package needs something to s
 | `quay.close` | None | Nobody is there; the batch's only quay command |
 | `place.set` | `id` (one of `context.places`), optional `regard` (0–5) and `radio` (1–64 characters) | How that place stands to the player, replacing what was set for it. Better regard makes its residents wave and hop sooner; `radio` is what [Pip](RADIO.md#small-talk) says on the way in, instead of words of his own |
 | `boat.take` | `id`: one of `free.boats`, or `own` for the boat the player came in; once in a batch | The boat the player sails from now on. See below |
-| `thing.show`, `thing.hide` | `id`: one of `free.cast.things`; each at most once in a batch, and 64 shown at a time | Bring out a thing that is declared `hidden`, or put it away again. IDs that the cast does not have do nothing |
+| `thing.show`, `thing.hide` | `id`: one of `free.cast.things` or `free.cast.people`; each at most once in a batch, and 64 shown at a time | Bring out a thing or a person that is declared `hidden`, or put it away again. IDs that the cast does not have do nothing |
+| `radio.say` | `text` (1–64 characters); once in a batch | Something for Pip to say [on the radio](RADIO.md#small-talk) now. It waits for what is being said, and is dropped within ten seconds of the last one or while one is waiting, so nothing that the player must know can be said here alone. A quay menu with more than three rows covers its caption |
 | `hud.set`, `hud.remove` | As [elsewhere](#objective-transactions-p31--p32) | A line of the player's notebook. A value of 0 is not shown. Lines are in the order of their IDs. The row `aboard` is a parcel, which also lies in the boat |
 
 All text is printable ASCII and the letters of Latin-1 in UTF-8, such as Å, Æ and Ø, which other kinds of package cannot use. A batch with any quay command replaces the whole menu; one without leaves it. The player
@@ -497,7 +498,7 @@ them. They are to look at: boats do not hit them.
 
 | Field | Of | Meaning |
 | --- | --- | --- |
-| `id`, `place` | Both | 1–23 characters; IDs differ among people and among things |
+| `id`, `place` | Both | 1–23 characters; IDs differ among people and among things. A `hidden` person and a thing with the same ID come and go together |
 | `x`, `y`, `z`, `heading` | Both | Map metres, the height they stand at (a quay's deck is at 1.6), and degrees as in `--start` |
 | `name` | People | When `quay.say` has this as its `who`, their portrait hangs beside the talk |
 | `manner` | People | `waits`: waves at boats. `stirs`: raises what is in the hand to boats that come. `polishes`: until a boat is near. `practises`: sits still, and jumps about when no boat is within 60 m. `fishes`: holds what is in the hand out over the water, and gives it a pull now and then. `conducts`: beats time with both arms. `chats`: talks with the hands to whatever is in front of them. `stands`: only turns the head to look about |
@@ -505,7 +506,7 @@ them. They are to look at: boats do not hit them.
 | `wide`, `tall`, `size` | People | Optional, 0.5–2, where 1 is everybody else; `size` scales all of it |
 | `head`, `body`, `hand` | People | Optional lists of boxes, measured from the chin, the feet and the right hand |
 | `boxes` | Things | A list of boxes, measured from the thing's position |
-| `hidden` | Things | Optional; true until `thing.show` |
+| `hidden` | Both | Optional; true until `thing.show`. Two people at one spot, each with a `name` and a look, can be the same person before and after something |
 | `clears` | Things | Optional `{ x, y, z, wide, tall, deep }`, a box in the same measures. While the thing is out, no part of the world's own scenery that lies wholly inside is drawn, so that something else can stand there. At most 8 things have one. Land, water, moving things and what boats hit stay as they are |
 
 A box is `{ x, y, z, wide, tall, deep, { r, g, b }, lean }`: the middle of its underside, to the side, up and ahead; its

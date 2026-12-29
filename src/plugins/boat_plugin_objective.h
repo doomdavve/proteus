@@ -104,6 +104,7 @@ typedef struct {
     // What thing.show {id} brought out and thing.hide {id} has not put away again. As STANDINGS.
     char things[BOAT_PLUGIN_THINGS][BOAT_PLUGIN_TEXT];
     unsigned thing_count;
+    char radio[BOAT_PLUGIN_RADIO_TEXT]; // What radio.say {text} of the last batch says, or "".
     bool music_control_enabled; // Host capability grant (music.control); scripts cannot change it.
     uint32_t rng;
     int64_t acknowledged, tick;

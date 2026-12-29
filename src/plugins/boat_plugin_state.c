@@ -387,7 +387,23 @@ static void boat_command(lua_State *L, Transition *t, int command, const char *p
     memcpy(t->next.boat, id, strlen(id));
 }
 
-// thing.show and thing.hide. The host knows which things there are, and passes over others.
+// radio.say: a line for the boat's own radio, once.
+static void radio_command(lua_State *L, Transition *t, int command, const char *path)
+{
+    if (!t->next.places_enabled)
+        invalid_field(L, t, path, "radio.say requires objective.places");
+    lua_pushnil(L);
+    while (lua_next(L, command)) {
+        lua_pop(L, 1);
+        const char *key = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : "";
+        if (strcmp(key, "kind") && strcmp(key, "generation") && strcmp(key, "text"))
+            invalid_field(L, t, path, "unknown command field");
+    }
+    bounded_text(L, t, command, "text", t->next.radio, sizeof(t->next.radio),
+        "radio.say text requires 1..64 printable ASCII characters");
+}
+
+// thing.show and thing.hide. The host knows which there are, and passes over others.
 static void thing_command(lua_State *L, Transition *t, int command, const char *path, bool show,
     char touched[BOAT_PLUGIN_TEXT])
 {
@@ -447,6 +463,7 @@ static void commands(lua_State *L, Transition *t, int list)
         invalid_field(L, t, "commands", "command list has gaps");
     t->next.command_count = (unsigned)count;
     memset(t->next.commands, 0, sizeof(t->next.commands));
+    memset(t->next.radio, 0, sizeof(t->next.radio));
     char touched[BOAT_PLUGIN_COMMANDS][BOAT_PLUGIN_TEXT];
     // Separate ID namespaces: HUD rows, timers, each work/cargo command kind, and music.request.
     int space[BOAT_PLUGIN_COMMANDS];
@@ -477,8 +494,9 @@ static void commands(lua_State *L, Transition *t, int list)
         bool place = !strcmp(kind, "place.set"), take = !strcmp(kind, "boat.take");
         bool showing = !strcmp(kind, "thing.show");
         bool thing = showing || !strcmp(kind, "thing.hide");
+        bool radio = !strcmp(kind, "radio.say");
         if (kind_len != strlen(kind)
-            || (!timer && !remove && !work && !music && !quay && !place && !take && !thing
+            || (!timer && !remove && !work && !music && !quay && !place && !take && !thing && !radio
                 && strcmp(kind, "hud.set"))) {
             snprintf(field_path, sizeof(field_path), "%s.kind", cmd_path);
             invalid_field(L, t, field_path, "unsupported command kind");
@@ -505,14 +523,19 @@ static void commands(lua_State *L, Transition *t, int list)
         snprintf(intent->kind, sizeof(intent->kind), "%s", kind);
         intent->generation = t->next.generation;
         lua_pop(L, 1);
-        if (quay || place || take || thing) {
+        if (quay || place || take || thing || radio) {
             touched[i][0] = 0;
-            space[i] = thing ? 10 : take ? 9 : place ? 8 : 7;
+            space[i] = radio ? 11 : thing ? 10 : take ? 9 : place ? 8 : 7;
             if (take) {
                 for (unsigned j = 0; j < i; ++j)
                     if (space[j] == 9)
                         invalid_field(L, t, cmd_path, "one boat.take per batch");
                 boat_command(L, t, command, cmd_path);
+            } else if (radio) {
+                for (unsigned j = 0; j < i; ++j)
+                    if (space[j] == 11)
+                        invalid_field(L, t, cmd_path, "one radio.say per batch");
+                radio_command(L, t, command, cmd_path);
             } else if (thing) {
                 thing_command(L, t, command, cmd_path, showing, touched[i]);
                 for (unsigned j = 0; j < i; ++j)

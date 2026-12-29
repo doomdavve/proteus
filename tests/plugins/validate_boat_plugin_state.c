@@ -886,6 +886,37 @@ static int village_things(void)
     return 0;
 }
 
+// radio.say is there after its own batch, and gone after the next.
+static int village_radio(void)
+{
+    static const char script[]
+        = "return {init=function(c) return {}, {} end,update=function(c,s) local t={};"
+          " if c.tick==12 then t[1]={kind='radio.say',generation=c.generation,text=('x'):rep(64)}"
+          " end return s,t end}";
+    BoatPluginObjective o = fresh();
+    o.places_enabled = true;
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 12, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(strlen(o.radio) == 64);
+    const uint64_t digest = boat_plugin_objective_digest(&o);
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 24, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(!o.radio[0] && boat_plugin_objective_digest(&o) != digest);
+    static const char *const wrong[] = { "", "text=''", "text=('x'):rep(65)", "text='a',id='b'",
+        "text='a'},{kind='radio.say',generation=c.generation,text='b'", "text='a'" };
+    for (unsigned i = 0; i < 6; ++i) {
+        char source[512];
+        snprintf(source, sizeof(source),
+            "return {init=function(c) return {}, {{kind='radio.say',generation=c.generation,%s}} "
+            "end,update=function(c,s) return s,{} end}",
+            wrong[i]);
+        o = fresh();
+        o.places_enabled = i < 5; // The last one is right, but not granted.
+        CHECK(step(&o, source, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_SCHEMA);
+    }
+    CHECK(strstr(diagnostic.message, "radio.say requires objective.places"));
+    return 0;
+}
+
 // boat.take names the boat the package wants the player in; "own" is their own.
 static int village_boat(void)
 {
@@ -1050,6 +1081,7 @@ static const TestCase cases[] = {
     TEST_CASE(place_standing),
     TEST_CASE(village_boat),
     TEST_CASE(village_things),
+    TEST_CASE(village_radio),
     TEST_CASE(music_requests),
     TEST_CASE(work_commands),
     TEST_CASE(supply_commands),

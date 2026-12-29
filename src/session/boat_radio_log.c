@@ -126,6 +126,17 @@ bool boat_radio_report(BoatRadio *radio, float speed_mps, float hour, double now
     return true;
 }
 
+bool boat_radio_say(BoatRadio *radio, const char *words, double now)
+{
+    BoatRadioMessage m = { .channel = 16,
+        .speaker = BOAT_RADIO_HELM,
+        .priority = BOAT_RADIO_STORY,
+        .coalesce_key = BOAT_RADIO_PLACES + 4,
+        .min_cooldown = 10 };
+    add(&m, words);
+    return boat_radio_enqueue(radio, &m, now);
+}
+
 void boat_radio_antics(BoatRadio *r, BoatMotionState motion, double now)
 {
     if (now < r->previous)

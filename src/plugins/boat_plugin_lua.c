@@ -2042,8 +2042,9 @@ static bool free_marks(lua_State *L, Vm *vm, int free, BoatPluginFreeData *d)
 }
 
 static const char *const CAST[] = { "people", "things", "flags", NULL };
-static const char *const CAST_PERSON[] = { "id", "place", "name", "x", "y", "z", "heading",
-    "manner", "coat", "trousers", "skin", "wide", "tall", "size", "head", "body", "hand", NULL };
+static const char *const CAST_PERSON[]
+    = { "id", "place", "name", "x", "y", "z", "heading", "manner", "hidden", "coat", "trousers",
+          "skin", "wide", "tall", "size", "head", "body", "hand", NULL };
 static const char *const CAST_THING[]
     = { "id", "place", "x", "y", "z", "heading", "hidden", "boxes", "clears", NULL };
 static const char *const CAST_FLAG[]
@@ -2125,6 +2126,18 @@ static bool cast_spot(lua_State *L, Vm *vm, int entry, const char *path, BoatCas
     return true;
 }
 
+// Whether an entry stays away until thing.show.
+static bool cast_hidden(lua_State *L, Vm *vm, int entry, const char *path, bool *out)
+{
+    char at[64];
+    const int type = field(L, entry, "hidden", path, at);
+    if (type != LUA_TNIL && type != LUA_TBOOLEAN)
+        return reject(vm, at, "must be a boolean, not a %s", lua_typename(L, type));
+    *out = lua_toboolean(L, -1);
+    lua_pop(L, 1);
+    return true;
+}
+
 static bool cast_person(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
 {
     const int entry = lua_absindex(L, -1);
@@ -2153,7 +2166,8 @@ static bool cast_person(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
             vm, at, "must be waits, stirs, polishes, practises, fishes, conducts, chats or stands");
     }
     p->manner = (BoatCastManner)m;
-    return optional_rgb(L, vm, entry, path, "coat", &p->coat)
+    return cast_hidden(L, vm, entry, path, &p->hidden)
+        && optional_rgb(L, vm, entry, path, "coat", &p->coat)
         && optional_rgb(L, vm, entry, path, "trousers", &p->trousers)
         && optional_rgb(L, vm, entry, path, "skin", &p->skin)
         && optional_positive(L, vm, entry, path, "wide", &p->wide)
@@ -2193,18 +2207,12 @@ static bool cast_thing(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
     const int entry = lua_absindex(L, -1);
     BoatCastThing *t = &cast->things[cast->thing_count++];
     *t = (BoatCastThing) { 0 };
-    char at[64];
     if (!only(L, vm, entry, path, CAST_THING)
         || !string(L, vm, entry, path, "id", t->id, sizeof(t->id))
         || !string(L, vm, entry, path, "place", t->place, sizeof(t->place))
         || !cast_spot(L, vm, entry, path, &t->spot))
         return false;
-    const int type = field(L, entry, "hidden", path, at);
-    if (type != LUA_TNIL && type != LUA_TBOOLEAN)
-        return reject(vm, at, "must be a boolean, not a %s", lua_typename(L, type));
-    t->hidden = lua_toboolean(L, -1);
-    lua_pop(L, 1);
-    return cast_clears(L, vm, entry, path, t)
+    return cast_hidden(L, vm, entry, path, &t->hidden) && cast_clears(L, vm, entry, path, t)
         && cast_boxes(L, vm, entry, path, "boxes", cast, &t->boxes);
 }
 

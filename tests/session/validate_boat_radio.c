@@ -110,6 +110,19 @@ static void antics(void)
     assert(!boat_radio_update(&r, 31));
 }
 
+// What a package has to say waits for its turn, and a package cannot fill the channel.
+static void said(void)
+{
+    BoatRadio r = { 0 };
+    assert(boat_radio_report(&r, 0, 12, 0) && boat_radio_update(&r, 0));
+    assert(boat_radio_say(&r, "In Skj\xc3\xa6rvik?", 1) && !boat_radio_say(&r, "Two.", 1));
+    assert(!strstr(boat_radio_update(&r, 1)->text, "rvik"));
+    const BoatRadioMessage *m = boat_radio_update(&r, 30);
+    assert(m && !strcmp(m->text, "In Skj\xc3\xa6rvik?") && !strcmp(m->spoken_text, "In Shairvik?"));
+    assert(!boat_radio_say(&r, "Three.", 39) && boat_radio_say(&r, "Four.", 41));
+    assert(!boat_radio_say(&r, "", 60));
+}
+
 static void norwegian(void)
 {
     static const char *const words[][2] = { { "GJESTEHAVN", "Yestehown" },
@@ -224,6 +237,7 @@ int main(int argc, char **argv)
     queue();
     quips();
     antics();
+    said();
     norwegian();
     approaches();
     BoatRadio r = { 0 };

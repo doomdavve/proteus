@@ -3263,8 +3263,9 @@ static int free_cast(void)
         const char *cast, *field;
     } cases[] = {
         { "people = { { id = 'a', name = 'OLD A', manner = 'practises', " CAST_SPOT
-          ", coat = { 9, 8, 7 }, size = 1.5, head = { " CAST_BOX " }, hand = { " CAST_BOX
-          ", " CAST_BOX " } } }, things = { { id = 't', hidden = true, " CAST_SPOT
+          ", hidden = true, coat = { 9, 8, 7 }, size = 1.5, head = { " CAST_BOX
+          " }, hand = { " CAST_BOX ", " CAST_BOX
+          " } } }, things = { { id = 't', hidden = true, " CAST_SPOT
           ", clears = { 1, 2, 3, 4, 5, 6 }, boxes = { " CAST_BOX
           " } } }, flags = { { place = 'NORDV\xc3\x85G', x = 1, y = 2, z = 3, "
           "tall = 8, " CAST_CROSS " } }",
@@ -3276,6 +3277,8 @@ static int free_cast(void)
             "free.cast.flags[1].field" },
         { "people = { { id = 'a', name = 'A', manner = 'sings', " CAST_SPOT " } }",
             "free.cast.people[1].manner" },
+        { "people = { { id = 'a', name = 'A', manner = 'waits', " CAST_SPOT ", hidden = 1 } }",
+            "free.cast.people[1].hidden" },
         { "people = { { id = 'a', manner = 'waits', " CAST_SPOT " } }",
             "free.cast.people[1].name" },
         { "people = { { id = 'a', name = 'A', manner = 'waits', " CAST_SPOT ", hat = 1 } }",
@@ -3325,7 +3328,7 @@ static int free_cast(void)
         CHECK(
             p->manner == BOAT_CAST_PRACTISES && p->coat.r == 9 && p->size == 1.5f && p->tall == 1);
         CHECK(fabsf(p->spot.heading + 1.5708f) < .001f && p->hand.first == 1 && p->hand.count == 2);
-        CHECK(free.cast.things[0].hidden && free.cast.things[0].boxes.first == 3);
+        CHECK(p->hidden && free.cast.things[0].hidden && free.cast.things[0].boxes.first == 3);
         CHECK(free.cast.things[0].clears.base.z == 3 && free.cast.things[0].clears.size.y == 5);
         CHECK(free.cast.flag_count == 1 && free.cast.flags[0].tall == 8);
         CHECK(free.cast.flags[0].size == 2.4f && free.cast.flags[0].colors[2].b == 6);

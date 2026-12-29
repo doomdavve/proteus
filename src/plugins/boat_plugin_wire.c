@@ -531,6 +531,7 @@ static void cast_wire(Wire *w, BoatCast *c)
             w->ok = false;
         else
             p->manner = (BoatCastManner)manner;
+        p->hidden = integer(w, p->hidden, 1) != 0;
         rgb_wire(w, &p->coat);
         rgb_wire(w, &p->trousers);
         rgb_wire(w, &p->skin);

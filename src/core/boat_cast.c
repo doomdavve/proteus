@@ -147,6 +147,7 @@ uint64_t boat_cast_digest(const BoatCast *cast)
         add_text(&hash, p->name);
         add_spot(&hash, &p->spot);
         add(&hash, (uint64_t)p->manner);
+        add(&hash, p->hidden);
         add_color(&hash, p->coat);
         add_color(&hash, p->trousers);
         add_color(&hash, p->skin);

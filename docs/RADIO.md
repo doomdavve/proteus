@@ -31,6 +31,7 @@ those records still support manual reports.
   most every 90 seconds. These work on every map.
 - Where the people of a generated world know the player, or a favour is due, the arrival ends with the
   [package's words](PLUGIN_API.md#places-and-the-quay-menu) instead.
+- The package may also have Pip say something during a talk on the quay (`radio.say`), at most every ten seconds.
 - The words change from call to call in a fixed order, so a replayed trip says the same things. They are in
   [`boat_radio_quips.c`](../src/session/boat_radio_quips.c): plain ASCII sentences of at most 64
   characters, dry, and never about anyone.
@@ -42,7 +43,7 @@ and ambient (arrival) calls in priority order, oldest first within each priority
 Only urgent traffic can interrupt an ambient call. At capacity, higher priority can
 displace the newest ambient call. Other arrivals to a full queue are rejected.
 A nonzero key suppresses duplicates while active, queued or cooling down. Place keys
-are 1–32. Manual reports share key 33, capsizes 34 and landings 35.
+are 1–32. Manual reports share key 33, capsizes 34, landings 35 and what a package says 36.
 
 A 14-pixel strip slides up from the instrument case over 0.24 seconds and retracts
 at the same speed. The gauges stay fixed. A five-bar volume meter sits beside the

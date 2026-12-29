@@ -16,6 +16,9 @@ bool boat_radio_report(BoatRadio *radio, float speed_mps, float hour, double now
 // A few words after a capsize, or a jump of BOAT_RADIO_LONG_JUMP seconds. Call every frame.
 #define BOAT_RADIO_LONG_JUMP 1.0
 void boat_radio_antics(BoatRadio *radio, BoatMotionState motion, double now);
+// WORDS from somebody else, such as a package: at most every ten seconds, and not twice in the
+// queue.
+bool boat_radio_say(BoatRadio *radio, const char *words, double now);
 // TEXT as the voice is to read it: ASCII, words in small letters, Norwegian as it sounds.
 void boat_radio_speak(char *out, size_t size, const char *text);
 

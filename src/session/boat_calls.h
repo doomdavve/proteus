@@ -37,6 +37,7 @@ typedef struct {
     double seconds, still; // Played, and lain still beside NEAR.
     double air; // Seconds since the boat left the water; negative once told.
     bool capsized;
+    char radio[BOAT_PLUGIN_RADIO_TEXT]; // Said, and not yet taken by boat_calls_radio.
     unsigned changes; // Advances when there is something new to keep.
     int near, at; // The place beside the boat and the one called at, or -1.
     bool eager; // Set by the caller after the start: go ashore at once at every call.
@@ -71,6 +72,8 @@ void boat_calls_refuse_boat(BoatCalls *calls, const char *id);
 BoatStandings boat_calls_standings(const BoatCalls *calls);
 // Who and what the package has put into the world. Borrowed as the standings.
 BoatCastView boat_calls_cast(const BoatCalls *calls);
+// What the package has for the boat's radio since the last time: true once, with the text in OUT.
+bool boat_calls_radio(BoatCalls *calls, char out[BOAT_PLUGIN_RADIO_TEXT]);
 // The menu of the place called at, open or not, or NULL.
 const BoatPluginQuay *boat_calls_quay(const BoatCalls *calls);
 const char *boat_calls_place(const BoatCalls *calls); // Its name, or NULL.

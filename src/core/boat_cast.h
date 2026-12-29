@@ -51,6 +51,7 @@ typedef struct {
     char name[BOAT_CAST_TEXT]; // As in quay.say {who}, which then shows their portrait.
     BoatCastSpot spot;
     BoatCastManner manner;
+    bool hidden; // Until the package shows them.
     BoatColor coat, trousers, skin;
     float wide, tall; // 1 is everybody else.
     float size; // Of all of it, so that they can be told apart from a boat.

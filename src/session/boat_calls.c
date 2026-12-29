@@ -85,8 +85,6 @@ bool boat_calls_start(BoatCalls *calls, const BoatPluginRevision *revision,
     for (unsigned i = 0; i < cast->person_count; ++i) {
         const BoatCastPerson *p = &cast->people[i];
         calls->homes[i] = home_at(calls, p->place, p->spot.x, p->spot.z);
-        if (calls->homes[i] >= 0)
-            calls->cast.people |= 1u << i;
     }
     for (unsigned i = 0; i < cast->flag_count; ++i) {
         const BoatCastFlag *f = &cast->flags[i];
@@ -143,17 +141,29 @@ bool boat_calls_decode(BoatCalls *calls, const unsigned char *bytes, size_t size
     return true;
 }
 
-static void show_things(BoatCalls *calls)
+static bool brought_out(const BoatPluginObjective *o, const char *id)
+{
+    for (unsigned k = 0; k < o->thing_count; ++k)
+        if (!strcmp(o->things[k], id))
+            return true;
+    return false;
+}
+
+static void show_cast(BoatCalls *calls)
 {
     const BoatPluginObjective *o = &calls->objective;
     const BoatCast *cast = calls->cast.cast;
+    calls->cast.people = 0;
     calls->cast.things = 0;
+    for (unsigned i = 0; i < cast->person_count; ++i) {
+        const BoatCastPerson *p = &cast->people[i];
+        if (calls->homes[i] >= 0 && (!p->hidden || brought_out(o, p->id)))
+            calls->cast.people |= 1u << i;
+    }
     for (unsigned i = 0; i < cast->thing_count; ++i) {
         const BoatCastThing *t = &cast->things[i];
-        bool there = !t->hidden;
-        for (unsigned k = 0; k < o->thing_count; ++k)
-            there = there || !strcmp(o->things[k], t->id);
-        if (there && home_at(calls, t->place, t->spot.x, t->spot.z) >= 0)
+        if ((!t->hidden || brought_out(o, t->id))
+            && home_at(calls, t->place, t->spot.x, t->spot.z) >= 0)
             calls->cast.things |= UINT64_C(1) << i;
     }
 }
@@ -199,7 +209,18 @@ static void dispatch(BoatCalls *calls, const char *kind, const char *id)
         ++calls->changes;
     calls->event_count = 0;
     show_standings(calls);
-    show_things(calls);
+    show_cast(calls);
+    if (calls->revision && calls->objective.radio[0])
+        memcpy(calls->radio, calls->objective.radio, sizeof(calls->radio));
+}
+
+bool boat_calls_radio(BoatCalls *calls, char out[BOAT_PLUGIN_RADIO_TEXT])
+{
+    if (!calls->radio[0])
+        return false;
+    memcpy(out, calls->radio, sizeof(calls->radio));
+    calls->radio[0] = 0;
+    return true;
 }
 
 void boat_calls_begin(BoatCalls *calls)

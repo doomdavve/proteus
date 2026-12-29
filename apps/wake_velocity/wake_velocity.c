@@ -326,7 +326,7 @@ typedef struct {
 } WakeRadio;
 
 static BoatRadioView update_radio(WakeRadio *radio, const BoatMapDescription *map,
-    const BoatViewState *view, BoatStandings standings, bool work_mode, bool paused, bool shift,
+    const BoatViewState *view, BoatCalls *calls, bool work_mode, bool paused, bool shift,
     WakeSound *sound, WakeMusic *music)
 {
     if (radio_mode == RADIO_OFF)
@@ -346,8 +346,12 @@ static BoatRadioView update_radio(WakeRadio *radio, const BoatMapDescription *ma
     float speed = hypotf(view->boat.velocity.x, view->boat.velocity.y);
     BoatRadio *log = &radio->log;
     uint64_t serial = log->serial;
-    boat_radio_arrivals(log, map, view->boat.position, speed, hour, standings, now);
+    boat_radio_arrivals(
+        log, map, view->boat.position, speed, hour, boat_calls_standings(calls), now);
     boat_radio_antics(log, view->boat.motion_state, now);
+    char words[BOAT_PLUGIN_RADIO_TEXT];
+    if (boat_calls_radio(calls, words))
+        boat_radio_say(log, words, now);
     if (host_input_key_pressed(&app_window.input, HOST_KEY_R)) {
         if (shift)
             boat_radio_replay(log, now);
@@ -1635,9 +1639,9 @@ static void update_audio(
         course_racing, room_race, room_racing, room_deathmatch, music_paused, app_window.focused);
     BoatMusicSelectDecision music_decision = wake_music_update(
         &audio->music, &music_context, fmin((double)app_window.frame_time, 0.1));
-    scene->radio_view = update_radio(&audio->radio, options->location->map, view,
-        boat_calls_standings(play->calls), options->work_mode, !frame->active || music_paused,
-        frame->app_input.precision, &audio->sound, &audio->music);
+    scene->radio_view = update_radio(&audio->radio, options->location->map, view, play->calls,
+        options->work_mode, !frame->active || music_paused, frame->app_input.precision,
+        &audio->sound, &audio->music);
     wake_sound_update(&audio->sound, audio_input,
         music_decision.allow_sfx && (frame->active || frame->console_simulating)
             && (!session->runs.playing || !session->runs.paused));
