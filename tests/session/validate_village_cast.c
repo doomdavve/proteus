@@ -39,7 +39,7 @@ static const BoatCastPerson *person(const char *id)
 static float top(const BoatCastPerson *p, double time, float away, float speed)
 {
     const BoatCast *cast = &revision.free.cast;
-    const BoatCastView view = { cast, 1u << (p - cast->people), 0 };
+    const BoatCastView view = { .cast = cast, .people = 1u << (p - cast->people) };
     const BoatVec3 ahead = { -sinf(p->spot.heading), 0, -cosf(p->spot.heading) };
     const BoatVec3 at = { -p->spot.x, p->spot.y, p->spot.z };
     frame = (WaterfrontSceneFrame) { 0 };
@@ -90,7 +90,7 @@ static void check_things(void)
         CHECK((calls.cast.things >> i & 1) == !t->hidden); // Nothing has happened yet.
         hidden += t->hidden;
         frame = (WaterfrontSceneFrame) { 0 };
-        const BoatCastView view = { cast, 0, 1u << i };
+        const BoatCastView view = { .cast = cast, .things = 1u << i };
         boat_cast_evaluate(
             &view, 0, (BoatVec3) { -t->spot.x, 0, t->spot.z }, (BoatVec3) { 0 }, &frame);
         CHECK(frame.scenery_count == t->boxes.count);
@@ -98,6 +98,42 @@ static void check_things(void)
             CHECK(frame.scenery[k].transform.position.y > t->spot.y - .1f);
     }
     CHECK(hidden && hidden < cast->thing_count);
+}
+
+// Norway's own cross over every wharf, and in Gjestehavn a lower Swedish one beside it.
+static void check_flags(void)
+{
+    const BoatCast *cast = &revision.free.cast;
+    unsigned dyed = 0, homes = 0;
+    float tall[2] = { 0 };
+    CHECK(calls.cast.flags == (1u << cast->flag_count) - 1);
+    for (unsigned i = 0; i < cast->flag_count; ++i) {
+        const BoatCastFlag *f = &cast->flags[i];
+        const bool swedish = f->colors[2].r == 255;
+        if (f->tall > 0)
+            tall[swedish] = f->tall;
+        else
+            CHECK(!swedish);
+    }
+    CHECK(tall[1] > 0 && tall[1] < tall[0]);
+    for (size_t n = 0; n < pack.world.prop_count; ++n) {
+        const BoatVillageProp *p = &pack.world.props[n];
+        if (p->kind != BOAT_PROP_FLAG)
+            continue;
+        ++homes;
+        unsigned times = 0;
+        for (unsigned i = 0; i < cast->flag_count; ++i)
+            times += hypotf(-p->position.x - cast->flags[i].spot.x,
+                         p->position.z - cast->flags[i].spot.z)
+                < cast->flags[i].reach;
+        CHECK(times == 1);
+        dyed += times;
+    }
+    CHECK(homes > 20 && dyed == homes);
+    const BoatCastView view = { .cast = cast, .flags = calls.cast.flags };
+    frame = (WaterfrontSceneFrame) { 0 };
+    boat_cast_evaluate(&view, 3, (BoatVec3) { -3767, 0, -2165 }, (BoatVec3) { 0 }, &frame);
+    CHECK(frame.scenery_count > 20 && frame.scenery_count < 60); // The two poles alone.
 }
 
 static unsigned painted;
@@ -135,6 +171,7 @@ int main(void)
     boat_calls_begin(&calls);
     CHECK(cast->person_count == 3 && boat_calls_cast(&calls).people == 7);
     check_things();
+    check_flags();
     check_manners();
     check_portraits();
     // Whoever lies off the quay in front of somebody gets to talk to that very person.
@@ -149,8 +186,8 @@ int main(void)
         boat_calls_update(&calls, (BoatVec2) { 1e6f, 0 }, 9, BOAT_WATERBORNE, NULL, .1);
         CHECK(!boat_calls_quay(&calls));
     }
-    // In a world where NORDVAG is somewhere else, there is no Ingrid on the open sea.
-    const BoatArchipelagoPlace elsewhere = { "NORDVAG", { 0, 0 }, 70 };
+    // In a world where NORDVÅG is somewhere else, there is no Ingrid on the open sea.
+    const BoatArchipelagoPlace elsewhere = { "NORDVÅG", { 0, 0 }, 70 };
     const BoatGeneratedWorld other = { .places = &elsewhere, .place_count = 1 };
     CHECK(boat_calls_start(&calls, &revision, &other, &d));
     boat_calls_begin(&calls);

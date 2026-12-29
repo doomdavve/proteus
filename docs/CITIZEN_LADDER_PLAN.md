@@ -183,6 +183,13 @@ visual appearances and the surrounding village should reflect the story."
 - People, things, words and rules are in the package. C validates and draws them. They belong to the shipped Lofoten;
   elsewhere the villages of the same names have the words and portraits only.
 
+**A country, and names (2026-12-29).** The user: "Yes, make Lofoten Norwegian with the Swedish flag in Gasthamn", "refrain
+from actually calling it Lofoten in the game", and "Do Saltvika, Skjærvik, Grytholmen and Havnholmen". So the game calls
+the islands HALVFEM, all places have Norwegian spellings, with Å, Æ and Ø where they belong, and the villages fly Norway's
+flag; [the story](LOFOTEN_STORY.md#where-it-is) has the rest. The id stays `lofoten`. The flags are the package's
+(`free.cast.flags`). The world was baked again: only the names changed, and which windows are lit when. Older saves and the
+packs of worlds that players made get the new names when they are opened. The names in the entries above are the old ones.
+
 Residents of all villages used to walk backwards, with what they carried behind them. They walk forwards now.
 
 Deferred: the cod still hangs in Nordvag after its journey to Gasthamn, because it is baked into the world; the piano and the

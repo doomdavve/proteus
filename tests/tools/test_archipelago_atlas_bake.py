@@ -213,14 +213,14 @@ class AtlasBake(unittest.TestCase):
         village = next(s for s in settlements.values() if s['role'] == 'village')
         self.assertGreaterEqual(village['houses'], 48)
         self.assertGreaterEqual(village['boathouses'], 6)
-        for name in ('SALTVIK', 'GASTHAMN', 'FISKELAGE', 'BADHUS', 'NOTHUS', 'STRANDHUS', 'BOTVIK', 'KLINTHUS'):
+        for name in ('SALTVIKA', 'GJESTEHAVN', 'FISKEVÆR', 'BADEHUS', 'NOTHUS', 'STRANDHUS', 'BOTVIK', 'KLINTHUS'):
             self.assertIn(name, settlements)
         berths = [b for s in settlements.values() for b in s['berths']]
         self.assertLessEqual(len(berths), 128, 'BOAT_SCENE_BERTHS')
         self.assertGreater(len(berths), 32, 'G4a: boats at every site, past the old 32-hull cap')
         self.assertEqual(len({b['id'] for b in berths}), len(berths))
         for s in settlements.values():
-            if s['name'] in ('SALTVIK', 'GASTHAMN', 'FISKELAGE'):
+            if s['name'] in ('SALTVIKA', 'GJESTEHAVN', 'FISKEVÆR'):
                 self.assertTrue(s['free_visitor_berths'], s['name'])
             if s['role'] in ('village', 'marina', 'fishing'):
                 self.assertIsNotNone(s['approach'], s['name'])

@@ -287,12 +287,12 @@ static SettleStatus settle(Settler *s)
 static void name_plans(SettleWorld *world)
 {
     static const char *const names[COAST_ROLES][20] = {
-        { "SALTVIK", "HAMNHOLM", "KYRKVIK", "NORDVAG", "GRYTHOLM", "SKARVIK" },
-        { "GASTHAMN", "BATVIK", "SEGELHAMN", "LUGNVIK", "ROSHAMN", "KALVHAMN" },
-        { "FISKELAGE", "SILLVIK", "LANGHAMN" },
-        { "BADHUS", "NOTHUS", "STRANDHUS", "BOTVIK", "KLINTHUS", "SJOBOD", "NAUST", "VIKEN",
-            "HOLMEN", "BRYGGAN", "SKAGET", "LILLEVIK", "STORVIK", "ROSVIK", "ALHOLMEN", "KALVSUND",
-            "SNACKVIK", "HAMNVIK", "BERGSHAMN", "BATHUS" },
+        { "SALTVIKA", "HAVNHOLMEN", "KIRKEVIK", "NORDVÅG", "GRYTHOLMEN", "SKJÆRVIK" },
+        { "GJESTEHAVN", "BÅTVIK", "SEILHAVN", "LUNVIK", "ROSHAVN", "KALVHAVN" },
+        { "FISKEVÆR", "SILDVIK", "LANGHAVN" },
+        { "BADEHUS", "NOTHUS", "STRANDHUS", "BOTVIK", "KLINTHUS", "SJØBOD", "NAUST", "VIKA",
+            "HOLMEN", "BRYGGA", "SKAGET", "LILLEVIK", "STORVIK", "ROSVIK", "ALHOLMEN", "KALVSUND",
+            "SNEKKEVIK", "HAVNVIK", "BERGSHAVN", "BÅTHUS" },
     };
     static const int counts[COAST_ROLES] = { 6, 6, 3, 20 };
     int made[COAST_ROLES] = { 0 };

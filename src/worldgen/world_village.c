@@ -1,8 +1,8 @@
 #include "core/boat_route_math.h"
+#include "core/boat_text.h"
 #include "worldgen/world_random.h"
 #include "worldgen/world_shape.h"
 
-#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -29,7 +29,7 @@ typedef struct {
 } VillageLook;
 
 static const VillageLook looks[LOOKS] = {
-    // SALTVIK: white, ochre and red under slate.
+    // SALTVIKA: white, ochre and red under slate.
     { .paint = { { 255, 249, 218 }, { 251, 166, 49 }, { 222, 52, 37 }, { 119, 164, 170 },
           { 176, 44, 35 } },
         .cabin = { { 222, 52, 37 }, { 251, 166, 49 }, { 191, 39, 32 }, { 222, 52, 37 } },
@@ -39,7 +39,7 @@ static const VillageLook looks[LOOKS] = {
         .wall = { 4.65, 7.25, 4.35, 7.5, 5.2, 4.4, 4.6 },
         .pitch = { .49, .43, .52, .45 },
         .flag = { { 222, 52, 37 }, { 255, 249, 218 } } },
-    // HAMNHOLM: a harbour in blues, with a light on the wharf.
+    // HAVNHOLMEN: a harbour in blues, with a light on the wharf.
     { .paint = { { 62, 116, 168 }, { 246, 240, 216 }, { 241, 190, 72 }, { 96, 168, 176 },
           { 44, 78, 122 } },
         .cabin = { { 52, 104, 158 }, { 246, 240, 216 }, { 241, 190, 72 }, { 40, 74, 118 } },
@@ -50,7 +50,7 @@ static const VillageLook looks[LOOKS] = {
         .pitch = { .44, .5, .42, .47 },
         .landmark = LIGHTHOUSE,
         .flag = { { 44, 98, 168 }, { 255, 214, 84 } } },
-    // KYRKVIK: the church bay, in cream and moss.
+    // KIRKEVIK: the church bay, in cream and moss.
     { .paint = { { 250, 226, 158 }, { 172, 58, 44 }, { 134, 160, 104 }, { 250, 246, 230 },
           { 226, 150, 84 } },
         .cabin = { { 172, 58, 44 }, { 250, 214, 128 }, { 120, 146, 96 }, { 156, 48, 40 } },
@@ -61,7 +61,7 @@ static const VillageLook looks[LOOKS] = {
         .pitch = { .58, .52, .62, .55 },
         .church = true,
         .flag = { { 250, 206, 78 }, { 60, 112, 88 } } },
-    // NORDVAG: red under turf, and proud of a fish.
+    // NORDVÅG: red under turf, and proud of a fish.
     { .paint
         = { { 184, 46, 36 }, { 206, 66, 42 }, { 150, 40, 36 }, { 244, 236, 212 }, { 98, 72, 58 } },
         .cabin = { { 98, 72, 58 }, { 206, 66, 42 }, { 74, 58, 50 }, { 184, 46, 36 } },
@@ -72,7 +72,7 @@ static const VillageLook looks[LOOKS] = {
         .pitch = { .42, .46, .4, .44 },
         .landmark = COD,
         .flag = { { 112, 156, 70 }, { 255, 248, 224 } } },
-    // GRYTHOLM: named after a cooking pot, and painted by its cook.
+    // GRYTHOLMEN: named after a cooking pot, and painted by its cook.
     { .paint = { { 246, 150, 138 }, { 250, 196, 92 }, { 146, 200, 172 }, { 252, 242, 214 },
           { 178, 150, 196 } },
         .cabin = { { 240, 128, 70 }, { 146, 200, 172 }, { 246, 150, 138 }, { 250, 196, 92 } },
@@ -83,7 +83,7 @@ static const VillageLook looks[LOOKS] = {
         .pitch = { .48, .56, .5, .44 },
         .landmark = POT,
         .flag = { { 240, 128, 70 }, { 146, 200, 172 } } },
-    // SKARVIK: tarred walls and yellow, like the cormorants it is named after.
+    // SKJÆRVIK: tarred walls and yellow, like the cormorants it is named after.
     { .paint
         = { { 70, 64, 66 }, { 252, 206, 84 }, { 92, 84, 82 }, { 244, 238, 220 }, { 70, 64, 66 } },
         .cabin = { { 70, 64, 66 }, { 252, 206, 84 }, { 92, 84, 82 }, { 70, 64, 66 } },
@@ -335,8 +335,8 @@ static void sash(WorldDrawing *d, Sash s, double y)
 }
 
 // Local x points uphill. Closed cabins stand back a little and every open work bay is kept clear.
-// Cabin 6 of Saltvik is the fisher's home. Its front sash has static glass, so that the game can
-// light it by whether anyone is in: see src/render/saltvik_home.h and the Saltvik layout test.
+// Cabin 6 of Saltvika is the fisher's home. Its front sash has static glass, so that the game can
+// light it by whether anyone is in: see src/render/saltvik_home.h and the Saltvika layout test.
 static void cabin(WorldDrawing *d, const Settlement *plan, int n)
 {
     static const double inset[] = { .58, .92, .42, .62 }, recess[] = { .6, 1.5, .15, .95 },
@@ -571,9 +571,8 @@ void world_draw_village_dock(WorldDrawing *d, const Settlement *plan, int32_t k)
 
 void world_draw_village(WorldDrawing *d, const Settlement *plan)
 {
-    char place[sizeof(plan->name)] = { 0 }, name[NAME];
-    for (size_t i = 0; i + 1 < sizeof(place) && plan->name[i]; ++i)
-        place[i] = (char)tolower((unsigned char)plan->name[i]);
+    char place[sizeof(plan->name)], name[NAME];
+    boat_text_id(place, sizeof(place), plan->name);
     const int holy = church_of(plan);
     for (int32_t n = 0; n < plan->house_count; ++n) {
         snprintf(name, sizeof(name), "archipelago/%s/house/%d", place, (int)n);
@@ -750,7 +749,7 @@ void world_draw_residents(WorldDrawing *d, const Settlement *plan)
         const SettleLine dock = plan->docks[k];
         const Row row = row_of(plan, dock);
         const double length = dock_length(dock);
-        // Saltvik's second wharf and its short finger belong to the fisher and the worker.
+        // Saltvika's second wharf and its short finger belong to the fisher and the worker.
         const bool taken = plan->look == 1 && rows++ == 1 && row.count;
         if (row.count && !taken) // Between the racks.
             pacer(d, dock, -1.1, 4.4, 2 + (row.count == 6 ? 3 : row.count) * row.width - 2.6, k % 2,

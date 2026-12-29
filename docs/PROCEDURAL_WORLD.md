@@ -158,7 +158,7 @@ berths that the game knows by name where they are. `"saltvik"` and `"homestead"`
 `dressed` list has the villages that only a dressed bake takes.
 `lofoten-tw1.json` and `lofoten-tw2.json` have none and are planned.
 
-**Lofoten range.** The native title's LOFOTEN and `--world lofoten` load the range
+**Lofoten range.** The native title's HALVFEM and `--world lofoten` load the range
 directly from the registered pack. The scene and ground already include the v2 terrain.
 Ordinary loads use the registered water atlas and report no terrain overlay.
 The [default recipe](../tools/recipes/lofoten.json) defines `native_range_v2`.
@@ -633,7 +633,7 @@ cp tests/worldgen/lofoten-base/world.pack tests/worldgen/lofoten-base/water_atla
 Export the missing inputs separately from the original Lofoten pack. Both exports
 require `terrain_bake`. The exporter validates the pack and both readers require the
 original content digest
-`5e62d47f5aca236af7de3c9e2699a1260597d48d508dbc1353aa2d41c2d89a59`.
+`a6cc1d5ac1768b959e50458435b5ebb7a078aad2576bef7bec24e4c2e8c28d5b`.
 The baked range rejects both preview formats.
 
 ```sh
@@ -880,7 +880,8 @@ section or a changed record is therefore refused by version 1 readers, never mis
 ### Sections
 
 Sections appear in this order. A section with no records is left out; `WRLD`, `SCEN`, `GRND` and
-`PLAC` are required. Text is a fixed-width field of printable ASCII (0x20..0x7E) with at least one
+`PLAC` are required. Text is a fixed-width field of printable ASCII (0x20..0x7E; names of places
+and starts also have the letters of Latin-1, in UTF-8) with at least one
 terminating zero and only zeros after it: `text24` is 24 bytes, so at most 23 characters. `look` is
 f32 length, beam and mast height, then RGBA u8 x 4 hull, deck and trim, and `text20` painted name:
 44 bytes, as `BoatSceneAppearance`, where zero means the recipe's own.

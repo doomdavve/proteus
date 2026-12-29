@@ -1,6 +1,6 @@
+#include "core/boat_text.h"
 #include "worldgen/traffic_parts.h"
 
-#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -46,8 +46,7 @@ static void set_id(char id[TRAFFIC_ID], const char *name, const char *tail, int 
 {
     char text[TRAFFIC_ID] = { 0 };
     size_t length = 0;
-    for (; *name && length < TRAFFIC_ID - 1; ++name)
-        text[length++] = (char)tolower((unsigned char)*name);
+    length = boat_text_id(text, sizeof(text), name);
     for (; *tail && length < TRAFFIC_ID - 1; ++tail)
         text[length++] = *tail;
     if (n >= 10 && length < TRAFFIC_ID - 1)

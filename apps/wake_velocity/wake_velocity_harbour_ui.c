@@ -184,7 +184,7 @@ void wake_harbour_draw_canvas(BoatUiCanvas *canvas, const WakeHarbour *h, int sc
     h_rect(&d, 0, 0, WIDTH, HEIGHT, (BoatColor) { 11, 33, 44, 243 });
     h_rect(&d, 0, 0, WIDTH, 15, (BoatColor) { 25, 70, 81, 255 });
     h_rect(&d, 0, 0, 2, 15, teal);
-    h_text(&d, "SALTVIK", 6, 4, ink);
+    h_text(&d, "SALTVIKA", 6, 4, ink);
     WakeHarbourState now = wake_harbour_state(&h->sim);
     snprintf(buf, sizeof(buf), "%02u:%02u", now.hour, now.minute);
     right(&d, 86, 4, buf, teal);

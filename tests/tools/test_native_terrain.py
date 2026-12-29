@@ -420,7 +420,7 @@ class NativeTerrain(unittest.TestCase):
         # Exercise the offline adapter on the same input without rebuilding the whole world.
         shipped = world_pack.read_bytes(SHIPPED.read_bytes())
         self.assertEqual(shipped['sha256'],
-                         'ebc56c0a86a3a0f0a2d348835c41a35d9ba3c0aad7b4e547e8bd26c2af68996f')
+                         'c0ac0fdbbd6042e03f0f69721888f4490940f9196544e00f5fd7d7b030019aaf')
         scenery, ground = native.bake_range(world, control['scenery'], (188, 188, control['ground']))
         check_inner_land(self, world_pack.decode_scenery(scenery), shipped['mesh'])
         check_inner_ground(self, ground, shipped['ground'])
@@ -541,7 +541,7 @@ class LofotenBake(BakeCase):
         old_villages = [s for s in before['settlements'] if s['role'] == 'village']
         villages = [s for s in after['settlements'] if s['role'] == 'village']
         self.assertEqual([s['name'] for s in villages],
-                         ['SALTVIK', 'HAMNHOLM', 'KYRKVIK', 'NORDVAG', 'GRYTHOLM', 'SKARVIK'])
+                         ['SALTVIKA', 'HAVNHOLMEN', 'KIRKEVIK', 'NORDVÅG', 'GRYTHOLMEN', 'SKJÆRVIK'])
         self.assertEqual([s['name'] for s in old_villages], [s['name'] for s in villages[:3]])
         added = villages[3:]
         for key in ('places', 'settlements'):
@@ -563,7 +563,7 @@ class LofotenBake(BakeCase):
         self.assertEqual(old, new)
         self.assertEqual(before['settlements'][1:], after['settlements'][1:])
         old, village = before['settlements'][0], after['settlements'][0]
-        self.assertEqual((village['name'], village['houses'], village['footways']), ('SALTVIK', 56, 67))
+        self.assertEqual((village['name'], village['houses'], village['footways']), ('SALTVIKA', 56, 67))
         # Keep every boathouse parcel and berth, including both tie points.
         for key in old.keys() - {'buildings', 'footways', 'max_plinth_m'}:
             self.assertEqual(old[key], village[key], key)
@@ -574,7 +574,7 @@ class LofotenBake(BakeCase):
         # Only the first village's panes and flock centre can change outside the scenery.
         for world, site, count in ((a, old, 548), (b, village, 620)):
             homes = site['buildings'][:56]
-            flock = next(f for f in world['flocks'] if f['id'] == 'saltvik_gulls')
+            flock = next(f for f in world['flocks'] if f['id'] == 'saltvika_gulls')
             for axis in ('x', 'z'):
                 mean = sum(h[axis] for h in homes) / len(homes)
                 self.assertAlmostEqual(flock[axis], mean, delta=.005)  # manifest rounds to cm
@@ -606,7 +606,7 @@ class LofotenBake(BakeCase):
         # Remove only the new resident and its berth before comparing all prior records.
         site = after['settlements'][0]
         berth = site['berths'].pop()
-        self.assertEqual(berth, dict(id='saltvik_landing', recipe='SKIFF', free=True,
+        self.assertEqual(berth, dict(id='saltvika_landing', recipe='SKIFF', free=True,
                                     x=-51.66, z=-109.29, heading_radians=2.41, mooring='PONTOON',
                                     ties=[[-54.63, -108.70], [-52.56, -106.40]], deck_m=1.6))
         self.assertEqual(site['free_visitor_berths'].pop(), berth['id'])
@@ -620,7 +620,7 @@ class LofotenBake(BakeCase):
         voyages = after['voyages']
         boat = voyages['craft'].pop()
         self.assertEqual(boat, dict(id='saltvik_fishing', kind='fisher', vessel='saltvik_skiff',
-                                   berth=berth['id'], service='resident', home='SALTVIK', pieces=2,
+                                   berth=berth['id'], service='resident', home='SALTVIKA', pieces=2,
                                    start_s=48, period_s=120, runs=120, path_s=60.1, length_m=138,
                                    ground=[-19, -139], exact=dict(hull_swept=True, min_arc_radius_m=22)))
         events = voyages['timetable_first_run']
@@ -681,10 +681,10 @@ class LofotenBake(BakeCase):
 
     def check_life(self, pack, villages, settlements):
         # Every village has smoke, a flag and people, and nobody walks on water.
-        self.assertEqual(len(pack['lanterns']), 1)      # The lighthouse at Hamnholm.
+        self.assertEqual(len(pack['lanterns']), 1)      # The lighthouse at Havnholmen.
         harbour = min(villages, key=lambda s: math.hypot(pack['lanterns'][0]['position'][0] + s['shore'][0],
                                                          pack['lanterns'][0]['position'][2] - s['shore'][1]))
-        self.assertEqual(harbour['name'], 'HAMNHOLM')
+        self.assertEqual(harbour['name'], 'HAVNHOLMEN')
         for s in villages:
             x, z = s['shore']
             kinds = Counter(world_pack.PROPS[p['kind']] for p in pack['props']

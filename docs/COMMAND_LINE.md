@@ -125,7 +125,7 @@ are in [the world guide](PROCEDURAL_WORLD.md). Hosting and server rooms use `bas
 faces −Z. It is for solo mapped free boating. In generated worlds such as `archipelago`
 and `lofoten`, holding Backspace for one second returns to that start. On `basin` and
 `outer` a reset still returns to the location's spawn. `--start NAME` launches from a generated
-world's named start (matched ignoring case; a name without a comma). A start that is not clear
+world's named start (matched ignoring case, and `NORDVAG` finds NORDVÅG; a name without a comma). A start that is not clear
 water is reported by name and the boat launches from the spawn; an unknown name exits. The
 compiled Skerry Reach lists no named starts yet. Rooms on `outer` have no voyage
 or solo squall.
@@ -620,7 +620,7 @@ system and GPU, for example `Window: SDL cocoa, SDL_GPU metal / Apple M1 Max`.
 `--ashore` goes ashore by itself at every [call](PLAYING.md#explore) in a generated world, for captures of the talk:
 
 ```sh
-./build/wake_velocity --no-audio --world lofoten --start HAMNHOLM --ashore --frames 200 --frame-capture build/ashore.png
+./build/wake_velocity --no-audio --world lofoten --start HAVNHOLMEN --ashore --frames 200 --frame-capture build/ashore.png
 ```
 
 With `--data-dir` such runs also share one memory of [favours](PROCEDURAL_WORLD.md#the-players-favours).
@@ -629,7 +629,7 @@ The chart of a generated world [remembers](PROCEDURAL_WORLD.md#the-players-chart
 built up by scripted runs, give them a folder of their own:
 
 ```sh
-./build/wake_velocity --no-audio --world lofoten --map chart --start HAMNHOLM --frames 60 --data-dir build/charts
+./build/wake_velocity --no-audio --world lofoten --map chart --start HAVNHOLMEN --frames 60 --data-dir build/charts
 ./build/wake_velocity --no-audio --world lofoten --map chart --start GRYTHOLM --frames 60 --data-dir build/charts --frame-capture build/chart.png
 ```
 

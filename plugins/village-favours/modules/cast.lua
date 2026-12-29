@@ -1,4 +1,4 @@
--- Who stands where in Lofoten, what they look like, and what lies around them. The game draws a
+-- Who stands where in Halvfem, what they look like, and what lies around them. The game draws a
 -- person or a thing only where PLACE is within 350 m, so other worlds have none of this.
 -- A box is { x, y, z, wide, tall, deep, colour, lean in degrees }: x to the side, y from its
 -- underside, z ahead. A person's NAME is that of modules/people.lua, whose words get the portrait.
@@ -11,9 +11,9 @@ local navy, blue, plaster = { 38, 54, 92 }, { 62, 116, 168 }, { 240, 238, 230 }
 -- The three wharves: a corner, and the way along them in degrees. AT goes ALONG and towards the
 -- WATER, and adds TURN to the way they face: 0 along, 90 to the water, 270 to the houses.
 local wharves = {
-  NORDVAG = { 3535.43, -2360.55, 119.0 },
-  GRYTHOLM = { 1261.37, 274.39, 29.4 },
-  SKARVIK = { 3483.53, -554.55, -178.8 }
+  ["NORDVÅG"] = { 3535.43, -2360.55, 119.0 },
+  GRYTHOLMEN = { 1261.37, 274.39, 29.4 },
+  ["SKJÆRVIK"] = { 3483.53, -554.55, -178.8 }
 }
 local function at(place, along, water, turn, what)
   local w = wharves[place]
@@ -57,7 +57,7 @@ end
 
 local people = {
   -- Large, red-cheeked and yellow-booted, with a rag. She faces the cod.
-  at("NORDVAG", 41.3, .5, 180, { id = "ingrid", name = "BIG INGRID", manner = "polishes", size = 1.35,
+  at("NORDVÅG", 41.3, .5, 180, { id = "ingrid", name = "BIG INGRID", manner = "polishes", size = 1.35,
     coat = { 206, 52, 60 }, trousers = navy, skin = { 226, 172, 140 }, wide = 1.45, tall = 1.16,
     head = {
       { 0, .22, -.02, .4, .16, .38, { 236, 196, 92 } }, { 0, .06, -.17, .4, .22, .08, { 236, 196, 92 } },
@@ -72,7 +72,7 @@ local people = {
     hand = { { 0, -.12, .1, .3, .16, .1, white } } }),
 
   -- Thin and white, with a hat like a chimney and a ladle. He faces the boats.
-  at("GRYTHOLM", 41.6, 1.1, 90, { id = "cook", name = "THE COOK", manner = "stirs", size = 1.35,
+  at("GRYTHOLMEN", 41.6, 1.1, 90, { id = "cook", name = "THE COOK", manner = "stirs", size = 1.35,
     coat = white, trousers = { 92, 110, 128 }, skin = { 224, 178, 146 }, wide = .92, tall = 1.06,
     head = {
       { 0, .32, 0, .34, .2, .34, white }, { 0, .5, 0, .46, .24, .44, white }, -- The hat.
@@ -87,7 +87,7 @@ local people = {
       { .04, .72, .12, .28, .2, .26, { 150, 156, 164 } }, { .04, .9, .12, .2, .04, .2, { 250, 196, 92 } } } }),
 
   -- All in black, with dark hair, a blanket and a stick. He faces the water, from his step.
-  at("SKARVIK", 42.6, -.9, 90, { id = "halvard", name = "OLD HALVARD", manner = "practises", size = 1.35,
+  at("SKJÆRVIK", 42.6, -.9, 90, { id = "halvard", name = "OLD HALVARD", manner = "practises", size = 1.35,
     coat = { 52, 50, 56 }, trousers = { 74, 66, 60 }, skin = { 206, 160, 126 },
     head = {
       { 0, .3, 0, .36, .1, .36, black }, { 0, .3, .2, .3, .05, .16, black }, -- A cap.
@@ -103,53 +103,53 @@ local people = {
 }
 
 local things = {
-  -- NORDVAG. The cod hangs there already: this is the middle of it, a little paler than the rest.
-  at("NORDVAG", 35.4, 0, 0, { id = "patch", boxes = {
+  -- NORDVÅG. The cod hangs there already: this is the middle of it, a little paler than the rest.
+  at("NORDVÅG", 35.4, 0, 0, { id = "patch", boxes = {
     { 0, 6.3, .35, 2.02, 1.5, 1.35, { 232, 158, 116 } }, { 0, 4.72, .35, 1.8, 1.34, 1.35, plaster },
     { 1.0, 6.9, -.1, .08, .5, .5, plaster }, { -1.0, 6.7, .7, .08, .4, .4, plaster } } }),
-  at("NORDVAG", 35.4, 0, 0, { id = "show", boxes = { -- A rope to stand behind, and a bucket.
+  at("NORDVÅG", 35.4, 0, 0, { id = "show", boxes = { -- A rope to stand behind, and a bucket.
     { 1.75, 0, -2.6, .16, 1.05, .16, brass }, { 1.75, 0, 0, .16, 1.05, .16, brass },
     { 1.75, 0, 2.6, .16, 1.05, .16, brass }, { 1.75, .8, -1.3, .08, .1, 2.5, red },
     { 1.75, .8, 1.3, .08, .1, 2.5, red },
     { -.9, 0, 5.2, .5, .5, .5, blue }, { -.9, .5, 5.2, .42, .08, .42, white } } }),
-  at("NORDVAG", 38.9, 0, 0, { id = "ladder", boxes = { -- To the tail. Nobody touches the tail.
+  at("NORDVÅG", 38.9, 0, 0, { id = "ladder", boxes = { -- To the tail. Nobody touches the tail.
     { -.3, 0, .5, .1, 5.2, .1, pine, -12 }, { .3, 0, .5, .1, 5.2, .1, pine, -12 },
     { 0, .8, .92, .6, .08, .1, pine }, { 0, 1.6, .76, .6, .08, .1, pine },
     { 0, 2.4, .58, .6, .08, .1, pine }, { 0, 3.2, .42, .6, .08, .1, pine },
     { 0, 4.0, .24, .6, .08, .1, pine } } }),
   -- What it says on the sign that she puts up for somebody honest: COD, PARTLY.
-  at("NORDVAG", 44.6, .9, 90, { id = "partly", hidden = true, boxes = with({
+  at("NORDVÅG", 44.6, .9, 90, { id = "partly", hidden = true, boxes = with({
     { -.8, 0, -.06, .14, 1.2, .14, wood }, { .8, 0, -.06, .14, 1.2, .14, wood } },
     picture(0, 1, 2.2, plaster)) }),
 
-  -- GRYTHOLM. The good chair, and the bowls of all those who have not come.
-  at("GRYTHOLM", 44.2, .3, 90, { id = "good chair", boxes = with(chair(1.7, blue, red), {
+  -- GRYTHOLMEN. The good chair, and the bowls of all those who have not come.
+  at("GRYTHOLMEN", 44.2, .3, 90, { id = "good chair", boxes = with(chair(1.7, blue, red), {
     { 0, 2.06, -.42, 1.1, .16, .18, brass }, { 0, .9, 0, .8, .14, .74, { 246, 150, 138 } } }) }),
-  at("GRYTHOLM", 45.9, -.9, 90, { id = "bowls", boxes = {
+  at("GRYTHOLMEN", 45.9, -.9, 90, { id = "bowls", boxes = {
     { 0, .72, 0, 2.6, .1, .8, pine }, { -1.1, 0, 0, .12, .72, .6, wood }, { 1.1, 0, 0, .12, .72, .6, wood },
     { -.95, .82, .1, .34, .16, .34, white }, { -.48, .82, .1, .34, .16, .34, white },
     { 0, .82, .1, .34, .16, .34, white }, { .48, .82, .1, .34, .16, .34, white },
     { .95, .82, .1, .34, .16, .34, white } } }),
-  at("GRYTHOLM", 45.9, -.9, 90, { id = "your bowl", hidden = true, boxes = { -- With a name in it.
+  at("GRYTHOLMEN", 45.9, -.9, 90, { id = "your bowl", hidden = true, boxes = { -- With a name in it.
     { 0, .98, .1, .3, .08, .3, { 248, 170, 70 } }, { .2, .98, .1, .05, .3, .05, iron } } }),
-  -- The bell from Kyrkvik, the wrong way up over its own fire.
-  at("GRYTHOLM", 33.3, 1.1, 0, { id = "bell", hidden = true, boxes = {
+  -- The bell from Kirkevik, the wrong way up over its own fire.
+  at("GRYTHOLMEN", 33.3, 1.1, 0, { id = "bell", hidden = true, boxes = {
     { -.8, 0, 0, .14, 2.6, .14, wood }, { .8, 0, 0, .14, 2.6, .14, wood }, { 0, 2.5, 0, 1.9, .14, .14, wood },
     { 0, .05, 0, .6, .3, .6, orange }, { 0, .5, 0, .5, .3, .5, brass }, { 0, .8, 0, .8, .4, .8, brass },
     { 0, 1.2, 0, 1.1, .16, 1.1, { 246, 204, 96 } }, { 0, 1.34, 0, .92, .06, .92, { 248, 170, 70 } },
     { -.62, 1.3, 0, .05, 1.2, .05, iron }, { .62, 1.3, 0, .05, 1.2, .05, iron } } }),
 
-  -- SKARVIK. His step, his chair, and tar enough for a church.
-  at("SKARVIK", 42.6, -1.0, 90, { id = "his chair", boxes = with(chair(1.35, { 122, 92, 66 }), {
+  -- SKJÆRVIK. His step, his chair, and tar enough for a church.
+  at("SKJÆRVIK", 42.6, -1.0, 90, { id = "his chair", boxes = with(chair(1.35, { 122, 92, 66 }), {
     { 1.6, 0, .5, 1.2, .34, 1, grey } }) }),
-  at("SKARVIK", 45.9, -1.0, 90, { id = "tar", boxes = {
+  at("SKJÆRVIK", 45.9, -1.0, 90, { id = "tar", boxes = {
     { -.55, 0, 0, .8, 1.0, .8, black }, { .5, 0, .05, .8, 1.0, .8, black }, { 0, 1.0, 0, .8, 1.0, .8, black },
     { -.55, .2, 0, .86, .1, .86, yellow }, { .5, .2, .05, .86, .1, .86, yellow },
     { 0, 1.2, 0, .86, .1, .86, yellow }, { 1.2, 0, .3, .3, .36, .3, iron }, { 1.2, .3, .3, .08, .7, .08, pine } } }),
-  at("SKARVIK", 44.1, -.5, 90, { id = "his bowl", hidden = true, boxes = { -- Empty.
+  at("SKJÆRVIK", 44.1, -.5, 90, { id = "his bowl", hidden = true, boxes = { -- Empty.
     { 0, .34, 0, .5, .14, .5, white }, { 0, .46, 0, .72, .2, .72, white },
     { 0, .65, 0, .56, .03, .56, { 196, 190, 180 } }, { .26, .6, 0, .07, .5, .07, iron, 20 } } }),
-  at("SKARVIK", 40.1, -1.7, 90, { id = "photographs", hidden = true, boxes = with( -- Framed. TWO.
+  at("SKJÆRVIK", 40.1, -1.7, 90, { id = "photographs", hidden = true, boxes = with( -- Framed. TWO.
     picture(-.75, .5, 1.3, orange), picture(.75, .5, 1.3, orange)) })
 }
 
@@ -158,8 +158,30 @@ local when = {
   partly = function(s) return s.told and s.told.cod == "truth" end,
   photographs = function(s) return s.told and s.told.cod == "lie" end,
   ["his bowl"] = function(s) return s.done.soup end,
-  ["your bowl"] = function(s) return (s.regard.GRYTHOLM or 0) >= 3 end,
+  ["your bowl"] = function(s) return (s.regard.GRYTHOLMEN or 0) >= 3 end,
   bell = function(s) return s.done.bell end
 }
 
-return { cast = { people = people, things = things }, when = when }
+-- These islands are Norwegian. The harbour master's wife came for a weekend in 1974, from the
+-- country next door, and has a flag of her own beside his, a little lower. They stand at the end of
+-- the longest jetty. The rest are the villages' own flags, over their wharves and at their doors.
+local norway = { { 186, 12, 47 }, { 255, 255, 255 }, { 0, 32, 91 } }
+local sweden = { { 0, 82, 147 }, { 0, 82, 147 }, { 255, 205, 0 } }
+local function flies(country, place, x, z, more)
+  local f = { place = place, x = x, y = 1.6, z = z, field = country[1], edge = country[2],
+              cross = country[3] }
+  for k, v in pairs(more or { reach = 340 }) do f[k] = v end
+  return f
+end
+local flags = {
+  flies(norway, "SALTVIKA", 0, 0),
+  flies(norway, "HAVNHOLMEN", 2320, -624),
+  flies(norway, "KIRKEVIK", 2976, 656),
+  flies(norway, "NORDVÅG", 3488, -2368),
+  flies(norway, "GRYTHOLMEN", 1280, 288),
+  flies(norway, "SKJÆRVIK", 3456, -496),
+  flies(norway, "GJESTEHAVN", 3767.5, -2164.9, { tall = 8, size = 2.4 }),
+  flies(sweden, "GJESTEHAVN", 3772.0, -2167.7, { tall = 6.4, size = 2 })
+}
+
+return { cast = { people = people, things = things, flags = flags }, when = when }

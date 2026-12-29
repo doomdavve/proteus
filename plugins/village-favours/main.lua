@@ -4,9 +4,11 @@
 -- modules/talk.lua hold the words, and modules/cast.lua what there is to see.
 local people, favours = require("people"), require("favours")
 local boats, talk, scene = require("boats"), require("talk"), require("cast")
+local renamed = require("renamed")
+local shown = renamed.shown
 local SECOND = 120 -- Ticks.
 local FRIEND, MOST = 3, 5 -- Regard.
-local EARNED, GIVER = 5, "GASTHAMN" -- So many favours, and somebody there has a boat for you.
+local EARNED, GIVER = 5, "GJESTEHAVN" -- So many favours, and somebody there has a boat for you.
 local WINDS = { "north", "north-east", "east", "south-east", "south", "south-west", "west",
                 "north-west" }
 local SHORT = { "N", "N-E", "E", "S-E", "S", "S-W", "W", "N-W" }
@@ -25,10 +27,6 @@ end
 local function person(places, name)
   local _, i = find(places, name)
   return people.villages[name] or people.strangers[(i or 1) % #people.strangers + 1]
-end
-
-local function shown(name)
-  return name:sub(1, 1) .. name:sub(2):lower()
 end
 
 local function away(from, to)
@@ -53,7 +51,7 @@ local function neighbour(places, from, to)
   return best
 end
 
--- "Nordvag? Go north-east. Not far. Look for red houses with grass on top.": all that a stranger is
+-- "Nordvåg? Go north-east. Not far. Look for red houses with grass on top.": all that a stranger is
 -- told of the way. A FRIEND also hears what lies next to it.
 local function way(places, from, to, friend)
   local far = away(from, to)
@@ -146,7 +144,7 @@ local function forget(t, id)
   t.out[#t.out + 1] = { kind = "hud.remove", generation = t.c.generation, id = id }
 end
 
--- Tell the way to TO, and write it in the notebook as it was said: "NORTH-EAST OF SALTVIK".
+-- Tell the way to TO, and write it in the notebook as it was said: "NORTH-EAST OF SALTVIKA".
 -- Asking again somewhere else gives another bearing on the same place.
 local function direct(t, to, look)
   local s = t.s
@@ -560,6 +558,22 @@ return {
   -- saves.
   init = function(c)
     return { heard = {}, regard = {}, done = {}, count = 0 }, {}
+  end,
+  -- Version 1 had the Swedish names of the villages.
+  migrate = function(c, old)
+    local t = { c = c, s = renamed.state(old), out = {}, rows = {} }
+    local s, job = t.s, t.s.job
+    forget(t, "way") -- It was a bearing from somewhere: they will gladly say it again.
+    if s.seek then hud(t, "seek", "LOOK FOR " .. s.seek) end
+    if job then
+      local f = favour(job)
+      local aboard = job.back and f.found or f.aboard
+      if job.spoiled then aboard = f.hurt_label or aboard end
+      if aboard then hud(t, "aboard", aboard, f.counted and job.calls or 0) end
+      local note = job.back and "BACK TO " .. job.from or f.note
+      if note then hud(t, "note", note) end
+    end
+    return s, t.out
   end,
   update = function(c, s)
     local t = { c = c, s = s, out = {}, rows = {} }

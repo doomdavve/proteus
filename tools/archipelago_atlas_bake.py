@@ -239,7 +239,7 @@ class AtlasWorld(gen.World):
                 b['angle'] = math.atan2(s, c)
 
     def is_saltvik(self, plan):
-        return self.recipe is not None and self.recipe.saltvik and plan.name == 'SALTVIK'
+        return self.recipe is not None and self.recipe.saltvik and plan.name == 'SALTVIKA'
 
     def brief(self):
         """The settlement brief: the sites, the routes to keep free, and the layout of a recipe that has one."""

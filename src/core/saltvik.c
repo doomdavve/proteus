@@ -42,7 +42,7 @@ SaltvikRoutine saltvik_routine(uint64_t tick)
 static bool matches(const BoatSceneService *s)
 {
     return s->kind == BOAT_SERVICE_RESIDENT && !strcmp(s->vessel, "saltvik_skiff")
-        && !strcmp(s->route, "saltvik_fishing") && !strcmp(s->berth, "saltvik_landing")
+        && !strcmp(s->route, "saltvik_fishing") && !strcmp(s->berth, "saltvika_landing")
         && s->start_tick == SALTVIK_DEPART && s->repeat_ticks == SALTVIK_PERIOD
         && s->runs == SALTVIK_TRIPS;
 }
