@@ -1,8 +1,10 @@
 #include "audio/boat_radio_audio.h"
 #include "boat_version.h"
 #include "core/boat_clock.h"
+#include "core/boat_convoy.h"
 #include "core/boat_generated_world.h"
 #include "core/boat_helm.h"
+#include "core/boat_hour.h"
 #include "core/boat_math.h"
 #include "core/boat_reset_hold.h"
 #include "core/boat_steering.h"
@@ -322,12 +324,12 @@ typedef struct {
     BoatRadio log;
     BoatRadioAudio *audio;
     double now;
-    bool voice_started;
+    bool voice_started, begun;
 } WakeRadio;
 
 static BoatRadioView update_radio(WakeRadio *radio, const BoatMapDescription *map,
-    const BoatViewState *view, BoatStandings standings, bool work_mode, bool paused, bool shift,
-    WakeSound *sound, WakeMusic *music)
+    const BoatViewState *view, BoatCalls *calls, double later, bool work_mode, bool paused,
+    bool shift, WakeSound *sound, WakeMusic *music)
 {
     if (radio_mode == RADIO_OFF)
         return (BoatRadioView) { 0 };
@@ -339,15 +341,24 @@ static BoatRadioView update_radio(WakeRadio *radio, const BoatMapDescription *ma
     float dt = fminf(app_window.frame_time, .1f);
     radio->now += dt;
     double now = radio->now;
-    // The F10 clock keeps running under a fixed sky. Work has its own saved clock.
+    // The F10 clock keeps running under a fixed sky, but a package that holds the light holds
+    // Pip's watch too: it is LATER by so many hours. Work has its own saved clock.
     uint64_t tick = waterfront_service_tick(view->time);
-    float hour = work_mode && view->props ? (float)fmod(view->props->lighting_hours, 24.0)
-                                          : (float)boat_local_tick(tick) / BOAT_HOUR_TICKS;
+    float hour = work_mode && view->props
+        ? (float)fmod(view->props->lighting_hours, 24.0)
+        : boat_hour_later((double)boat_local_tick(tick) / BOAT_HOUR_TICKS, later);
     float speed = hypotf(view->boat.velocity.x, view->boat.velocity.y);
     BoatRadio *log = &radio->log;
     uint64_t serial = log->serial;
-    boat_radio_arrivals(log, map, view->boat.position, speed, hour, standings, now);
+    if (!radio->begun) // Opening a trip is not arriving.
+        boat_radio_begin(log, map, view->boat.position);
+    radio->begun = true;
+    boat_radio_arrivals(
+        log, map, view->boat.position, speed, hour, boat_calls_standings(calls), now);
     boat_radio_antics(log, view->boat.motion_state, now);
+    char words[BOAT_PLUGIN_RADIO_TEXT];
+    if (boat_calls_radio(calls, words))
+        boat_radio_say(log, words, now);
     if (host_input_key_pressed(&app_window.input, HOST_KEY_R)) {
         if (shift)
             boat_radio_replay(log, now);
@@ -726,6 +737,8 @@ typedef struct {
     BoatCalls *calls; // Going ashore in a generated world.
     BoatCallsSave *calls_save;
     WakeVillageBoat *village_boat;
+    BoatConvoy *convoy; // The boats of the calls' package.
+    BoatHourHold hour; // And its light.
     bool plugin_active, networked;
 #ifdef PROTEUS_BOAT_NET
     WakeRoom *net;
@@ -797,7 +810,8 @@ typedef struct {
     BoatChartSave chart; // What the player has seen of a generated world.
     WakeDiscovery discoveries;
     bool mirror_enabled, ambient_occlusion;
-    bool hud_hidden, notes_folded; // The player's wish: H and J.
+    bool hud_hidden, notes_folded; // The player's wish: H and J. A trip begins with a folded one.
+    bool notes_known; // The lines from the last trip are no news.
     unsigned notes_read; // boat_quay_notes_mark of the lines that the player last saw.
     int water_layer, review_label_frames;
     const char *review_label;
@@ -1175,7 +1189,7 @@ static bool frame_input(WakePlay *play, WakeControls *controls, WakeDisplay *dis
         && host_input_key_pressed(&app_window.input, HOST_KEY_N))
         display->minimap_mode = display->hud_hidden ? display->minimap_mode
                                                     : boat_minimap_next(display->minimap_mode);
-    if (frame->active && play->calls->revision && !options->harbour.enabled
+    if (frame->active && play->calls->revision && !options->harbour.inspect
         && host_input_key_pressed(&app_window.input, HOST_KEY_J))
         display->notes_folded = !display->hud_hidden && !display->notes_folded;
     if (frame->active && host_input_key_pressed(&app_window.input, HOST_KEY_H))
@@ -1635,9 +1649,9 @@ static void update_audio(
         course_racing, room_race, room_racing, room_deathmatch, music_paused, app_window.focused);
     BoatMusicSelectDecision music_decision = wake_music_update(
         &audio->music, &music_context, fmin((double)app_window.frame_time, 0.1));
-    scene->radio_view = update_radio(&audio->radio, options->location->map, view,
-        boat_calls_standings(play->calls), options->work_mode, !frame->active || music_paused,
-        frame->app_input.precision, &audio->sound, &audio->music);
+    scene->radio_view = update_radio(&audio->radio, options->location->map, view, play->calls,
+        scene->archipelago_cycle ? scene->archipelago_light.lighting_shift : 0, options->work_mode,
+        !frame->active || music_paused, frame->app_input.precision, &audio->sound, &audio->music);
     wake_sound_update(&audio->sound, audio_input,
         music_decision.allow_sfx && (frame->active || frame->console_simulating)
             && (!session->runs.playing || !session->runs.paused));
@@ -1651,10 +1665,32 @@ static void show_village_boat(const WakePlay *play, WakeScene *scene)
         scene->live.props = NULL; // From the frame before.
     if (!boat && !aboard)
         return;
-    boat_cargo_view_boat(&scene->aboard, &scene->live.boat, boat, aboard);
+    Boat laden = scene->live.boat;
+    laden.height -= boat_cast_sink(&scene->live.cast, scene->live.cast.sails);
+    boat_cargo_view_boat(&scene->aboard, &laden, boat, aboard);
     scene->archipelago_light.solids = &scene->aboard.mesh;
     scene->archipelago_light.hide_player = boat;
     scene->live.props = &scene->archipelago_light;
+}
+
+// What the package has put into the world, and its light.
+static void show_calls(WakePlay *play, WakeScene *scene)
+{
+    BoatViewState *live = &scene->live;
+    live->standings = boat_calls_standings(play->calls);
+    live->cast = boat_calls_cast(play->calls);
+    if (scene->archipelago_cycle)
+        scene->archipelago_light.lighting_shift = boat_hour_follow(&play->hour,
+            boat_calls_hour(play->calls), scene->archipelago_light.lighting_hours, live->time);
+    const BoatWorldResources *world = play->session->world.resources;
+    const BoatCargoWorkboat *lent = wake_village_boat_shown(play->village_boat);
+    const BoatGeneratedWorld *generated = boat_generated_world(play->options->location->map);
+    const BoatConvoyWater water = { &world->map, generated ? generated->life : NULL };
+    const BoatConvoyPlayer player = { live->boat.position, live->boat.heading,
+        lent ? lent->visual.length : 4.4f, lent ? lent->visual.beam : 1.7f };
+    boat_convoy_update(play->convoy, &live->cast, &water, player, live->time);
+    live->cast.afloat = play->convoy->shown;
+    show_village_boat(play, scene);
 }
 
 static void prepare_view(WakePlay *play, const WakeControls *controls, const WakeDisplay *display,
@@ -1692,9 +1728,7 @@ static void prepare_view(WakePlay *play, const WakeControls *controls, const Wak
         scene->archipelago_light = boat_archipelago_lighting(scene->live.time);
         scene->live.props = &scene->archipelago_light;
     }
-    scene->live.standings = boat_calls_standings(play->calls);
-    scene->live.cast = boat_calls_cast(play->calls);
-    show_village_boat(play, scene);
+    show_calls(play, scene);
 #ifdef PROTEUS_BOAT_NET
     if (net) {
         scene->live.skin = wake_room_skin(net->client.slot); // Every client agrees.
@@ -1934,8 +1968,8 @@ static const char *hud_notice(WakePlay *play, const WakeControls *controls, Wake
     if (!play->networked && !app_window.focused && !controls->menu.open)
         return "PAUSED";
     *urgent = false;
-    if (place) {
-        snprintf(text, size, "%s / %s", options->location->title, place);
+    if (place && radio_mode == RADIO_OFF) { // Otherwise Pip says it.
+        snprintf(text, size, "%s", place);
         return text;
     }
     return view->boat.motion_state == BOAT_AIRBORNE ? "AIRBORNE"
@@ -1994,6 +2028,9 @@ static bool render_hud(
         boat_quay_view_size(&hud_canvas, &talk, hw, &wide, &high);
         boat_hud_layout_want(&layout, talk.open ? BOAT_HUD_TALK : BOAT_HUD_SIGN, wide, high);
         book = quay_book(play->calls);
+        if (!display->notes_known)
+            display->notes_read = boat_quay_notes_mark(book.notes, book.count);
+        display->notes_known = true;
         boat_quay_notes_size(&hud_canvas, book.notes, book.count, &wide, &high);
         boat_hud_layout_want(&layout, BOAT_HUD_NOTES, wide, high);
         boat_hud_layout_fold(&layout, BOAT_HUD_NOTES, book.count ? BOAT_QUAY_TAB_WIDTH : 0,
@@ -2004,11 +2041,9 @@ static bool render_hud(
     if (scene->mirror_visible)
         boat_hud_layout_want(
             &layout, BOAT_HUD_MIRROR, BOAT_HUD_REARVIEW_WIDTH + 6, BOAT_HUD_REARVIEW_HEIGHT + 6);
-    const char *hint = controls->menu.open ? NULL
-        : frame->mouse_driving
-        ? (controls->mouse_captured ? "MOUSE / P: MENU" : "MOUSE / CLICK TO CAPTURE")
-        : touch_screen ? NULL
-                       : "P: MENU";
+    const char *hint = !controls->menu.open && frame->mouse_driving && !controls->mouse_captured
+        ? "MOUSE / CLICK TO CAPTURE"
+        : NULL;
     want_line(&layout, &hud_canvas, BOAT_HUD_MENU, hint);
     char time_label[64];
     const bool timed = !play->networked && !session->runs.playing
@@ -2850,9 +2885,7 @@ static bool prepare_scene(WakePlay *play, WakeScene *scene)
         scene->archipelago_light = boat_archipelago_lighting(scene->live.time);
         scene->live.props = &scene->archipelago_light;
     }
-    scene->live.standings = boat_calls_standings(play->calls);
-    scene->live.cast = boat_calls_cast(play->calls);
-    show_village_boat(play, scene);
+    show_calls(play, scene);
     if (scene->view == &scene->playback)
         scene->playback.skin = options->skin;
     if (options->verbose && options->screenshot && options->pack_world)
@@ -3224,6 +3257,7 @@ static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, Obje
     static BoatCalls calls;
     static BoatCallsSave calls_save;
     static WakeVillageBoat village_boat;
+    static BoatConvoy convoy;
 
     WakePlay play = { .session = session,
         .options = options,
@@ -3235,6 +3269,7 @@ static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, Obje
         .calls = &calls,
         .calls_save = &calls_save,
         .village_boat = &village_boat,
+        .convoy = &convoy,
         .console = &console,
         .command = &command };
 #ifdef PROTEUS_BOAT_NET
@@ -3267,9 +3302,11 @@ static int run_session(int argc, char **argv)
     memset(&profile, 0, sizeof(profile));
     memset(&audio, 0, sizeof(audio));
     WakeControls controls = { 0 };
-    WakeDisplay display = {
-        .width = 320, .height = 200, .ambient_occlusion = true, .minimap_mode = BOAT_MINIMAP_HIDDEN
-    };
+    WakeDisplay display = { .width = 320,
+        .height = 200,
+        .ambient_occlusion = true,
+        .notes_folded = true,
+        .minimap_mode = BOAT_MINIMAP_HIDDEN };
     BoatSession session;
     ObjectStudy object_world = { 0 };
     WakePlay play = bind_play(&options, &session, &object_world);

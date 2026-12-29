@@ -106,6 +106,12 @@ static void append_wake(BoatWater water, double time, WaterfrontTrafficFrame *fr
             (unsigned char)boat_lerp(104, 202, fade), 255 } };
 }
 
+void waterfront_traffic_trail(BoatWater water, double time, WaterfrontTrafficFrame *frame,
+    BoatVec3 a, BoatVec3 b, float width, float fade)
+{
+    append_wake(water, time, frame, a, b, width, fade, 1, 1);
+}
+
 static BoatVec3 service_wake_point(const WaterfrontServiceHull *hull, float age, int side)
 {
     BoatVec3 forward = { -sinf(hull->heading), 0, -cosf(hull->heading) };

@@ -380,6 +380,23 @@ uint64_t boat_plugin_objective_digest(const BoatPluginObjective *objective)
             return 0;
         for (unsigned i = 0; i < objective->thing_count; ++i)
             hash_bytes(&hash, objective->things[i], sizeof(objective->things[i]));
+        if (objective->boat_count > BOAT_PLUGIN_BOATS)
+            return 0;
+        for (unsigned i = 0; i < objective->boat_count; ++i) {
+            const BoatPluginBoat *b = &objective->boats[i];
+            hash_bytes(&hash, b->id, sizeof(b->id));
+            hash_integer(&hash,
+                (uint64_t)b->order.into << 24 | (uint64_t)b->order.errand << 16
+                    | (uint64_t)b->order.berth << 8 | b->order.now);
+        }
+        if (objective->hour.held) {
+            uint32_t bits;
+            hash_bytes(&hash, "hour", 4);
+            memcpy(&bits, &objective->hour.hour, sizeof(bits));
+            hash_integer(&hash, bits);
+        }
+        if (objective->radio[0])
+            hash_bytes(&hash, objective->radio, sizeof(objective->radio));
     }
     if (objective->timers_enabled) {
         hash_bytes(&hash, "timers", 6);

@@ -4,7 +4,8 @@
   "api": 1,
   "kind": "free",
   "entry": "main.lua",
-  "modules": ["people", "favours", "boats", "talk", "cast", "renamed"],
+  "modules": ["people", "changed", "favours", "boats", "talk", "tale", "chapters", "known", "letters",
+    "party", "feast", "cast", "guests", "chairs", "boxes", "renamed"],
   "location": "archipelago",
   "capabilities": ["free.define", "objective.places"],
   "state_version": 2

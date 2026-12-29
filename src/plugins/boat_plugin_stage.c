@@ -13,7 +13,7 @@
 
 // Common staging: request/reply wire framing, limits, deadlines and revision validity. Launch,
 // polling, byte transfer and termination live in the CMake-selected backend.
-#define BOAT_PLUGIN_STAGE_RESPONSE_MAX 229376u
+#define BOAT_PLUGIN_STAGE_RESPONSE_MAX 294912u
 #define BOAT_PLUGIN_STAGE_SECONDS 5.0 // Acceptance deadline after start.
 
 // Deliberately fieldwise: network-order unsigned integers and IEEE-754 binary64 values;
@@ -354,7 +354,7 @@ struct BoatPluginStageJob {
     bool finished, query;
 };
 
-_Static_assert(sizeof(BoatPluginStageJob) <= (80u << 10), "staging request exceeds 80 KiB");
+_Static_assert(sizeof(BoatPluginStageJob) <= (208u << 10), "staging request exceeds 208 KiB");
 
 size_t boat_plugin_stage_bytes(const BoatPluginStageJob *job) { return job ? sizeof(*job) : 0; }
 

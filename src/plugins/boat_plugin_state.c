@@ -387,7 +387,23 @@ static void boat_command(lua_State *L, Transition *t, int command, const char *p
     memcpy(t->next.boat, id, strlen(id));
 }
 
-// thing.show and thing.hide. The host knows which things there are, and passes over others.
+// radio.say: a line for the boat's own radio, once.
+static void radio_command(lua_State *L, Transition *t, int command, const char *path)
+{
+    if (!t->next.places_enabled)
+        invalid_field(L, t, path, "radio.say requires objective.places");
+    lua_pushnil(L);
+    while (lua_next(L, command)) {
+        lua_pop(L, 1);
+        const char *key = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : "";
+        if (strcmp(key, "kind") && strcmp(key, "generation") && strcmp(key, "text"))
+            invalid_field(L, t, path, "unknown command field");
+    }
+    bounded_text(L, t, command, "text", t->next.radio, sizeof(t->next.radio),
+        "radio.say text requires 1..64 printable ASCII characters");
+}
+
+// thing.show and thing.hide. The host knows which there are, and passes over others.
 static void thing_command(lua_State *L, Transition *t, int command, const char *path, bool show,
     char touched[BOAT_PLUGIN_TEXT])
 {
@@ -407,6 +423,107 @@ static void thing_command(lua_State *L, Transition *t, int command, const char *
         memmove(o->things[at], o->things[at + 1], (o->thing_count - at) * sizeof(o->things[0]));
         memset(o->things[o->thing_count], 0, sizeof(o->things[0]));
     }
+}
+
+static bool named(const char *key, const char *const *names)
+{
+    for (; *names; ++names)
+        if (!strcmp(key, *names))
+            return true;
+    return false;
+}
+
+// A command of a package with objective.places that has only the fields FIELDS.
+static void place_fields(lua_State *L, Transition *t, int command, const char *path,
+    const char *kind, const char *const *fields)
+{
+    char problem[64];
+    if (!t->next.places_enabled) {
+        snprintf(problem, sizeof(problem), "%s requires objective.places", kind);
+        invalid_field(L, t, path, problem);
+    }
+    lua_pushnil(L);
+    while (lua_next(L, command)) {
+        lua_pop(L, 1);
+        const char *key = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : "";
+        if (strcmp(key, "kind") && strcmp(key, "generation") && !named(key, fields))
+            invalid_field(L, t, path, "unknown command field");
+    }
+}
+
+// boat.show and boat.hide. The host knows which boats there are, and passes over others.
+static void afloat_command(lua_State *L, Transition *t, int command, const char *path, bool show,
+    char touched[BOAT_PLUGIN_TEXT])
+{
+    static const char *const shows[] = { "id", "how", "berth", "now", NULL };
+    static const char *const hides[] = { "id", NULL };
+    BoatPluginObjective *o = &t->next;
+    BoatPluginBoat next = { .order = { .errand = BOAT_CAST_LIES } };
+    place_fields(L, t, command, path, show ? "boat.show" : "boat.hide", show ? shows : hides);
+    command_text(L, t, command, "id", next.id);
+    memcpy(touched, next.id, sizeof(next.id));
+    lua_getfield(L, command, "how");
+    if (!lua_isnil(L, -1)) {
+        const char *how = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : "";
+        unsigned e = BOAT_CAST_LIES;
+        while (e < BOAT_CAST_ERRANDS && strcmp(how, boat_cast_errand_name((BoatCastErrand)e)))
+            ++e;
+        if (e == BOAT_CAST_ERRANDS)
+            invalid_field(L, t, path, "boat.show how must be lies, follows or sails");
+        next.order.errand = (unsigned char)e;
+    }
+    lua_getfield(L, command, "berth");
+    if (!lua_isnil(L, -1)) {
+        const lua_Integer berth = lua_isinteger(L, -1) ? lua_tointeger(L, -1) : 0;
+        if (berth < 1 || berth > BOAT_CAST_BERTHS || next.order.errand == BOAT_CAST_SAILS)
+            invalid_field(L, t, path, "boat.show berth is 1 to 4, for one that lies or follows");
+        next.order.into = next.order.errand == BOAT_CAST_FOLLOWS;
+        next.order.berth = (unsigned char)(berth - 1);
+    }
+    lua_getfield(L, command, "now");
+    if (!lua_isnil(L, -1) && !lua_isboolean(L, -1))
+        invalid_field(L, t, path, "boat.show now must be true or false");
+    next.order.now = lua_toboolean(L, -1);
+    lua_pop(L, 3);
+    unsigned at = 0;
+    while (at < o->boat_count && strcmp(o->boats[at].id, next.id))
+        ++at;
+    if (show) {
+        if (at == BOAT_PLUGIN_BOATS)
+            invalid_field(L, t, path, "boat capacity exceeded");
+        o->boats[at] = next;
+        o->boat_count += at == o->boat_count;
+    } else if (at < o->boat_count) {
+        --o->boat_count;
+        memmove(&o->boats[at], &o->boats[at + 1], (o->boat_count - at) * sizeof(o->boats[0]));
+        o->boats[o->boat_count] = (BoatPluginBoat) { 0 };
+    }
+}
+
+// hour.hold and hour.release.
+static void hour_command(lua_State *L, Transition *t, int command, const char *path, bool hold)
+{
+    static const char *const holds[] = { "hour", "over", NULL };
+    static const char *const releases[] = { "over", NULL };
+    place_fields(L, t, command, path, hold ? "hour.hold" : "hour.release", hold ? holds : releases);
+    BoatHourWish next = { .held = hold, .over = 6 };
+    if (hold) {
+        const int type = lua_getfield(L, command, "hour");
+        const double hour = lua_tonumber(L, -1);
+        if (type != LUA_TNUMBER || !(hour >= 0 && hour < 24))
+            invalid_field(L, t, path, "hour.hold hour must be a number from 0, below 24");
+        next.hour = (float)hour;
+        lua_pop(L, 1);
+    }
+    const int type = lua_getfield(L, command, "over");
+    const double over = lua_tonumber(L, -1);
+    if (type != LUA_TNIL) {
+        if (type != LUA_TNUMBER || !(over >= 0 && over <= BOAT_PLUGIN_HOUR_OVER))
+            invalid_field(L, t, path, "over must be 0 to 60 seconds");
+        next.over = (float)over;
+    }
+    lua_pop(L, 1);
+    t->next.hour = next;
 }
 
 static void command_music_id(
@@ -447,6 +564,7 @@ static void commands(lua_State *L, Transition *t, int list)
         invalid_field(L, t, "commands", "command list has gaps");
     t->next.command_count = (unsigned)count;
     memset(t->next.commands, 0, sizeof(t->next.commands));
+    memset(t->next.radio, 0, sizeof(t->next.radio));
     char touched[BOAT_PLUGIN_COMMANDS][BOAT_PLUGIN_TEXT];
     // Separate ID namespaces: HUD rows, timers, each work/cargo command kind, and music.request.
     int space[BOAT_PLUGIN_COMMANDS];
@@ -477,8 +595,14 @@ static void commands(lua_State *L, Transition *t, int list)
         bool place = !strcmp(kind, "place.set"), take = !strcmp(kind, "boat.take");
         bool showing = !strcmp(kind, "thing.show");
         bool thing = showing || !strcmp(kind, "thing.hide");
+        bool radio = !strcmp(kind, "radio.say");
+        bool sending = !strcmp(kind, "boat.show");
+        bool afloat = sending || !strcmp(kind, "boat.hide");
+        bool holding = !strcmp(kind, "hour.hold");
+        bool hour = holding || !strcmp(kind, "hour.release");
+        bool world = place || take || thing || radio || afloat || hour;
         if (kind_len != strlen(kind)
-            || (!timer && !remove && !work && !music && !quay && !place && !take && !thing
+            || (!timer && !remove && !work && !music && !quay && !world
                 && strcmp(kind, "hud.set"))) {
             snprintf(field_path, sizeof(field_path), "%s.kind", cmd_path);
             invalid_field(L, t, field_path, "unsupported command kind");
@@ -505,14 +629,29 @@ static void commands(lua_State *L, Transition *t, int list)
         snprintf(intent->kind, sizeof(intent->kind), "%s", kind);
         intent->generation = t->next.generation;
         lua_pop(L, 1);
-        if (quay || place || take || thing) {
+        if (quay || world) {
             touched[i][0] = 0;
-            space[i] = thing ? 10 : take ? 9 : place ? 8 : 7;
+            space[i] = hour ? 13 : afloat ? 12 : radio ? 11 : thing ? 10 : take ? 9 : place ? 8 : 7;
             if (take) {
                 for (unsigned j = 0; j < i; ++j)
                     if (space[j] == 9)
                         invalid_field(L, t, cmd_path, "one boat.take per batch");
                 boat_command(L, t, command, cmd_path);
+            } else if (radio) {
+                for (unsigned j = 0; j < i; ++j)
+                    if (space[j] == 11)
+                        invalid_field(L, t, cmd_path, "one radio.say per batch");
+                radio_command(L, t, command, cmd_path);
+            } else if (hour) {
+                for (unsigned j = 0; j < i; ++j)
+                    if (space[j] == 13)
+                        invalid_field(L, t, cmd_path, "one hour command per batch");
+                hour_command(L, t, command, cmd_path, holding);
+            } else if (afloat) {
+                afloat_command(L, t, command, cmd_path, sending, touched[i]);
+                for (unsigned j = 0; j < i; ++j)
+                    if (space[j] == 12 && !strcmp(touched[j], touched[i]))
+                        invalid_field(L, t, cmd_path, "conflicting commands for one resource id");
             } else if (thing) {
                 thing_command(L, t, command, cmd_path, showing, touched[i]);
                 for (unsigned j = 0; j < i; ++j)
@@ -825,6 +964,9 @@ static BoatPluginStatus step(BoatPluginObjective *objective, const char *source,
         memset(t.next.boat, 0, sizeof(t.next.boat));
         t.next.thing_count = 0;
         memset(t.next.things, 0, sizeof(t.next.things));
+        t.next.boat_count = 0;
+        memset(t.next.boats, 0, sizeof(t.next.boats));
+        t.next.hour = (BoatHourWish) { 0 };
         memset(t.next.standings, 0, sizeof(t.next.standings));
     }
     BoatPluginStatus status = boat_plugin_lua_transition(source, size, limits,

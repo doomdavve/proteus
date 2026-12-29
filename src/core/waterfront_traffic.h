@@ -11,7 +11,9 @@
 #define WATERFRONT_TRAFFIC_TRIAL WATERFRONT_TRAFFIC_ALL // Contact index of the race trial ferry.
 #define WATERFRONT_TRAFFIC_WAKE_SEGMENTS 8
 #define WATERFRONT_TRAFFIC_WAKES (WATERFRONT_TRAFFIC_VESSELS * WATERFRONT_TRAFFIC_WAKE_SEGMENTS * 2)
-#define WATERFRONT_TRAFFIC_WAKE_CAPACITY (WATERFRONT_TRAFFIC_ALL * 16 * 2 + 32)
+#define WATERFRONT_CAST_WAKES (16 * 8 * 2) // Behind the boats of a package's cast.
+#define WATERFRONT_TRAFFIC_WAKE_CAPACITY                                                           \
+    (WATERFRONT_TRAFFIC_ALL * 16 * 2 + 32 + WATERFRONT_CAST_WAKES)
 #define WATERFRONT_SERVICE_WAKE_VESSELS 6
 #define WATERFRONT_TRAFFIC_LIGHTS 3
 #define WATERFRONT_TRAFFIC_RECIPE_SLOTS 8 // Registered craft recipes; slots follow the defaults.
@@ -82,6 +84,9 @@ void waterfront_traffic_evaluate_routes(const struct WaterfrontRouteDefinition *
 // these persist for up to 5.6 seconds after emission and never add physical waves.
 void waterfront_traffic_evaluate_scene(const struct BoatSceneDefinition *scene, BoatWater water,
     double time, WaterfrontTrafficFrame *frame);
+// One piece of a trail from A to B, in renderer coordinates, on the water. FADE is 1 when new.
+void waterfront_traffic_trail(BoatWater water, double time, WaterfrontTrafficFrame *frame,
+    BoatVec3 a, BoatVec3 b, float width, float fade);
 int waterfront_traffic_actor_count(const struct WaterfrontRouteDefinition *routes);
 // Opt-in race fixture: an independent four-emitter pool seeded from 16 seconds of actual
 // scenery motion. Advance once per fixed tick before boat physics; ordinary traffic is unchanged.

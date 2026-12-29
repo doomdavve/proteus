@@ -7,9 +7,9 @@
 // customized boats own independent heap storage. Zero-initialize, never copy except through
 // prepare/commit/discard below, and destroy with the owning CPU/GPU view.
 typedef struct {
-    BoatModel *boats[BOAT_SCENE_BERTHS];
-    BoatModelSpec specs[BOAT_SCENE_BERTHS];
-    unsigned char recipes[BOAT_SCENE_BERTHS];
+    BoatModel *boats[WATERFRONT_HARBOR_HULLS];
+    BoatModelSpec specs[WATERFRONT_HARBOR_HULLS];
+    unsigned char recipes[WATERFRONT_HARBOR_HULLS];
     unsigned count, builds;
     bool mirror_lettering; // Fixed per owner before first prepare; CPU camera compensation.
 } WaterfrontHarborModels;

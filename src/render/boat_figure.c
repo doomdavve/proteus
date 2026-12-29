@@ -8,6 +8,7 @@ typedef struct {
     BoatVec3 offset, size;
     BoatColor color;
     float swing;
+    bool glows;
 } Part;
 
 typedef struct {
@@ -47,7 +48,7 @@ void boat_figure_part(WaterfrontSceneFrame *frame, BoatVec3 origin, float headin
 static void add(Parts *parts, BoatVec3 offset, BoatVec3 size, BoatColor color, float swing)
 {
     if (parts->count < sizeof(parts->list) / sizeof(parts->list[0]))
-        parts->list[parts->count++] = (Part) { offset, size, color, swing };
+        parts->list[parts->count++] = (Part) { offset, size, color, swing, false };
 }
 
 static void wear(Parts *parts, const BoatCast *cast, BoatCastBoxes boxes, BoatVec3 from)
@@ -57,6 +58,7 @@ static void wear(Parts *parts, const BoatCast *cast, BoatCastBoxes boxes, BoatVe
         BoatVec3 at = boat_vec3_add(from, b->base);
         at.y += b->size.y / 2;
         add(parts, at, b->size, b->color, b->lean);
+        parts->list[parts->count - 1].glows = b->glows;
     }
 }
 
@@ -112,6 +114,8 @@ BoatVec3 boat_figure_draw(WaterfrontSceneFrame *frame, const BoatFigure *figure,
         const Part *p = &parts.list[i];
         boat_figure_part(frame, position, heading, boat_vec3_scale(p->offset, figure->size),
             boat_vec3_scale(p->size, figure->size), p->color, p->swing);
+        if (p->glows)
+            frame->scenery[frame->scenery_count - 1].glows = true;
     }
     return boat_vec3_add(position,
         boat_vec3_transform(

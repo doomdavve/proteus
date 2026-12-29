@@ -8,24 +8,41 @@ version leaves it out.
 
 - `modules/people.lua` has one person for each of Halvfem's villages: who they are, how they greet a stranger and a
   friend, and their news. `strangers` speak in every place without a line there; the same place always gets the same one.
-  `looks` finish "Look for ...", and `pip`, `known` and `friendly` are the radio's words, up to 64 characters.
+  News may be told by somebody else there: `{ "HIS WIFE", "..." }`. `later` has what takes the place of all that once
+  what a story carries has been fetched. `looks` finish "Look for ...", and `pip`, `known` and `friendly` are the radio's words, up to 64 characters.
 - `modules/favours.lua` has what they ask. `stories` are told once, where their villages exist; `small` ones never end.
-  A story's `after` is what each village says of it the next time you call, and `pip` the radio's remark on arrival.
+  `never` names a village that one of the small ones has nothing to do with. A story's `after` is what each village says of it the next time you call, and `pip` the radio's remark on arrival.
+  `since` gives other words, in a small favour too, once some other story has been told. `never_after` names a story that makes the question pointless.
   `big` stories and `bulky` favours are asked of somebody who comes in the bigger boat.
   What is asked must say what to do and when it is done. One that makes rounds says so again in `how` when it is accepted,
   because any village will do.
-- `modules/boats.lua` has the bigger boat: her size, colours, name and handling.
+- `modules/boats.lua` has the bigger boat: her size, colours, name and handling; and the twelve boats of the villages, each with a berth at
+  home, one at the party and one at the wrong home afterwards. `routes` has where ten of them sail after the party, how fast, and at what `hour` if it matters.
 - `modules/talk.lua` has what can be asked about once somebody has mentioned it, and everybody's answers. They keep to
   [the story](../../docs/LOFOTEN_STORY.md): nobody gives away too much, and Halvard never says anything untrue.
 - `modules/cast.lua` has the people of Halvfem who have a look of their own, the things on their quays, all made of boxes, and the flags.
+  `when` says which of the hidden things and people are out; they come and go with the state of the story. A person's `name` must be
+  one that speaks in `people.lua`. The cod in Nordvåg is part of the world: `hooks` has `clears`, which hides it while it is away.
+- `modules/chairs.lua` has the good chairs and what else chapter 7 leaves on the quays, with their `when`, and `modules/boxes.lua` the colours, wharves
+  and shapes that both are put together from. Somebody who sits down or falls asleep is a second, hidden person with the same `name`.
+- `modules/tale.lua` has the rules of the long story, link by link, and `modules/chapters.lua` its words. It goes on beside
+  the favours, only where all its villages have people, and has a row of the menu and a line of the notebook of its own. Each
+  link that is closed is in `done`, as a story is, so that `later`, `after` and `when` can go by it.
+- `modules/known.lua` takes over from `tale.lua` when the postman has been found: which link opens which, in two strands that do not wait
+  for each other. `modules/letters.lua` has its words: a panel for each row, notes, hints and greetings. `modules/changed.lua` has the news that go with it,
+  as more `later`. All seven letters read and everything told is `done.ready`.
+- `modules/party.lua` has the rules of the second party, from `done.ready` to `done.party`: which villages are fetched, how far the evening has come,
+  and what waits meanwhile. `modules/feast.lua` has its words and hours, and `modules/guests.lua` who and what is on the quays, aboard and at the table,
+  with their `when`, and `sails`, what each boat does.
+- After the party, `party` entries in `changed.lua` have the news, and `since = { story = "party", ... }` or `never_after` in `favours.lua` what is asked instead. A small favour with
+  `after` waits for a story, and `from` and `to` say where it can go. `party.lua` also has next year's letters: when the harbour master asks, and the round.
 - `modules/renamed.lua` gives saves from before the Norwegian names of the villages the new ones.
-  `when` says which of the hidden things have come out. A person's `name` must be the one in `people.lua`.
 - `main.lua` has the rules: what a favour needs, what late and broken mean, regard, directions, and who gets the boat (`EARNED`, `GIVER`).
 - A place without residents has a note on its door.
 
 To add a story, copy one that carries, asks or makes rounds, and give it an `id` of its own. A saved game remembers
 stories by `id`, so renaming one lets it be told again. Rebuild to see it: the game holds a copy of the package.
 
-Text is printable ASCII, up to 160 characters; a row's label has up to 23. A longer one stops the package, and
+Text is printable ASCII and letters such as Å, Æ and Ø, up to 160 characters; a row's label has up to 23. A longer one stops the package, and
 `validate_boat_calls` goes through the news and every story to catch that. The contract is in
 [the plugin API](../../docs/PLUGIN_API.md#places-and-the-quay-menu).

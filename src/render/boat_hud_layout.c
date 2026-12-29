@@ -17,11 +17,11 @@ static const struct {
 } homes[BOAT_HUD_WINDOWS] = {
     [BOAT_HUD_TALK] = { MIDDLE, false, 8, BIT(BOAT_HUD_CASE) | BIT(BOAT_HUD_CAPTIONS), true },
     [BOAT_HUD_MIRROR] = { MIDDLE, false, 1, 0, true },
-    [BOAT_HUD_NOTICE] = { LEFT, false, 17, 0, true },
+    [BOAT_HUD_NOTICE] = { LEFT, false, 4, 0, true },
     [BOAT_HUD_MAP] = { RIGHT, false, 4, BIT(BOAT_HUD_CAPTIONS) | BIT(BOAT_HUD_NOTICE), true },
     [BOAT_HUD_SIGN] = { LEFT, true, 3, BIT(BOAT_HUD_NOTICE), false },
     [BOAT_HUD_MENU] = { LEFT, false, 4, 0, false },
-    [BOAT_HUD_NOTES] = { LEFT, false, 32, 0, false },
+    [BOAT_HUD_NOTES] = { LEFT, false, 19, 0, false },
     [BOAT_HUD_TIME] = { LEFT, true, 4, BIT(BOAT_HUD_NOTICE), false },
     [BOAT_HUD_REVIEW] = { LEFT, true, 4, BIT(BOAT_HUD_NOTICE), false },
 };

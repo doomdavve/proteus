@@ -819,6 +819,15 @@ static void draw_skinned_boat(Renderer3D *renderer, const WaterfrontPlayerState 
     renderer3d_draw_mesh(renderer, &flag_mesh, (Transform3D) { .scale = { 1, 1, 1 } });
 }
 
+// The mirror looks over what the player's own boat carries: a piano must not hide who follows.
+static BoatCastView cast_in(const BoatViewState *view, bool mirror)
+{
+    BoatCastView cast = view->cast;
+    if (mirror)
+        cast.sails = NULL;
+    return cast;
+}
+
 void boat_scene_frame(const BoatViewState *view, const BoatPresentation *presentation,
     const BoatWorld *world, BoatCamera camera, WaterfrontSceneFrame *frame)
 {
@@ -855,8 +864,8 @@ void boat_scene_frame(const BoatViewState *view, const BoatPresentation *present
         boat_archipelago_evaluate(boat_generated_world(world->definition->map), world->water, time,
             p->hull.position, (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, view->saltvik,
             view->standings, &view->cast, frame);
-    boat_cast_evaluate(&view->cast, time, p->hull.position,
-        (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, frame);
+    const BoatCastView cast = cast_in(view, camera.rear_view);
+    boat_cast_evaluate(&cast, world->water, time, boat, frame);
     p->particle_count
         = pose_particles(presentation, world, time, p->particles, WATERFRONT_PLAYER_PARTICLES);
 }
@@ -937,11 +946,12 @@ bool boat_view_lighting_clock(const BoatViewState *view, float *hour, double *gl
         return false;
     double hours = view->props->lighting_hours;
     double period = view->props->lighting_cycle_seconds;
-    if (!isfinite(hours) || !isfinite(period) || !(period > 0))
+    double shift = view->props->lighting_shift;
+    if (!isfinite(hours) || !isfinite(shift) || !isfinite(period) || !(period > 0))
         return false;
     // Wrap in double before the float cast so a value just below 24 rounds through the same
     // midnight normalization as every explicit hour.
-    double wrapped = fmod(hours, 24.0);
+    double wrapped = fmod(hours + shift, 24.0);
     if (wrapped < 0)
         wrapped += 24.0;
     float normalized;
@@ -1060,7 +1070,8 @@ static bool draw_cpu_river_kit(Renderer3D *renderer, BoatCpuView *cpu, const Boa
 }
 
 static bool draw_cpu_archipelago(Renderer3D *renderer, BoatCpuView *cpu, const BoatViewState *view,
-    const BoatWorld *world, const BoatGeneratedWorld *generated, const WaterfrontLighting *lighting)
+    const BoatWorld *world, const BoatGeneratedWorld *generated, bool mirror,
+    const WaterfrontLighting *lighting)
 {
     const Boat *boat = &view->boat;
     double time = view->time;
@@ -1070,13 +1081,13 @@ static bool draw_cpu_archipelago(Renderer3D *renderer, BoatCpuView *cpu, const B
         (BoatVec3) { -boat->position.x, boat->height, boat->position.y },
         (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, view->saltvik, view->standings,
         &view->cast, &life);
-    boat_cast_evaluate(&view->cast, time,
-        (BoatVec3) { -boat->position.x, boat->height, boat->position.y },
-        (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, &life);
+    const BoatCastView cast = cast_in(view, mirror);
+    boat_cast_evaluate(&cast, world->water, time, boat, &life);
     life.camera = renderer->camera;
     life.lighting = *lighting;
     boat_archipelago_lanterns_evaluate(generated, time, &life);
     boat_archipelago_windows_evaluate(generated, &life);
+    boat_cast_glow(&life);
     renderer->emissive_tint = lighting->unlit;
     waterfront_draw_traffic(renderer, &life.traffic);
     if (!waterfront_draw_harbor(renderer, &cpu->harbor, &life.harbor))
@@ -1205,7 +1216,14 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, BoatColor *pixels, 
         pixels[i] = (BoatColor) { 21, 36, 48, 255 };
     View3D camera = boat_view_camera(boat, presentation, world, camera_settings);
     WaterfrontLighting lighting = cpu_lighting(cpu, view);
-    if (!draw_cpu_background(renderer, cpu, pixels, width, height, camera, world, time, &lighting))
+    WaterfrontClearing clearings[WATERFRONT_CLEARINGS];
+    cpu->scenery.clearing_count = boat_cast_clearings(&view->cast, clearings);
+    cpu->scenery.clearings = clearings;
+    const bool drawn
+        = draw_cpu_background(renderer, cpu, pixels, width, height, camera, world, time, &lighting);
+    cpu->scenery.clearings = NULL;
+    cpu->scenery.clearing_count = 0;
+    if (!drawn)
         return false;
     if (boat_world_displaced(world) && !draw_cpu_waves(renderer, cpu, world, time, lighting.water))
         return false;
@@ -1213,7 +1231,9 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, BoatColor *pixels, 
         && !draw_cpu_river_kit(renderer, cpu, view, world, &lighting))
         return false;
     const BoatGeneratedWorld *generated = boat_generated_world(world->definition->map);
-    if (generated && !draw_cpu_archipelago(renderer, cpu, view, world, generated, &lighting))
+    if (generated
+        && !draw_cpu_archipelago(
+            renderer, cpu, view, world, generated, camera_settings.rear_view, &lighting))
         return false;
     if (view->props)
         draw_cpu_work_props(renderer, view->props, &lighting);

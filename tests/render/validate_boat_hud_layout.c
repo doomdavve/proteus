@@ -91,10 +91,10 @@ int main(void)
     // The chart and the notebook lie side by side, each at home; neither moves for the other.
     BoatHudLayout both = solve(320, 200, map | notes, false, false);
     CHECK(!both.windows[BOAT_HUD_NOTES].folded);
-    CHECK(at(&both, BOAT_HUD_NOTES).x == 4 && at(&both, BOAT_HUD_NOTES).y == 32);
+    CHECK(at(&both, BOAT_HUD_NOTES).x == 4 && at(&both, BOAT_HUD_NOTES).y == 19);
     CHECK(at(&both, BOAT_HUD_MAP).x == 320 - 132 - 4 && at(&both, BOAT_HUD_MAP).y == 4);
     BoatHudLayout alone = solve(320, 200, notes, false, false);
-    CHECK(at(&alone, BOAT_HUD_NOTES).x == 4 && at(&alone, BOAT_HUD_NOTES).y == 32);
+    CHECK(at(&alone, BOAT_HUD_NOTES).x == 4 && at(&alone, BOAT_HUD_NOTES).y == 19);
     // Nothing moves for a notice.
     both = solve(320, 200, map | notes | notice, true, false);
     CHECK(at(&both, BOAT_HUD_MAP).y == 4);
@@ -109,7 +109,7 @@ int main(void)
         boat_hud_layout_fold(&layout, BOAT_HUD_NOTES, 34, 15, asked);
         boat_hud_layout_solve(&layout);
         CHECK(layout.windows[BOAT_HUD_NOTES].folded && at(&layout, BOAT_HUD_NOTES).width == 34);
-        CHECK(at(&layout, BOAT_HUD_NOTES).y == 32);
+        CHECK(at(&layout, BOAT_HUD_NOTES).y == 19);
     }
 
     // What is drawn elsewhere is passed, in the direction of the window's side.

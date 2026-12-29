@@ -18,7 +18,7 @@ typedef enum {
     BOAT_HUD_NOTICE, // One line that matters now. It lies on top, so nothing moves for it.
     BOAT_HUD_MAP, // Small or large, on the right.
     BOAT_HUD_SIGN, // Somebody to visit.
-    BOAT_HUD_MENU,
+    BOAT_HUD_MENU, // How to take the mouse.
     BOAT_HUD_NOTES, // The notebook, on the left.
     BOAT_HUD_TIME,
     BOAT_HUD_REVIEW,
