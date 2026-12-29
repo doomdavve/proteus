@@ -1,3 +1,4 @@
+#include "core/boat_text.h"
 #include "plugins/boat_plugin_objective.h"
 
 #include <stdarg.h>
@@ -16,9 +17,8 @@ bool boat_plugin_objective_timers_valid(const BoatPluginObjective *o)
         const char *end = memchr(timer->id, 0, sizeof(timer->id));
         if (!end || end == timer->id || timer->tick <= 0)
             return false;
-        for (const char *p = timer->id; p < end; ++p)
-            if ((unsigned char)*p < 32 || (unsigned char)*p > 126)
-                return false;
+        if (!boat_text_printable(timer->id, (size_t)(end - timer->id), o->places_enabled))
+            return false;
         if (i
             && (o->timers[i - 1].tick > timer->tick
                 || (o->timers[i - 1].tick == timer->tick
@@ -220,19 +220,16 @@ static bool objective_read_uint(
 }
 
 static bool objective_read_text(
-    const unsigned char *bytes, size_t size, size_t *at, char *out, size_t capacity)
+    const unsigned char *bytes, size_t size, size_t *at, char *out, size_t capacity, bool letters)
 {
     uint64_t length = 0;
     if (!objective_read_uint(bytes, size, at, 1, &length) || length < 1 || length >= capacity
         || length > size - *at)
         return false;
-    for (size_t i = 0; i < (size_t)length; ++i) {
-        unsigned char c = bytes[*at + i];
-        if (c < 32 || c > 126)
-            return false;
-    }
     memcpy(out, bytes + *at, (size_t)length);
     out[(size_t)length] = 0;
+    if (!boat_text_printable(out, (size_t)length, letters))
+        return false;
     *at += (size_t)length;
     return true;
 }
@@ -283,8 +280,10 @@ bool boat_plugin_objective_decode(
         return false;
     next.hud_count = (unsigned)hud_count;
     for (unsigned i = 0; i < next.hud_count; ++i) {
-        if (!objective_read_text(bytes, size, &at, next.hud[i].id, sizeof(next.hud[i].id))
-            || !objective_read_text(bytes, size, &at, next.hud[i].label, sizeof(next.hud[i].label)))
+        if (!objective_read_text(
+                bytes, size, &at, next.hud[i].id, sizeof(next.hud[i].id), next.places_enabled)
+            || !objective_read_text(bytes, size, &at, next.hud[i].label, sizeof(next.hud[i].label),
+                next.places_enabled))
             return false;
         uint64_t value = 0;
         if (!objective_read_uint(bytes, size, &at, 8, &value))
@@ -296,7 +295,8 @@ bool boat_plugin_objective_decode(
         return false;
     next.timer_count = (unsigned)timer_count;
     for (unsigned i = 0; i < next.timer_count; ++i) {
-        if (!objective_read_text(bytes, size, &at, next.timers[i].id, sizeof(next.timers[i].id)))
+        if (!objective_read_text(bytes, size, &at, next.timers[i].id, sizeof(next.timers[i].id),
+                next.places_enabled))
             return false;
         uint64_t due = 0;
         if (!objective_read_uint(bytes, size, &at, 8, &due))

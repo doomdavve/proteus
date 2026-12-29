@@ -87,7 +87,8 @@ int main(void)
         .rows = { "MMMMMMMMMMMMMMMMMMMMMMM", "B", "C", "D", "E", "F" },
         .row_count = 6,
         .selected = 5 };
-    const BoatQuayNote notes[] = { { "LUNCH FOR GRYTHOLM", 0, true }, { "GUEST BOOK", 3, false } };
+    const BoatQuayNote notes[]
+        = { { "LUNCH FOR GRYTHOLMEN", 0, true }, { "GUEST BOOK", 3, false } };
     Seen book = { .width = 320, .height = 200, .left = 320, .top = 200 };
     BoatUiCanvas page = { .ops = &ops, .ctx = &book, .fonts = &fonts, .width = 320, .height = 200 };
     boat_quay_notes_draw(&page, 4, 30, notes, 0);
@@ -125,11 +126,11 @@ int main(void)
         view.figure = NULL;
         // A usual talk leaves the instruments free.
         BoatQuayView usual = view;
-        usual.place = "HAMNHOLM";
+        usual.place = "HAVNHOLMEN";
         usual.row_count = 3;
         usual.selected = 0;
         usual.text = "Someone has moss on their roof and pride in their heart. I name no names. "
-                     "It is Nordvag.";
+                     "It is Nordvåg.";
         ok = ok && draw(&fonts, sizes[i][0], sizes[i][1], &usual).bottom <= sizes[i][1] - 46;
     }
     boat_image_free(&atlas);

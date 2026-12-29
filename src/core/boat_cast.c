@@ -1,5 +1,7 @@
 #include "core/boat_cast.h"
 
+#include "core/boat_text.h"
+
 #include <math.h>
 #include <string.h>
 
@@ -14,12 +16,7 @@ static bool within(float v, float low, float high) { return v >= low && v <= hig
 
 static bool text(const char *s)
 {
-    if (!memchr(s, 0, BOAT_CAST_TEXT) || !s[0])
-        return false;
-    for (; *s; ++s)
-        if (*s < 0x20 || *s > 0x7e)
-            return false;
-    return true;
+    return memchr(s, 0, BOAT_CAST_TEXT) && s[0] && boat_text_printable(s, strlen(s), true);
 }
 
 static bool spot(const BoatCastSpot *s)
@@ -43,8 +40,8 @@ static bool fail(const char **why, const char *text)
 bool boat_cast_validate(const BoatCast *cast, const char **why)
 {
     if (cast->person_count > BOAT_CAST_PEOPLE || cast->thing_count > BOAT_CAST_THINGS
-        || cast->box_count > BOAT_CAST_BOXES)
-        return fail(why, "has too many people, things or boxes");
+        || cast->flag_count > BOAT_CAST_FLAGS || cast->box_count > BOAT_CAST_BOXES)
+        return fail(why, "has too many people, things, flags or boxes");
     for (unsigned i = 0; i < cast->box_count; ++i) {
         const BoatCastBox *b = &cast->boxes[i];
         if (!within(b->base.x, -20, 20) || !within(b->base.y, -20, 20)
@@ -76,6 +73,16 @@ bool boat_cast_validate(const BoatCast *cast, const char **why)
         for (unsigned k = 0; k < i; ++k)
             if (!strcmp(t->id, cast->things[k].id))
                 return fail(why, "things have ids of their own");
+    }
+    for (unsigned i = 0; i < cast->flag_count; ++i) {
+        const BoatCastFlag *f = &cast->flags[i];
+        if (!text(f->place) || !spot(&f->spot))
+            return fail(why, "flags need a place of 1 to 23 characters, inside the world");
+        const bool pole = f->tall != 0, dyes = f->reach != 0;
+        if (pole == dyes || (pole && !(within(f->tall, 1, 20) && within(f->size, .5f, 6)))
+            || (dyes && !within(f->reach, 1, 500)))
+            return fail(why,
+                "a flag has a pole, tall 1 to 20 m with size .5 to 6 m, or a reach of 1 to 500 m");
     }
     return true;
 }
@@ -145,6 +152,15 @@ uint64_t boat_cast_digest(const BoatCast *cast)
         add_spot(&hash, &t->spot);
         add(&hash, t->hidden);
         add_boxes(&hash, t->boxes);
+    }
+    add(&hash, cast->flag_count);
+    for (unsigned i = 0; i < cast->flag_count; ++i) {
+        const BoatCastFlag *f = &cast->flags[i];
+        add_text(&hash, f->place);
+        add_spot(&hash, &f->spot);
+        add_floats(&hash, (const float[]) { f->tall, f->size, f->reach }, 3);
+        for (int k = 0; k < BOAT_CAST_FLAG_COLORS; ++k)
+            add_color(&hash, f->colors[k]);
     }
     add(&hash, cast->box_count);
     for (unsigned i = 0; i < cast->box_count; ++i) {

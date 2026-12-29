@@ -88,6 +88,11 @@ bool boat_calls_start(BoatCalls *calls, const BoatPluginRevision *revision,
         if (calls->homes[i] >= 0)
             calls->cast.people |= 1u << i;
     }
+    for (unsigned i = 0; i < cast->flag_count; ++i) {
+        const BoatCastFlag *f = &cast->flags[i];
+        if (home_at(calls, f->place, f->spot.x, f->spot.z) >= 0)
+            calls->cast.flags |= 1u << i;
+    }
     calls->revision = revision;
     calls->objective = (BoatPluginObjective) { .generation = 1,
         .rng = world->identity.seed_set && world->identity.seed ? world->identity.seed : 12345,

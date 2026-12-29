@@ -10,9 +10,11 @@
 
 #define BOAT_CAST_PEOPLE 8
 #define BOAT_CAST_THINGS 24
+#define BOAT_CAST_FLAGS 12
 #define BOAT_CAST_BOXES 384 // Of all of them together.
 #define BOAT_CAST_TEXT 24 // Ids and names, with the terminator.
 #define BOAT_CAST_REACH 350.0f // Metres from their place that they may be.
+#define BOAT_CAST_FLAG_COLORS 3
 
 typedef struct {
     BoatVec3 base; // The middle of its underside: X to the side, Y up, Z ahead.
@@ -57,17 +59,27 @@ typedef struct {
     BoatCastBoxes boxes;
 } BoatCastThing;
 
+// Either a pole of its own, TALL metres high, or the colours of what the world itself has flying
+// within REACH metres. The other one is 0.
+typedef struct {
+    char place[BOAT_CAST_TEXT];
+    BoatCastSpot spot;
+    float tall, size, reach; // SIZE metres of cloth, for a pole.
+    BoatColor colors[BOAT_CAST_FLAG_COLORS]; // A Nordic cross: field, edge of the cross, cross.
+} BoatCastFlag;
+
 typedef struct {
     BoatCastPerson people[BOAT_CAST_PEOPLE];
     BoatCastThing things[BOAT_CAST_THINGS];
+    BoatCastFlag flags[BOAT_CAST_FLAGS];
     BoatCastBox boxes[BOAT_CAST_BOXES];
-    unsigned person_count, thing_count, box_count;
+    unsigned person_count, thing_count, flag_count, box_count;
 } BoatCast;
 
 // Who and what is there now, as bits by index. A zero view is empty.
 typedef struct {
     const BoatCast *cast; // Borrowed.
-    uint32_t people, things;
+    uint32_t people, things, flags;
 } BoatCastView;
 
 // Counts, unique ids, finite and bounded values. WHY may be NULL, and gets static text.

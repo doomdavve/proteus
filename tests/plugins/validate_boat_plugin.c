@@ -3254,7 +3254,9 @@ static int free_objective(void)
 #define CAST_SPOT "place = 'A', x = 1, y = 2, z = 3, heading = 270"
 #define CAST_BOX "{ 0, 1, 0, .5, .25, .5, { 1, 2, 3 }, 90 }"
 
-// free.cast: people and things of boxes, through the parser and the staging wire.
+#define CAST_CROSS "field = { 1, 2, 3 }, edge = { 1, 2, 3 }, cross = { 4, 5, 6 }"
+
+// free.cast: people, things and flags, through the parser and the staging wire.
 static int free_cast(void)
 {
     static const struct {
@@ -3263,8 +3265,15 @@ static int free_cast(void)
         { "people = { { id = 'a', name = 'OLD A', manner = 'practises', " CAST_SPOT
           ", coat = { 9, 8, 7 }, size = 1.5, head = { " CAST_BOX " }, hand = { " CAST_BOX
           ", " CAST_BOX " } } }, things = { { id = 't', hidden = true, " CAST_SPOT
-          ", boxes = { " CAST_BOX " } } }",
+          ", boxes = { " CAST_BOX
+          " } } }, flags = { { place = 'NORDV\xc3\x85G', x = 1, y = 2, z = 3, "
+          "tall = 8, " CAST_CROSS " } }",
             NULL },
+        { "flags = { { place = 'A', x = 1, y = 2, z = 3, " CAST_CROSS " } }", "free.cast" },
+        { "flags = { { place = 'A', x = 1, y = 2, z = 3, tall = 8, reach = 9, " CAST_CROSS " } }",
+            "free.cast" },
+        { "flags = { { place = 'A', x = 1, y = 2, z = 3, tall = 8 } }",
+            "free.cast.flags[1].field" },
         { "people = { { id = 'a', name = 'A', manner = 'sings', " CAST_SPOT " } }",
             "free.cast.people[1].manner" },
         { "people = { { id = 'a', manner = 'waits', " CAST_SPOT " } }",
@@ -3311,6 +3320,8 @@ static int free_cast(void)
             p->manner == BOAT_CAST_PRACTISES && p->coat.r == 9 && p->size == 1.5f && p->tall == 1);
         CHECK(fabsf(p->spot.heading + 1.5708f) < .001f && p->hand.first == 1 && p->hand.count == 2);
         CHECK(free.cast.things[0].hidden && free.cast.things[0].boxes.first == 3);
+        CHECK(free.cast.flag_count == 1 && free.cast.flags[0].tall == 8);
+        CHECK(free.cast.flags[0].size == 2.4f && free.cast.flags[0].colors[2].b == 6);
         CHECK(fabsf(free.cast.boxes[0].lean - 1.5708f) < .001f && free.cast.boxes[0].color.b == 3);
         decoded = (BoatPluginDecoded) { .kind = BOAT_PLUGIN_KIND_FREE };
         decoded.manifest_size = b.manifest_size;

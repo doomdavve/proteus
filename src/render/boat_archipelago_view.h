@@ -24,6 +24,11 @@ void boat_archipelago_lanterns_evaluate(
 // boat.
 BoatVec3 boat_archipelago_breeze(const BoatWorldDefinition *location);
 
+// A flag of SIZE metres that flies in that wind from TOP of its pole, in renderer coordinates.
+// COLORS as in BoatCastFlag; an edge in the colour of the field is no edge.
+void boat_archipelago_flag(WaterfrontSceneFrame *frame, BoatVec3 top, float size,
+    const BoatColor colors[BOAT_CAST_FLAG_COLORS], uint32_t seed, double time);
+
 typedef struct {
     BoatVec3 position; // Simulation coordinates, before renderer reflection.
     float heading;
@@ -42,6 +47,6 @@ BoatArchipelagoResidentPose boat_archipelago_resident_pose(
 // Residents near one of the STANDINGS look up sooner the better it knows the player.
 void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water, double time,
     BoatVec3 player, BoatVec3 velocity, const Saltvik *saltvik, BoatStandings standings,
-    WaterfrontSceneFrame *frame);
+    const BoatCastView *cast, WaterfrontSceneFrame *frame);
 
 #endif

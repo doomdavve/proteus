@@ -1,6 +1,7 @@
 #include "render/boat_cast_view.h"
 
 #include "core/boat_math.h"
+#include "render/boat_archipelago_view.h"
 #include "render/boat_figure.h"
 
 #include <math.h>
@@ -92,5 +93,20 @@ void boat_cast_evaluate(const BoatCastView *view, double time, BoatVec3 player, 
             middle.y += b->size.y / 2;
             boat_figure_part(frame, origin, turned(&t->spot), middle, b->size, b->color, b->lean);
         }
+    }
+    for (unsigned i = 0; i < cast->flag_count; ++i) {
+        const BoatCastFlag *f = &cast->flags[i];
+        BoatVec3 top = at(&f->spot);
+        if (!(view->flags >> i & 1) || !f->tall || far_off(top, player, 600))
+            continue;
+        static const BoatVec3 none = { 0 };
+        const BoatVec3 middle = { top.x, top.y + f->tall / 2, top.z };
+        boat_figure_part(frame, middle, 0, none, (BoatVec3) { .2f, f->tall, .2f },
+            (BoatColor) { 255, 249, 218, 255 }, 0);
+        top.y += f->tall;
+        boat_figure_part(frame, top, 0, (BoatVec3) { 0, .15f, 0 }, (BoatVec3) { .36f, .3f, .36f },
+            (BoatColor) { 244, 190, 62, 255 }, 0);
+        top.y -= .1f;
+        boat_archipelago_flag(frame, top, f->size, f->colors, i * 7, time);
     }
 }

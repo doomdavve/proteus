@@ -480,7 +480,7 @@ latest call. Names differ from world to world, so a package needs something to s
 | `thing.show`, `thing.hide` | `id`: one of `free.cast.things`; each at most once in a batch, and 24 shown at a time | Bring out a thing that is declared `hidden`, or put it away again. IDs that the cast does not have do nothing |
 | `hud.set`, `hud.remove` | As [elsewhere](#objective-transactions-p31--p32) | A line of the player's notebook. A value of 0 is not shown. Lines are in the order of their IDs. The row `aboard` is a parcel, which also lies in the boat |
 
-All text is printable ASCII. A batch with any quay command replaces the whole menu; one without leaves it. The player
+All text is printable ASCII and the letters of Latin-1 in UTF-8, such as Å, Æ and Ø, which other kinds of package cannot use. A batch with any quay command replaces the whole menu; one without leaves it. The player
 sees a sign while there is something said, goes ashore with **E**, and chooses with the arrows and **Enter**. The row
 `bye` closes the menu after its event. Leaving closes it too.
 
@@ -491,7 +491,7 @@ the boat makes more than 1.5 m/s, is not afloat, or when the new hull would touc
 stays in the boat they had. The change is hull, handling, look and camera distance; the package decides who may have
 which boat, and when. The bundled package asks for it only at a quay with nothing aboard.
 
-**Cast.** `free = { version = 1, cast = { people = { ... }, things = { ... } } }` puts up to 8 people and 24 things into the
+**Cast.** `free = { version = 1, cast = { people = { ... }, things = { ... }, flags = { ... } } }` puts up to 8 people, 24 things and 12 flags into the
 scene, made of up to 384 boxes together. They are only drawn in a world where a place called `place` lies within 350 m of
 them. They are to look at: boats do not hit them.
 
@@ -509,6 +509,11 @@ them. They are to look at: boats do not hit them.
 
 A box is `{ x, y, z, wide, tall, deep, { r, g, b }, lean }`: the middle of its underside, to the side, up and ahead; its
 size in metres, 0.01–20; its colour; and optional degrees that it leans about its middle.
+
+A flag has a `place`, `x`, `y`, `z`, and the colours `field`, `edge` and `cross` of a Nordic cross; with an `edge` in the
+colour of the `field` it has two colours. It also has one of these: `tall`, 1–20 m, puts up a pole of that height with
+`size` metres of cloth (0.5–6, 2.4 if left out); or `reach`, 1–500 m, gives its colours to the flags that the world itself
+has within that distance. All of them fly in the world's own wind.
 
 The menu, the boat, the things brought out and what `place.set` told are in the objective digest, and are not in the encoded checkpoint: a boat
 that resumes calls anew, and `world.opened` is the time to tell the standings, bring the things out and take the boat again. State, notebook, random

@@ -1,4 +1,5 @@
 #include "plugins/boat_plugin_state.h"
+#include "core/boat_text.h"
 #include "plugins/boat_plugin_lua.h"
 
 #include "lauxlib.h"
@@ -242,9 +243,9 @@ static void bounded_text(lua_State *L, Transition *t, int table, const char *key
     const char *value = lua_type(L, -1) == LUA_TSTRING ? lua_tolstring(L, -1, &size) : NULL;
     if (!value || !size || size >= capacity)
         invalid(L, t, problem);
-    for (size_t i = 0; i < size; ++i)
-        if ((unsigned char)value[i] < 32 || (unsigned char)value[i] > 126)
-            invalid(L, t, "resource text requires printable ASCII");
+    // Rooms carry ASCII. Packages for places run in none, and their places have other letters.
+    if (!boat_text_printable(value, size, t->next.places_enabled))
+        invalid(L, t, "resource text requires printable ASCII");
     memcpy(out, value, size);
     out[size] = 0;
     lua_pop(L, 1);

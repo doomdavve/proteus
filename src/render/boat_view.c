@@ -854,7 +854,7 @@ void boat_scene_frame(const BoatViewState *view, const BoatPresentation *present
     else if (boat_generated_world(world->definition->map))
         boat_archipelago_evaluate(boat_generated_world(world->definition->map), world->water, time,
             p->hull.position, (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, view->saltvik,
-            view->standings, frame);
+            view->standings, &view->cast, frame);
     boat_cast_evaluate(&view->cast, time, p->hull.position,
         (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, frame);
     p->particle_count
@@ -1069,7 +1069,7 @@ static bool draw_cpu_archipelago(Renderer3D *renderer, BoatCpuView *cpu, const B
     boat_archipelago_evaluate(generated, world->water, time,
         (BoatVec3) { -boat->position.x, boat->height, boat->position.y },
         (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, view->saltvik, view->standings,
-        &life);
+        &view->cast, &life);
     boat_cast_evaluate(&view->cast, time,
         (BoatVec3) { -boat->position.x, boat->height, boat->position.y },
         (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, &life);

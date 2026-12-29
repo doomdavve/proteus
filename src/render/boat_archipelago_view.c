@@ -10,6 +10,7 @@
 #include "scenery/building_windows.h"
 
 #include <math.h>
+#include <string.h>
 
 static const BoatColor gold_color = { 255, 203, 0, 255 };
 
@@ -492,33 +493,67 @@ static void smoke(WaterfrontSceneFrame *frame, const BoatVillageProp *p, double 
     }
 }
 
-// The cross of the boat's own flag in the village's colours, 5:2:9 along and 4:2:4 down. Lengths of
-// cloth that swing more towards the free end.
-static void flag(WaterfrontSceneFrame *frame, const BoatVillageProp *p, double time)
+// A Nordic cross, made of upright pieces of cloth that swing more towards the free end. With an
+// edge to the cross its proportions are Norway's, and otherwise those of the boat's own flag.
+void boat_archipelago_flag(WaterfrontSceneFrame *frame, BoatVec3 top, float size,
+    const BoatColor colors[BOAT_CAST_FLAG_COLORS], uint32_t seed, double time)
 {
-    enum { PIECES = 5, CROSS = 1 };
-    static const float lengths[PIECES] = { 5 / 16.f, 2 / 16.f, 3 / 16.f, 3 / 16.f, 3 / 16.f };
-    const float tall = p->size * .625f;
-    float clock = (float)fmod(time + p->seed % 31, 200 * BOAT_PI);
+    enum { FIELD, EDGE, CROSS, BANDS = 5 };
+    static const struct {
+        float length;
+        int color; // Of the whole height, but for the bands that cross it.
+    } plain[] = { { 5 / 16.f, FIELD }, { 2 / 16.f, CROSS }, { 3 / 16.f, FIELD },
+        { 3 / 16.f, FIELD }, { 3 / 16.f, FIELD } },
+      edged[] = { { 6 / 22.f, FIELD }, { 1 / 22.f, EDGE }, { 2 / 22.f, CROSS }, { 1 / 22.f, EDGE },
+          { 4 / 22.f, FIELD }, { 4 / 22.f, FIELD }, { 4 / 22.f, FIELD } };
+    const bool edge = memcmp(&colors[FIELD], &colors[EDGE], sizeof(*colors)) != 0;
+    const float cross = edge ? .125f : .2f, rim = edge ? .0625f : 0;
+    const float tall = size * (edge ? 16 / 22.f : .625f);
+    if (!isfinite(time))
+        return;
+    float clock = (float)fmod(time + seed % 31, 200 * BOAT_PI);
     float downwind = atan2f(wind.x, wind.z), out = 0;
-    BoatVec3 at = p->position;
+    BoatVec3 at = top;
     at.y -= tall / 2;
-    for (int i = 0; i < PIECES; ++i) {
-        const float length = lengths[i] * p->size;
+    const int pieces = edge ? sizeof(edged) / sizeof(edged[0]) : sizeof(plain) / sizeof(plain[0]);
+    for (int i = 0; i < pieces; ++i) {
+        const float share = edge ? edged[i].length : plain[i].length, length = share * size;
+        const int color = edge ? edged[i].color : plain[i].color;
         float yaw = downwind + sinf(clock * 5 - out * 5.2f) * (.14f + .56f * out);
         BoatVec3 step = { sinf(yaw) * length, 0, cosf(yaw) * length };
         BoatVec3 middle = boat_vec3_add(at, boat_vec3_scale(step, .5f));
-        if (i == CROSS)
-            part(frame, middle, yaw, (BoatVec3) { 0 }, (BoatVec3) { .07f, tall, length + .06f },
-                p->second, 0);
-        else
-            for (int band = -1; band <= 1; ++band)
-                part(frame, middle, yaw, (BoatVec3) { 0, .3f * tall * (float)band, 0 },
-                    (BoatVec3) { .07f, tall * (band ? .4f : .2f), length + .06f },
-                    band ? p->color : p->second, 0);
+        // Down the piece: its own colour, the edge, the cross, the edge and its own colour again.
+        const float outer = .5f - cross / 2 - rim;
+        const float heights[BANDS] = { outer, rim, cross, rim, outer };
+        const int bands[BANDS] = { color, EDGE, CROSS, EDGE, color };
+        float from = -.5f;
+        for (int b = 0; b < BANDS;) {
+            const int painted = bands[b];
+            float height = 0;
+            for (; b < BANDS && (bands[b] == painted || heights[b] == 0); ++b)
+                height += heights[b];
+            part(frame, middle, yaw, (BoatVec3) { 0, tall * (from + height / 2), 0 },
+                (BoatVec3) { .07f, tall * height, length + .02f * size }, colors[painted], 0);
+            from += height;
+        }
         at = boat_vec3_add(at, step);
-        out += lengths[i];
+        out += share;
     }
+}
+
+// The village's own two colours, unless the cast has others for this spot.
+static void flag(
+    WaterfrontSceneFrame *frame, const BoatVillageProp *p, const BoatCastView *cast, double time)
+{
+    const BoatColor own[BOAT_CAST_FLAG_COLORS] = { p->color, p->color, p->second };
+    const BoatColor *colors = own;
+    for (unsigned i = 0; cast && cast->cast && i < cast->cast->flag_count; ++i) {
+        const BoatCastFlag *f = &cast->cast->flags[i];
+        if (cast->flags >> i & 1
+            && hypotf(p->position.x + f->spot.x, p->position.z - f->spot.z) < f->reach)
+            colors = f->colors;
+    }
+    boat_archipelago_flag(frame, p->position, p->size, colors, p->seed, time);
 }
 
 // Shirts, sheets and one pair of long johns, kicking.
@@ -551,8 +586,8 @@ static void washing(WaterfrontSceneFrame *frame, const BoatVillageProp *p, doubl
     }
 }
 
-static void village_props(
-    const BoatGeneratedWorld *world, double time, BoatVec3 player, WaterfrontSceneFrame *frame)
+static void village_props(const BoatGeneratedWorld *world, double time, BoatVec3 player,
+    const BoatCastView *cast, WaterfrontSceneFrame *frame)
 {
     static const float ranges[BOAT_PROP_KINDS] = { 420, 300, 180 };
     if (!isfinite(time))
@@ -564,7 +599,7 @@ static void village_props(
         if (p->kind == BOAT_PROP_SMOKE)
             smoke(frame, p, time);
         else if (p->kind == BOAT_PROP_FLAG)
-            flag(frame, p, time);
+            flag(frame, p, cast, time);
         else
             washing(frame, p, time);
     }
@@ -631,7 +666,7 @@ static void residents(const BoatGeneratedWorld *world, double time, BoatVec3 pla
 
 void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water, double time,
     BoatVec3 player, BoatVec3 velocity, const Saltvik *saltvik, BoatStandings standings,
-    WaterfrontSceneFrame *frame)
+    const BoatCastView *cast, WaterfrontSceneFrame *frame)
 {
     const BoatSceneDefinition *life = world->life;
     // The baked piers supply static collision. Borrow only authored hull recipes and poses;
@@ -691,7 +726,7 @@ void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water,
             frame->gulls[i][part].position.y += lift;
     }
     residents(world, time, player, velocity, standings, frame);
-    village_props(world, time, player, frame);
+    village_props(world, time, player, cast, frame);
 }
 
 void boat_archipelago_lanterns_evaluate(

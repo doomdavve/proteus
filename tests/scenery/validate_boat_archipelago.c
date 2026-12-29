@@ -311,11 +311,11 @@ static int life(void)
     WaterfrontSceneFrame a = { 0 }, b = { 0 }, other = { 0 };
     BoatVec3 player = { 0 };
     boat_archipelago_evaluate(&boat_archipelago_world, (BoatWater) { 0 }, 73, player, player, NULL,
-        (BoatStandings) { 0 }, &a);
+        (BoatStandings) { 0 }, NULL, &a);
     boat_archipelago_evaluate(&boat_archipelago_world, (BoatWater) { 0 }, 5000, player, player,
-        NULL, (BoatStandings) { 0 }, &other);
+        NULL, (BoatStandings) { 0 }, NULL, &other);
     boat_archipelago_evaluate(&boat_archipelago_world, (BoatWater) { 0 }, 73, player, player, NULL,
-        (BoatStandings) { 0 }, &b);
+        (BoatStandings) { 0 }, NULL, &b);
     CHECK(memcmp(&a, &b, sizeof(a)) == 0); // Pause or seeking never accumulates actor state.
     CHECK(a.scenery_count > 0 && a.gull_count == 26 && a.traffic.wake_count > 0);
     CHECK(a.scenery_count == b.scenery_count);
@@ -364,8 +364,10 @@ static int village_life(void)
     for (int n = 0; n < TIMES; ++n) {
         const double time = n * .37;
         a = b = (WaterfrontSceneFrame) { 0 };
-        boat_archipelago_evaluate(&world, calm, time, at, still, NULL, (BoatStandings) { 0 }, &a);
-        boat_archipelago_evaluate(&world, calm, time, at, still, NULL, (BoatStandings) { 0 }, &b);
+        boat_archipelago_evaluate(
+            &world, calm, time, at, still, NULL, (BoatStandings) { 0 }, NULL, &a);
+        boat_archipelago_evaluate(
+            &world, calm, time, at, still, NULL, (BoatStandings) { 0 }, NULL, &b);
         CHECK(!memcmp(&a, &b, sizeof(a)));
         CHECK(a.scenery_count > 20 && a.scenery_count < 60);
         for (int i = 0; i < a.scenery_count; ++i) {
@@ -377,9 +379,9 @@ static int village_life(void)
     CHECK(smoke_top > 10); // Over the flag and well over the chimney.
     a = (WaterfrontSceneFrame) { 0 };
     boat_archipelago_evaluate(
-        &world, calm, 3, (BoatVec3) { 900, 0, 0 }, still, NULL, (BoatStandings) { 0 }, &a);
+        &world, calm, 3, (BoatVec3) { 900, 0, 0 }, still, NULL, (BoatStandings) { 0 }, NULL, &a);
     CHECK(!a.scenery_count);
-    boat_archipelago_evaluate(&world, calm, NAN, at, still, NULL, (BoatStandings) { 0 }, &a);
+    boat_archipelago_evaluate(&world, calm, NAN, at, still, NULL, (BoatStandings) { 0 }, NULL, &a);
     CHECK(!a.scenery_count);
 
     // People look up at a boat that passes, and hop for a fast one. Not for one that drifts.
@@ -390,13 +392,15 @@ static int village_life(void)
     float hop = 0;
     int waves = 0;
     idle = (WaterfrontSceneFrame) { 0 };
-    boat_archipelago_evaluate(&world, calm, 0, at, still, NULL, (BoatStandings) { 0 }, &idle);
+    boat_archipelago_evaluate(&world, calm, 0, at, still, NULL, (BoatStandings) { 0 }, NULL, &idle);
     CHECK(idle.scenery_count > 4);
     for (int n = 0; n < TIMES; ++n) {
         const double time = n * .37;
         a = b = (WaterfrontSceneFrame) { 0 };
-        boat_archipelago_evaluate(&world, calm, time, at, slow, NULL, (BoatStandings) { 0 }, &a);
-        boat_archipelago_evaluate(&world, calm, time, at, fast, NULL, (BoatStandings) { 0 }, &b);
+        boat_archipelago_evaluate(
+            &world, calm, time, at, slow, NULL, (BoatStandings) { 0 }, NULL, &a);
+        boat_archipelago_evaluate(
+            &world, calm, time, at, fast, NULL, (BoatStandings) { 0 }, NULL, &b);
         CHECK(a.scenery_count == idle.scenery_count && b.scenery_count == idle.scenery_count);
         CHECK(!memcmp(a.scenery, idle.scenery, sizeof(a.scenery)));
         float lift = highest(&b) - highest(&idle);
@@ -411,7 +415,7 @@ static int village_life(void)
     CHECK(hop > .2f && waves == TIMES);
     a = (WaterfrontSceneFrame) { 0 };
     boat_archipelago_evaluate(
-        &world, calm, 0, (BoatVec3) { 0, 0, -200 }, fast, NULL, (BoatStandings) { 0 }, &a);
+        &world, calm, 0, (BoatVec3) { 0, 0, -200 }, fast, NULL, (BoatStandings) { 0 }, NULL, &a);
     CHECK(!memcmp(a.scenery, idle.scenery, sizeof(a.scenery))); // Too far off to notice.
     // Those who know the boat see it sooner, and hop at half the speed. A stranger's village next
     // door does not.
@@ -421,8 +425,8 @@ static int village_life(void)
         const BoatStandings standings = { known, friend ? 2 : 1 };
         a = b = (WaterfrontSceneFrame) { 0 };
         boat_archipelago_evaluate(
-            &world, calm, .37, (BoatVec3) { 0, 0, -150 }, fast, NULL, standings, &a);
-        boat_archipelago_evaluate(&world, calm, .37, at, slow, NULL, standings, &b);
+            &world, calm, .37, (BoatVec3) { 0, 0, -150 }, fast, NULL, standings, NULL, &a);
+        boat_archipelago_evaluate(&world, calm, .37, at, slow, NULL, standings, NULL, &b);
         CHECK((memcmp(a.scenery, idle.scenery, sizeof(a.scenery)) != 0) == friend);
         CHECK((memcmp(b.scenery, idle.scenery, sizeof(b.scenery)) != 0) == friend);
     }
@@ -458,7 +462,7 @@ static int marina_and_clock(void)
     CHECK(scene->berths_present && scene->berth_count >= 9 && scene->berth_count <= 12);
     WaterfrontSceneFrame frame = { 0 };
     boat_archipelago_evaluate(&boat_archipelago_world, world.water, 0, (BoatVec3) { 0 },
-        (BoatVec3) { 0 }, NULL, (BoatStandings) { 0 }, &frame);
+        (BoatVec3) { 0 }, NULL, (BoatStandings) { 0 }, NULL, &frame);
     for (unsigned i = 0; i < scene->berth_count; ++i) {
         const BoatSceneBerth *berth = &scene->berths[i];
         BoatModelSpec spec = boat_scene_berth_resolve(berth);
@@ -900,8 +904,10 @@ static int second_world(void)
     const BoatWater calm = { 0 };
     fa = (WaterfrontSceneFrame) { 0 };
     fb = (WaterfrontSceneFrame) { 0 };
-    boat_archipelago_evaluate(a, calm, 40, at, (BoatVec3) { 0 }, NULL, (BoatStandings) { 0 }, &fa);
-    boat_archipelago_evaluate(&b, calm, 40, at, (BoatVec3) { 0 }, NULL, (BoatStandings) { 0 }, &fb);
+    boat_archipelago_evaluate(
+        a, calm, 40, at, (BoatVec3) { 0 }, NULL, (BoatStandings) { 0 }, NULL, &fa);
+    boat_archipelago_evaluate(
+        &b, calm, 40, at, (BoatVec3) { 0 }, NULL, (BoatStandings) { 0 }, NULL, &fb);
     // Berths and ties: B's single berth hull sits on its berth, A's first hull does not.
     CHECK(fb.harbor.berth_count > 0 && fa.harbor.berth_count > fb.harbor.berth_count);
     CHECK(fb.harbor.visible[0] && fabsf(fb.harbor.boats[0].position.x - at.x) < 20
@@ -960,7 +966,7 @@ static int second_world(void)
     static WaterfrontSceneFrame fe;
     fe = (WaterfrontSceneFrame) { 0 };
     boat_archipelago_evaluate(
-        &bare, calm, 40, at, (BoatVec3) { 0 }, NULL, (BoatStandings) { 0 }, &fe);
+        &bare, calm, 40, at, (BoatVec3) { 0 }, NULL, (BoatStandings) { 0 }, NULL, &fe);
     CHECK(fe.scenery_count == 0 && fe.harbor.line_count == 0);
     CHECK(waterfront_lighting_hour(21, &fe.lighting));
     boat_archipelago_lanterns_evaluate(&bare, 0, &fe);

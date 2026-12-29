@@ -505,11 +505,12 @@ static void cast_wire(Wire *w, BoatCast *c)
 {
     c->person_count = (unsigned)integer(w, c->person_count, 1);
     c->thing_count = (unsigned)integer(w, c->thing_count, 1);
+    c->flag_count = (unsigned)integer(w, c->flag_count, 1);
     c->box_count = (unsigned)integer(w, c->box_count, 2);
     if (c->person_count > BOAT_CAST_PEOPLE || c->thing_count > BOAT_CAST_THINGS
-        || c->box_count > BOAT_CAST_BOXES) {
+        || c->flag_count > BOAT_CAST_FLAGS || c->box_count > BOAT_CAST_BOXES) {
         w->ok = false;
-        c->person_count = c->thing_count = c->box_count = 0;
+        c->person_count = c->thing_count = c->flag_count = c->box_count = 0;
         return;
     }
     for (unsigned i = 0; i < c->person_count; ++i) {
@@ -540,6 +541,16 @@ static void cast_wire(Wire *w, BoatCast *c)
         spot_wire(w, &t->spot);
         t->hidden = integer(w, t->hidden, 1) != 0;
         boxes_wire(w, &t->boxes);
+    }
+    for (unsigned i = 0; i < c->flag_count; ++i) {
+        BoatCastFlag *f = &c->flags[i];
+        string(w, f->place, sizeof(f->place));
+        spot_wire(w, &f->spot);
+        real_wire(w, &f->tall);
+        real_wire(w, &f->size);
+        real_wire(w, &f->reach);
+        for (int k = 0; k < BOAT_CAST_FLAG_COLORS; ++k)
+            rgb_wire(w, &f->colors[k]);
     }
     for (unsigned i = 0; i < c->box_count; ++i) {
         BoatCastBox *b = &c->boxes[i];
@@ -675,7 +686,9 @@ static void payload(Wire *w, BoatPluginDecoded *d)
             (d->free.has_scene ? 1u : 0u) | (d->free.callbacks ? 2u : 0u)
                 | (d->free.migrates ? 4u : 0u) | (d->free.mark_count ? 8u : 0u)
                 | (d->free.boat_count ? 16u : 0u)
-                | (d->free.cast.person_count || d->free.cast.thing_count ? 32u : 0u),
+                | (d->free.cast.person_count || d->free.cast.thing_count || d->free.cast.flag_count
+                        ? 32u
+                        : 0u),
             1);
         if (flags > 63) {
             w->ok = false;

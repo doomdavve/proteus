@@ -2041,11 +2041,13 @@ static bool free_marks(lua_State *L, Vm *vm, int free, BoatPluginFreeData *d)
     return true;
 }
 
-static const char *const CAST[] = { "people", "things", NULL };
+static const char *const CAST[] = { "people", "things", "flags", NULL };
 static const char *const CAST_PERSON[] = { "id", "place", "name", "x", "y", "z", "heading",
     "manner", "coat", "trousers", "skin", "wide", "tall", "size", "head", "body", "hand", NULL };
 static const char *const CAST_THING[]
     = { "id", "place", "x", "y", "z", "heading", "hidden", "boxes", NULL };
+static const char *const CAST_FLAG[]
+    = { "place", "x", "y", "z", "tall", "size", "reach", "field", "edge", "cross", NULL };
 
 // The optional list KEY of OWNER, left on the stack with its length; 0 for none.
 static bool cast_list(lua_State *L, Vm *vm, int owner, const char *path, const char *key,
@@ -2180,6 +2182,34 @@ static bool cast_thing(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
     return cast_boxes(L, vm, entry, path, "boxes", cast, &t->boxes);
 }
 
+static bool cast_flag(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
+{
+    static const char *const keys[BOAT_CAST_FLAG_COLORS] = { "field", "edge", "cross" };
+    const int entry = lua_absindex(L, -1);
+    BoatCastFlag *f = &cast->flags[cast->flag_count++];
+    *f = (BoatCastFlag) { .size = 2.4f };
+    double x, y, z;
+    if (!only(L, vm, entry, path, CAST_FLAG)
+        || !string(L, vm, entry, path, "place", f->place, sizeof(f->place))
+        || !number(L, vm, entry, path, "x", &x) || !number(L, vm, entry, path, "y", &y)
+        || !number(L, vm, entry, path, "z", &z)
+        || !optional_positive(L, vm, entry, path, "tall", &f->tall)
+        || !optional_positive(L, vm, entry, path, "size", &f->size)
+        || !optional_positive(L, vm, entry, path, "reach", &f->reach))
+        return false;
+    f->spot = (BoatCastSpot) { (float)x, (float)y, (float)z, 0 };
+    for (int k = 0; k < BOAT_CAST_FLAG_COLORS; ++k) {
+        char at[64];
+        const int type = field(L, entry, keys[k], path, at);
+        lua_pop(L, 1);
+        if (type != LUA_TTABLE)
+            return reject(vm, at, "must be a dense RGB triple of integers 0..255");
+        if (!optional_rgb(L, vm, entry, path, keys[k], &f->colors[k]))
+            return false;
+    }
+    return true;
+}
+
 static bool free_cast(lua_State *L, Vm *vm, int free, BoatCast *cast)
 {
     char at[64], list[64], path[64];
@@ -2193,16 +2223,21 @@ static bool free_cast(lua_State *L, Vm *vm, int free, BoatCast *cast)
     const int owner = lua_absindex(L, -1);
     if (!only(L, vm, owner, at, CAST))
         return false;
-    for (int things = 0; things < 2; ++things) {
+    static const struct {
+        const char *key;
+        unsigned most;
+        bool (*read)(lua_State *, Vm *, const char *, BoatCast *);
+    } lists[] = { { "people", BOAT_CAST_PEOPLE, cast_person },
+        { "things", BOAT_CAST_THINGS, cast_thing }, { "flags", BOAT_CAST_FLAGS, cast_flag } };
+    for (size_t k = 0; k < sizeof(lists) / sizeof(lists[0]); ++k) {
         unsigned count;
-        if (!cast_list(L, vm, owner, at, things ? "things" : "people",
-                things ? BOAT_CAST_THINGS : BOAT_CAST_PEOPLE, list, &count))
+        if (!cast_list(L, vm, owner, at, lists[k].key, lists[k].most, list, &count))
             return false;
         for (unsigned i = 0; i < count; ++i) {
             element(path, sizeof(path), list, i + 1);
             if (lua_rawgeti(L, -1, i + 1) != LUA_TTABLE)
                 return reject(vm, path, "must be a table, not a %s", luaL_typename(L, -1));
-            if (!(things ? cast_thing(L, vm, path, cast) : cast_person(L, vm, path, cast)))
+            if (!lists[k].read(L, vm, path, cast))
                 return false;
             lua_pop(L, 1);
         }

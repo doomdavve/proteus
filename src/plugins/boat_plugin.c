@@ -1851,7 +1851,7 @@ BoatPluginStatus boat_plugin_decode_free(const BoatPluginManifest *manifest,
         candidate.boat_count = data->boat_count;
         memcpy(candidate.boats, data->boats, sizeof(candidate.boats));
     }
-    const bool cast = data->cast.person_count || data->cast.thing_count;
+    const bool cast = data->cast.person_count || data->cast.thing_count || data->cast.flag_count;
     if (cast) {
         const char *why = "";
         if (!manifest->places)
