@@ -23,6 +23,7 @@ typedef struct {
     // fixed daylight phase or explicit hour. HOURS is unwrapped; the renderers normalize it.
     bool lighting_cycle;
     double lighting_hours, lighting_cycle_seconds;
+    double lighting_shift; // Hours that the light is ahead of LIGHTING_HOURS; the water is not.
 } BoatViewProps;
 
 // What a view shows: the live session boat, a replay sample or a ghost. Built per displayed

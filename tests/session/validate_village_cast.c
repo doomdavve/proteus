@@ -35,16 +35,25 @@ static const BoatCastPerson *person(const char *id)
     return NULL;
 }
 
+// The scene of VIEW from a boat at PLAYER, in renderer coordinates.
+static void look(const BoatCastView *view, double time, BoatVec3 player, BoatVec3 velocity)
+{
+    const Boat boat = { .position = { -player.x, player.z },
+        .height = player.y,
+        .velocity = { -velocity.x, velocity.z } };
+    frame = (WaterfrontSceneFrame) { 0 };
+    boat_cast_evaluate(view, (BoatWater) { 0 }, time, &boat, &frame);
+}
+
 // Only P, with the boat AWAY metres ahead of them at SPEED towards them. The box that is highest.
 static float top(const BoatCastPerson *p, double time, float away, float speed)
 {
     const BoatCast *cast = &revision.free.cast;
-    const BoatCastView view = { .cast = cast, .people = 1u << (p - cast->people) };
+    const BoatCastView view = { .cast = cast, .people = UINT64_C(1) << (p - cast->people) };
     const BoatVec3 ahead = { -sinf(p->spot.heading), 0, -cosf(p->spot.heading) };
     const BoatVec3 at = { -p->spot.x, p->spot.y, p->spot.z };
-    frame = (WaterfrontSceneFrame) { 0 };
-    boat_cast_evaluate(&view, time, boat_vec3_add(at, boat_vec3_scale(ahead, away)),
-        boat_vec3_scale(ahead, -speed), &frame);
+    look(&view, time, boat_vec3_add(at, boat_vec3_scale(ahead, away)),
+        boat_vec3_scale(ahead, -speed));
     float highest = -INFINITY;
     for (int i = 0; i < frame.scenery_count; ++i) {
         const Transform3D *t = &frame.scenery[i].transform;
@@ -104,10 +113,8 @@ static void check_things(void)
         CHECK(out || t->hidden);
         early += out && t->hidden;
         hidden += t->hidden;
-        frame = (WaterfrontSceneFrame) { 0 };
         const BoatCastView view = { .cast = cast, .things = UINT64_C(1) << i };
-        boat_cast_evaluate(
-            &view, 0, (BoatVec3) { -t->spot.x, 0, t->spot.z }, (BoatVec3) { 0 }, &frame);
+        look(&view, 0, (BoatVec3) { -t->spot.x, 0, t->spot.z }, (BoatVec3) { 0 });
         CHECK(frame.scenery_count == t->boxes.count);
         for (int k = 0; k < frame.scenery_count; ++k)
             CHECK(frame.scenery[k].transform.position.y > t->spot.y - .5f);
@@ -184,8 +191,7 @@ static void check_flags(void)
     }
     CHECK(homes > 20 && dyed == homes);
     const BoatCastView view = { .cast = cast, .flags = calls.cast.flags };
-    frame = (WaterfrontSceneFrame) { 0 };
-    boat_cast_evaluate(&view, 3, (BoatVec3) { -3767, 0, -2165 }, (BoatVec3) { 0 }, &frame);
+    look(&view, 3, (BoatVec3) { -3767, 0, -2165 }, (BoatVec3) { 0 });
     CHECK(frame.scenery_count > 20 && frame.scenery_count < 60); // The two poles alone.
 }
 
@@ -250,6 +256,53 @@ static void check_story(void)
     CHECK(!(calls.cast.people >> rod & 1) && calls.cast.people >> rested & 1);
 }
 
+// What is aboard goes with its boat, a lamp shines after dark, and a load presses a boat down.
+static void check_afloat(void)
+{
+    static BoatCast cast;
+    cast.box_count = 1;
+    cast.boxes[0] = (BoatCastBox) { .size = { 1, 1, 1 }, .glows = true };
+    cast.thing_count = 2;
+    strcpy(cast.things[0].aboard, "lent");
+    strcpy(cast.things[1].aboard, "skiff");
+    for (unsigned i = 0; i < 2; ++i) {
+        cast.things[i].boxes = (BoatCastBoxes) { 0, 1 };
+        cast.things[i].sinks = .2f;
+        cast.things[i].spot.z = 2; // Ahead.
+    }
+    cast.boat_count = 1;
+    strcpy(cast.boats[0].id, "skiff");
+    cast.boats[0].look = boat_model_preset(BOAT_MODEL_SKIFF);
+    BoatCastAfloat afloat[BOAT_CAST_BOATS] = { { .shown = true, .position = { 30, 0 } } };
+    afloat[0].heading = BOAT_PI / 2; // East, which is towards -X here.
+    BoatCastView view = { .cast = &cast, .things = 3, .here = 1, .afloat = afloat };
+    look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
+    CHECK(frame.scenery_count == 1 && frame.harbor.berth_count == 1 && frame.harbor.visible[0]);
+    CHECK(fabsf(frame.scenery[0].transform.position.x + 32) < .1f);
+    const float laden = frame.harbor.boats[0].position.y;
+    view.sails = "own";
+    look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
+    CHECK(frame.scenery_count == 1);
+    view.sails = "lent";
+    look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
+    CHECK(frame.scenery_count == 2 && fabsf(frame.scenery[0].transform.position.z + 2) < .1f);
+    boat_cast_glow(&frame);
+    CHECK(!frame.scenery[0].emissive && !frame.scenery[1].emissive);
+    frame.lighting.window_light = 1;
+    boat_cast_glow(&frame);
+    CHECK(frame.scenery[0].emissive && frame.scenery[1].emissive);
+    view.things = 0;
+    look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
+    CHECK(fabsf(frame.harbor.boats[0].position.y - laden - .2f) < 1e-4f);
+    // Away it keeps its hull slot; in a world without its places it has none.
+    afloat[0].shown = false;
+    look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
+    CHECK(frame.harbor.berth_count == 1 && !frame.harbor.visible[0]);
+    view.here = 0;
+    look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
+    CHECK(!frame.harbor.berth_count);
+}
+
 int main(void)
 {
     BoatPluginDiagnostic d = { 0 };
@@ -271,6 +324,7 @@ int main(void)
     check_flags();
     check_manners();
     check_portraits();
+    check_afloat();
     // Whoever lies off the quay in front of somebody gets to talk to that very person.
     for (unsigned i = 0; i < cast->person_count; ++i) {
         const BoatCastPerson *p = &cast->people[i];

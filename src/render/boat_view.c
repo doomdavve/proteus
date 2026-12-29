@@ -855,8 +855,7 @@ void boat_scene_frame(const BoatViewState *view, const BoatPresentation *present
         boat_archipelago_evaluate(boat_generated_world(world->definition->map), world->water, time,
             p->hull.position, (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, view->saltvik,
             view->standings, &view->cast, frame);
-    boat_cast_evaluate(&view->cast, time, p->hull.position,
-        (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, frame);
+    boat_cast_evaluate(&view->cast, world->water, time, boat, frame);
     p->particle_count
         = pose_particles(presentation, world, time, p->particles, WATERFRONT_PLAYER_PARTICLES);
 }
@@ -937,11 +936,12 @@ bool boat_view_lighting_clock(const BoatViewState *view, float *hour, double *gl
         return false;
     double hours = view->props->lighting_hours;
     double period = view->props->lighting_cycle_seconds;
-    if (!isfinite(hours) || !isfinite(period) || !(period > 0))
+    double shift = view->props->lighting_shift;
+    if (!isfinite(hours) || !isfinite(shift) || !isfinite(period) || !(period > 0))
         return false;
     // Wrap in double before the float cast so a value just below 24 rounds through the same
     // midnight normalization as every explicit hour.
-    double wrapped = fmod(hours, 24.0);
+    double wrapped = fmod(hours + shift, 24.0);
     if (wrapped < 0)
         wrapped += 24.0;
     float normalized;
@@ -1070,13 +1070,12 @@ static bool draw_cpu_archipelago(Renderer3D *renderer, BoatCpuView *cpu, const B
         (BoatVec3) { -boat->position.x, boat->height, boat->position.y },
         (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, view->saltvik, view->standings,
         &view->cast, &life);
-    boat_cast_evaluate(&view->cast, time,
-        (BoatVec3) { -boat->position.x, boat->height, boat->position.y },
-        (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, &life);
+    boat_cast_evaluate(&view->cast, world->water, time, boat, &life);
     life.camera = renderer->camera;
     life.lighting = *lighting;
     boat_archipelago_lanterns_evaluate(generated, time, &life);
     boat_archipelago_windows_evaluate(generated, &life);
+    boat_cast_glow(&life);
     renderer->emissive_tint = lighting->unlit;
     waterfront_draw_traffic(renderer, &life.traffic);
     if (!waterfront_draw_harbor(renderer, &cpu->harbor, &life.harbor))

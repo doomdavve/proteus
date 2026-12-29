@@ -1,8 +1,10 @@
 #include "audio/boat_radio_audio.h"
 #include "boat_version.h"
 #include "core/boat_clock.h"
+#include "core/boat_convoy.h"
 #include "core/boat_generated_world.h"
 #include "core/boat_helm.h"
+#include "core/boat_hour.h"
 #include "core/boat_math.h"
 #include "core/boat_reset_hold.h"
 #include "core/boat_steering.h"
@@ -730,6 +732,8 @@ typedef struct {
     BoatCalls *calls; // Going ashore in a generated world.
     BoatCallsSave *calls_save;
     WakeVillageBoat *village_boat;
+    BoatConvoy *convoy; // The boats of the calls' package.
+    BoatHourHold hour; // And its light.
     bool plugin_active, networked;
 #ifdef PROTEUS_BOAT_NET
     WakeRoom *net;
@@ -1655,10 +1659,32 @@ static void show_village_boat(const WakePlay *play, WakeScene *scene)
         scene->live.props = NULL; // From the frame before.
     if (!boat && !aboard)
         return;
-    boat_cargo_view_boat(&scene->aboard, &scene->live.boat, boat, aboard);
+    Boat laden = scene->live.boat;
+    laden.height -= boat_cast_sink(&scene->live.cast, scene->live.cast.sails);
+    boat_cargo_view_boat(&scene->aboard, &laden, boat, aboard);
     scene->archipelago_light.solids = &scene->aboard.mesh;
     scene->archipelago_light.hide_player = boat;
     scene->live.props = &scene->archipelago_light;
+}
+
+// What the package has put into the world, and its light.
+static void show_calls(WakePlay *play, WakeScene *scene)
+{
+    BoatViewState *live = &scene->live;
+    live->standings = boat_calls_standings(play->calls);
+    live->cast = boat_calls_cast(play->calls);
+    if (scene->archipelago_cycle)
+        scene->archipelago_light.lighting_shift = boat_hour_follow(&play->hour,
+            boat_calls_hour(play->calls), scene->archipelago_light.lighting_hours, live->time);
+    const BoatWorldResources *world = play->session->world.resources;
+    const BoatCargoWorkboat *lent = wake_village_boat_shown(play->village_boat);
+    const BoatGeneratedWorld *generated = boat_generated_world(play->options->location->map);
+    const BoatConvoyWater water = { &world->map, generated ? generated->life : NULL };
+    const BoatConvoyPlayer player = { live->boat.position, live->boat.heading,
+        lent ? lent->visual.length : 4.4f, lent ? lent->visual.beam : 1.7f };
+    boat_convoy_update(play->convoy, &live->cast, &water, player, live->time);
+    live->cast.afloat = play->convoy->shown;
+    show_village_boat(play, scene);
 }
 
 static void prepare_view(WakePlay *play, const WakeControls *controls, const WakeDisplay *display,
@@ -1696,9 +1722,7 @@ static void prepare_view(WakePlay *play, const WakeControls *controls, const Wak
         scene->archipelago_light = boat_archipelago_lighting(scene->live.time);
         scene->live.props = &scene->archipelago_light;
     }
-    scene->live.standings = boat_calls_standings(play->calls);
-    scene->live.cast = boat_calls_cast(play->calls);
-    show_village_boat(play, scene);
+    show_calls(play, scene);
 #ifdef PROTEUS_BOAT_NET
     if (net) {
         scene->live.skin = wake_room_skin(net->client.slot); // Every client agrees.
@@ -2854,9 +2878,7 @@ static bool prepare_scene(WakePlay *play, WakeScene *scene)
         scene->archipelago_light = boat_archipelago_lighting(scene->live.time);
         scene->live.props = &scene->archipelago_light;
     }
-    scene->live.standings = boat_calls_standings(play->calls);
-    scene->live.cast = boat_calls_cast(play->calls);
-    show_village_boat(play, scene);
+    show_calls(play, scene);
     if (scene->view == &scene->playback)
         scene->playback.skin = options->skin;
     if (options->verbose && options->screenshot && options->pack_world)
@@ -3228,6 +3250,7 @@ static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, Obje
     static BoatCalls calls;
     static BoatCallsSave calls_save;
     static WakeVillageBoat village_boat;
+    static BoatConvoy convoy;
 
     WakePlay play = { .session = session,
         .options = options,
@@ -3239,6 +3262,7 @@ static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, Obje
         .calls = &calls,
         .calls_save = &calls_save,
         .village_boat = &village_boat,
+        .convoy = &convoy,
         .console = &console,
         .command = &command };
 #ifdef PROTEUS_BOAT_NET

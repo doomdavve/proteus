@@ -7,6 +7,8 @@
 
 #define WATERFRONT_HARBOR_BOATS 7
 #define WATERFRONT_FERRY_LINES 4
+#define WATERFRONT_HARBOR_CAST 16 // Boats that a package may add to a world's own.
+#define WATERFRONT_HARBOR_HULLS (BOAT_SCENE_BERTHS + WATERFRONT_HARBOR_CAST)
 #define WATERFRONT_HARBOR_LINES                                                                    \
     (BOAT_SCENE_BERTHS * 4 + BOAT_SCENE_MODULES * 6 + WATERFRONT_FERRY_LINES * 2)
 
@@ -39,13 +41,13 @@ typedef struct {
 } WaterfrontModuleSpec;
 
 typedef struct {
-    Transform3D boats[BOAT_SCENE_BERTHS];
-    unsigned char recipes[BOAT_SCENE_BERTHS]; // Mesh recipe per drawn boat.
-    BoatModelSpec specs[BOAT_SCENE_BERTHS]; // Same resolved appearance as contacts and ropes.
+    Transform3D boats[WATERFRONT_HARBOR_HULLS];
+    unsigned char recipes[WATERFRONT_HARBOR_HULLS]; // Mesh recipe per drawn boat.
+    BoatModelSpec specs[WATERFRONT_HARBOR_HULLS]; // Same resolved appearance as contacts and ropes.
     // Hull slots, not berth indices: static berth hulls in order, then M4 vessels. Empty berths
     // own no slot; a vessel keeps its slot while absent (VISIBLE false) so models stay indexed.
     int berth_count;
-    bool visible[BOAT_SCENE_BERTHS];
+    bool visible[WATERFRONT_HARBOR_HULLS];
     Transform3D ferry;
     bool omit_ferry; // Local marinas can share hull rendering without the compiled river ferry.
     // Compiled dock furniture (NULL/length-zero authored-module scenes use modules instead).

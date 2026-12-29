@@ -92,6 +92,7 @@ typedef struct {
         Transform3D transform;
         BoatColor color;
         bool emissive;
+        bool glows; // Becomes emissive when it is dark (boat_cast_glow).
     } scenery[3072];
     WaterfrontClearing clearings[WATERFRONT_CLEARINGS];
     int clearing_count;

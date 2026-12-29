@@ -6,6 +6,7 @@
 #include "platform/boat_image.h"
 #include "render/boat_archipelago_view.h"
 #include "render/boat_cargo_view.h"
+#include "render/boat_cast_view.h"
 #include "render/boat_hud.h"
 #include "render/boat_water_mesh.h"
 #include "render/gpu_sdl_device.h"
@@ -439,6 +440,7 @@ bool wake_sdl_renderer_draw_scene(WakeSdlRenderer *r, const BoatViewState *view,
         boat_archipelago_lanterns_evaluate(generated, view->time, &frame);
         boat_archipelago_windows_evaluate(generated, &frame);
     }
+    boat_cast_glow(&frame);
     boat_scene_rivals(rivals, world, view->time, &frame);
     if (ghost && ghost_opacity > 0.0f) {
         WaterfrontPlayerState pose = { 0 };

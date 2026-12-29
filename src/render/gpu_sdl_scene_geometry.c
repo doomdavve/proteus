@@ -1107,7 +1107,7 @@ static bool sync_harbor_custom_models(GpuSdlScene *scene, SDL_GPUCopyPass *copy_
     if (!waterfront_harbor_models_prepare(&candidate, &scene->harbor_models, harbor)) {
         return false;
     }
-    for (unsigned i = 0; i < BOAT_SCENE_BERTHS; ++i) {
+    for (unsigned i = 0; i < WATERFRONT_HARBOR_HULLS; ++i) {
         if (candidate.boats[i] == scene->harbor_models.boats[i]) {
             continue;
         }
@@ -1364,7 +1364,7 @@ static bool add_harbor(SceneBatchBuilder *b, const WaterfrontSceneFrame *frame)
         && !add_object(b, MESH_HARBOR_FERRY, h->ferry, WHITE_COLOR, false)) {
         return false;
     }
-    for (int i = 0; i < h->berth_count && i < BOAT_SCENE_BERTHS; ++i) {
+    for (int i = 0; i < h->berth_count && i < WATERFRONT_HARBOR_HULLS; ++i) {
         if (!h->visible[i]) {
             continue;
         }
@@ -1772,7 +1772,7 @@ bool gpu_sdl_scene_prepare_and_upload_frame(GpuSdlScene *scene, SDL_GPUCommandBu
     uint32_t out_batch_offsets[SCENE_PHASE_COUNT], GpuSdlSceneStats *stats)
 {
     GpuSdlDevice *dev = scene->device;
-    SDL_GPUTransferBuffer *transient[BOAT_SCENE_BERTHS + WATERFRONT_RIVALS + 17];
+    SDL_GPUTransferBuffer *transient[WATERFRONT_HARBOR_HULLS + WATERFRONT_RIVALS + 17];
     int transient_count = 0;
     const int transient_cap = (int)(sizeof(transient) / sizeof(transient[0]));
 
