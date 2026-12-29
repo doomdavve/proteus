@@ -329,6 +329,43 @@ static int calls_in(void)
     return 0;
 }
 
+// They follow until the player is near their berths, and stay there. One that is opened again on
+// the way is behind the player, not in its berth.
+static int into(void)
+{
+    const BoatVec2 spawn = pack.definition.spawn;
+    begin();
+    order(BOAT_CAST_AWAY, false);
+    for (int n = 0; n < 60 && boat_vec2_dist(player.position, spawn) < 420; ++n)
+        sail(5, 10, 0);
+    CHECK(boat_vec2_dist(player.position, spawn) >= 420);
+    order(BOAT_CAST_FOLLOWS, false);
+    for (unsigned i = 0; i < FLEET; ++i)
+        view.orders[i].into = true;
+    unsigned behind_us = 0, there = 0;
+    for (double end = now + 240; now < end && boat_vec2_dist(player.position, spawn) > 30;) {
+        const BoatVec2 way = boat_vec2_sub(spawn, player.position);
+        const float off = remainderf(atan2f(way.x, -way.y) - player.heading, 2 * BOAT_PI);
+        sail(.5f, 7, boat_clamp(off, -.5f, .5f));
+        if (boat_vec2_dist(player.position, spawn) > 310) {
+            unsigned with = 0;
+            for (unsigned i = 0; i < FLEET; ++i)
+                with += convoy.boats[i].state == 2 && !convoy.boats[i].leaving;
+            behind_us = behind_us > with ? behind_us : with;
+        }
+    }
+    CHECK(boat_vec2_dist(player.position, spawn) <= 30 && behind_us >= FLEET / 2);
+    sail(90, 0, 0);
+    sail(30, 9, 0); // The player may leave again: they do not.
+    for (unsigned i = 0; i < FLEET; ++i)
+        there += boat_vec2_dist(convoy.shown[i].position, cast.boats[i].berths[0].position) < 3;
+    report("into");
+    if (getenv("CONVOY_REPORT"))
+        fprintf(stderr, "into: %u behind, %u in their berths\n", behind_us, there);
+    CHECK(there >= FLEET / 2 && seen.jump < 19 && seen.spin < 1.2f);
+    return 0;
+}
+
 // Twelve small boats, with berths by the spawn and a route from the first of them.
 static void build(void)
 {
@@ -382,7 +419,7 @@ static void build(void)
 }
 
 static const TestCase cases[] = { TEST_CASE(follows), TEST_CASE(steady), TEST_CASE(berths),
-    TEST_CASE(routes), TEST_CASE(calls_in) };
+    TEST_CASE(routes), TEST_CASE(calls_in), TEST_CASE(into) };
 
 int main(int argc, char **argv)
 {

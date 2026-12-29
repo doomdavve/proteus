@@ -141,6 +141,7 @@ typedef struct {
 typedef struct {
     unsigned char errand, berth; // BoatCastErrand, and which berth to lie in.
     bool now; // At once, instead of sailing there where it can be seen.
+    bool into; // One that follows goes into that berth, once the player comes near it.
 } BoatCastOrder;
 
 // Where a boat of the cast is.

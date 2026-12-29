@@ -894,9 +894,10 @@ static int village_fleet(void)
           " local function add(k,v) v.kind=k v.generation=c.generation t[#t+1]=v end;"
           " if c.tick==12 then add('boat.show',{id='a',how='follows'}) add('boat.show',{id='b',"
           "berth=3,now=true}) add('hour.hold',{hour=22}) end;"
-          " if c.tick==24 then add('boat.show',{id='b',how='sails'}) add('boat.hide',{id='a'})"
+          " if c.tick==24 then add('boat.show',{id='b',how='follows',berth=2}) "
+          "add('boat.hide',{id='a'})"
           " add('boat.hide',{id='c'}) add('hour.release',{over=9}) end;"
-          " if c.tick==36 then for i=1,15 do add('boat.show',{id='x'..i}) end end;"
+          " if c.tick==36 then for i=1,15 do add('boat.show',{id='x'..i,how='sails'}) end end;"
           " if c.tick==48 then add('boat.show',{id='a'}) end;"
           " return s,t end}";
     BoatPluginObjective o = fresh();
@@ -916,14 +917,16 @@ static int village_fleet(void)
     CHECK(boat_plugin_objective_digest(&o) != digest);
     CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 24, NULL, 0) == BOAT_PLUGIN_OK);
     CHECK(o.boat_count == 1 && !strcmp(o.boats[0].id, "b") && !o.boats[1].id[0]);
-    CHECK(o.boats[0].order.errand == BOAT_CAST_SAILS && !o.hour.held && o.hour.over == 9);
+    CHECK(o.boats[0].order.errand == BOAT_CAST_FOLLOWS && o.boats[0].order.into);
+    CHECK(o.boats[0].order.berth == 1 && !o.hour.held && o.hour.over == 9);
     CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 36, NULL, 0) == BOAT_PLUGIN_OK);
     CHECK(o.boat_count == BOAT_PLUGIN_BOATS);
+    CHECK(o.boats[1].order.errand == BOAT_CAST_SAILS && !o.boats[1].order.into);
     CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 48, NULL, 0) == BOAT_PLUGIN_SCHEMA);
     CHECK(o.boat_count == BOAT_PLUGIN_BOATS && strstr(diagnostic.message, "capacity"));
     static const char *const wrong[] = { "'boat.show'", "'boat.show',id='a',how='flies'",
         "'boat.show',id='a',berth=0", "'boat.show',id='a',berth=5",
-        "'boat.show',id='a',how='follows',berth=1", "'boat.show',id='a',now=1",
+        "'boat.show',id='a',how='sails',berth=1", "'boat.show',id='a',now=1",
         "'boat.show',id='a',to='b'", "'boat.hide',id='a',how='lies'",
         "'boat.hide',id='a'},{kind='boat.show',generation=c.generation,id='a'", "'hour.hold'",
         "'hour.hold',hour=24", "'hour.hold',hour=-1", "'hour.hold',hour=2,over=61",

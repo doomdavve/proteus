@@ -159,7 +159,7 @@ return {
     { "name", HALVARD, "There is a name on this chair. ...It is mine. It is spelled right.", "..." },
     { "bowl", COOK, "There is soup. One does not have to. ...One does not have to say anything, either.", "NOBODY IS LOOKING" },
     { "shoes", INGRID, "I am looking at my shoes. They are VERY good shoes.", "AND RAGNA?" },
-    { "lamps", RAGNA, "I am counting the lamps. There are nine. ...There are still nine.", "..." },
+    { "lamps", RAGNA, "I am counting the lamps. There are ten. ...There are still ten.", "..." },
     { "eats", HALVARD, "...", "..." },
     { "good", HALVARD, "Good.", "..." },
     { "true", COOK, "...", "IT MUST BE TRUE" },

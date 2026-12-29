@@ -475,8 +475,9 @@ static void afloat_command(lua_State *L, Transition *t, int command, const char 
     lua_getfield(L, command, "berth");
     if (!lua_isnil(L, -1)) {
         const lua_Integer berth = lua_isinteger(L, -1) ? lua_tointeger(L, -1) : 0;
-        if (berth < 1 || berth > BOAT_CAST_BERTHS || next.order.errand != BOAT_CAST_LIES)
-            invalid_field(L, t, path, "boat.show berth is 1 to 4, for a boat that lies");
+        if (berth < 1 || berth > BOAT_CAST_BERTHS || next.order.errand == BOAT_CAST_SAILS)
+            invalid_field(L, t, path, "boat.show berth is 1 to 4, for one that lies or follows");
+        next.order.into = next.order.errand == BOAT_CAST_FOLLOWS;
         next.order.berth = (unsigned char)(berth - 1);
     }
     lua_getfield(L, command, "now");

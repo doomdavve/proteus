@@ -321,13 +321,52 @@ void boat_cast_evaluate(const BoatCastView *view, BoatWater water, double time, 
     }
 }
 
+typedef struct {
+    int box;
+    float strength;
+} Lamp;
+
+// The light of a lamp on what is close to it: warm, and the same from all sides.
+static void lamplight(WaterfrontSceneFrame *frame, const Lamp *lamps, int count)
+{
+    static const BoatVec3 warm = { 1, .8f, .56f };
+    const BoatVec3 dusk = frame->lighting.unlit;
+    for (int i = 0; i < frame->scenery_count; ++i) {
+        if (frame->scenery[i].emissive || frame->scenery[i].glows)
+            continue;
+        const BoatVec3 p = frame->scenery[i].transform.position;
+        float most = 0;
+        for (int k = 0; k < count; ++k) {
+            const Transform3D *lamp = &frame->scenery[lamps[k].box].transform;
+            const float reach = 3.2f + 6 * lamp->scale.x;
+            const float away = boat_vec3_len(boat_vec3_sub(p, lamp->position));
+            most = fmaxf(most, (1 - away / reach) * lamps[k].strength);
+        }
+        if (most < .06f)
+            continue;
+        const float lit = .9f * fminf(1, 4 * most) * fminf(1, .3f + most), rest = .45f * (1 - lit);
+        BoatColor *c = &frame->scenery[i].color;
+        c->r = (unsigned char)((float)c->r * fminf(1, warm.x * lit + dusk.x * rest));
+        c->g = (unsigned char)((float)c->g * fminf(1, warm.y * lit + dusk.y * rest));
+        c->b = (unsigned char)((float)c->b * fminf(1, warm.z * lit + dusk.z * rest));
+        frame->scenery[i].emissive = true;
+    }
+}
+
 void boat_cast_glow(WaterfrontSceneFrame *frame)
 {
     const WaterfrontLighting *light = &frame->lighting;
+    Lamp lamps[64];
+    int count = 0;
     for (int i = 0; i < frame->scenery_count; ++i) {
         // Not all in the same moment.
         const float dark = .35f + .06f * (float)(i % 6);
-        if (frame->scenery[i].glows)
-            frame->scenery[i].emissive = light->window_light > dark;
+        if (!frame->scenery[i].glows)
+            continue;
+        frame->scenery[i].emissive = light->window_light > dark;
+        if (frame->scenery[i].emissive && count < 64)
+            lamps[count++] = (Lamp) { i, fminf(1, .2f + (light->window_light - dark) / .15f) };
     }
+    if (count)
+        lamplight(frame, lamps, count);
 }

@@ -478,7 +478,7 @@ latest call. Names differ from world to world, so a package needs something to s
 | `place.set` | `id` (one of `context.places`), optional `regard` (0–5) and `radio` (1–64 characters) | How that place stands to the player, replacing what was set for it. Better regard makes its residents wave and hop sooner; `radio` is what [Pip](RADIO.md#small-talk) says on the way in, instead of words of his own |
 | `boat.take` | `id`: one of `free.boats`, or `own` for the boat the player came in; once in a batch | The boat the player sails from now on. See below |
 | `thing.show`, `thing.hide` | `id`: one of `free.cast.things` or `free.cast.people`; each at most once in a batch, and 64 shown at a time | Bring out a thing or a person that is declared `hidden`, or put it away again. IDs that the cast does not have do nothing |
-| `boat.show` | `id`: one of `free.cast.boats`, at most once in a batch; optional `how`, `berth` and `now` | What a [cast boat](#cast-boats) does from now on: `how` is `"lies"` (if left out), `"follows"` or `"sails"`. `berth` (1–4, for `lies` only) is which of its berths. With `now = true` it is there at once |
+| `boat.show` | `id`: one of `free.cast.boats`, at most once in a batch; optional `how`, `berth` and `now` | What a [cast boat](#cast-boats) does from now on: `how` is `"lies"` (if left out), `"follows"` or `"sails"`. `berth` (1–4) is which of its berths: for `lies` the one that it lies in, for `follows` the one that it goes into at the end. With `now = true` it is there at once |
 | `boat.hide` | `id`: as above | A boat that is declared `hidden` is gone; another one is back in its first berth |
 | `hour.hold` | `hour` (0 to below 24), optional `over` (0–60 seconds, 6 if left out); one hour command in a batch | The [light](#the-hour) goes over to that hour and stays there |
 | `hour.release` | Optional `over` | The light goes back to the world's own clock |
@@ -518,7 +518,7 @@ them. They are to look at: boats do not hit them.
 A box is `{ x, y, z, wide, tall, deep, { r, g, b }, lean, "glows" }`: the middle of its underside, to the side, up and ahead; its
 size in metres, 0.01–20; its colour; optional degrees that it leans about its middle; and, for a lamp, the word `"glows"`,
 which needs a `lean` before it, such as 0. A lamp has its plain colour by day and shines when the world's own lamps are lit.
-It shows in the water, and does not light what is around it. A list that is the same as an
+It shows in the water, and it gives a warm light to the people, things and boats' loads within some 4 m, more for a wider lamp; not to the ground or the world's own houses. A list that is the same as an
 earlier one, or as a part of it, is kept once: somebody who is in the cast three times costs the boxes of one.
 
 A flag has a `place`, `x`, `y`, `z`, and the colours `field`, `edge` and `cross` of a Nordic cross; with an `edge` in the
@@ -553,11 +553,11 @@ what is moored, but nothing hits them.
 - **`lies`**: in the berth. One that is elsewhere within sight sails there; out of sight it is simply there.
   One that lies at one end of its `route`, and is sent to a berth at the other end, goes by the route: so a boat can be seen
   coming in. Both berths are within 3 m of the ends.
-  A follower keeps on behind the player until that is within 160 m of the berth, and then turns off where it sees
-  a clear way in, straight or by the berth's `by`. So a whole convoy can be told while it is still at sea.
   `now = true` leaves one that is on its way in to arrive by itself, unless others have it stuck.
 - **`follows`**: it leaves its berth, one boat after another, and sails where the player has sailed, in the order in which they set out. Followers
   hurry when they are behind and stop when the player does. Those that were out of sight, or that are lost, come from behind.
+  With a `berth` it follows until the player is within 160 m of that berth. Then it turns off, a few seconds after the one before it, where it sees
+  a clear way in, straight or by the berth's `by`, and stays there. So a whole convoy can be brought to a party.
 - **`sails`**: back and forth along the route for ever, by the world's clock. The package sees to it that the route is in water;
   it is not sought for. A boat waits for whoever is in its way.
 

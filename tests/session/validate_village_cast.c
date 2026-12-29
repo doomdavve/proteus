@@ -303,6 +303,24 @@ static void check_afloat(void)
     frame.lighting.window_light = 1;
     boat_cast_glow(&frame);
     CHECK(frame.scenery[0].emissive && frame.scenery[1].emissive);
+    // It lights what is near it, warmly, and nothing further off, nor anything by day.
+    for (int day = 0; day < 2; ++day) {
+        look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
+        const BoatVec3 lamp = frame.scenery[0].transform.position;
+        frame.scenery_count = 3;
+        for (int i = 1; i < 3; ++i) {
+            frame.scenery[i] = frame.scenery[0];
+            frame.scenery[i].glows = false;
+            frame.scenery[i].color = (BoatColor) { 200, 200, 200, 255 };
+            frame.scenery[i].transform.position.x = lamp.x + (i == 1 ? 2 : 40);
+        }
+        frame.lighting.window_light = day ? 0 : 1;
+        boat_cast_glow(&frame);
+        const BoatColor lit = frame.scenery[1].color;
+        CHECK(frame.scenery[1].emissive == !day && !frame.scenery[2].emissive);
+        CHECK(day ? lit.b == 200 : lit.r > 120 && lit.r > lit.g && lit.g > lit.b);
+        CHECK(frame.scenery[2].color.b == 200);
+    }
     view.things = 0;
     look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
     CHECK(fabsf(frame.harbor.boats[0].position.y - laden - .2f) < 1e-4f);

@@ -154,10 +154,10 @@ return function(one, fish, patch, rosa, piano)
 
   local lit = {}
   for i = 0, 6 do
-    local along = ({ 14.4, 17.3, 20.8, 28.9, 32.3, 35.8, 10.9 })[i + 1]
+    local along = ({ 14.4, 17.3, 21.3, 27.9, 32.3, 35.8, 10.9 })[i + 1]
     with(lit, moved(lamp(0, 0, 0), middle - along, i == 6 and 2.5 or table_top + .09, i == 6 and .6 or .1))
   end
-  for _, along in ipairs({ 13.4, 37.3 }) do -- And two on poles, so that it can be seen from the sea.
+  for _, along in ipairs({ 6.4, 13.4, 37.3 }) do -- And three on poles, so that it can be seen from the sea.
     with(lit, moved({ { 0, 0, 0, .12, 3.5, .12, wood }, { 0, 3.5, 0, .5, .08, .5, iron }, { 0, 3.58, 0, .42, .5, .42, lamplight, 0, "glows" },
       { 0, 4.08, 0, .5, .1, .5, iron } }, middle - along, 0, -1.5))
   end
@@ -256,9 +256,8 @@ return function(one, fish, patch, rosa, piano)
       return "lies", party.since(s, "tore") and 2 or 1, party.since(s, "tar") or not party.since(s, "tore")
     end
     if phase == "table" then return "lies", 2, party.since(s, "seen") end -- Whoever has not found the way by then.
-    -- With everybody fetched they know where it is. They go on behind the player until they see their
-    -- own way in, one after another.
-    if phase == "out" and party.count(s) == 7 then return "lies", 2 end
+    -- With everybody fetched they know where it is, and go to their jetties once the player is there.
+    if phase == "out" and party.count(s) == 7 then return "follows", 2 end
     for _, boat in ipairs(require("boats").cast) do
       if boat.id == id and phase == "out" and s.party.got[boat.berths[1].place] then return "follows" end
     end

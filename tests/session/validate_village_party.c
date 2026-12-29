@@ -147,7 +147,8 @@ static bool sails(const char *id, const char *how, unsigned berth)
     for (unsigned i = 0; i < view.cast->boat_count; ++i)
         if (!strcmp(view.cast->boats[i].id, id))
             return !strcmp(boat_cast_errand_name((BoatCastErrand)view.orders[i].errand), how)
-                && (strcmp(how, "lies") || view.orders[i].berth + 1u == berth);
+                && (!strcmp(how, "lies") || view.orders[i].into ? view.orders[i].berth + 1u : 0)
+                == berth;
     CHECK(!"no such boat");
     return false;
 }
@@ -278,19 +279,17 @@ static int orders(void)
         float before = hour();
         for (int i = 0; i < SEVEN; ++i) {
             const int v = routes[r][i];
-            // With everybody there, each finds a way in as soon as there is one.
-            const char *how = i == SEVEN - 1 ? "lies" : "follows";
-            const unsigned berth = i == SEVEN - 1 ? 2 : 0;
+            const unsigned berth = i == SEVEN - 1 ? 2 : 0; // The last time they are told where.
             CHECK(!strcmp(note("paper"), "VILLAGES TO FETCH"));
             go(names[v]);
             CHECK(!said_by("HIS WIFE") && shown(alone[v]) && !shown(things[v]));
             fetch(names[v]);
-            CHECK(!shown(alone[v]) && shown(things[v]) && sails(leads[v], how, berth));
+            CHECK(!shown(alone[v]) && shown(things[v]) && sails(leads[v], "follows", berth));
             CHECK(hour() > before);
             before = hour();
             if (r > 1)
                 open_again();
-            CHECK(!shown(alone[v]) && shown(things[v]) && sails(leads[v], how, berth));
+            CHECK(!shown(alone[v]) && shown(things[v]) && sails(leads[v], "follows", berth));
             CHECK(shown("wife aboard") && hour() == before);
             CHECK(sails("halvard's boat", "lies", 3) && shown("halvard"));
             // Once is enough; and he comes by himself.
@@ -705,7 +704,7 @@ static void tour(const int route[SEVEN])
     if (getenv("PARTY_REPORT"))
         fprintf(stderr, "from %s: %u close behind, %u at a berth in 30 s, %u in 70 s\n",
             names[route[SEVEN - 1]], close, early, late);
-    CHECK(close >= 6 && early >= 6 && late >= 7);
+    CHECK(close >= 8 && early >= 4 && late >= 7);
     // Then somebody comes, rowing, and is there when he is spoken of.
     while (!said_by("TORE, FISHERMAN"))
         turn_page();

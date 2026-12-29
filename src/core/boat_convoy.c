@@ -11,6 +11,8 @@ enum { GONE, LYING, UNDER_WAY, ON_ROUTE };
 #define DT ((float)BOAT_CONVOY_STEP)
 static const float FASTEST = 14, GATHER = 1.8f, SLOW_DOWN = 3; // m/s, and m/s2.
 static const float FIRST = 14, SPACING = 9; // Metres along the trail behind the player.
+static const float APART = 3; // Seconds between two that turn off to their berths.
+static const float NEAR_BERTH = 160; // So near the player is when followers go to their berths.
 static const float ROUTE_GATHER = .4f;
 static const int SMOOTH = 4; // Crumbs to each side.
 
@@ -493,7 +495,9 @@ static void drift(BoatConvoyBoat *b, BoatVec2 wanted, float urgent)
 static bool advance(const Step *s, unsigned i, BoatVec2 path, BoatVec2 next)
 {
     BoatConvoyBoat *b = &s->c->boats[i];
-    const float room = s->cast->cast->boats[i].look.length * .5f;
+    const BoatModelSpec *look = &s->cast->cast->boats[i].look;
+    // On its way in it goes along the jetties, with its bow where it is going.
+    const float room = b->leaving ? look->beam * .5f + .5f : look->length * .5f;
     const BoatVec2 off = plus(b->off, b->drift, DT);
     const struct {
         BoatVec2 path, off;
@@ -686,6 +690,32 @@ static bool lost(const Step *s, unsigned i)
         && s->c->player_along - b->along > FIRST + SPACING * rank_of(s, i) + 150;
 }
 
+// Boat I, which is under way, turns off into BERTH if it sees a clear way there.
+static void come_in(const Step *s, unsigned i, unsigned berth)
+{
+    BoatConvoy *c = s->c;
+    BoatConvoyBoat *b = &c->boats[i];
+    const BoatCastBerth *in = &c->cast->boats[i].berths[berth];
+    if (boat_vec2_dist(c->player.position, in->position) > NEAR_BERTH
+        || c->time < c->set_out + APART) // One after another, or they jam at the first corner.
+        return;
+    const long ahead_of = (long)ceil(b->along / BOAT_CONVOY_CRUMB) + 2;
+    long at = way_to(s, i, in->position, ahead_of);
+    b->round = at < 0 && in->round;
+    if (b->round) {
+        b->by = in->by;
+        at = way_to(s, i, b->by, ahead_of);
+    }
+    // Behind the player for as long as that lasts.
+    if (at < 0 || (c->player_speed > 1 && along_of(at) > b->along + 40))
+        return;
+    c->set_out = c->time;
+    b->leaving = true;
+    b->leave = along_of(at);
+    b->to = in->position;
+    b->berth = (unsigned char)berth;
+}
+
 // Begin what boat I has been told to do, as soon as that can be done decently.
 static void take_order(const Step *s, unsigned i, BoatCastOrder order)
 {
@@ -734,30 +764,24 @@ static void take_order(const Step *s, unsigned i, BoatCastOrder order)
         }
         if (!looks || b->state != UNDER_WAY || b->leaving)
             return;
-        if (lost(s, i)) {
-            b->state = GONE;
-            b->turn = 0;
-            appear(s, i);
-            return;
-        }
-        const long ahead_of = (long)ceil(b->along / BOAT_CONVOY_CRUMB) + 2;
-        long at = way_to(s, i, to, ahead_of);
-        b->round = at < 0 && cast->berths[berth].round;
-        if (b->round) {
-            b->by = cast->berths[berth].by;
-            at = way_to(s, i, b->by, ahead_of);
-        }
-        // Behind the player for as long as that lasts.
-        if (at < 0 || boat_vec2_dist(c->player.position, to) > 160
-            || (c->player_speed > 1 && along_of(at) > b->along + 40))
-            return;
-        b->leaving = true;
-        b->leave = along_of(at);
-        b->to = to;
-        b->berth = (unsigned char)berth;
+        come_in(s, i, berth);
         return;
     }
     case BOAT_CAST_FOLLOWS: {
+        if (order.into) { // Until the player is there: then into that berth.
+            const unsigned berth = order.berth < cast->berth_count ? order.berth : 0;
+            const float off = boat_vec2_dist(c->player.position, cast->berths[berth].position);
+            if (b->berth == berth && (b->state == LYING || b->leaving))
+                return;
+            if (now && off < NEAR_BERTH) {
+                lie(s, i, berth);
+                return;
+            }
+            if (looks && b->state == UNDER_WAY && !b->leaving && !lost(s, i))
+                come_in(s, i, berth);
+            if (b->leaving)
+                return;
+        }
         if (b->state == UNDER_WAY) {
             if (b->leaving && b->along <= b->leave)
                 b->leaving = false;
