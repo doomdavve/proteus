@@ -855,7 +855,8 @@ static int village_things(void)
           " if c.tick==12 then add('thing.show','bowl') add('thing.show','bell') end;"
           " if c.tick==24 then add('thing.show','bell') add('thing.hide','bowl')"
           " add('thing.hide','cod') end;"
-          " if c.tick==36 then for i=1,25 do add('thing.show','x'..i) end end;"
+          " if c.tick==36 then for i=1,63 do add('thing.show','x'..i) end end;"
+          " if c.tick==48 then add('thing.show','bowl') end;"
           " return s,t end}";
     BoatPluginObjective o = fresh();
     o.places_enabled = true;
@@ -866,8 +867,9 @@ static int village_things(void)
     CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 24, NULL, 0) == BOAT_PLUGIN_OK);
     CHECK(o.thing_count == 1 && !strcmp(o.things[0], "bell") && !o.things[1][0]);
     CHECK(boat_plugin_objective_digest(&o) != digest);
-    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 36, NULL, 0) == BOAT_PLUGIN_SCHEMA);
-    CHECK(o.thing_count == 1 && strstr(diagnostic.message, "capacity"));
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 36, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 48, NULL, 0) == BOAT_PLUGIN_SCHEMA);
+    CHECK(o.thing_count == BOAT_PLUGIN_THINGS && strstr(diagnostic.message, "capacity"));
     static const char *const wrong[] = { "", "id=1", "id='a',at=1",
         "id='a'},{kind='thing.hide',generation=c.generation,id='a'", "id='a'" };
     for (unsigned i = 0; i < 5; ++i) {

@@ -268,8 +268,8 @@ def schema():
     commands = sequence({"oneOf": command_variants}, 0, 32)
     bundle = record({"format": {"const": "wake-velocity-plugin"}, "version": {"const": 1},
                      "manifest": {"type": "string", "maxLength": 4096},
-                     "source": {"type": "string", "maxLength": 65536}})
-    bundle["description"] = "UTF-8 source bundle, at most 200000 bytes; manifest/source byte caps apply after encoding"
+                     "source": {"type": "string", "maxLength": 196608}})
+    bundle["description"] = "UTF-8 source bundle, at most 600000 bytes; manifest/source byte caps apply after encoding"
     # A race, free or match definition may carry the same authored scene envelope.
     race = object_schema({**race["properties"], "scene": scene}, required=race["required"])
     free = object_schema({**free["properties"], "scene": scene}, required=("version",))

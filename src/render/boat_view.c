@@ -1205,7 +1205,14 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, BoatColor *pixels, 
         pixels[i] = (BoatColor) { 21, 36, 48, 255 };
     View3D camera = boat_view_camera(boat, presentation, world, camera_settings);
     WaterfrontLighting lighting = cpu_lighting(cpu, view);
-    if (!draw_cpu_background(renderer, cpu, pixels, width, height, camera, world, time, &lighting))
+    WaterfrontClearing clearings[WATERFRONT_CLEARINGS];
+    cpu->scenery.clearing_count = boat_cast_clearings(&view->cast, clearings);
+    cpu->scenery.clearings = clearings;
+    const bool drawn
+        = draw_cpu_background(renderer, cpu, pixels, width, height, camera, world, time, &lighting);
+    cpu->scenery.clearings = NULL;
+    cpu->scenery.clearing_count = 0;
+    if (!drawn)
         return false;
     if (boat_world_displaced(world) && !draw_cpu_waves(renderer, cpu, world, time, lighting.water))
         return false;

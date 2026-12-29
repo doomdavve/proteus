@@ -154,7 +154,7 @@ static void show_things(BoatCalls *calls)
         for (unsigned k = 0; k < o->thing_count; ++k)
             there = there || !strcmp(o->things[k], t->id);
         if (there && home_at(calls, t->place, t->spot.x, t->spot.z) >= 0)
-            calls->cast.things |= 1u << i;
+            calls->cast.things |= UINT64_C(1) << i;
     }
 }
 

@@ -304,6 +304,29 @@ bool waterfront_draw_harbor(
     return true;
 }
 
+// The triangles of LIST outside every clearing, in order.
+static void land(
+    Renderer3D *r, const WaterfrontScenery *scenery, const unsigned int *list, size_t count)
+{
+    const Mesh3D *city = scenery->full->mesh;
+    size_t first = 0;
+    for (size_t i = 0; scenery->clearing_count > 0 && i < count; ++i) {
+        const unsigned int *v = city->triangles[list[i]].vertices;
+        bool held = false;
+        for (int k = 0; k < scenery->clearing_count; ++k)
+            held = held
+                || waterfront_clearing_holds(&scenery->clearings[k], city->vertices[v[0]],
+                    city->vertices[v[1]], city->vertices[v[2]]);
+        if (!held)
+            continue;
+        if (i > first)
+            renderer3d_draw_mesh_triangles(r, city, &list[first], i - first);
+        first = i + 1;
+    }
+    if (count > first)
+        renderer3d_draw_mesh_triangles(r, city, &list[first], count - first);
+}
+
 bool waterfront_draw_boating(Renderer3D *r, const WaterfrontScenery *scenery, BoatColor *pixels,
     int width, int height, View3D camera, bool omit_water, WaterfrontSquall squall,
     const WaterfrontLighting *lighting, double time)
@@ -361,8 +384,7 @@ bool waterfront_draw_boating(Renderer3D *r, const WaterfrontScenery *scenery, Bo
         if (tile->land_count
             && renderer3d_box_visible(
                 r, boat_vec3_sub(tile->land_min, grow), boat_vec3_add(tile->land_max, grow)))
-            renderer3d_draw_mesh_triangles(
-                r, city, &tiles->land[tile->land_first], tile->land_count);
+            land(r, scenery, &tiles->land[tile->land_first], tile->land_count);
     }
     if (scenery->river) {
         static WaterfrontSceneFrame frame; // Large (hundreds of KB); drawing is single-threaded.

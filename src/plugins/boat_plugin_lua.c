@@ -2045,7 +2045,7 @@ static const char *const CAST[] = { "people", "things", "flags", NULL };
 static const char *const CAST_PERSON[] = { "id", "place", "name", "x", "y", "z", "heading",
     "manner", "coat", "trousers", "skin", "wide", "tall", "size", "head", "body", "hand", NULL };
 static const char *const CAST_THING[]
-    = { "id", "place", "x", "y", "z", "heading", "hidden", "boxes", NULL };
+    = { "id", "place", "x", "y", "z", "heading", "hidden", "boxes", "clears", NULL };
 static const char *const CAST_FLAG[]
     = { "place", "x", "y", "z", "tall", "size", "reach", "field", "edge", "cross", NULL };
 
@@ -2149,7 +2149,8 @@ static bool cast_person(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
     if (m == BOAT_CAST_MANNERS) {
         char at[64];
         join(at, sizeof(at), path, "manner");
-        return reject(vm, at, "must be waits, stirs, polishes or practises");
+        return reject(
+            vm, at, "must be waits, stirs, polishes, practises, fishes, conducts, chats or stands");
     }
     p->manner = (BoatCastManner)m;
     return optional_rgb(L, vm, entry, path, "coat", &p->coat)
@@ -2161,6 +2162,30 @@ static bool cast_person(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
         && cast_boxes(L, vm, entry, path, "head", cast, &p->head)
         && cast_boxes(L, vm, entry, path, "body", cast, &p->body)
         && cast_boxes(L, vm, entry, path, "hand", cast, &p->hand);
+}
+
+// The optional space that a thing clears: { x, y, z, wide, tall, deep }.
+static bool cast_clears(lua_State *L, Vm *vm, int entry, const char *path, BoatCastThing *t)
+{
+    char at[64];
+    unsigned count;
+    if (!cast_list(L, vm, entry, path, "clears", 6, at, &count))
+        return false;
+    const bool none = lua_isnil(L, -1);
+    double v[6] = { 0 };
+    bool fits = none || count == 6;
+    for (unsigned k = 0; fits && k < count; ++k) {
+        fits = lua_rawgeti(L, -1, k + 1) == LUA_TNUMBER;
+        v[k] = lua_tonumber(L, -1);
+        lua_pop(L, 1);
+    }
+    if (!fits || (!none && !(v[3] > 0)))
+        return reject(vm, at, "must be { x, y, z, wide, tall, deep }");
+    t->clears.base = (BoatVec3) { (float)v[0], (float)v[1], (float)v[2] };
+    t->clears.size = (BoatVec3) { (float)v[3], (float)v[4], (float)v[5] };
+    vm->fields += count;
+    lua_pop(L, 1);
+    return true;
 }
 
 static bool cast_thing(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
@@ -2179,7 +2204,8 @@ static bool cast_thing(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
         return reject(vm, at, "must be a boolean, not a %s", lua_typename(L, type));
     t->hidden = lua_toboolean(L, -1);
     lua_pop(L, 1);
-    return cast_boxes(L, vm, entry, path, "boxes", cast, &t->boxes);
+    return cast_clears(L, vm, entry, path, t)
+        && cast_boxes(L, vm, entry, path, "boxes", cast, &t->boxes);
 }
 
 static bool cast_flag(lua_State *L, Vm *vm, const char *path, BoatCast *cast)

@@ -27,7 +27,7 @@
 #define BOAT_PLUGIN_MUSIC_TEXT 32 // Cue, mood, part, voice and bank IDs: up to 31 chars + NUL.
 // Host capacities. Limits passed to a load may be lower, never higher.
 #define BOAT_PLUGIN_MANIFEST_MAX 4096
-#define BOAT_PLUGIN_SOURCE_MAX 65536
+#define BOAT_PLUGIN_SOURCE_MAX 196608
 #define BOAT_PLUGIN_ASSETS_MAX 1
 #define BOAT_PLUGIN_ASSET_BYTES_MAX 8192
 #define BOAT_PLUGIN_ASSET_TEXT 32 // Asset ID up to 31 chars + NUL.
@@ -68,7 +68,7 @@ typedef struct {
     size_t memory_bytes; // Everything the Lua state allocates, compiler included.
     uint64_t instructions; // Lua VM instructions while evaluating the entry.
 } BoatPluginLimits;
-extern const BoatPluginLimits boat_plugin_default_limits; // 4 KiB, 64 KiB, 2 MiB, 1 M.
+extern const BoatPluginLimits boat_plugin_default_limits; // 4 KiB, 192 KiB, 2 MiB, 1 M.
 
 // Measured work of one load/transition; filled whether or not it succeeds.
 // Host staging sums sequential descriptor/init work and takes their maximum heap peak.

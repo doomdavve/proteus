@@ -11,7 +11,7 @@
 #define BOAT_PLUGIN_EVENTS 64
 #define BOAT_PLUGIN_HUD 8
 #define BOAT_PLUGIN_TIMERS 16
-#define BOAT_PLUGIN_COMMANDS 32
+#define BOAT_PLUGIN_COMMANDS 64
 
 typedef struct {
     unsigned size;
@@ -47,7 +47,7 @@ typedef struct {
 #define BOAT_PLUGIN_REGARD 5
 #define BOAT_PLUGIN_STANDINGS 32
 #define BOAT_PLUGIN_RADIO_TEXT 65
-#define BOAT_PLUGIN_THINGS 24
+#define BOAT_PLUGIN_THINGS 64
 
 // What is said on a quay and what can be answered. Empty TEXT and no rows: nothing.
 typedef struct {

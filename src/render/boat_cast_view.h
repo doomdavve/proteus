@@ -9,4 +9,7 @@
 void boat_cast_evaluate(const BoatCastView *view, double time, BoatVec3 player, BoatVec3 velocity,
     WaterfrontSceneFrame *frame);
 
+// The spaces that the things there clear of the world's own scenery. Returns how many.
+int boat_cast_clearings(const BoatCastView *view, WaterfrontClearing out[WATERFRONT_CLEARINGS]);
+
 #endif

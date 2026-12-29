@@ -2198,8 +2198,8 @@ static int package_modules(void)
     if (read_modules(sized, BOAT_PLUGIN_LIMIT, "modules/a.lua", "source budget"))
         return 1;
     // Total oversize: each file fits alone, the sum does not.
-    CHECK(!add_file(sized, "modules/a.lua", block, 40000));
-    CHECK(!add_file(sized, "modules/b.lua", block, 40000));
+    CHECK(!add_file(sized, "modules/a.lua", block, 120000));
+    CHECK(!add_file(sized, "modules/b.lua", block, 120000));
     if (read_modules(sized, BOAT_PLUGIN_LIMIT, "modules/b.lua", "source budget"))
         return 1;
     // Exactly the budget: header 6, entry (1+8+4+10), a (1+1+4), b (1+1+4) leave room for the rest.
@@ -3265,7 +3265,7 @@ static int free_cast(void)
         { "people = { { id = 'a', name = 'OLD A', manner = 'practises', " CAST_SPOT
           ", coat = { 9, 8, 7 }, size = 1.5, head = { " CAST_BOX " }, hand = { " CAST_BOX
           ", " CAST_BOX " } } }, things = { { id = 't', hidden = true, " CAST_SPOT
-          ", boxes = { " CAST_BOX
+          ", clears = { 1, 2, 3, 4, 5, 6 }, boxes = { " CAST_BOX
           " } } }, flags = { { place = 'NORDV\xc3\x85G', x = 1, y = 2, z = 3, "
           "tall = 8, " CAST_CROSS " } }",
             NULL },
@@ -3295,6 +3295,12 @@ static int free_cast(void)
         { "things = { { id = 't', " CAST_SPOT " } }", "free.cast" },
         { "things = { { id = 't', place = 'A', x = 1, z = 3, heading = 0 } }",
             "free.cast.things[1].y" },
+        { "things = { { id = 't', " CAST_SPOT ", clears = { 1, 2, 3, 4, 5 }, boxes = { " CAST_BOX
+          " } } }",
+            "free.cast.things[1].clears" },
+        { "things = { { id = 't', " CAST_SPOT
+          ", clears = { 0, 0, 0, 4, 5, -1 }, boxes = { " CAST_BOX " } } }",
+            "free.cast" },
         { "extras = {}", "free.cast.extras" },
     };
     static BoatPluginDecoded decoded, back;
@@ -3320,6 +3326,7 @@ static int free_cast(void)
             p->manner == BOAT_CAST_PRACTISES && p->coat.r == 9 && p->size == 1.5f && p->tall == 1);
         CHECK(fabsf(p->spot.heading + 1.5708f) < .001f && p->hand.first == 1 && p->hand.count == 2);
         CHECK(free.cast.things[0].hidden && free.cast.things[0].boxes.first == 3);
+        CHECK(free.cast.things[0].clears.base.z == 3 && free.cast.things[0].clears.size.y == 5);
         CHECK(free.cast.flag_count == 1 && free.cast.flags[0].tall == 8);
         CHECK(free.cast.flags[0].size == 2.4f && free.cast.flags[0].colors[2].b == 6);
         CHECK(fabsf(free.cast.boxes[0].lean - 1.5708f) < .001f && free.cast.boxes[0].color.b == 3);
@@ -3341,6 +3348,9 @@ static int free_cast(void)
         CHECK(revision.free.digest == free.digest);
         boat_plugin_revision_release(&revision);
         free.cast.boxes[2].color.g ^= 1; // Every box counts.
+        CHECK(boat_cast_digest(&back.free.cast) != boat_cast_digest(&free.cast));
+        free.cast.boxes[2].color.g ^= 1;
+        free.cast.things[0].clears.size.x += 1;
         CHECK(boat_cast_digest(&back.free.cast) != boat_cast_digest(&free.cast));
     }
     return 0;

@@ -243,6 +243,14 @@ struct GpuSdlScene {
     GpuSdlMesh *props_mesh;
 
     GpuSdlMesh **map_meshes; // By MapTileClass and tile, then MapCellClass and detail cell.
+    // Where each triangle of SCENERY's mesh went: its map mesh and first index, so that clearings
+    // can leave it out. A MESH of UINT32_MAX is one that they cannot, such as water.
+    struct GpuSdlMapFace {
+        uint32_t mesh, first;
+    } *map_faces;
+    const WaterfrontScenery *scenery; // Borrowed while it is bound.
+    WaterfrontClearing clearings[WATERFRONT_CLEARINGS]; // What the meshes leave out now.
+    int clearing_count;
     size_t tile_count;
     size_t detail_cells;
     unsigned char *detail_far[GPU_SDL_DETAIL_VIEWS]; // Per cell: this view draws the far level.

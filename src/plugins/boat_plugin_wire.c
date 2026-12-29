@@ -494,6 +494,13 @@ static void spot_wire(Wire *w, BoatCastSpot *s)
     real_wire(w, &s->heading);
 }
 
+static void vec3_wire(Wire *w, BoatVec3 *v)
+{
+    real_wire(w, &v->x);
+    real_wire(w, &v->y);
+    real_wire(w, &v->z);
+}
+
 static void boxes_wire(Wire *w, BoatCastBoxes *b)
 {
     b->first = (unsigned short)integer(w, b->first, 2);
@@ -541,6 +548,8 @@ static void cast_wire(Wire *w, BoatCast *c)
         spot_wire(w, &t->spot);
         t->hidden = integer(w, t->hidden, 1) != 0;
         boxes_wire(w, &t->boxes);
+        vec3_wire(w, &t->clears.base);
+        vec3_wire(w, &t->clears.size);
     }
     for (unsigned i = 0; i < c->flag_count; ++i) {
         BoatCastFlag *f = &c->flags[i];
@@ -554,12 +563,8 @@ static void cast_wire(Wire *w, BoatCast *c)
     }
     for (unsigned i = 0; i < c->box_count; ++i) {
         BoatCastBox *b = &c->boxes[i];
-        real_wire(w, &b->base.x);
-        real_wire(w, &b->base.y);
-        real_wire(w, &b->base.z);
-        real_wire(w, &b->size.x);
-        real_wire(w, &b->size.y);
-        real_wire(w, &b->size.z);
+        vec3_wire(w, &b->base);
+        vec3_wire(w, &b->size);
         real_wire(w, &b->lean);
         rgb_wire(w, &b->color);
     }

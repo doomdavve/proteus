@@ -81,6 +81,10 @@ void gpu_sdl_scene_clear_bound_scenery(GpuSdlScene *scene)
     }
     free(scene->map_meshes);
     scene->map_meshes = NULL;
+    free(scene->map_faces);
+    scene->map_faces = NULL;
+    scene->scenery = NULL;
+    scene->clearing_count = 0;
     scene->tile_count = 0;
     scene->detail_cells = 0;
     for (int view = 0; view < GPU_SDL_DETAIL_VIEWS; ++view) {
@@ -684,6 +688,15 @@ static bool bind_terrain_heights(GpuSdlScene *scene, const BoatMapDescription *m
     return scene->terrain_heights != NULL;
 }
 
+// The list that triangle FACE of the map is to be added to next, which is noted down.
+static VertexList *face_list(
+    GpuSdlScene *scene, VertexList *lists, size_t face, MapTileClass class, size_t tile)
+{
+    const size_t slot = tile_slot(scene, class, tile);
+    scene->map_faces[face] = (struct GpuSdlMapFace) { (uint32_t)slot, lists[slot].count };
+    return &lists[slot];
+}
+
 bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *scenery)
 {
     if (!scene) {
@@ -707,14 +720,15 @@ bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *sce
     scene->detail_cells = waterfront_detail_cells(&grid);
     size_t mesh_count = gpu_sdl_scene_map_mesh_count(scene);
     scene->map_meshes = calloc(mesh_count, sizeof(*scene->map_meshes));
+    scene->map_faces = malloc(city->triangle_count * sizeof(*scene->map_faces));
     for (int view = 0; view < GPU_SDL_DETAIL_VIEWS; ++view) {
         scene->detail_far[view] = calloc(scene->detail_cells, 1);
     }
     VertexList *lists = calloc(mesh_count, sizeof(*lists));
     VertexList map_water_list = { 0 };
     WaterfrontSlopes slopes = { 0 };
-    if (!scene->map_meshes || !scene->detail_far[0] || !scene->detail_far[1] || !lists
-        || !waterfront_window_field_init(&scene->window_field, map, &grid)
+    if (!scene->map_meshes || !scene->map_faces || !scene->detail_far[0] || !scene->detail_far[1]
+        || !lists || !waterfront_window_field_init(&scene->window_field, map, &grid)
         || !waterfront_slopes_init(&slopes, map, scenery->map->ocean != NULL)) {
         goto failed;
     }
@@ -774,6 +788,7 @@ bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *sce
         BoatVec3 b = city->vertices[tri->vertices[1]];
         BoatVec3 c = city->vertices[tri->vertices[2]];
         BoatColor color = tri->color;
+        scene->map_faces[i] = (struct GpuSdlMapFace) { UINT32_MAX, 0 };
         if (color.r == WATER_MAP_COLOR.r && color.g == WATER_MAP_COLOR.g
             && color.b == WATER_MAP_COLOR.b) {
             if (!separate_water
@@ -811,8 +826,8 @@ bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *sce
             && (((road || land || planting) && top < 4.3f) || ((road || planting) && !bridge))) {
             int finish = planting ? GPU_SDL_GROUND_PLANTING
                                   : (road ? GPU_SDL_GROUND_ASPHALT : GPU_SDL_GROUND_CONCRETE);
-            if (!vlist_add_ground_triangle(
-                    &lists[tile_slot(scene, MAP_QUAY, tile)], a, b, c, color, finish, corners)) {
+            VertexList *list = face_list(scene, lists, i, MAP_QUAY, tile);
+            if (!vlist_add_ground_triangle(list, a, b, c, color, finish, corners)) {
                 goto failed;
             }
             continue;
@@ -832,18 +847,14 @@ bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *sce
                     facade_id = (unsigned int)next_record + 1u;
                 }
             }
-            if (!vlist_add_facade_triangle(&lists[tile_slot(scene, MAP_FACADES, tile)], a, b, c,
-                    color, role, facade_id, corners)) {
-                goto failed;
-            }
-        } else if (surf == SURF_ROOF) {
-            if (!vlist_add_triangle(
-                    &lists[tile_slot(scene, MAP_ROOFS, tile)], a, b, c, color, corners)) {
+            VertexList *list = face_list(scene, lists, i, MAP_FACADES, tile);
+            if (!vlist_add_facade_triangle(list, a, b, c, color, role, facade_id, corners)) {
                 goto failed;
             }
         } else {
-            if (!vlist_add_triangle(
-                    &lists[tile_slot(scene, MAP_CITY, tile)], a, b, c, color, corners)) {
+            VertexList *list
+                = face_list(scene, lists, i, surf == SURF_ROOF ? MAP_ROOFS : MAP_CITY, tile);
+            if (!vlist_add_triangle(list, a, b, c, color, corners)) {
                 goto failed;
             }
         }
@@ -915,6 +926,7 @@ bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *sce
         + (uint64_t)scenery->generation * 1000003u
         + (uint64_t)(scene->map_water ? scene->map_water->index_count : 0u) * 7u;
     scene->has_scenery = true;
+    scene->scenery = scenery;
     scene->river_scenery = scenery->river;
     if (scene->water_history) {
         gpu_sdl_water_history_invalidate(scene->water_history);
@@ -1667,6 +1679,92 @@ static bool upload_combined_instances(GpuSdlScene *scene, SDL_GPUCopyPass *copy,
     return true;
 }
 
+static bool held(const WaterfrontClearing *clearings, int count, const Mesh3D *mesh, size_t face)
+{
+    const unsigned int *v = mesh->triangles[face].vertices;
+    for (int i = 0; i < count; ++i) {
+        if (waterfront_clearing_holds(
+                &clearings[i], mesh->vertices[v[0]], mesh->vertices[v[1]], mesh->vertices[v[2]])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Leave out what FRAME's clearings hold, and bring back what they no longer do: such a triangle has
+// its three indices rewritten, equal or in order. Nearly every frame there is nothing to do.
+static bool sync_clearings(GpuSdlScene *scene, SDL_GPUCopyPass *copy,
+    const WaterfrontSceneFrame *frame, SDL_GPUTransferBuffer **transfer)
+{
+    const int count = frame->clearing_count;
+    bool same = count == scene->clearing_count;
+    for (int i = 0; same && i < count; ++i) {
+        const WaterfrontClearing *a = &frame->clearings[i], *b = &scene->clearings[i];
+        same = !memcmp(&a->origin, &b->origin, sizeof(a->origin)) && a->heading == b->heading
+            && !memcmp(&a->low, &b->low, sizeof(a->low))
+            && !memcmp(&a->high, &b->high, sizeof(a->high));
+    }
+    *transfer = NULL;
+    if (same || !scene->scenery) {
+        return true;
+    }
+    const Mesh3D *mesh = scene->scenery->full->mesh;
+    size_t changed = 0, room = 0;
+    uint32_t *faces = NULL; // Twice their number, plus one when it is left out now.
+    for (size_t i = 0; i < mesh->triangle_count; ++i) {
+        if (scene->map_faces[i].mesh == UINT32_MAX) {
+            continue;
+        }
+        const bool now = held(frame->clearings, count, mesh, i);
+        if (now == held(scene->clearings, scene->clearing_count, mesh, i)) {
+            continue;
+        }
+        if (changed == room) {
+            room = room ? 2 * room : 256;
+            uint32_t *grown = realloc(faces, room * sizeof(*faces));
+            if (!grown) {
+                free(faces);
+                return false;
+            }
+            faces = grown;
+        }
+        faces[changed++] = (uint32_t)i << 1 | now;
+    }
+    bool ok = true;
+    if (changed) {
+        SDL_GPUDevice *gpu = scene->device->gpu;
+        const uint32_t bytes = 3 * sizeof(uint32_t);
+        *transfer = SDL_CreateGPUTransferBuffer(gpu,
+            &(SDL_GPUTransferBufferCreateInfo) {
+                .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = (uint32_t)changed * bytes });
+        uint32_t *indices = *transfer ? SDL_MapGPUTransferBuffer(gpu, *transfer, false) : NULL;
+        ok = indices != NULL;
+        for (size_t i = 0; ok && i < 3 * changed; ++i) {
+            const uint32_t face = faces[i / 3];
+            indices[i] = scene->map_faces[face >> 1].first + (face & 1 ? 0 : (uint32_t)(i % 3));
+        }
+        if (ok) {
+            SDL_UnmapGPUTransferBuffer(gpu, *transfer);
+        }
+        for (size_t i = 0; ok && i < changed; ++i) {
+            const struct GpuSdlMapFace *face = &scene->map_faces[faces[i] >> 1];
+            SDL_UploadToGPUBuffer(copy,
+                &(SDL_GPUTransferBufferLocation) {
+                    .transfer_buffer = *transfer, .offset = (uint32_t)i * bytes },
+                &(SDL_GPUBufferRegion) { .buffer = scene->map_meshes[face->mesh]->index_buffer,
+                    .offset = face->first * (uint32_t)sizeof(uint32_t),
+                    .size = bytes },
+                false);
+        }
+        free(faces);
+    }
+    if (ok) {
+        memcpy(scene->clearings, frame->clearings, sizeof(scene->clearings));
+        scene->clearing_count = count;
+    }
+    return ok;
+}
+
 bool gpu_sdl_scene_prepare_and_upload_frame(GpuSdlScene *scene, SDL_GPUCommandBuffer *cmd,
     const WaterfrontSceneFrame *frame, const Mesh3D *water_mesh, BoatMat4 vp, BoatMat4 refl_vp,
     BoatMat4 near_light_vp, BoatMat4 far_light_vp, bool reflections_active, bool shadows_active,
@@ -1674,7 +1772,7 @@ bool gpu_sdl_scene_prepare_and_upload_frame(GpuSdlScene *scene, SDL_GPUCommandBu
     uint32_t out_batch_offsets[SCENE_PHASE_COUNT], GpuSdlSceneStats *stats)
 {
     GpuSdlDevice *dev = scene->device;
-    SDL_GPUTransferBuffer *transient[BOAT_SCENE_BERTHS + WATERFRONT_RIVALS + 16];
+    SDL_GPUTransferBuffer *transient[BOAT_SCENE_BERTHS + WATERFRONT_RIVALS + 17];
     int transient_count = 0;
     const int transient_cap = (int)(sizeof(transient) / sizeof(transient[0]));
 
@@ -1684,8 +1782,11 @@ bool gpu_sdl_scene_prepare_and_upload_frame(GpuSdlScene *scene, SDL_GPUCommandBu
         return false;
     }
 
-    bool copy_ok = true;
-    if (!frame->boating_basin && (!frame->map_only || frame->harbor.berth_count > 0)) {
+    bool copy_ok = sync_clearings(scene, copy, frame, &transient[transient_count]);
+    if (transient[transient_count]) {
+        ++transient_count;
+    }
+    if (copy_ok && !frame->boating_basin && (!frame->map_only || frame->harbor.berth_count > 0)) {
         copy_ok = sync_harbor_custom_models(
             scene, copy, &frame->harbor, transient, &transient_count, transient_cap);
     }

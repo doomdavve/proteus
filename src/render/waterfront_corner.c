@@ -226,8 +226,8 @@ static void build_cafe(Builder *k)
     // Striped canvas and its fascia establish a cafe silhouette even when text is tiny.
     for (int stripe = 0; stripe < 14; ++stripe) {
         BoatColor color = stripe % 2 ? cream : green;
-        box(k, (BoatVec3) { -1.2f, 3.62f, -12.75f + stripe * .92f }, (BoatVec3) { 2.6f, .18f, .92f },
-            color, false);
+        box(k, (BoatVec3) { -1.2f, 3.62f, -12.75f + stripe * .92f },
+            (BoatVec3) { 2.6f, .18f, .92f }, color, false);
         box(k, (BoatVec3) { -2.47f, 3.43f, -12.75f + stripe * .92f },
             (BoatVec3) { .12f, .42f, .92f }, color, false);
     }
@@ -894,4 +894,21 @@ bool waterfront_scenery_clear(const WaterfrontScenery *scenery, BoatVec3 positio
             return false;
     }
     return true;
+}
+
+static bool clearing_has(const WaterfrontClearing *c, BoatVec3 p)
+{
+    p = boat_vec3_sub(p, c->origin);
+    const float reach = fmaxf(-c->low.x, c->high.x) + fmaxf(-c->low.z, c->high.z);
+    if (!(fabsf(p.x) <= reach) || !(fabsf(p.z) <= reach)) // Nearly all, without the trigonometry.
+        return false;
+    p = boat_vec3_transform(p, boat_mat4_rotate_y(-c->heading));
+    return p.x >= c->low.x && p.x <= c->high.x && p.y >= c->low.y && p.y <= c->high.y
+        && p.z >= c->low.z && p.z <= c->high.z;
+}
+
+bool waterfront_clearing_holds(
+    const WaterfrontClearing *clearing, BoatVec3 a, BoatVec3 b, BoatVec3 c)
+{
+    return clearing_has(clearing, a) && clearing_has(clearing, b) && clearing_has(clearing, c);
 }

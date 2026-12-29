@@ -354,7 +354,7 @@ struct BoatPluginStageJob {
     bool finished, query;
 };
 
-_Static_assert(sizeof(BoatPluginStageJob) <= (80u << 10), "staging request exceeds 80 KiB");
+_Static_assert(sizeof(BoatPluginStageJob) <= (208u << 10), "staging request exceeds 208 KiB");
 
 size_t boat_plugin_stage_bytes(const BoatPluginStageJob *job) { return job ? sizeof(*job) : 0; }
 

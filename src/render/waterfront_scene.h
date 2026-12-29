@@ -10,6 +10,7 @@
 #include "render/boat_flag.h"
 #include "render/boat_skin.h"
 #include "render/renderer3d.h"
+#include "render/waterfront_corner.h"
 #include "render/waterfront_lighting.h"
 
 // Renderer-independent authored data and time evaluation for the waterfront.
@@ -85,12 +86,15 @@ typedef struct {
     bool map_only; // Baked scenery without the compiled Gothenburg actors and fixtures.
     int scenery_count;
     // Baked window panes (three per window within 430 m) and lantern faces for the archipelago, and
-    // the basin's boxes: G3b doubled this from 1,536 so a 60-house village fits with its neighbours.
+    // the basin's boxes: G3b doubled this from 1,536 so a 60-house village fits with its
+    // neighbours.
     struct {
         Transform3D transform;
         BoatColor color;
         bool emissive;
     } scenery[3072];
+    WaterfrontClearing clearings[WATERFRONT_CLEARINGS];
+    int clearing_count;
     BoatWater player_water; // Shared analytic boating parameters.
     WaterfrontPlayerState player;
     int rival_count;

@@ -2020,6 +2020,27 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
         CHECK(leave.window_cells == 0 && leave.window_cells_released == arrive.window_cells);
         CHECK(arrive.detail_far_cells > 0 && leave.detail_far_cells > arrive.detail_far_cells);
         CHECK(full.detail_far_cells == 0 && full.shadow_triangles > stay.shadow_triangles);
+        // What a clearing holds is gone while it lasts, and back to the last pixel after it.
+        BoatImage standing = { 0 }, cleared = { 0 }, back = { 0 };
+        BoatImage *const clearings[] = { &standing, &cleared, &back };
+        ferry_frame.camera.target = (BoatVec3) { 0, 2, 0 };
+        ferry_frame.camera.position = (BoatVec3) { 20, 12, 20 };
+        gpu_sdl_scene_set_detail_enabled(scene, false);
+        for (int i = 0; i < 3; ++i) {
+            ferry_frame.clearing_count = i == 1;
+            ferry_frame.clearings[0]
+                = (WaterfrontClearing) { .low = { -900, 1, -900 }, .high = { 900, 900, 900 } };
+            CHECK(gpu_sdl_device_begin_frame(device));
+            CHECK(gpu_sdl_scene_render(scene, &ferry_frame, NULL, NULL));
+            CHECK(gpu_sdl_device_end_frame_readback(device, clearings[i]));
+        }
+        ferry_frame.clearing_count = 0;
+        const size_t whole = (size_t)standing.width * (size_t)standing.height * 4u;
+        CHECK(memcmp(standing.pixels, back.pixels, whole) == 0);
+        CHECK(memcmp(standing.pixels, cleared.pixels, whole) != 0);
+        boat_image_free(&standing);
+        boat_image_free(&cleared);
+        boat_image_free(&back);
         CHECK(gpu_sdl_scene_bind_scenery(scene, NULL));
         waterfront_scenery_destroy(&outer_scenery);
     }

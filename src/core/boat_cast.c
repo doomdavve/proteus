@@ -5,7 +5,8 @@
 #include <math.h>
 #include <string.h>
 
-static const char *const manners[BOAT_CAST_MANNERS] = { "waits", "stirs", "polishes", "practises" };
+static const char *const manners[BOAT_CAST_MANNERS]
+    = { "waits", "stirs", "polishes", "practises", "fishes", "conducts", "chats", "stands" };
 
 const char *boat_cast_manner_name(BoatCastManner manner)
 {
@@ -64,12 +65,22 @@ bool boat_cast_validate(const BoatCast *cast, const char **why)
             if (!strcmp(p->id, cast->people[k].id) || !strcmp(p->name, cast->people[k].name))
                 return fail(why, "people have ids and names of their own");
     }
+    unsigned clearings = 0;
     for (unsigned i = 0; i < cast->thing_count; ++i) {
         const BoatCastThing *t = &cast->things[i];
         if (!text(t->id) || !text(t->place))
             return fail(why, "things need an id and a place of 1 to 23 characters");
         if (!spot(&t->spot) || !t->boxes.count || !boxes(cast, t->boxes))
             return fail(why, "a thing is outside the world, or made of nothing");
+        const BoatVec3 base = t->clears.base, size = t->clears.size;
+        if (size.x || size.y || size.z) {
+            if (!within(base.x, -20, 20) || !within(base.y, -20, 20) || !within(base.z, -20, 20)
+                || !within(size.x, .01f, 20) || !within(size.y, .01f, 20)
+                || !within(size.z, .01f, 20))
+                return fail(why, "a thing clears .01 to 20 m, within 20 m");
+            if (++clearings > BOAT_CAST_CLEARINGS)
+                return fail(why, "at most 8 things clear a space");
+        }
         for (unsigned k = 0; k < i; ++k)
             if (!strcmp(t->id, cast->things[k].id))
                 return fail(why, "things have ids of their own");
@@ -152,6 +163,10 @@ uint64_t boat_cast_digest(const BoatCast *cast)
         add_spot(&hash, &t->spot);
         add(&hash, t->hidden);
         add_boxes(&hash, t->boxes);
+        add_floats(&hash,
+            (const float[]) { t->clears.base.x, t->clears.base.y, t->clears.base.z,
+                t->clears.size.x, t->clears.size.y, t->clears.size.z },
+            6);
     }
     add(&hash, cast->flag_count);
     for (unsigned i = 0; i < cast->flag_count; ++i) {

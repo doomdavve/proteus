@@ -8,13 +8,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define BOAT_CAST_PEOPLE 8
-#define BOAT_CAST_THINGS 24
+#define BOAT_CAST_PEOPLE 24
+#define BOAT_CAST_THINGS 64
 #define BOAT_CAST_FLAGS 12
-#define BOAT_CAST_BOXES 384 // Of all of them together.
+#define BOAT_CAST_BOXES 1536 // Of all of them together.
 #define BOAT_CAST_TEXT 24 // Ids and names, with the terminator.
 #define BOAT_CAST_REACH 350.0f // Metres from their place that they may be.
 #define BOAT_CAST_FLAG_COLORS 3
+#define BOAT_CAST_CLEARINGS 8 // Things that clear a space.
 
 typedef struct {
     BoatVec3 base; // The middle of its underside: X to the side, Y up, Z ahead.
@@ -33,6 +34,10 @@ typedef enum {
     BOAT_CAST_STIRS, // Raises what is in the hand to boats that come, and lowers it as they go.
     BOAT_CAST_POLISHES, // Until a boat is near.
     BOAT_CAST_PRACTISES, // Sits still and old. Jumps about when nobody is near.
+    BOAT_CAST_FISHES, // Holds a rod still, and lifts it now and then. Never turns round.
+    BOAT_CAST_CONDUCTS, // Beats time with both arms, wider to boats that come.
+    BOAT_CAST_CHATS, // To what lies in front of them, until a boat is near. Then waves.
+    BOAT_CAST_STANDS, // Only turns to look.
     BOAT_CAST_MANNERS
 } BoatCastManner;
 
@@ -57,6 +62,11 @@ typedef struct {
     BoatCastSpot spot;
     bool hidden; // Until the package shows it.
     BoatCastBoxes boxes;
+    // While the thing is there, what the world itself has built wholly inside this space is not
+    // drawn. A SIZE of 0 clears nothing.
+    struct {
+        BoatVec3 base, size; // As a box.
+    } clears;
 } BoatCastThing;
 
 // Either a pole of its own, TALL metres high, or the colours of what the world itself has flying
@@ -79,7 +89,8 @@ typedef struct {
 // Who and what is there now, as bits by index. A zero view is empty.
 typedef struct {
     const BoatCast *cast; // Borrowed.
-    uint32_t people, things, flags;
+    uint32_t people, flags;
+    uint64_t things;
 } BoatCastView;
 
 // Counts, unique ids, finite and bounded values. WHY may be NULL, and gets static text.

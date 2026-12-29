@@ -45,6 +45,29 @@ static void person(const BoatCast *cast, const BoatCastPerson *p, double time, B
         position.x += (1 - look) * .12f * sinf(clock * 1.5f) * cosf(heading);
         position.z -= (1 - look) * .12f * sinf(clock * 1.5f) * sinf(heading);
         break;
+    case BOAT_CAST_FISHES: {
+        const float bite = ease(sinf(clock * .45f), .9f, 1); // Once in a while there is something.
+        look = 0;
+        pose.reach = .8f + .03f * sinf(clock * 1.3f) + bite * (.35f + .1f * sinf(clock * 11));
+        break;
+    }
+    case BOAT_CAST_CONDUCTS: {
+        const float wide = look * ease(coming, .5f, 3);
+        look *= .6f; // The choir is still over there.
+        pose.reach = .9f + (.25f + .2f * wide) * sinf(clock * 2.4f);
+        pose.wave = 1.7f + .3f * wide + (.45f + .3f * wide) * sinf(clock * 2.4f + .4f);
+        break;
+    }
+    case BOAT_CAST_CHATS:
+        look = 1 - ease(away, 45, 70);
+        pose.nod = (1 - look) * .05f * (1 + sinf(clock * 2.1f));
+        pose.reach = (1 - look) * (.7f + .35f * sinf(clock * 1.7f) * sinf(clock * .6f));
+        pose.wave = look * ease(speed, .8f, 3) * (2.6f + .4f * sinf(clock * 8));
+        break;
+    case BOAT_CAST_STANDS:
+        look = 1 - ease(away, 60, 100);
+        pose.nod = .03f * ease(sinf(clock * .4f), .9f, 1);
+        break;
     case BOAT_CAST_PRACTISES:
         if (away > 60) { // Nobody is looking.
             const float jump = fabsf(sinf(clock * 4));
@@ -71,10 +94,29 @@ static void person(const BoatCast *cast, const BoatCastPerson *p, double time, B
     boat_figure_draw(frame, &figure, position, heading, pose);
 }
 
+_Static_assert(BOAT_CAST_CLEARINGS <= WATERFRONT_CLEARINGS, "every clearing has room");
+
+int boat_cast_clearings(const BoatCastView *view, WaterfrontClearing out[WATERFRONT_CLEARINGS])
+{
+    int count = 0;
+    for (unsigned i = 0; view->cast && i < view->cast->thing_count; ++i) {
+        const BoatCastThing *t = &view->cast->things[i];
+        const BoatVec3 base = t->clears.base, size = t->clears.size;
+        if (!(view->things >> i & 1) || !(size.x > 0))
+            continue;
+        out[count++] = (WaterfrontClearing) { .origin = at(&t->spot),
+            .heading = turned(&t->spot),
+            .low = { base.x - size.x / 2, base.y, base.z - size.z / 2 },
+            .high = { base.x + size.x / 2, base.y + size.y, base.z + size.z / 2 } };
+    }
+    return count;
+}
+
 void boat_cast_evaluate(const BoatCastView *view, double time, BoatVec3 player, BoatVec3 velocity,
     WaterfrontSceneFrame *frame)
 {
     const BoatCast *cast = view->cast;
+    frame->clearing_count = boat_cast_clearings(view, frame->clearings);
     if (!cast)
         return;
     for (unsigned i = 0; i < cast->person_count; ++i) {

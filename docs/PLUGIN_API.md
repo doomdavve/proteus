@@ -477,7 +477,7 @@ latest call. Names differ from world to world, so a package needs something to s
 | `quay.close` | None | Nobody is there; the batch's only quay command |
 | `place.set` | `id` (one of `context.places`), optional `regard` (0–5) and `radio` (1–64 characters) | How that place stands to the player, replacing what was set for it. Better regard makes its residents wave and hop sooner; `radio` is what [Pip](RADIO.md#small-talk) says on the way in, instead of words of his own |
 | `boat.take` | `id`: one of `free.boats`, or `own` for the boat the player came in; once in a batch | The boat the player sails from now on. See below |
-| `thing.show`, `thing.hide` | `id`: one of `free.cast.things`; each at most once in a batch, and 24 shown at a time | Bring out a thing that is declared `hidden`, or put it away again. IDs that the cast does not have do nothing |
+| `thing.show`, `thing.hide` | `id`: one of `free.cast.things`; each at most once in a batch, and 64 shown at a time | Bring out a thing that is declared `hidden`, or put it away again. IDs that the cast does not have do nothing |
 | `hud.set`, `hud.remove` | As [elsewhere](#objective-transactions-p31--p32) | A line of the player's notebook. A value of 0 is not shown. Lines are in the order of their IDs. The row `aboard` is a parcel, which also lies in the boat |
 
 All text is printable ASCII and the letters of Latin-1 in UTF-8, such as Å, Æ and Ø, which other kinds of package cannot use. A batch with any quay command replaces the whole menu; one without leaves it. The player
@@ -491,8 +491,8 @@ the boat makes more than 1.5 m/s, is not afloat, or when the new hull would touc
 stays in the boat they had. The change is hull, handling, look and camera distance; the package decides who may have
 which boat, and when. The bundled package asks for it only at a quay with nothing aboard.
 
-**Cast.** `free = { version = 1, cast = { people = { ... }, things = { ... }, flags = { ... } } }` puts up to 8 people, 24 things and 12 flags into the
-scene, made of up to 384 boxes together. They are only drawn in a world where a place called `place` lies within 350 m of
+**Cast.** `free = { version = 1, cast = { people = { ... }, things = { ... }, flags = { ... } } }` puts up to 24 people, 64 things and 12 flags into the
+scene, made of up to 1536 boxes together. They are only drawn in a world where a place called `place` lies within 350 m of
 them. They are to look at: boats do not hit them.
 
 | Field | Of | Meaning |
@@ -500,12 +500,13 @@ them. They are to look at: boats do not hit them.
 | `id`, `place` | Both | 1–23 characters; IDs differ among people and among things |
 | `x`, `y`, `z`, `heading` | Both | Map metres, the height they stand at (a quay's deck is at 1.6), and degrees as in `--start` |
 | `name` | People | When `quay.say` has this as its `who`, their portrait hangs beside the talk |
-| `manner` | People | `waits`: waves at boats. `stirs`: raises what is in the hand to boats that come. `polishes`: until a boat is near. `practises`: sits still, and jumps about when no boat is within 60 m |
+| `manner` | People | `waits`: waves at boats. `stirs`: raises what is in the hand to boats that come. `polishes`: until a boat is near. `practises`: sits still, and jumps about when no boat is within 60 m. `fishes`: holds what is in the hand out over the water, and gives it a pull now and then. `conducts`: beats time with both arms. `chats`: talks with the hands to whatever is in front of them. `stands`: only turns the head to look about |
 | `coat`, `trousers`, `skin` | People | Optional `{ r, g, b }` |
 | `wide`, `tall`, `size` | People | Optional, 0.5–2, where 1 is everybody else; `size` scales all of it |
 | `head`, `body`, `hand` | People | Optional lists of boxes, measured from the chin, the feet and the right hand |
 | `boxes` | Things | A list of boxes, measured from the thing's position |
 | `hidden` | Things | Optional; true until `thing.show` |
+| `clears` | Things | Optional `{ x, y, z, wide, tall, deep }`, a box in the same measures. While the thing is out, no part of the world's own scenery that lies wholly inside is drawn, so that something else can stand there. At most 8 things have one. Land, water, moving things and what boats hit stay as they are |
 
 A box is `{ x, y, z, wide, tall, deep, { r, g, b }, lean }`: the middle of its underside, to the side, up and ahead; its
 size in metres, 0.01–20; its colour; and optional degrees that it leans about its middle.
@@ -634,7 +635,7 @@ plus its modules, at most 9), then per file, entry first, a one-byte name length
 (`main.lua` or the dotted module name), a u32 little-endian byte length and the bytes. No trailing
 bytes, duplicate names or names outside the grammar are accepted, and an entry that begins with the
 magic is refused. The entry, all modules and the framing (6 header bytes, then 1 + name + 4 bytes
-per file) share the 64 KiB source limit. The C packer, `tools/plugin_author.py` and
+per file) share the 192 KiB source limit. The C packer, `tools/plugin_author.py` and
 `web/plugin_author.js` agree byte for byte on one golden vector,
 `tests/support/fixtures/plugin_image_golden.hex`.
 
@@ -708,7 +709,7 @@ and the modules.
 **Not provided.** No import of another installed package or a shared directory; no `load`,
 `dofile`, `loadfile` or `package`; no module reload outside the ordinary Apply and Undo; no module
 creation by `workspace-write` or the console; no file or network access from Lua; no more than 8
-modules or 64 KiB in all.
+modules or 192 KiB in all.
 
 ## Voyage schema
 
@@ -1086,7 +1087,7 @@ plugin bytes -> candidate BoatSceneDefinition (copied, no Lua pointers)
 | Dock modules | 64 | Unit-box instances in both renderers; no per-piece mesh allocation |
 | Rope/line transforms | 904 | 128 berths × four segments + 64 modules × six rail segments + four ferry lines × two. A 63-gangway runtime fixture uses 514; compiled default uses 42 |
 | Berth/module IDs | 23 bytes | Same text capacity and spelling as shelter IDs; no new string pool |
-| Scene payload | inside the existing 64 KiB source | One `scene` table; no assets, modules or bytecode |
+| Scene payload | inside the existing 192 KiB source | One `scene` table; no assets, modules or bytecode |
 
 Reject capacity + 1 rather than truncating. Staging, active and Undo storage remain charged to the
 existing host slots; the scene definition is copied into each revision and adds no heap owner.
@@ -1396,7 +1397,7 @@ do def.scene.gulls.flocks[1].count = 4 end -- console 2
 return def
 ```
 
-The composed source (at most 64 KiB) is evaluated by the isolated staging worker; Lua never runs
+The composed source (at most 192 KiB) is evaluated by the isolated staging worker; Lua never runs
 on the game thread, the boat is never moved, and the game keeps running while a candidate is
 checked. A syntax or schema failure installs nothing and drops that chunk with a `console N`
 diagnostic. A query runs in the same worker against the current candidate, renders a bounded value
@@ -1475,7 +1476,7 @@ the time (`GetTime()` in the game, a virtual clock in tests) and keys each read 
 | Limit | Default (`boat_plugin_default_limits`) | Notes |
 | --- | --- | --- |
 | Manifest | 4 KiB | Also the hard capacity |
-| Entry text | 64 KiB | Also the hard capacity |
+| Entry text | 192 KiB | Also the hard capacity. A package with modules shares it between all of them |
 | Lua heap | 2 MiB | Counting allocator, compiler and libraries included. Exceeding it is `BOAT_PLUGIN_MEMORY`. |
 | Entry instructions | 1 000 000 | Count hook every 100 VM instructions while the entry runs. Exceeding it is `BOAT_PLUGIN_BUDGET`, deterministically and without a clock. After exhaustion every instruction fails, so nothing can resume. |
 | Init/reset/update callback instructions | 100 000 | Separate allowance after entry evaluation; also capped by native `limits.instructions`. |
@@ -1574,7 +1575,7 @@ sorted key bytes followed by values; arrays store values in order. Limits: 16 Ki
 
 The HUD command is `hud.set`: exact fields `kind`, `generation`, `id`, `label`, `value`, with
 1–23 printable ASCII characters in ID/label and an integer value. All commands are staged
-before commit. Duplicate IDs within one resource kind in a batch are conflicts, and eight rows/32 commands are
+before commit. Duplicate IDs within one resource kind in a batch are conflicts, and eight rows/64 commands are
 host limits. Rows persist until overwritten, removed or reset. The live adapter has one plugin
 owner and native generation; a voyage restart retires all its rows. P3.3b adds explicit removal
 and bounded native composition; see the [resource contract](#live-migration-and-review-p33b).
@@ -1582,7 +1583,7 @@ and bounded native composition; see the [resource contract](#live-migration-and-
 A callback, budget, schema, event overflow or update scheduling failure quarantines updates
 without changing the committed checkpoint. Explicit reset or a successful migration clears
 quarantine. A failed candidate migration preserves the complete current checkpoint. Source,
-state and error costs retain the 64 KiB source and 2 MiB heap ceilings; callbacks may request
+state and error costs retain the 192 KiB source and 2 MiB heap ceilings; callbacks may request
 lower native test limits, never raise them. Entry evaluation has its own 1 M instruction
 allowance; init/reset/update callbacks have 100,000 and migration has 500,000. Each callback
 allowance is additionally capped by the supplied native `limits.instructions`. Entry work
@@ -1777,7 +1778,7 @@ source-edit timelines and persisted replay provenance remain future authoring wo
 
 The benchmark takes 100 synchronous samples per case and reports elapsed UTC milliseconds
 (p50/p95/maximum), last-call status, Lua peak, entry/callback instructions and live bytes
-remaining after close. It exercises reference/read-and-stage reload, padded and dense 64 KiB
+remaining after close. It exercises reference/read-and-stage reload, padded and dense 192 KiB
 sources, compiler rejection, callback/migration/entry exhaustion, heap rejection and a
 successful expensive entry plus callback. It requires an objective package and 128 bytes of
 source headroom for generated variants. It does not edit the package. Run it without other
@@ -1801,7 +1802,8 @@ Payload is a subset of the reservation, so adding the two would double count it.
 Native inspection and the benchmark report the complete `WakePlugin` reservation (all ten
 revision slots, files, state/pending output, events, diagnostics and trace) plus the single
 allowed Lua heap as `owned_ceiling`. A compile-time assertion keeps the native owner within
-1.5 MiB (raised from 1 MiB by Marina M4's vessel and service data, then from 1.25 MiB by the archipelago's 48-piece native paths); Lua adds at most 2 MiB. This is owned storage, excluding allocator metadata, C stack,
+4.5 MiB (raised from 1 MiB by Marina M4's vessel and service data, then from 1.25 MiB by the archipelago's 48-piece native paths, and to
+4.5 MiB by a source of 192 KiB and the villages' cast); Lua adds at most 2 MiB. This is owned storage, excluding allocator metadata, C stack,
 borrowed directory/map/world/view resources and process RSS. Stack scratch includes candidate
 revisions, transaction copies and recursive state decoding; the validators also run under a
 1 MiB stack limit. Preview checkpoints own another full plugin/session/wake copy; their
@@ -1851,7 +1853,7 @@ resource ownership and cross-field rules still require native validation.
 `workspace-read DIRECTORY` returns the UTF-8 draft files (`plugin.json`, `main.lua` and, under
 their package-relative names such as `modules/route/arrival.lua`, each declared module) and their
 `bundle_id` using that same framed snapshot hash. `workspace-write DIRECTORY --file main.lua
---expect-bundle HEX` reads replacement UTF-8 bytes from stdin (bounded to 64 KiB; `plugin.json` is
+--expect-bundle HEX` reads replacement UTF-8 bytes from stdin (bounded to 192 KiB; `plugin.json` is
 bounded to 4 KiB). Only `plugin.json`, `main.lua` and declared module files are accepted. A module
 is added by creating its file and then writing a `plugin.json` that declares it (a manifest naming
 a missing module file, or exceeding the shared budget, is refused before anything changes); it is
@@ -1880,7 +1882,7 @@ check can race, and the two files are not a single atomic transaction. Serialize
 reread after external edits. This CLI is the workspace operation surface; an authenticated
 local transport and live inspect/stage/apply/undo bridge remain future work.
 
-Validation snapshots `plugin.json` (4 KiB), `main.lua` and the declared modules (together 64 KiB
+Validation snapshots `plugin.json` (4 KiB), `main.lua` and the declared modules (together 192 KiB
 as a source image) from regular local files, with no links in any path component.
 Links and special files are rejected; the native manifest parser remains authoritative.
 A snapshot captures the bytes actually read, not an atomic filesystem transaction spanning
@@ -2008,7 +2010,7 @@ ticks, every 0.25 s whether or not the window has focus, the game reads and remo
 reads and deletes its own response. Both are text: the line `wake-velocity-bridge 1`, then
 `KEY=VALUE` lines. A request has `id` (1–32 lowercase hex digits), `token`, `operation` and
 pins, then a blank line and, for `stage`, `payload=N` bytes of the validation snapshot framing.
-Requests are bounded to 1 KiB of header plus the 4 KiB/64 KiB package; responses to 32 KiB.
+Requests are bounded to 1 KiB of header plus the 4 KiB/192 KiB package; responses to 32 KiB.
 
 **Operations and pins.** Every mutation is checked against what its sender inspected; none
 happens while another stage request runs.
@@ -2180,7 +2182,7 @@ objective source for the existing trusted callbacks. This channel is local to a 
 and live host; a CLI artifact/digest is not an installation receipt. The standalone race trial
 keeps its synchronous staging path.
 
-The request's fixed native reservation is at most 80 KiB (reported as `staging_native` by
+The request's fixed native reservation is at most 208 KiB (reported as `staging_native` by
 inspection), plus temporary-stream/OS overhead and the separate child's world/Lua/process memory.
 Only one worker exists per owner; no request backlog accumulates. File acquisition, spawn and
 small temporary-stream writes still occur synchronously and assume responsive local storage.
@@ -2220,14 +2222,13 @@ if you edit its `modules` array by hand, staging and export report any module th
 for, or holds without a declaration, naming the file. Staging writes `plugin.json`, `main.lua` and
 `modules/...` into `/plugins/browser`, removing the modules of an earlier staging first.
 
-The editor caps a bundle manifest at 4096 bytes and its source at 65536 bytes; with modules,
+The editor caps a bundle manifest at 4096 bytes and its source at 196608 bytes; with modules,
 the entry, all modules and the source image's framing (6 header bytes, then 1 + name + 4 bytes per
-file) share the 65536 bytes, at most 8 modules, as `boat_plugin_read` counts them, and the
-messages name the file ("modules/route.lua is larger than the N bytes left of the 65536-byte
+file) share the 196608 bytes, at most 8 modules, as `boat_plugin_read` counts them, and the
+messages name the file ("modules/route.lua is larger than the N bytes left of the 196608-byte
 source budget ..."). The worker and the Wasm side hold the source as the native side does: the
 entry text without modules, a source image with them, so the native worker stays the authority. A stage result may
-be up to 163,840 bytes, matching the Wasm host read buffer and covering a full source plus
-the maximum scene and diagnostics (80,124 bytes before diagnostics in the M2 fixture). All imported Lua evaluation happens in Web Workers; the game rechecks
+be up to the source limit and 32 KiB, which covers a full source plus the maximum scene and diagnostics. All imported Lua evaluation happens in Web Workers; the game rechecks
 decoded data and never evaluates that source at startup, staging completion, Apply, Undo or a tick.
 Normal bundled sessions create no worker at all. Native trusted objectives retain their existing
 execution contract. Desktop browsers with a physical keyboard also get the live console; its
@@ -2244,8 +2245,8 @@ The JSON wrapper has exactly `format: "wake-velocity-plugin"`, `version: 2`, `ma
 modules; the key is required). `source` is the entry (`main.lua`) text. The names in `modules` are
 exactly the manifest's `modules` list; their order in the object does not matter and a package
 always uses the manifest's order. Text is UTF-8; the manifest is at most 4096 encoded bytes and
-the entry, modules and image framing share 65536 (see the editor limits above); imports also cap
-the complete wrapper at 200000 bytes. The embedded manifest retains strict native JSON/duplicate-key
+the entry, modules and image framing share 196608 (see the editor limits above); imports also cap
+the complete wrapper at 600000 bytes. The embedded manifest retains strict native JSON/duplicate-key
 rules. There are no paths in a bundle: a module's file is derived from its name. Version 1
 bundles (no `modules` key) are not supported: import reports "version 1 bundles are not supported;
 re-export", in the browser, in `plugin_author.py import` and for a stale saved draft. The schema
@@ -2299,7 +2300,7 @@ attempts while a callback is pending report BUSY and must be retried. Source edi
 and UI validation remain available. Candidate failure keeps active state and pending output;
 callback failure/timeout quarantines objectives and lets native boating continue.
 
-The private PEQ1/PER1 wire protocol uses fieldwise encoding, a 128 KiB request cap and a 48 KiB
+The private PEQ1/PER1 wire protocol uses fieldwise encoding, a 256 KiB request cap and a 48 KiB
 reply cap, covering the full 16 KiB state plus bounded events, timers, commands and HUD.
 Integers travel as bytes without JavaScript numeric conversion. Each request has a monotonic
 identity and pins revision/commit epoch, candidate, generation, dispatch tick and its complete
