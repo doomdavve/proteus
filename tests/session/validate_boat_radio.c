@@ -158,6 +158,15 @@ static void approaches(void)
     BoatGeneratedWorld world = { .places = places, .place_count = 2, .spawn = { -150, 0 } };
     BoatMapDescription map = { .generated = &world };
     world.map = &map;
+    BoatRadio quiet = { 0 }; // Opened there: nothing until the boat has been away.
+    boat_radio_begin(&quiet, &map, world.spawn);
+    boat_radio_arrivals(&quiet, &map, world.spawn, 0, 12, (BoatStandings) { 0 }, 0);
+    assert(!boat_radio_update(&quiet, 0));
+    boat_radio_arrivals(&quiet, &map, (BoatVec2) { -400, 0 }, 9, 12, (BoatStandings) { 0 }, 60);
+    assert(!boat_radio_update(&quiet, 60));
+    boat_radio_arrivals(&quiet, &map, world.spawn, 9, 12, (BoatStandings) { 0 }, 90);
+    assert(boat_radio_update(&quiet, 90));
+    boat_radio_begin(&quiet, NULL, world.spawn);
     BoatRadio r = { 0 };
     boat_radio_arrivals(&r, &map, world.spawn, 0, 24, (BoatStandings) { 0 }, 0);
     const BoatRadioMessage *m = boat_radio_update(&r, 0);

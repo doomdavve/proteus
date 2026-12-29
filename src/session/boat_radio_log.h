@@ -6,6 +6,8 @@
 #include "core/boat_map.h"
 #include "core/boat_radio.h"
 
+// A trip that opens at POSITION: whoever is already there is not welcomed until they come back.
+void boat_radio_begin(BoatRadio *radio, const BoatMapDescription *map, BoatVec2 position);
 // Feed the viewed boat's ground speed and local lighting hour. Cooldowns use
 // unpaused listening seconds (now), independent of simulation speed.
 // Each generated map uses its own trip. Named approaches include home and landmarks.

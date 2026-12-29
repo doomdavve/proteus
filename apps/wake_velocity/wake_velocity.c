@@ -324,7 +324,7 @@ typedef struct {
     BoatRadio log;
     BoatRadioAudio *audio;
     double now;
-    bool voice_started;
+    bool voice_started, begun;
 } WakeRadio;
 
 static BoatRadioView update_radio(WakeRadio *radio, const BoatMapDescription *map,
@@ -350,6 +350,9 @@ static BoatRadioView update_radio(WakeRadio *radio, const BoatMapDescription *ma
     float speed = hypotf(view->boat.velocity.x, view->boat.velocity.y);
     BoatRadio *log = &radio->log;
     uint64_t serial = log->serial;
+    if (!radio->begun) // Opening a trip is not arriving.
+        boat_radio_begin(log, map, view->boat.position);
+    radio->begun = true;
     boat_radio_arrivals(
         log, map, view->boat.position, speed, hour, boat_calls_standings(calls), now);
     boat_radio_antics(log, view->boat.motion_state, now);
@@ -807,7 +810,8 @@ typedef struct {
     BoatChartSave chart; // What the player has seen of a generated world.
     WakeDiscovery discoveries;
     bool mirror_enabled, ambient_occlusion;
-    bool hud_hidden, notes_folded; // The player's wish: H and J.
+    bool hud_hidden, notes_folded; // The player's wish: H and J. A trip begins with a folded one.
+    bool notes_known; // The lines from the last trip are no news.
     unsigned notes_read; // boat_quay_notes_mark of the lines that the player last saw.
     int water_layer, review_label_frames;
     const char *review_label;
@@ -1964,8 +1968,8 @@ static const char *hud_notice(WakePlay *play, const WakeControls *controls, Wake
     if (!play->networked && !app_window.focused && !controls->menu.open)
         return "PAUSED";
     *urgent = false;
-    if (place) {
-        snprintf(text, size, "%s / %s", options->location->title, place);
+    if (place && radio_mode == RADIO_OFF) { // Otherwise Pip says it.
+        snprintf(text, size, "%s", place);
         return text;
     }
     return view->boat.motion_state == BOAT_AIRBORNE ? "AIRBORNE"
@@ -2024,6 +2028,9 @@ static bool render_hud(
         boat_quay_view_size(&hud_canvas, &talk, hw, &wide, &high);
         boat_hud_layout_want(&layout, talk.open ? BOAT_HUD_TALK : BOAT_HUD_SIGN, wide, high);
         book = quay_book(play->calls);
+        if (!display->notes_known)
+            display->notes_read = boat_quay_notes_mark(book.notes, book.count);
+        display->notes_known = true;
         boat_quay_notes_size(&hud_canvas, book.notes, book.count, &wide, &high);
         boat_hud_layout_want(&layout, BOAT_HUD_NOTES, wide, high);
         boat_hud_layout_fold(&layout, BOAT_HUD_NOTES, book.count ? BOAT_QUAY_TAB_WIDTH : 0,
@@ -2034,11 +2041,9 @@ static bool render_hud(
     if (scene->mirror_visible)
         boat_hud_layout_want(
             &layout, BOAT_HUD_MIRROR, BOAT_HUD_REARVIEW_WIDTH + 6, BOAT_HUD_REARVIEW_HEIGHT + 6);
-    const char *hint = controls->menu.open ? NULL
-        : frame->mouse_driving
-        ? (controls->mouse_captured ? "MOUSE / P: MENU" : "MOUSE / CLICK TO CAPTURE")
-        : touch_screen ? NULL
-                       : "P: MENU";
+    const char *hint = !controls->menu.open && frame->mouse_driving && !controls->mouse_captured
+        ? "MOUSE / CLICK TO CAPTURE"
+        : NULL;
     want_line(&layout, &hud_canvas, BOAT_HUD_MENU, hint);
     char time_label[64];
     const bool timed = !play->networked && !session->runs.playing
@@ -3297,9 +3302,11 @@ static int run_session(int argc, char **argv)
     memset(&profile, 0, sizeof(profile));
     memset(&audio, 0, sizeof(audio));
     WakeControls controls = { 0 };
-    WakeDisplay display = {
-        .width = 320, .height = 200, .ambient_occlusion = true, .minimap_mode = BOAT_MINIMAP_HIDDEN
-    };
+    WakeDisplay display = { .width = 320,
+        .height = 200,
+        .ambient_occlusion = true,
+        .notes_folded = true,
+        .minimap_mode = BOAT_MINIMAP_HIDDEN };
     BoatSession session;
     ObjectStudy object_world = { 0 };
     WakePlay play = bind_play(&options, &session, &object_world);

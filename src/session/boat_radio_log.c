@@ -1,6 +1,7 @@
 #include "session/boat_radio_log.h"
 
 #include "core/boat_clock.h"
+#include "core/boat_math.h"
 #include "core/boat_text.h"
 #include "session/boat_radio_quips.h"
 
@@ -161,6 +162,28 @@ void boat_radio_antics(BoatRadio *r, BoatMotionState motion, double now)
         ++r->antics;
 }
 
+// How far out the approach of place I of WORLD reaches, or 0 when it has none.
+static float approach(const BoatGeneratedWorld *world, size_t i)
+{
+    const BoatArchipelagoPlace *p = &world->places[i];
+    if (!p->name || !p->name[0] || !(p->radius > 0))
+        return 0;
+    // The atlas starts the boat facing home, up to 150 m out from its approach.
+    float launch = hypotf(world->spawn.x - p->position.x, world->spawn.y - p->position.y);
+    return !i && launch <= 151 ? fmaxf(p->radius, launch + 1) : p->radius;
+}
+
+void boat_radio_begin(BoatRadio *r, const BoatMapDescription *map, BoatVec2 position)
+{
+    const BoatGeneratedWorld *world = boat_generated_world(map);
+    for (size_t i = 0; world && world->places && i < world->place_count && i < BOAT_RADIO_PLACES;
+        ++i) {
+        const float radius = approach(world, i);
+        if (radius > 0 && boat_vec2_dist(position, world->places[i].position) <= radius)
+            r->inside |= UINT32_C(1) << i;
+    }
+}
+
 void boat_radio_arrivals(BoatRadio *r, const BoatMapDescription *map, BoatVec2 position,
     float speed_mps, float hour, BoatStandings standings, double now)
 {
@@ -171,15 +194,9 @@ void boat_radio_arrivals(BoatRadio *r, const BoatMapDescription *map, BoatVec2 p
         return;
     for (size_t i = 0; i < world->place_count && i < BOAT_RADIO_PLACES; ++i) {
         const BoatArchipelagoPlace *p = &world->places[i];
-        if (!p->name || !p->name[0] || !(p->radius > 0))
+        const float radius = approach(world, i);
+        if (!(radius > 0))
             continue;
-        // The atlas starts the boat facing home, up to 150 m out from its approach.
-        float radius = p->radius;
-        if (!i) {
-            float launch = hypotf(world->spawn.x - p->position.x, world->spawn.y - p->position.y);
-            if (launch <= 151)
-                radius = fmaxf(radius, launch + 1);
-        }
         float dx = position.x - p->position.x, dz = position.y - p->position.y;
         float d2 = dx * dx + dz * dz;
         uint32_t bit = UINT32_C(1) << i;

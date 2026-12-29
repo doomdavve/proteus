@@ -6,8 +6,8 @@ It leaves queued calls and arrival cooldowns alone. Before the first call it doe
 
 ## Arrivals and readings
 
-Pip welcomes you on entering a named approach in a generated world, including when you
-start there. Villages, marinas and landmarks share the same map records. Maps without
+Pip welcomes you on entering a named approach in a generated world. Where a trip begins he says
+nothing until you have been away. Villages, marinas and landmarks share the same map records. Maps without
 those records still support manual reports.
 
 - The session checks the first 32 place slots with the boat’s position against each named
