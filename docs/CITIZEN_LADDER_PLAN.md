@@ -3,12 +3,12 @@
 **State** — The ladder moves to Lofoten and to ordinary free boating (the user, 2026-12-28). LE1, the chart that
 remembers, is accepted by the user; so are LE2, calling at a village, and LE3, the first favours. LE4, villages
 that remember you, LE5, a bigger boat for enough favours, and LS1, the first three people of the story, are implemented
-and merged (#287, 2026-12-29). LS2 to LS6, the rest of the story, are being built on `feat/halvfem-story`: LS2, a look for everybody and what was carried, and LS3, the newspaper and the
-herring, are implemented (2026-12-29). CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
-**Open** — The user's play of LS1 to LS3, and a verdict on LE4 and LE5, which they have gone on from.
+and merged (#287, 2026-12-29). LS2 to LS6, the rest of the story, are being built on `feat/halvfem-story`: LS2, a look for everybody and what was carried, LS3, the newspaper and the
+herring, and LS4, the seven letters and the confessions, are implemented (2026-12-29). CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
+**Open** — The user's play of LS1 to LS4, and a verdict on LE4 and LE5, which they have gone on from.
 **Done when** — In Lofoten a player finds villages, does favours, is known there and earns a better boat; all of it
 survives quitting; and the user finds it fun.
-**Next** — LS4, [the rest of the story](#ls2-to-ls6-the-rest-of-the-story), in order; then LE6, the closing step.
+**Next** — LS5, the second party, [the rest of the story](#ls2-to-ls6-the-rest-of-the-story), in order; then LE6, the closing step.
 
 ## Lofoten first (decided 2026-12-28)
 
@@ -39,7 +39,7 @@ favours until the first boat is earned, switching boats at a quay, plugin conten
 | LS1 | The story's first people: Halvard, the cook and Ingrid have looks and villages of their own, and one can ask about what one has heard | `free.cast`: people and things made of boxes; `thing.show` and `thing.hide`; portraits in the talk | Implemented 2026-12-29; the user's play is open |
 | LS2 | Everybody has a look of their own, and what was carried stays where it was left | More people and things; a way to take the cod out of Nordvåg | Implemented 2026-12-29, [see below](#ls2-people-and-what-was-carried) |
 | LS3 | Chapter 6: the newspaper, the question about the letters, the herring, and the postman in Sildvik | `radio.say`; people who can be `hidden`, as things can | Implemented 2026-12-29, [see below](#ls3-the-newspaper-and-the-herring) |
-| LS4 | Chapter 7: seven letters, the question to Halvard, and the confessions | Favours that depend on others; chairs on the quays | Pending |
+| LS4 | Chapter 7: seven letters, the question to Halvard, and the confessions | `sits` and `sleeps`; one person at different times; 16 modules in a package | Implemented 2026-12-29, [see below](#ls4-what-everybody-already-knew) |
 | LS5 | Chapter 8: PLAN B leads the way, and the second party | Boats that follow the player; one staged evening | Pending |
 | LS6 | Chapter 9: afterwards, boats go between the villages by themselves | Traffic that depends on the story | Pending |
 | LE6 | Close: the contract moves to a spec, and leftovers are placed or dropped | | Pending |
@@ -308,7 +308,7 @@ Implemented 2026-12-29 on `feat/halvfem-story`; the user has not played it.
 - **It rests** with the postman thinking of how to say it. LS4 begins at `done.postman`.
 - **State:** `tale` (who has seen the picture, who has been asked) and the links as stories in `done`: `picture`, `wrote`,
   `herring`, `letter`, `postman`. All may be missing. The rules are in `modules/tale.lua`, the words in `modules/chapters.lua`;
-  with these the package has the eight modules that a package may have.
+  with these the package had the eight modules that a package could have until LS4.
 
 Checked on macOS, Debug, 2026-12-29: `validate_boat_calls` plays the chain in two orders, whole and broken cod, with a favour in
 hand, declined and taken up, quitting at every link, Ragna before Tore, and Sildvik early; at each link it calls everywhere, counts
@@ -321,6 +321,38 @@ Not checked: the talk played by hand (the captures pressed the rows by themselve
 sounds, Windows, Linux and the browser build.
 
 Known: a talk with many rows covers the radio's caption, so Pip's question comes with a short menu.
+
+### LS4: what everybody already knew
+
+Implemented 2026-12-29 on `feat/halvfem-story`; the user has not played it.
+
+- **Seven letters** come out from under the postman's bed, and are delivered in any order. Each is a small scene of two panels, and a
+  question more for those who want it. When it has been read, that village's good chair stands on the quay, and each is
+  somebody else's: Ingrid's armchair in Havnholmen, Halvard's tarred one in Kirkevik. The cook's has been under a cloth all the time.
+- **The cod.** Saltvika, Havnholmen, Kirkevik and Fiskevær can tell of the seven bowls, when they have read or when Halvard is asked about. Only
+  then, and with his own letter read, can Halvard be asked. He stands up straight, and remembers his back. The cook,
+  Ingrid, and then Ragna and Halvard in either order follow. Ingrid stays in the chair.
+- **The lamp.** Agda, the harbour master, and then Agda and the vicar in either order. Agda sleeps until the next call. Neither strand waits for the other.
+- **What was said before changes** with what is known: greetings, news, the answers about the soup, the cod and Halvard, and the
+  small favours about bait and the chairs of 1974. What the player told Ingrid, and a cold soup, colour a line each.
+- **The notebook** has up to three lines for the story. **WHERE SHOULD I GO?** goes through all that is open and keeps the bearing; before, the second time
+  it said that every place had been seen, and wiped it (LS3).
+- **It rests** when everybody has a chair out and a boat, and nobody likes to go first. LS5 begins at `done.ready`.
+- **State:** more links in `done`: `letters`, `read` and a village's name for each of the seven, `delivered`, `bowls`, `ate`, `cook`, `laugh`, `margin`, `allowed`,
+  `lamp`, `wheel`, `goodnight`, `blessing`, `ready`; and in `tale`, `up` and `asleep`. All may be missing.
+
+Checked on macOS, Debug, 2026-12-29: `validate_boat_calls`, now 18 cases of their own, plays it in two orders of delivery, one strand after
+the other and mixed, with a sofa aboard, quitting at many links, Halvard tried too early, and older saves. Four seeded walks press whatever
+row comes up, and all of it can still be told afterwards; they also look at the rows, the way out of the menu, and that nobody says too early what the
+soup was. A helper program played it twice in the shipped world, and the texts were read in order and some rewritten. The
+package uses 6,800 of 100,000 instructions in the calls measured, and 710 of 1,536 boxes. GPU captures at rest were looked at of the seven chairs near by and
+from about 30 m, of Ingrid seated, Halvard upright and Agda asleep, of what the vicar blessed, the margin, the box and the cloth, and of the panels where Halvard
+answers, Ingrid laughs and Agda says good night. The 497 tests of the quick lane and 171 around the change passed. The full suite was not run for this step.
+
+Not checked: the talk played by hand (the captures pressed the rows by themselves), anybody in motion, how Pip's new lines sound, Windows, Linux and
+the browser build.
+
+Known: from close by the talk covers whoever is speaking, so that Halvard standing up is seen beside it only from a little to the side. Pip says it on the radio, too.
 
 ## The Gothenburg ladder (November 2026)
 
