@@ -3272,7 +3272,7 @@ static int free_afloat(void)
         { "boats = { { id = 'smack', model = 'workboat', length = 7, hull = { 9, 8, 7 }, "
           "name = 'ELSA', hidden = true, boxes = { { 0, 1, 2, 1, 1, 1, { 1, 2, 3 }, 0, 'glows' } "
           "}, berths = { { place = 'A', x = 1, z = 3, heading = 90 }, "
-          "{ place = 'B', x = 5, z = 6, heading = 0 } }, "
+          "{ place = 'B', x = 5, z = 6, heading = 0, by = { 40, -7 } } }, "
           "route = { points = { { 0, 0 }, { 90, 0 }, { 90, 80 } }, speed = 3, rest = 20 } } }, "
           "people = { { id = 'a', name = 'A', manner = 'sits', aboard = 'smack', x = .5, y = .6, "
           "z = -2, heading = 180, sinks = .1 } }, "
@@ -3284,6 +3284,12 @@ static int free_afloat(void)
         { "boats = { { id = 'b', model = 'skiff' } }", "free.cast.boats[1].berths" },
         { "boats = { { id = 'b', model = 'skiff', berths = { { x = 1, z = 1, heading = 1 } } } }",
             "free.cast.boats[1].berths[1].place" },
+        { "boats = { { id = 'b', model = 'skiff', berths = { { place = 'A', x = 1, z = 1, "
+          "heading = 1, by = { 1 } } } } }",
+            "free.cast.boats[1].berths[1].by" },
+        { "boats = { { id = 'b', model = 'skiff', berths = { { place = 'A', x = 1, z = 1, "
+          "heading = 1, by = { 1, 300 } } } } }",
+            "free.cast" }, // Too far round.
         { "boats = { { id = 'b', model = 'skiff', length = 11, " CAST_BERTHS " } }", "free.cast" },
         { "boats = { { id = 'b', model = 'skiff', " CAST_BERTHS
           " }, { id = 'b', model = 'skiff', " CAST_BERTHS " } }",
@@ -3340,6 +3346,8 @@ static int free_afloat(void)
         CHECK(status == BOAT_PLUGIN_OK && free.cast.boat_count == 1);
         const BoatCastBoat *boat = &free.cast.boats[0];
         CHECK(boat->hidden && boat->berth_count == 2 && !strcmp(boat->berths[1].place, "B"));
+        CHECK(!boat->berths[0].round && boat->berths[1].round);
+        CHECK(boat->berths[1].by.x == 40 && boat->berths[1].by.y == -7);
         CHECK(fabsf(boat->berths[0].heading - 1.5708f) < .001f && boat->look.length == 7);
         CHECK(boat->look.hull.r == 9 && !strcmp(boat->look.name, "ELSA"));
         CHECK(boat->route.count == 3 && boat->route.points[2].y == 80 && boat->route.rest == 20);

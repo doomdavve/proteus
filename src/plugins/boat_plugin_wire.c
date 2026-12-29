@@ -542,6 +542,11 @@ static void cast_boat_wire(Wire *w, BoatCastBoat *b)
         real_wire(w, &b->berths[i].position.x);
         real_wire(w, &b->berths[i].position.y);
         real_wire(w, &b->berths[i].heading);
+        b->berths[i].round = integer(w, b->berths[i].round, 1) != 0;
+        if (b->berths[i].round) {
+            real_wire(w, &b->berths[i].by.x);
+            real_wire(w, &b->berths[i].by.y);
+        }
     }
     for (unsigned i = 0; i < b->route.count; ++i) {
         real_wire(w, &b->route.points[i].x);

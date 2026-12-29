@@ -542,7 +542,7 @@ boats = { {
 | `id` | 1–23 characters; it differs from the other boats' and from those in `free.boats` |
 | `model` | `skiff`, `runabout`, `cruiser`, `sailboat`, `workboat` or `speedboat` |
 | `length`, `beam`, `engines`, `name`, `hull`, `deck`, `trim` | Optional changes to it, as in `free.boats`. At most 10 m long. Another `length` alone keeps the proportions |
-| `berths` | 1–4 of `{ place, x, z, heading }`, each within 350 m of its place |
+| `berths` | 1–4 of `{ place, x, z, heading, by }`, each within 350 m of its place. `by = { x, z }` is optional: a point at most 200 m off, by way of which a boat comes in where there is no straight line from the open water |
 | `route` | Optional: 2–24 `points` as `{ x, z }`, `speed` (0.5–10 m/s, 4 if left out) and `rest` at each end (seconds, 60 if left out) |
 | `boxes` | Optional, measured as for what is [aboard](#aboard) |
 | `hidden` | Optional; true until `boat.show`. Otherwise the boat lies in its first berth from the start |
@@ -553,6 +553,9 @@ what is moored, but nothing hits them.
 - **`lies`**: in the berth. One that is elsewhere within sight sails there; out of sight it is simply there.
   One that lies at one end of its `route`, and is sent to a berth at the other end, goes by the route: so a boat can be seen
   coming in. Both berths are within 3 m of the ends.
+  A follower keeps on behind the player until that is within 160 m of the berth, and then turns off where it sees
+  a clear way in, straight or by the berth's `by`. So a whole convoy can be told while it is still at sea.
+  `now = true` leaves one that is on its way in to arrive by itself, unless others have it stuck.
 - **`follows`**: it leaves its berth, one boat after another, and sails where the player has sailed, in the order in which they set out. Followers
   hurry when they are behind and stop when the player does. Those that were out of sight, or that are lost, come from behind.
 - **`sails`**: back and forth along the route for ever, by the world's clock. The package sees to it that the route is in water;

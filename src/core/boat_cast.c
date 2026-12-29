@@ -1,5 +1,6 @@
 #include "core/boat_cast.h"
 
+#include "core/boat_math.h"
 #include "core/boat_text.h"
 
 #include <math.h>
@@ -71,6 +72,10 @@ static bool boats(const BoatCast *cast, const char **why)
             const BoatCastSpot at = { berth->position.x, 0, berth->position.y, berth->heading };
             if (!text(berth->place) || !spot(&at))
                 return fail(why, "berths need a place of 1 to 23 characters, inside the world");
+            if (berth->round
+                && (!within(berth->by.x, -20000, 20000) || !within(berth->by.y, -20000, 20000)
+                    || boat_vec2_dist(berth->by, berth->position) > 200))
+                return fail(why, "the way in to a berth is at most 200 m long");
         }
         if (!b->route.count)
             continue;
@@ -224,6 +229,8 @@ static void add_boat(uint64_t *hash, const BoatCastBoat *b)
         add_text(hash, berth->place);
         add_floats(
             hash, (const float[]) { berth->position.x, berth->position.y, berth->heading }, 3);
+        if (berth->round)
+            add_floats(hash, (const float[]) { berth->by.x, berth->by.y }, 2);
     }
     add(hash, b->route.count);
     for (unsigned i = 0; i < b->route.count; ++i)

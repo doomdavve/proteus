@@ -2049,7 +2049,7 @@ static const char *const CAST_THING[] = { "id", "place", "x", "y", "z", "heading
     "boxes", "clears", "aboard", "sinks", NULL };
 static const char *const CAST_BOAT[] = { "id", "model", "length", "beam", "engines", "name", "hull",
     "deck", "trim", "boxes", "hidden", "berths", "route", NULL };
-static const char *const CAST_BERTH[] = { "place", "x", "z", "heading", NULL };
+static const char *const CAST_BERTH[] = { "place", "x", "z", "heading", "by", NULL };
 static const char *const CAST_ROUTE[] = { "points", "speed", "rest", NULL };
 static const char *const CAST_FLAG[]
     = { "place", "x", "y", "z", "tall", "size", "reach", "field", "edge", "cross", NULL };
@@ -2306,7 +2306,16 @@ static bool cast_berths(lua_State *L, Vm *vm, int entry, const char *path, BoatC
             return false;
         b->berths[i].position = (BoatVec2) { (float)x, (float)z };
         b->berths[i].heading = (float)(remainder(heading, 360) * 3.14159265358979 / 180);
-        lua_pop(L, 1);
+        char by[64];
+        const int type = field(L, berth, "by", one, by);
+        double point[2];
+        if (type != LUA_TNIL && (type != LUA_TTABLE || !cast_numbers(L, point, 2)))
+            return reject(vm, by, "must be { x, z }");
+        if (type != LUA_TNIL) {
+            b->berths[i].round = true;
+            b->berths[i].by = (BoatVec2) { (float)point[0], (float)point[1] };
+        }
+        lua_pop(L, 2);
     }
     lua_pop(L, 1);
     return true;

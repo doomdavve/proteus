@@ -225,8 +225,12 @@ static BoatVec2 path_at(const BoatConvoy *c, const BoatConvoyBoat *b, double alo
     }
     if (b->leaving && along > b->leave) {
         const BoatVec2 sea = trail_at(c, b->leave);
-        const float length = boat_vec2_dist(sea, b->to);
-        return between(sea, b->to, length > 0 ? fminf(1, (float)(along - b->leave) / length) : 1);
+        const BoatVec2 first = b->round ? b->by : b->to;
+        const float gone = (float)(along - b->leave), length = boat_vec2_dist(sea, first);
+        if (gone < length || !b->round)
+            return between(sea, first, length > 0 ? fminf(1, gone / length) : 1);
+        const float rest = boat_vec2_dist(first, b->to);
+        return between(first, b->to, rest > 0 ? fminf(1, (gone - length) / rest) : 1);
     }
     return trail_at(c, along);
 }
@@ -674,6 +678,14 @@ static void begin_route(const Step *s, unsigned i, double clock)
     b->left = later == along ? 0 : 100;
 }
 
+// It has not kept up, and nobody sees it.
+static bool lost(const Step *s, unsigned i)
+{
+    const BoatConvoyBoat *b = &s->c->boats[i];
+    return b->state == UNDER_WAY && !b->leaving && out_of_sight(s, b->at)
+        && s->c->player_along - b->along > FIRST + SPACING * rank_of(s, i) + 150;
+}
+
 // Begin what boat I has been told to do, as soon as that can be done decently.
 static void take_order(const Step *s, unsigned i, BoatCastOrder order)
 {
@@ -687,7 +699,9 @@ static void take_order(const Step *s, unsigned i, BoatCastOrder order)
     case BOAT_CAST_LIES: {
         const unsigned berth = order.berth < cast->berth_count ? order.berth : 0;
         const BoatVec2 to = cast->berths[berth].position;
-        if ((b->state == LYING && b->berth == berth) || (b->leaving && b->berth == berth))
+        // NOW does not hurry one that is on its way in, unless others keep it from there.
+        if (b->berth == berth
+            && (b->state == LYING || (b->leaving && !(order.now && b->stuck > 3))))
             return;
         if (now || (out_of_sight(s, b->at) && out_of_sight(s, to))) {
             lie(s, i, berth);
@@ -720,8 +734,22 @@ static void take_order(const Step *s, unsigned i, BoatCastOrder order)
         }
         if (!looks || b->state != UNDER_WAY || b->leaving)
             return;
-        const long at = way_to(s, i, to, (long)ceil(b->along / BOAT_CONVOY_CRUMB) + 2);
-        if (at < 0)
+        if (lost(s, i)) {
+            b->state = GONE;
+            b->turn = 0;
+            appear(s, i);
+            return;
+        }
+        const long ahead_of = (long)ceil(b->along / BOAT_CONVOY_CRUMB) + 2;
+        long at = way_to(s, i, to, ahead_of);
+        b->round = at < 0 && cast->berths[berth].round;
+        if (b->round) {
+            b->by = cast->berths[berth].by;
+            at = way_to(s, i, b->by, ahead_of);
+        }
+        // Behind the player for as long as that lasts.
+        if (at < 0 || boat_vec2_dist(c->player.position, to) > 160
+            || (c->player_speed > 1 && along_of(at) > b->along + 40))
             return;
         b->leaving = true;
         b->leave = along_of(at);
@@ -733,12 +761,11 @@ static void take_order(const Step *s, unsigned i, BoatCastOrder order)
         if (b->state == UNDER_WAY) {
             if (b->leaving && b->along <= b->leave)
                 b->leaving = false;
-            else if (!b->leaving && out_of_sight(s, b->at)
-                && c->player_along - b->along > FIRST + SPACING * rank_of(s, i) + 150) {
-                b->state = GONE; // Lost. It comes again from nearer by.
+            else if (lost(s, i)) {
+                b->state = GONE; // It comes again from nearer by.
                 b->turn = 0;
                 appear(s, i);
-            } else if (b->leaving) { // Turn round, by way of the line it came on.
+            } else if (b->leaving && !b->round) { // Turn round, by way of the line it came on.
                 b->from = b->at;
                 b->joining = true;
                 b->leaving = false;
@@ -873,7 +900,10 @@ static void sail_on(const Step *s, unsigned i)
     float most = FASTEST;
     const bool line = (b->joining && b->along < b->join) || (b->leaving && b->along >= b->leave);
     if (b->leaving) {
-        to = b->leave + boat_vec2_dist(trail_at(c, b->leave), b->to);
+        const BoatVec2 sea = trail_at(c, b->leave);
+        to = b->leave
+            + (b->round ? boat_vec2_dist(sea, b->by) + boat_vec2_dist(b->by, b->to)
+                        : boat_vec2_dist(sea, b->to));
         const float left = (float)(to - b->along);
         most = fminf(8, .15f + sqrtf(2 * .5f * fmaxf(0, left)));
         if (left < .25f) {

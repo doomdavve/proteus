@@ -101,6 +101,8 @@ typedef struct {
     char place[BOAT_CAST_TEXT];
     BoatVec2 position; // Simulation X/Z.
     float heading;
+    bool round; // One comes in by way of BY, where there is no straight line from the sea.
+    BoatVec2 by;
 } BoatCastBerth;
 
 // A small boat with what is always in it. It rides the waves, and nothing hits it.

@@ -41,6 +41,8 @@ typedef struct {
     // the trail at LEAVE to TO.
     bool joining, leaving;
     BoatVec2 from, to;
+    bool round; // The last line has a corner, at BY.
+    BoatVec2 by;
     double join, leave;
     double clock; // Of its route.
     BoatCastAfloat wake; // Only the wake.
