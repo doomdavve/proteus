@@ -142,6 +142,16 @@ static int launch_options(void)
     for (int i = 0; i < 12; i += 4)
         height += terms[i + 2] * sinf(-crest.x * terms[i] + crest.y * terms[i + 1] - terms[i + 3]);
     CHECK(fabsf(boat_water_query(water, crest, 3.25).height - height) < .001f);
+    char *turn[] = { "game", "--world", "lofoten", "--wave-trial", "C", "--trial-capsize",
+        "--trial-turn", "starboard", "--demo", "--trial-boat", "plan-b" };
+    CHECK(wake_launch_parse(&options, 9, turn) == WAKE_LAUNCH_SESSION);
+    CHECK(options.trial.capsize && options.trial.turn == 1);
+    CHECK(wake_launch_parse(&options, 11, turn) == WAKE_LAUNCH_ERROR);
+    CHECK(wake_launch_parse(&options, 8, turn) == WAKE_LAUNCH_ERROR);
+    turn[7] = "port";
+    CHECK(wake_launch_parse(&options, 9, turn) == WAKE_LAUNCH_SESSION && options.trial.turn == -1);
+    turn[7] = "wrong";
+    CHECK(wake_launch_parse(&options, 9, turn) == WAKE_LAUNCH_ERROR);
     trial[2] = "made/other";
     CHECK(wake_launch_parse(&options, 5, trial) == WAKE_LAUNCH_ERROR);
     trial[2] = "lofoten";
@@ -158,8 +168,60 @@ static int launch_options(void)
     return 0;
 }
 
+// Drive the trial script on the actual water and hull without rendering a frame per tick.
+static int wave_turns(void)
+{
+    WakeWorld world = { .id = "lofoten", .title = "HALVFEM", .offered = true };
+    CHECK(wake_world_enter(&world, "assets/worlds/lofoten/world.pack", NULL, session_failure,
+        sizeof(session_failure)));
+    static WakeLocal local;
+    static BoatSession s;
+    BoatWakeObjects wakes;
+    CHECK(boat_wake_objects_init(&wakes, 1920, 1.2f));
+    const WakeWaveTrial runs[] = {
+        { .sea = 'C', .scale = 1.5f, .turn = 1, .throttle = 1, .capsize = true },
+        { .sea = 'C', .scale = 1.5f, .turn = 1, .throttle = .4f, .capsize = true },
+        { .sea = 'C', .scale = 1.5f, .throttle = 1, .capsize = true },
+        { .sea = 'C', .scale = 1.5f, .turn = 1, .throttle = 1 },
+        // Beam sea. Staying broadside heels much further than turning into the swell.
+        { .sea = 'C', .scale = 1.5f, .throttle = 1, .capsize = true },
+        { .sea = 'C', .scale = 1.5f, .turn = -1, .throttle = 1, .capsize = true },
+    };
+    for (unsigned i = 0; i < sizeof(runs) / sizeof(*runs); ++i) {
+        WakeLaunchOptions options = { .trial = runs[i] };
+        BoatWater water = wake_wave_water(options.trial);
+        water.objects = &wakes;
+        boat_session_init(&s, &wake_world()->resources, water);
+        WakeVillageBoat village;
+        wake_wave_boat(&village, &s, options.trial);
+        s.boat.position = (BoatVec2) { 5170, -1850 };
+        s.boat.heading = (i >= 4 ? -50 : -140) * BOAT_DEG2RAD;
+        WakeWaveLog log;
+        wake_wave_begin(&log, &local, &options, &s);
+        for (uint64_t tick = 1; tick <= 12 * BOAT_TICK_HZ; tick++) {
+            BoatInput input = local.script->command(local.script->context, &s.boat, tick);
+            boat_session_set_tick(&s, tick);
+            boat_step_handling(&s.boat, &s.world, boat_session_time(&s), input, s.handling);
+            local.traced(local.traced_context, &s, NULL);
+        }
+        CHECK((s.boat.motion_state == BOAT_CAPSIZED) == (i == 0));
+        if (i == 0)
+            CHECK(log.peak_roll > 150 && s.boat.throttle == 0 && s.boat.engine_response == 0);
+        else if (i == 1)
+            CHECK(log.peak_roll > 30 && log.peak_roll < 80 && !log.recovering);
+        else if (i == 4)
+            CHECK(log.peak_roll > 60);
+        else
+            CHECK(log.peak_roll < 30);
+    }
+    CHECK(wake_world_leave());
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc == 2 && !strcmp(argv[1], "--wave-turns"))
+        return wave_turns();
     if (argc == 2 && !strcmp(argv[1], "--options"))
         return launch_options();
     session_no_audio = true;

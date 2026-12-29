@@ -87,6 +87,8 @@ static void usage(void)
         stdout, "--wave-trial A|B|C", "With --world lofoten, compare storm, swell and wave sets");
     cli_usage_line(stdout, "--trial-boat dinghy|plan-b", "Handling profile (default dinghy)");
     cli_usage_line(stdout, "--trial-scale N", "Wave amplitude multiplier (0.25..2, default 1)");
+    cli_usage_line(stdout, "--trial-capsize", "Test exposed sides on the trial dinghy");
+    cli_usage_line(stdout, "--trial-turn port|starboard", "Script a hard turn from 4 to 7 seconds");
     cli_usage_line(stdout, "--trial-throttle N", "Scripted trial throttle (0..1, default 1)");
     cli_usage_line(stdout, "--harbour-trace SECONDS",
         "With --world lofoten, replay 0..86400 seconds as JSONL without a window");
@@ -594,14 +596,17 @@ static void resolve_camera(WakeLaunchOptions *o)
 
 static WakeLaunchResult validate_launch(WakeLaunchOptions *o, int argc)
 {
-    if (o->trial.sea || o->trial.boat_set || o->trial.scale || o->trial.throttle >= 0) {
+    if (o->trial.sea || o->trial.capsize || o->trial.turn || o->trial.boat_set || o->trial.scale
+        || o->trial.throttle >= 0) {
         if (!o->trial.sea || !o->world_id || strcmp(o->world_id, "lofoten") || o->harbour.trace
             || o->harbour.inspect || o->skin_set || o->ashore || o->waves || o->current
-            || o->crossing_wake
-            || (o->trial.throttle >= 0 && (o->demo_idle || (!o->demo && !o->screenshot)))) {
+            || o->crossing_wake || (o->trial.capsize && o->trial.plan_b)
+            || ((o->trial.turn || o->trial.throttle >= 0)
+                && (o->demo_idle || (!o->demo && !o->screenshot)))) {
             fprintf(stderr,
                 "Use --world lofoten --wave-trial A|B|C alone with its trial settings. "
-                "--trial-throttle requires a non-idle demo or screenshot.\n");
+                "--trial-capsize needs the dinghy. --trial-throttle and --trial-turn require a "
+                "non-idle demo or screenshot.\n");
             return WAKE_LAUNCH_ERROR;
         }
         if (!o->trial.scale)
@@ -714,6 +719,8 @@ static bool parse_flag(WakeLaunchOptions *o, const char *name)
         o->save_now = true;
     } else if (!strcmp(name, "--demo")) {
         o->demo = true;
+    } else if (!strcmp(name, "--trial-capsize")) {
+        o->trial.capsize = true;
     } else if (!strcmp(name, "--demo-idle")) {
         o->demo_idle = true;
     } else if (!strcmp(name, "--ashore")) {
@@ -902,6 +909,10 @@ static bool parse_session_value(WakeLaunchOptions *o, const char *name, const ch
         return o->trial.plan_b || !strcmp(value, "dinghy");
     } else if (!strcmp(name, "--trial-scale")) {
         return parse_float(value, .25f, 2, &o->trial.scale);
+    } else if (!strcmp(name, "--trial-turn")) {
+        if (strcmp(value, "port") && strcmp(value, "starboard"))
+            return false;
+        o->trial.turn = !strcmp(value, "port") ? -1 : 1;
     } else if (!strcmp(name, "--trial-throttle")) {
         return parse_float(value, 0, 1, &o->trial.throttle);
     } else if (!strcmp(name, "--start")) {

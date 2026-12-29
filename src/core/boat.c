@@ -599,6 +599,20 @@ static void buoyancy_step(Boat *boat, const BoatHull *hull, const BoatHandling *
     // below; both use wrapped angles so complete rotations do not accumulate spring torque.
     float upright = boat_clamp((boat_pose_up(boat) - .5f) / .25f, 0, 1);
     guard *= (wet > 0) * upright * (boat->motion_state != BOAT_CAPSIZED);
+    if (handling && handling->open_rail && wet > 0 && boat->motion_state != BOAT_CAPSIZED) {
+        // A rising face lifts the exposed side. Project the surface gradient onto the
+        // hull's local +X (opposite simulation right). A head sea contributes no heel.
+        BoatWaterSample face = boat_water_query_borrowed(&world->water, boat->position, time);
+        float slope = (face.normal.x * cosf(boat->heading) + face.normal.z * sinf(boat->heading))
+            / face.normal.y;
+        float steepness = boat_clamp((fabsf(slope) - .25f) / .35f, 0, 1);
+        float rise = boat_clamp(face.velocity.y / 3, 0, 1);
+        // Keep the wet and airborne recovery below. The wave can overcome it, but only
+        // sustained inverted contact in motion_step can actually latch a capsize.
+        guard = 0;
+        turn_moment
+            += copysignf(12 * steepness * rise, slope) * boat_clamp(boat_pose_up(boat) + .4f, 0, 1);
+    }
     float acceleration = -GRAVITY, pitch_torque = 0, roll_torque = turn_moment + guard;
     if (world->water.objects && boat->motion_state != BOAT_CAPSIZED) {
         float recovery = boat_clamp((boat_pose_up(boat) + .2f) / .7f, 0, 1);

@@ -2656,7 +2656,7 @@ static bool configure_play(WakePlay *play)
         session->handling = &boat_handling_grodan;
     *play->village_boat = (WakeVillageBoat) { 0 };
     if (options->trial.sea) {
-        wake_wave_boat(play->village_boat, session, options->trial.plan_b);
+        wake_wave_boat(play->village_boat, session, options->trial);
         adjust_boat_camera(play, (BoatVec2) { 0 });
     } else if (play->calls->revision) {
         wake_village_boat_open(play->village_boat, session);

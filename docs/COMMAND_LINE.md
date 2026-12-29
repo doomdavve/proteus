@@ -168,13 +168,26 @@ cannot be combined with a trial.
 - `--trial-scale 0.75` multiplies all component heights without changing timing (0.25–2,
   default 1). The default start is `5170,-1850,-140` into the waves. Use
   `--start 5170,-1850,-50` for waves on the beam or `--start 5170,-1850,40` to follow them.
-- `--demo` and `--screenshot` drive straight at full throttle. Use `--trial-throttle 0.4`
+- `--trial-capsize` lets a rising wave push the trial dinghy over from the side. Try C at
+  scale 1.5. Swing across the swell at speed, then repeat at lower throttle or turn the bow
+  towards the oncoming waves. After sustained inversion the engine cuts out. Hold Backspace
+  for one second to restart. PLAN B and the original trial handling keep their roll protection.
+- `--demo` and `--screenshot` drive straight at full throttle by default. Add
+  `--trial-turn port|starboard` for full steering input from 4 to 7 seconds, then release.
+  The turn and throttle switches require a non-idle scripted run. Use `--trial-throttle 0.4`
   for a slower drive (0–1) or `--demo-idle` for a neutral helm. The script does not
   steer around land.
 
 ```sh
 ./build/wake_velocity --no-audio --world lofoten --wave-trial C --demo --frames 360
 ./build/wake_velocity --no-audio --world lofoten --wave-trial A --trial-boat plan-b --renderer cpu --screenshot build/final-A.png --time 12
+```
+
+Compare the same turn at full and reduced throttle on the simulation clock.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --wave-trial C --trial-scale 1.5 --trial-capsize --trial-turn starboard --renderer cpu --screenshot build/beam-fast.png --time 12
+./build/wake_velocity --no-audio --world lofoten --wave-trial C --trial-scale 1.5 --trial-capsize --trial-turn starboard --trial-throttle 0.4 --renderer cpu --screenshot build/beam-slow.png --time 12
 ```
 
 At reset or exit, the `wave_trial=` line on stderr gives the final position and speed,

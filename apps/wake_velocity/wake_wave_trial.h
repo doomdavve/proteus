@@ -8,6 +8,8 @@
 
 typedef struct {
     BoatLocalScript script;
+    WakeWaveTrial trial;
+    uint64_t start_tick;
     uint64_t ticks, airborne, last_crest, first_crest, landing, recovery;
     unsigned crests, landings;
     float previous_height, previous_vy, peak_roll, landing_speed;
@@ -15,7 +17,7 @@ typedef struct {
 } WakeWaveLog;
 
 BoatWater wake_wave_water(WakeWaveTrial trial);
-void wake_wave_boat(WakeVillageBoat *village, BoatSession *session, bool plan_b);
+void wake_wave_boat(WakeVillageBoat *village, BoatSession *session, WakeWaveTrial trial);
 void wake_wave_begin(
     WakeWaveLog *log, WakeLocal *local, WakeLaunchOptions *options, BoatSession *session);
 void wake_wave_report(const WakeWaveLog *log, const BoatSession *session, WakeWaveTrial trial);

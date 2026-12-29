@@ -33,7 +33,7 @@ BoatWater wake_wave_water(WakeWaveTrial trial)
     return water;
 }
 
-void wake_wave_boat(WakeVillageBoat *v, BoatSession *session, bool plan_b)
+void wake_wave_boat(WakeVillageBoat *v, BoatSession *session, WakeWaveTrial trial)
 {
     // Frozen test profiles so changes to the village package cannot alter the comparison.
     const BoatSceneWorkBoat dinghy = { .id = "dinghy",
@@ -72,16 +72,19 @@ void wake_wave_boat(WakeVillageBoat *v, BoatSession *session, bool plan_b)
         .planing_exit = 6 };
     wake_village_boat_open(v, session);
     v->lent = true;
-    v->boat = boat_cargo_workboat_from(plan_b ? &work : &dinghy);
+    v->boat = boat_cargo_workboat_from(trial.plan_b ? &work : &dinghy);
     v->handling = boat_cargo_handling(&v->boat);
+    v->handling.open_rail = trial.capsize;
 }
 
 static BoatInput drive(void *context, const Boat *boat, uint64_t tick)
 {
-    (void)tick;
-    const WakeWaveTrial *trial = context;
-    return (BoatInput) { .throttle_rate
-        = boat_clamp(
+    const WakeWaveLog *log = context;
+    const WakeWaveTrial *trial = &log->trial;
+    uint64_t elapsed = tick - log->start_tick;
+    bool turning = elapsed > 4 * BOAT_TICK_HZ && elapsed <= 7 * BOAT_TICK_HZ;
+    return (BoatInput) { .steering_rate = turning ? trial->turn : 0,
+        .throttle_rate = boat_clamp(
             (trial->throttle - boat->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1) };
 }
 
@@ -134,7 +137,9 @@ void wake_wave_begin(
     b->height = water.height;
     b->vertical_velocity = water.velocity.y;
     session->presentation.camera_heading = b->heading;
-    *log = (WakeWaveLog) { .script = { &options->trial, drive },
+    *log = (WakeWaveLog) { .script = { log, drive },
+        .trial = options->trial,
+        .start_tick = local->start_tick,
         .previous_height = water.height,
         .previous_vy = b->vertical_velocity };
     local->traced = observe;

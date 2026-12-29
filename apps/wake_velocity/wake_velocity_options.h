@@ -14,7 +14,8 @@
 // DW1 is a private drive. Water and hull use the same local authority as ordinary boating.
 typedef struct {
     char sea; // Zero disables the trial.
-    bool plan_b, boat_set;
+    bool plan_b, boat_set, capsize;
+    int turn; // Scripted port (-1) or starboard (+1), otherwise straight.
     float scale, throttle;
 } WakeWaveTrial;
 
