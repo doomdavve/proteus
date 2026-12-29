@@ -2,12 +2,12 @@
 
 **State** — The ladder moves to Lofoten and to ordinary free boating (the user, 2026-12-28). LE1, the chart that
 remembers, is accepted by the user; so are LE2, calling at a village, and LE3, the first favours. LE4, villages
-that remember you, LE5, a bigger boat for enough favours, and LS1, the first three people of the story, are implemented. CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
+that remember you, LE5, a bigger boat for enough favours, and LS1, the first three people of the story, are implemented
+and merged (#287, 2026-12-29). LS2 to LS6, the rest of the story, are being built on `feat/halvfem-story`. CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
 **Open** — The user's play of LS1, and a verdict on LE4 and LE5, which they have gone on from.
 **Done when** — In Lofoten a player finds villages, does favours, is known there and earns a better boat; all of it
 survives quitting; and the user finds it fun.
-**Next** — The user plays LS1. Then the rest of [the story of Lofoten](LOFOTEN_STORY.md), a link at a time, before LE6,
-the closing step.
+**Next** — LS2, [the rest of the story](#ls2-to-ls6-the-rest-of-the-story), in order; then LE6, the closing step.
 
 ## Lofoten first (decided 2026-12-28)
 
@@ -36,6 +36,11 @@ favours until the first boat is earned, switching boats at a quay, plugin conten
 | LE4 | Villages remember you: people wave sooner and Pip mentions it | `place.set`: standing that the scene and the radio can read | Implemented 2026-12-28; the user's play is open |
 | LE5 | Enough favours earn a bigger boat; change boats at a quay | `free.boats` with the fields of CL1a's catalogue, `boat.take` and `boat.refused` | Implemented 2026-12-28; the user's play is open |
 | LS1 | The story's first people: Halvard, the cook and Ingrid have looks and villages of their own, and one can ask about what one has heard | `free.cast`: people and things made of boxes; `thing.show` and `thing.hide`; portraits in the talk | Implemented 2026-12-29; the user's play is open |
+| LS2 | Everybody has a look of their own, and what was carried stays where it was left | More people and things; a way to take the cod out of Nordvåg | Pending |
+| LS3 | Chapter 6: the newspaper, the question about the letters, the herring, and the postman in Sildvik | Whatever the chain needs beyond favours | Pending |
+| LS4 | Chapter 7: seven letters, the question to Halvard, and the confessions | Favours that depend on others; chairs on the quays | Pending |
+| LS5 | Chapter 8: PLAN B leads the way, and the second party | Boats that follow the player; one staged evening | Pending |
+| LS6 | Chapter 9: afterwards, boats go between the villages by themselves | Traffic that depends on the story | Pending |
 | LE6 | Close: the contract moves to a spec, and leftovers are placed or dropped | | Pending |
 
 Each step is played before the next is called good. LE2 names its events and commands in
@@ -206,6 +211,59 @@ Limits:
 - The waving is checked by a test, and has not been looked at in motion.
 - What to look for is written for Lofoten. A world made before it had living villages may not look as described.
 - Pip's welcome comes at most once a minute for each place.
+
+### LS2 to LS6: the rest of the story
+
+The user, 2026-12-29, after merging #287: "continue with the rest of the story". [The story](LOFOTEN_STORY.md) is the
+source for all of it, with its [rules for the texts](LOFOTEN_STORY.md#rules-for-the-texts). One branch, a commit or more
+for each step.
+
+**For all of them**
+
+- Words, rules, people and things are in the package. C gets general mechanics only, described in
+  [the plugin API](PLUGIN_API.md) in the same step; it never knows a villager, a village or a chapter by name.
+- A favours file from #287 opens and goes on, at whatever point it was saved. The story picks up what was already done.
+- The chain runs only where all its villages are, which is the shipped world. Elsewhere the endless favours go on.
+- Nothing is lost or too late, and there is always something to do besides the story. The player is told a name and a rough
+  direction, never given a marker. **WHERE WAS I GOING?** always helps with the link in hand.
+- What a player must know is said by somebody before it is needed, and can be asked about again.
+
+**LS2: people, and what was carried.** Tore, Agda, the vicar, the harbour master, his wife, Ragna and the postman get looks,
+portraits and something they do. The postman stands on the quay in Sildvik with a rod, talks about fishing and bait, and
+says nothing of letters. Two or more villages mention him, his bait and Sildvik in their news. What has been delivered
+is there from then on: the piano by the church, Rosa in Havnholmen, and the cod in Gjestehavn, whole or in two parts. It
+no longer hangs in Nordvåg then; Ingrid has the empty hooks. The vicar's boat is tarred underneath.
+
+**LS3: the newspaper and the herring.** Starts when the cod has been in Gjestehavn and the player calls there again.
+
+1. The harbour master asks the player to show a photograph to people. Seven villages; each says what was a pity about the
+   evening, and that they were never asked again.
+2. Told this, he says that of course he asked them. He wrote. Seven stamps, and the postman.
+3. The player asks round after a letter, in any order. Nobody has had one. Tore's only paper came inside a herring, in
+   1996, and he sent it back to Ragna. Whoever goes to Ragna first may ask, and she has nothing to say until Tore has.
+4. Ragna weighs the herring and opens it. The letter is there, with a small round hole. Pip asks why a fish would need a
+   stamp. Nobody says who it was.
+5. The next link is the player's to find: Sildvik. If they ask where to go, they are told who lives there, as if by
+   the way. The postman: "Ah. Has there been any answer?"
+
+**LS4: what everybody already knew.** The other six come out from under his bed. Seven deliveries in any order, and in each
+village a good chair comes out on the quay. Those who read theirs speak of the soup and of Halvard's seven bowls. Then these,
+each opened by the one before it and by nothing else:
+
+- "What became of the real cod?" can be asked of Halvard once somebody has told of the seven bowls. "I ate it."
+- The cook is told, and confesses. Ingrid is told, and laughs. Ragna writes her line in the margin. Halvard may have soup.
+- Agda tells of the coat and the lamp; the harbour master, asked, tells of the wheel; Agda is told, and so is the vicar.
+
+**LS5: the second party.** Starts when all of it has been told. The bell is rung, and the player goes to Gjestehavn for PLAN
+B and the harbour master's wife. She stands in the bow. The player calls at the villages; at each, people stand on the quay
+with a chair, "Well?", and a boat follows. The heavy things and those who will not leave them are fetched in PLAN B.
+Then Gjestehavn: evening, lamps, a table of doors, a boat at every jetty, everybody there, and the scene of the soup, Halvard
+last. What the player chose earlier is mentioned at the table. The postman comes at the end. The rest of the world waits, saves
+itself, and can be left and come back to at any point.
+
+**LS6: afterwards.** Small boats go between the villages by themselves and lie at each other's quays. New news everywhere;
+a second guest book; a chair with a small blue boat on it. The endless favours go on, and once in a while the harbour
+master asks whether the player would mind taking the letters.
 
 ## The Gothenburg ladder (November 2026)
 
