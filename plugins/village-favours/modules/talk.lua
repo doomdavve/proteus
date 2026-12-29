@@ -2,7 +2,8 @@
 -- letters, and can then be asked about everywhere. ASK is how they let us, and SAYS their answers,
 -- by village, in turn; ANY is for everybody else. AFTER a STORY has been told, or TOLD in a certain
 -- way, or when what was carried BROKE or did not, or while it is ABOARD, other answers come first,
--- or INSTEAD of the ordinary ones. Texts have at most 160 characters.
+-- or INSTEAD of the ordinary ones; BEFORE is a story that puts an end to that. Texts have at most 160 characters. The letter has no words: it
+-- can be asked about once the harbour master has said that he wrote (modules/tale.lua).
 --
 -- Nobody gives away more than docs/LOFOTEN_STORY.md lets them, and Halvard never says anything that
 -- is not true: when it would tell too much, he says that he would rather not.
@@ -10,7 +11,8 @@ return {
   topics = {
     { id = "soup", label = "ABOUT THE SOUP", words = { "soup" } },
     { id = "cod", label = "ABOUT THE COD", words = { "the cod", "my cod", "large cod" } },
-    { id = "halvard", label = "ABOUT OLD HALVARD", words = { "halvard" } }
+    { id = "halvard", label = "ABOUT OLD HALVARD", words = { "halvard" } },
+    { id = "letter", label = "ABOUT A LETTER", words = {} }
   },
   ask = {
     ["NORDVÅG"] = "Ask away. If it is about the cod, ask louder.",
@@ -20,6 +22,12 @@ return {
     KIRKEVIK = "Ask. I may have to look it up.",
     SILDVIK = "Ask. But quietly. And not about worms.",
     ANY = "Ask. We have all day. We usually do."
+  },
+  -- And when that was all. Two of them know more than they have said.
+  enough = {
+    ["SKJÆRVIK"] = "That was all? Hm. Good.",
+    SILDVIK = "That was all? Good. Good.",
+    ANY = "Well. Now you know as much as we do."
   },
   says = {
     soup = {
@@ -87,6 +95,34 @@ return {
       HAVNHOLMEN = { "A bride asked him if she was beautiful. He thought for a long time. He said that it was a very nice dress." },
       GJESTEHAVN = { "He looked at my harbour once. Big, he said. I think about that when I am low." },
       SILDVIK = { "He sat here once. Nothing is biting, he said. He was right. He was right for four hours." },
-      ANY = { "In Skjærvik? Never ask him how you look. We had a cousin who did." } }
+      ANY = { "In Skjærvik? Never ask him how you look. We had a cousin who did." } },
+    -- Nobody has had one. Everybody has a reason, and none of them is the right one. When it has
+    -- been found, it is to Tore, and they have still not been asked.
+    letter = {
+      SALTVIKA = { "Never. The only paper I ever got came inside a herring. From Ragna, in 1996. I sent it straight back. I had bought a herring, not a newspaper.",
+        "Read it? No! She sent it back with a bill. I sent it back to her. To and fro, ever since. It has a jar now. It is with her in Fiskevær, until Easter.",
+        after = { { story = "letter", instead = true,
+          "Bring your chairs, it says. I have a chair. It is not mine, but I had it ready.",
+          "I would have gone. I would have said the same thing again, but more quietly." } } },
+      HAVNHOLMEN = { "A letter? No. That ship thanked me in 1987, and I wrote it down and posted it to myself. It has not come.",
+        after = { { story = "letter", instead = true, "To Tore? Then they asked Tore. That is nice for Tore." } } },
+      KIRKEVIK = { "Not since the bishop stopped answering. I thought that it was something I had written.",
+        after = { { story = "letter", instead = true, "The party is on again. ...And it is to Tore. Well. He never had anything to do with a blessing." } } },
+      ["NORDVÅG"] = { "To me? No. I would have framed it. I have the frame.",
+        after = { { story = "letter", instead = true, "So Tore was asked. He is a thin man. There would have been room for him." } } },
+      GRYTHOLMEN = { "No. I wrote to a man once, about a bigger ladle. He has not answered. I think that he is offended.",
+        after = { { story = "letter", instead = true, "My brother was asked? HE was? ...No, no. It is nothing. It is the steam." } } },
+      ["SKJÆRVIK"] = { "No letter. If I had got one, I would have to say so.",
+        after = { { story = "letter", instead = true, "That is to Tore. I am not Tore." } } },
+      GJESTEHAVN = { "Seven. I put the stamps on myself. Straight. Nobody can say that it was the stamps.",
+        after = { { story = "letter", instead = true,
+          "Bring your chairs. I thought about that line for a week. When nobody came, I thought that it was the chairs.",
+          "In a herring! I put a stamp on it. I did not ask for a herring." } } },
+      ["FISKEVÆR"] = { "I get bills back. I get herring back. I do not get letters.",
+        after = { { story = "herring", before = "letter", instead = true, "That herring? Is that what he calls it, a letter? It is in its jar. Ask me about the herring, and I will get it." },
+          { story = "letter", instead = true, "It lay in that jar for years, and I had it down as herring. I have corrected the book." } } },
+      SILDVIK = { "...Sh. Now you have frightened it. It was so nearly interested. What was it that you asked? No. Do not say it again.",
+        after = { { story = "postman", instead = true, "I know. I know. I am thinking of how to say it." } } },
+      ANY = { "Here? We had a bottle once. It had a cork in it. That was all it had." } }
   }
 }

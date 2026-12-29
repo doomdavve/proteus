@@ -185,6 +185,9 @@ worlds without a Gasthamn, ask where you have friends. PLAN B is slower than the
 people have been saving things up. In any village, **MY OLD BOAT, PLEASE** and **MY BIG BOAT, PLEASE** change boats, when
 you have nothing aboard and there is room where you lie. The game remembers which one you are in.
 
+**Follow the story.** In Halvfem one of the heavy things leads to something longer. It has a line of its own in the notebook, goes
+on beside the favours and never runs out. **WHERE SHOULD I GO?** and **WHERE WAS I GOING?** help with both: ask twice.
+
 **Your own worlds.** Choose **SINGLE PLAYER → NEW WORLD** to pull a new archipelago out of the sea. Pick
 its name, seed, mountains and villages, then **MAKE IT**. The chart shows the real work while you wait:
 coasts are tried and rejected, villages move in and boats learn their routes. It takes about 15 seconds,

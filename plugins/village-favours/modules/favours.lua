@@ -4,7 +4,7 @@
 --   Rounds: rounds = how many other villages to call at, and then home again. HOW says so once
 --           it is accepted: any village will do.
 -- AFTER, SPOILED_AFTER: what they say of it the next time we call, by village. PIP is the radio's
--- remark on arriving with it, at most 64 characters.
+-- remark on arriving with it, at most 64 characters. SINCE another STORY, AFTER may be another.
 -- BIG ones need the bigger boat, and are asked only of somebody who has come in her.
 -- NEVER is a village that has nothing to do with it, neither as the one that asks nor as the other.
 -- Labels have at most 23 characters, and texts 160.
@@ -100,7 +100,11 @@ return {
       done = "One herring! I sent that herring back! ...Fine. I will pay. In herring. Next year.",
       pip = "Saltvika. Look sad, skipper. Sadder. Good.",
       after = { ["FISKEVÆR"] = "He paid! In herring. The same herring, I think. I know that look.",
-        SALTVIKA = "You have not brought another bill? Then sit down. The coffee is free. I checked." } },
+        SALTVIKA = "You have not brought another bill? Then sit down. The coffee is free. I checked." },
+      -- That one has been opened.
+      since = { story = "letter", after = {
+        ["FISKEVÆR"] = "He paid! In herring. Not the same one, this time. There is nothing in it. I looked.",
+        SALTVIKA = "You have not brought another bill? Then sit down. The coffee is free. I checked." } } },
 
     { id = "piano", from = "GJESTEHAVN", to = "KIRKEVIK", big = true, aboard = "PIANO FOR KIRKEVIK",
       ask = "The piano must go to the vicar. I play it every night. That is why the guests have not come, says my wife.",

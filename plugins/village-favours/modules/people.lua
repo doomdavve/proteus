@@ -2,7 +2,8 @@
 -- tells is { their name, text }.
 -- LOOKS finish "Look for ..."; PIP, KNOWN and FRIENDLY are the radio's words on the way in, with at
 -- most 64 characters: to friends in that village, to anyone we have helped, and to any friends.
--- LATER has what takes the place of that once what a STORY carries has been fetched.
+-- LATER has what takes the place of that once what a STORY carries has been fetched, and of the ASK
+-- in modules/talk.lua.
 -- A place that VILLAGES does not name, as in the worlds that players make, gets one of STRANGERS.
 return {
   looks = {
@@ -102,7 +103,19 @@ return {
           "You may touch the hooks. Not the left one. Nobody touches the left one.", {
           "It is the biggest ever landed. Now it is also the one that has been farthest.",
           "We mow the roof on Thursdays. Last week the sheep did it.",
-          "A man from Skjærvik said it was plaster. He swam home." } } } }
+          "A man from Skjærvik said it was plaster. He swam home." } } } },
+    -- He has seen the letter. His rod is on the jetty.
+    { story = "postman",
+      looks = { SILDVIK = "a long jetty, and a man with a cap and no rod" },
+      pip = { SILDVIK = "The rod is lying down. I have never seen it rest." },
+      ask = { SILDVIK = "Ask. I would rather answer than begin." },
+      villages = {
+        SILDVIK = { "THE POSTMAN", "I am still thinking of how to say it. It has to be short.",
+          "It is you. Sit down. You need not be quiet, I am not fishing.", {
+          "I had a chair, at the end of the table. I hardly dared to sit in it.",
+          "One cannot deliver an invitation to last week. I have thought about that a good deal.",
+          "I have been meaning to mention it. Once I was really on my way.",
+          "The herring have come up to look. They do not know what to do with themselves." } } } }
   },
   strangers = {
     { "A MAN WITH A BUCKET", "Oh! A visitor. I will tell the others when I find them.",

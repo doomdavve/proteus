@@ -470,7 +470,8 @@ static void check_questions(void)
         ask_all(SKJAERVIK, count);
         CHECK(count[0] == 3 && count[1] == 3 && count[2] == 3);
         // Nothing has happened: the cod is at home, with what belongs to it.
-        CHECK(shown("patch") && shown("ladder") && calls.objective.thing_count == 2);
+        CHECK(shown("patch") && shown("ladder") && shown("man with a rod"));
+        CHECK(calls.objective.thing_count == 3);
 
         // What the player does can be seen, and asked about.
         take(GRYTHOLMEN);
@@ -658,6 +659,266 @@ static void check_unmarked(void)
     CHECK(cod_is("home"));
     go(SALTVIKA);
     CHECK(offered("help"));
+}
+
+// The long story, from the photograph in the cod to the man with the rod.
+static bool has(const char *text) { return strstr(calls.objective.quay.text, text) != NULL; }
+
+static const char *who(void) { return calls.objective.quay.who; }
+
+static int64_t seen_by(void)
+{
+    for (unsigned i = 0; i < calls.objective.hud_count; ++i)
+        if (!strcmp(calls.objective.hud[i].id, "paper"))
+            return calls.objective.hud[i].value;
+    return -1;
+}
+
+// Call everywhere and press everything that is about the way or the letter, and then undo it all.
+// Any text that is too long, or a seventh row, stops the package. ROW is offered in WANTED places.
+static void look_round(const char *row, unsigned wanted, bool ask)
+{
+    static BoatCalls before;
+    before = calls;
+    unsigned found = 0;
+    for (int i = 0; i < NAMES; ++i) {
+        calls = before;
+        go(i);
+        CHECK(offered("bye") && offered("ask"));
+        CHECK(offered("where") || offered("remind") || offered("business"));
+        found += row && offered(row);
+        static const char *const pressed[] = { "where", "where", "remind", "remind" };
+        for (int n = 0; (ask || aboard()[0]) && n < 4; ++n) {
+            if (offered(pressed[n]))
+                choose(pressed[n]);
+            CHECK(offered("bye"));
+        }
+        if (!ask)
+            continue;
+        choose("ask");
+        CHECK(offered("enough"));
+        for (int n = 0; n < 2 && offered("letter"); ++n)
+            choose("letter");
+    }
+    calls = before;
+    if (found != wanted)
+        fprintf(stderr, "%s is offered in %u places, not %u\n", row, found, wanted);
+    CHECK(found == wanted);
+}
+
+// Now, and with a favour in hand if ALL; and then quit and come back.
+static void look_about(const char *row, unsigned wanted, bool all_of_it)
+{
+    static BoatCalls before;
+    look_round(row, wanted, all_of_it);
+    before = calls;
+    if (all_of_it && !aboard()[0]) {
+        char kept[BOAT_PLUGIN_TEXT];
+        snprintf(kept, sizeof(kept), "%s", note("paper"));
+        take(X);
+        CHECK(aboard()[0] && !strcmp(note("paper"), kept));
+        look_round(row, wanted, false);
+        press((BoatCallsInput) { .toggle = true });
+        choose("give_up");
+        CHECK(!strcmp(note("paper"), kept) && !aboard()[0]);
+    }
+    calls = before;
+    sleep_on_it();
+}
+
+static void show_picture(int place)
+{
+    go(place);
+    choose("tale_show");
+    CHECK(offered("tale_evening") && offered("bye"));
+    choose("tale_evening");
+    CHECK(!offered("tale_show") && offered("news"));
+}
+
+#define OLD_FRIEND                                                                                 \
+    "{ heard = {}, count = 40, regard = { ['NORDVÅG'] = 5, SALTVIKA = 4 }, fleet = true,"          \
+    "boat = 'plan_b', summoned = true, knows = { soup = true, cod = true, halvard = true },"       \
+    "done = { lunch = true, soup = true, cod = true, tar = true, cake = true, cat = true,"         \
+    "book = true, piano = true, cow = true, bell = true, exhibition = true%s } %s }"
+
+static void check_story(void)
+{
+    static const int orders[2][7]
+        = { { SALTVIKA, HAVNHOLMEN, KIRKEVIK, NORDVAAG, GRYTHOLMEN, SKJAERVIK, FISKEVAER },
+              { FISKEVAER, SKJAERVIK, NORDVAAG, SALTVIKA, KIRKEVIK, GRYTHOLMEN, HAVNHOLMEN } };
+    char state[1000], radio[BOAT_PLUGIN_RADIO_TEXT];
+    for (int late = 0; late < 2; ++late) {
+        // The cod arrived long ago, whole or in pieces, in a save that knows nothing of all this.
+        snprintf(state, sizeof(state), OLD_FRIEND, late ? ", bill = true" : "",
+            late ? ", broke = { exhibition = true }" : "");
+        open_old(state, 2);
+        CHECK(shown("newspaper") && shown("man with a rod") && !shown("postman"));
+        look_about("tale_paper", 1, !late);
+        go(X);
+        choose("where"); // Somebody has heard.
+        CHECK(
+            has("Gjestehavn") && has("in the cod") && !strcmp(note("seek"), "LOOK FOR GJESTEHAVN"));
+        go(GJESTEHAVN);
+        CHECK(has("it is not cod"));
+        choose("tale_paper");
+        CHECK(has("photograph") && has(late ? "full of" : "corner") && offered("bye"));
+        choose("tale_no");
+        CHECK(!offered("tale_paper") && offered("news") && offered("boat") && offered("where"));
+        CHECK(shown("newspaper"));
+        sleep_on_it();
+        go(GJESTEHAVN);
+        choose("tale_paper");
+        choose("tale_yes");
+        choose("bye");
+        CHECK(!shown("newspaper") && !strcmp(note("paper"), "SHOW THE PICTURE") && !seen_by());
+
+        // Any order, each once, with a favour under way that is none the worse for it.
+        go(SILDVIK);
+        choose("tale_show");
+        CHECK(has("good chair") && !has("etter") && !has("ost") && !offered("tale_show"));
+        CHECK(!seen_by());
+        look_about("tale_show", 7, !late);
+        go(orders[late][0]);
+        choose("tale_show");
+        choose("bye"); // Off before they have said what it was like: they may be asked again.
+        CHECK(!seen_by());
+        take(X);
+        char cargo[BOAT_PLUGIN_TEXT];
+        snprintf(cargo, sizeof(cargo), "%s", aboard());
+        for (int i = 0; i < 7; ++i) {
+            CHECK(strcmp(note("paper"), "TELL THEM IN GJESTEHAVN"));
+            show_picture(orders[late][i]);
+            CHECK(!strcmp(aboard(), cargo));
+            if (i < 6)
+                CHECK(!strcmp(note("paper"), "HAVE SEEN THE PICTURE") && seen_by() == i + 1);
+            sleep_on_it();
+            if (i == 2)
+                look_about("tale_show", 4, !late);
+        }
+        CHECK(!strcmp(note("paper"), "TELL THEM IN GJESTEHAVN") && !strcmp(aboard(), cargo));
+        look_about("tale_tell", 1, !late);
+        for (int i = 0; aboard()[0]; ++i) {
+            CHECK(i < NAMES);
+            go(i);
+            if (offered("business"))
+                choose("business");
+        }
+        CHECK(!strcmp(note("paper"), "TELL THEM IN GJESTEHAVN"));
+        look_about("tale_tell", 1, !late);
+
+        go(GJESTEHAVN);
+        go(GJESTEHAVN); // Whatever they had to say of the favour.
+        choose("tale_tell");
+        CHECK(has("Seven stamps") || has("seven stamps"));
+        if (late) {
+            choose("bye"); // She tells it the next time.
+            go(GJESTEHAVN);
+        } else
+            choose("tale_wife");
+        CHECK(!strcmp(who(), "HIS WIFE") && has("early yet"));
+        go(GJESTEHAVN);
+        CHECK(strcmp(who(), "HIS WIFE") && !strcmp(note("paper"), "ASK ABOUT A LETTER"));
+        look_about("tale_letter", 7, !late);
+
+        // Ragna has nothing to say until Tore has, and nor has the man with the rod.
+        go(FISKEVAER);
+        choose("tale_letter");
+        CHECK(has("I do not get letters") && !offered("tale_jar") && !shown("jar"));
+        go(SILDVIK);
+        CHECK(!offered("tale_postman") && !offered("tale_letter"));
+        choose("ask");
+        choose("letter");
+        CHECK(!strcmp(who(), "A MAN WITH A ROD") && !has("etter") && !has("ost"));
+        for (int i = 0; late && i < 7; ++i) {
+            if (orders[1][i] == SALTVIKA || orders[1][i] == FISKEVAER)
+                continue;
+            go(orders[1][i]);
+            choose("tale_letter");
+            CHECK(!offered("tale_letter"));
+        }
+        look_about("tale_letter", late ? 1 : 6, !late);
+        go(SALTVIKA);
+        if (late) { // Among the other questions.
+            choose("ask");
+            choose("letter");
+            CHECK(has("herring, not a newspaper"));
+            choose("letter");
+        } else {
+            choose("tale_letter");
+            CHECK(has("herring, not a newspaper"));
+            choose("tale_tore");
+        }
+        CHECK(has("To and fro") && !strcmp(note("paper"), "THE HERRING FROM 1996"));
+        CHECK(shown("jar") && !shown("opened"));
+        look_about("tale_jar", 1, !late);
+        go(X);
+        choose("where");
+        CHECK(has("Ragna") && !strcmp(note("seek"), "LOOK FOR FISKEVÆR"));
+
+        go(FISKEVAER);
+        choose("tale_jar");
+        CHECK(has("weigh it"));
+        choose("bye");
+        CHECK(shown("jar"));
+        sleep_on_it();
+        go(FISKEVAER);
+        choose("tale_jar");
+        choose("tale_open");
+        CHECK(has("Bring your chairs") && shown("opened") && !shown("jar"));
+        CHECK(!boat_calls_radio(&calls, radio) && !strcmp(note("paper"), "A LETTER"));
+        if (late) {
+            sleep_on_it();
+            go(FISKEVAER);
+        }
+        choose("tale_back");
+        CHECK(has("round hole") && !has("ostman"));
+        CHECK(boat_calls_radio(&calls, radio) && !strcmp(radio, "Why would a fish need a stamp?"));
+        CHECK(!boat_calls_radio(&calls, radio) && !offered("tale_back") && offered("bye"));
+        CHECK(!strcmp(note("paper"), "A LETTER, WITH A HOLE"));
+        look_about("tale_postman", 1, !late);
+
+        // Nobody says who; somebody says who lives there, and the notebook does not repeat it.
+        go(HAVNHOLMEN);
+        choose("where");
+        CHECK(has("postman") && has("Sildvik") && has(" of here") && !note("seek")[0]);
+        choose("where");
+        CHECK(!has("postman"));
+        go(SALTVIKA);
+        CHECK(has("it was to me"));
+        if (!late) { // The one from 1996 has been opened, so he cannot pay with it.
+            take(FISKEVAER);
+            go(SALTVIKA);
+            choose("business");
+            go(FISKEVAER);
+            go(FISKEVAER);
+        }
+
+        go(SILDVIK);
+        CHECK(!strcmp(who(), "A MAN WITH A ROD") && shown("man with a rod") && !shown("the rod"));
+        choose("tale_postman");
+        CHECK(!strcmp(who(), "THE POSTMAN")
+            && !strcmp(calls.objective.quay.text, "Ah. Has there been any answer?"));
+        CHECK(shown("postman") && shown("the rod") && !shown("man with a rod"));
+        CHECK(!note("paper")[0]);
+        choose("tale_answer");
+        CHECK(has("how to say this") && offered("news"));
+        look_about(NULL, 0, !late);
+        go(SILDVIK);
+        CHECK(!strcmp(who(), "THE POSTMAN") && has("still thinking"));
+        CHECK(shown("postman") && shown("the rod") && shown("opened"));
+    }
+
+    // Where one of the villages is missing there is no such story, and what it left is put away.
+    open_old(
+        "{ heard = {}, count = 40, regard = {}, fleet = true, tale = { seen = {}, asked = {} },"
+        "done = { exhibition = true } }",
+        2);
+    CHECK(note("paper")[0]);
+    snprintf(calls.places[KIRKEVIK].name, sizeof(calls.places[KIRKEVIK].name), "Q");
+    boat_calls_begin(&calls);
+    CHECK(!note("paper")[0]);
+    go(SALTVIKA);
+    CHECK(!offered("tale_show") && offered("news"));
 }
 
 static void check_bigger_boat(void)
@@ -877,6 +1138,7 @@ int main(int argc, char **argv)
     check_postman();
     check_carried();
     check_unmarked();
+    check_story();
     check_favours();
     check_bigger_boat();
     check_crowd();

@@ -106,6 +106,24 @@ local function patch()
     { 1.0, 6.9, -.1, .08, .5, .5, plaster }, { -1.0, 6.7, .7, .08, .4, .4, plaster } }
 end
 
+-- The man in Sildvik, with or without his rod.
+local function postman(what)
+  local straw = { 190, 160, 110 }
+  local whole = { hidden = true, size = 1.35, coat = { 168, 40, 46 }, trousers = { 48, 56, 78 },
+    skin = { 222, 172, 140 }, tall = 1.04,
+    head = face({ 216, 134, 112 }, {
+      { 0, .32, 0, .42, .14, .42, { 48, 56, 78 } }, { 0, .27, 0, .37, .07, .37, red }, { 0, .27, .22, .32, .04, .16, black },
+      { 0, .33, .22, .12, .1, .03, yellow }, { 0, .05, -.16, .34, .22, .08, straw },
+      { -.14, -.02, .13, .06, .14, .06, straw }, { .14, -.02, .13, .06, .14, .06, straw },
+      { 0, -.04, .13, .26, .07, .08, straw } }),
+    body = {
+      { 0, 1.0, .02, .56, .08, .34, yellow }, { -.36, .56, -.02, .16, .4, .5, { 132, 88, 54 } }, -- His bag.
+      { -.37, .76, -.02, .17, .2, .52, { 112, 72, 44 } }, { -.14, 1.0, .16, .09, .36, .04, { 132, 88, 54 } },
+      { -.2, 0, .04, .27, .5, .34, { 72, 92, 66 } }, { .2, 0, .04, .27, .5, .34, { 72, 92, 66 } } } }
+  for k, v in pairs(what) do whole[k] = v end
+  return whole
+end
+
 local people = {
   -- Large, red-cheeked and yellow-booted, with a rag. She faces the cod.
   at("NORDVÅG", 41.3, .5, 180, { id = "ingrid", name = "BIG INGRID", manner = "polishes", size = 1.35,
@@ -233,19 +251,11 @@ local people = {
     hand = { { 0, .0, .14, .34, .06, .44, { 120, 44, 40 } }, { 0, .06, .14, .3, .03, .4, cream } } }),
 
   -- He has a cap with a brass horn on it, and a rod. He only came out for an hour.
-  at("SILDVIK", .9, .2, 180, { id = "postman", name = "A MAN WITH A ROD", manner = "fishes", size = 1.35,
-    coat = { 168, 40, 46 }, trousers = { 48, 56, 78 }, skin = { 222, 172, 140 }, tall = 1.04,
-    head = face({ 216, 134, 112 }, {
-      { 0, .32, 0, .42, .14, .42, { 48, 56, 78 } }, { 0, .27, 0, .37, .07, .37, red }, { 0, .27, .22, .32, .04, .16, black },
-      { 0, .33, .22, .12, .1, .03, yellow }, { 0, .05, -.16, .34, .22, .08, { 190, 160, 110 } },
-      { -.14, -.02, .13, .06, .14, .06, { 190, 160, 110 } }, { .14, -.02, .13, .06, .14, .06, { 190, 160, 110 } },
-      { 0, -.04, .13, .26, .07, .08, { 190, 160, 110 } } }),
-    body = {
-      { 0, 1.0, .02, .56, .08, .34, yellow }, { -.36, .56, -.02, .16, .4, .5, { 132, 88, 54 } }, -- His bag.
-      { -.37, .76, -.02, .17, .2, .52, { 112, 72, 44 } }, { -.14, 1.0, .16, .09, .36, .04, { 132, 88, 54 } },
-      { -.2, 0, .04, .27, .5, .34, { 72, 92, 66 } }, { .2, 0, .04, .27, .5, .34, { 72, 92, 66 } } },
+  at("SILDVIK", .9, .2, 180, postman({ id = "man with a rod", name = "A MAN WITH A ROD", manner = "fishes",
     hand = { { 0, -.9, 1.15, .06, 3.4, .06, pine, 55 }, { 0, -.12, .12, .12, .16, .12, iron },
-      { 0, -2.5, 2.54, .03, 4.3, .03, white }, { 0, -2.6, 2.54, .16, .22, .16, red } } })
+      { 0, -2.5, 2.54, .03, 4.3, .03, white }, { 0, -2.6, 2.54, .16, .22, .16, red } } })),
+  -- And when he has put it down, trying out on the herring how to say it.
+  at("SILDVIK", .9, .2, 180, postman({ id = "postman", name = "THE POSTMAN", manner = "chats" }))
 }
 
 local things = {
@@ -363,6 +373,14 @@ local things = {
   at("GJESTEHAVN", 12.0, 1.4, 90, { id = "guest book", boxes = {
     { 0, 0, 0, .2, .9, .2, wood }, { 0, .9, 0, .9, .1, .7, wood }, { 0, 1.0, .02, .74, .08, .5, { 62, 116, 168 } },
     { -.18, 1.08, .02, .33, .03, .44, white }, { .18, 1.08, .02, .33, .03, .44, white } } }),
+  -- The front page of 1974, on a fish box, until somebody takes it round: a table made of doors.
+  at("GJESTEHAVN", 16.2, .9, 90, { id = "newspaper", hidden = true, boxes = {
+    { 0, 0, 0, 1.5, .6, .8, pine }, { 0, .24, .01, 1.54, .08, .8, wood },
+    { 0, .6, .1, 1.5, 1.9, .06, paper, -8 }, { 0, 2.2, .02, 1.26, .16, .06, black, -8 },
+    { 0, 1.2, .09, 1.26, .86, .06, grey, -8 }, { 0, 1.32, .13, 1.1, .12, .06, wood, -8 },
+    { -.42, 1.46, .11, .17, .2, .06, cream, -8 }, { -.14, 1.46, .11, .17, .26, .06, cream, -8 },
+    { .14, 1.46, .11, .17, .2, .06, cream, -8 }, { .42, 1.46, .11, .17, .24, .06, cream, -8 },
+    { 0, 1.02, .14, 1.26, .06, .06, iron, -8 }, { 0, .86, .16, 1.26, .06, .06, iron, -8 } } }),
   at("GJESTEHAVN", 23, 0, 0, { id = "the cod", hidden = true, boxes = with(with(fish(true, true), patch()), {
     { 0, -.1, -1.9, .4, 5.4, .4, wood }, { 0, -.1, 1.9, .4, 5.4, .4, wood },
     { 1.06, 5.5, .8, .04, .5, .36, paper, 25 }, { 1.09, 5.66, .82, .02, .08, .26, black, 25 } }) }), -- A corner of newspaper.
@@ -386,19 +404,37 @@ local things = {
     { 0, 0, 0, 1.3, .5, .9, { 100, 146, 176 } }, { 0, .4, 0, 1.14, .2, .74, { 186, 204, 212 } },
     { -.3, .56, .1, .5, .12, .16, { 126, 150, 168 } }, { .24, .56, -.14, .5, .12, .16, { 126, 150, 168 } },
     { 1.5, 0, .1, .9, .9, .9, { 150, 106, 66 } }, { 1.5, .2, .1, .96, .1, .96, iron }, { 1.5, .62, .1, .96, .1, .96, iron } } }),
+  -- The one from 1996 has a jar of its own, on a box. And then the jar is empty, and it is open.
+  at("FISKEVÆR", 3.0, .7, 90, { id = "jar", hidden = true, boxes = {
+    { 0, 0, 0, 1, .7, .8, pine }, { 0, .7, 0, .62, .9, .62, { 156, 200, 190 } }, { 0, 1.6, 0, .66, .14, .66, red },
+    { 0, .86, .3, .16, .6, .06, { 110, 134, 150 } }, { 0, 1.3, .32, .07, .07, .06, black } } }),
+  at("FISKEVÆR", 3.0, .7, 90, { id = "opened", hidden = true, boxes = {
+    { 0, 0, 0, 2.2, .7, .9, pine }, { -.72, .7, 0, .62, .9, .62, { 206, 226, 222 } }, { -.72, .7, 0, .64, .14, .64, { 156, 200, 190 } },
+    { -.2, .7, .3, .44, .1, .44, red }, { .5, .7, -.1, 1.24, .74, .08, wood },
+    { .46, .82, -.03, .9, .2, .08, { 126, 150, 168 } }, { .46, 1.12, -.03, .9, .2, .08, { 126, 150, 168 } }, -- In two halves.
+    { .46, 1.0, -.02, .8, .14, .08, gum }, { .98, .8, -.02, .14, .56, .08, { 110, 134, 150 } }, { .14, 1.22, .03, .07, .07, .06, black } } }),
 
   -- SILDVIK. What he has caught, and a tin of what he uses. It is thin and white, with a stamp on it.
   at("SILDVIK", 2.6, 1.5, 180, { id = "bait", boxes = {
     { 0, 0, 0, .8, .8, .8, grey }, { 0, .7, 0, .7, .16, .7, { 186, 204, 212 } },
     { -.12, .7, .1, .14, .5, .2, { 126, 150, 168 }, 12 }, { .16, .7, -.1, .14, .56, .2, { 126, 150, 168 }, -14 },
     { .95, 0, .1, .7, .36, .5, { 200, 60, 52 } }, { .82, .24, .1, .36, .3, .04, white, 12 }, { 1.08, .22, .0, .34, .34, .04, cream, -10 },
-    { .92, .44, .15, .09, .09, .03, red, 12 } } })
+    { .92, .44, .15, .09, .09, .03, red, 12 } } }),
+  at("SILDVIK", 2.6, 1.3, 180, { id = "the rod", hidden = true, boxes = { -- Put down, across the box.
+    { 0, .86, 1.7, .14, .14, 5.4, pine }, { 0, .84, -.6, .2, .2, .7, iron }, { .14, .8, -.2, .2, .2, .2, iron },
+    { 0, -.1, 4.36, .05, .96, .05, white }, { 0, -.3, 4.36, .24, .26, .24, red } } })
 }
 
--- When the hidden ones are out, of the state S. They are put away again when they no longer are.
+-- When the hidden ones are out, people and things, of the state S. They are put away again when they no longer are.
 local function on_tour(s) return s.done.exhibition or s.job and s.job.id == "exhibition" end
 local function broken(s) return s.broke and s.broke.exhibition end
 local when = {
+  newspaper = function(s) return s.done.exhibition and not s.tale end,
+  jar = function(s) return s.done.herring and not s.done.letter end,
+  opened = function(s) return s.done.letter end,
+  ["man with a rod"] = function(s) return not s.done.postman end,
+  postman = function(s) return s.done.postman end,
+  ["the rod"] = function(s) return s.done.postman end,
   patch = function(s) return not on_tour(s) end,
   ladder = function(s) return not on_tour(s) end,
   hooks = on_tour,

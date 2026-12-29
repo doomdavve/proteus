@@ -208,6 +208,43 @@ static void check_portraits(void)
     }
 }
 
+// The long story is told only where all its villages have people, and this is that world.
+static void check_story(void)
+{
+    static const char state[]
+        = "return { init = function(c) return { heard = {}, regard = {}, count = 9, fleet = true,"
+          "done = { exhibition = true, picture = true, wrote = true, herring = true, letter = true "
+          "},"
+          "tale = { seen = {}, asked = {} } }, {} end, update = function(c, s) return s, {} end }";
+    static BoatPluginObjective kept;
+    BoatPluginDiagnostic d = { 0 };
+    kept = (BoatPluginObjective) { .generation = 1,
+        .rng = 5,
+        .places_enabled = true,
+        .state_version = revision.manifest.state_version };
+    CHECK(boat_plugin_objective_step(
+              &kept, state, sizeof(state) - 1, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0, NULL, &d)
+        == BOAT_PLUGIN_OK);
+    CHECK(boat_calls_start(&calls, &revision, &pack.world, &d));
+    calls.objective = kept;
+    boat_calls_begin(&calls);
+    const BoatCast *cast = &revision.free.cast;
+    const unsigned rod = (unsigned)(person("man with a rod") - cast->people);
+    const unsigned rested = (unsigned)(person("postman") - cast->people);
+    const BoatCastSpot *spot = &cast->people[rod].spot;
+    for (int n = 0; n < 40; ++n)
+        boat_calls_update(&calls, (BoatVec2) { spot->x, spot->z }, 0, BOAT_WATERBORNE, NULL, .05);
+    const BoatPluginQuay *quay = boat_calls_quay(&calls);
+    CHECK(quay && !strcmp(quay->rows[0].id, "tale_postman"));
+    CHECK(calls.cast.people >> rod & 1 && !(calls.cast.people >> rested & 1));
+    calls.open = true;
+    calls.selected = 0;
+    boat_calls_input(&calls, (BoatCallsInput) { .confirm = true });
+    quay = boat_calls_quay(&calls);
+    CHECK(quay && boat_cast_named(cast, quay->who) == &cast->people[rested]);
+    CHECK(!(calls.cast.people >> rod & 1) && calls.cast.people >> rested & 1);
+}
+
 int main(void)
 {
     BoatPluginDiagnostic d = { 0 };
@@ -217,7 +254,10 @@ int main(void)
     const BoatCast *cast = &revision.free.cast;
     CHECK(boat_calls_start(&calls, &revision, &pack.world, &d));
     boat_calls_begin(&calls);
-    CHECK(cast->person_count == 10 && boat_calls_cast(&calls).people == (1u << 10) - 1);
+    // Everybody, and the man in Sildvik only once: with his rod.
+    const unsigned rested = (unsigned)(person("postman") - cast->people);
+    CHECK(cast->person_count == 11
+        && boat_calls_cast(&calls).people == ((1u << 11) - 1) - (1u << rested));
     check_things();
     check_clearing();
     check_flags();
@@ -226,6 +266,8 @@ int main(void)
     // Whoever lies off the quay in front of somebody gets to talk to that very person.
     for (unsigned i = 0; i < cast->person_count; ++i) {
         const BoatCastPerson *p = &cast->people[i];
+        if (i == rested)
+            continue;
         for (int n = 0; n < 40; ++n)
             boat_calls_update(&calls,
                 (BoatVec2) { p->spot.x + 14 * sinf(p->spot.heading),
@@ -238,6 +280,7 @@ int main(void)
         boat_calls_update(&calls, (BoatVec2) { 1e6f, 0 }, 9, BOAT_WATERBORNE, NULL, .1);
         CHECK(!boat_calls_quay(&calls));
     }
+    check_story();
     // In a world where NORDVÅG is somewhere else, there is no Ingrid on the open sea.
     const BoatArchipelagoPlace elsewhere = { "NORDVÅG", { 0, 0 }, 70 };
     const BoatGeneratedWorld other = { .places = &elsewhere, .place_count = 1 };
