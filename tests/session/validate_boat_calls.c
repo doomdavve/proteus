@@ -146,9 +146,9 @@ static void check_talk(void)
     CHECK(!strcmp(quay->who, "A NOTE ON THE DOOR") && quay->row_count == 1);
 }
 
-// The eight villages of Halvfem in a row, and three strangers.
+// The nine villages of Halvfem in a row, and three strangers.
 static const char *const names[] = { "SALTVIKA", "HAVNHOLMEN", "KIRKEVIK", "NORDVÅG", "GRYTHOLMEN",
-    "SKJÆRVIK", "GJESTEHAVN", "FISKEVÆR", "X", "Y", "Z" };
+    "SKJÆRVIK", "GJESTEHAVN", "FISKEVÆR", "SILDVIK", "X", "Y", "Z" };
 enum {
     SALTVIKA,
     HAVNHOLMEN,
@@ -158,6 +158,7 @@ enum {
     SKJAERVIK,
     GJESTEHAVN,
     FISKEVAER,
+    SILDVIK,
     X,
     Y,
     NAMES
@@ -468,7 +469,8 @@ static void check_questions(void)
         }
         ask_all(SKJAERVIK, count);
         CHECK(count[0] == 3 && count[1] == 3 && count[2] == 3);
-        CHECK(!calls.objective.thing_count);
+        // Nothing has happened: the cod is at home, with what belongs to it.
+        CHECK(shown("patch") && shown("ladder") && calls.objective.thing_count == 2);
 
         // What the player does can be seen, and asked about.
         take(GRYTHOLMEN);
@@ -497,6 +499,165 @@ static void check_questions(void)
         choose("ask");
         CHECK(offered("soup") && offered("cod") && offered("halvard"));
     }
+}
+
+// He speaks of fishing. What he is, others say.
+static void check_postman(void)
+{
+    const BoatPluginQuay *quay = &calls.objective.quay;
+    CHECK(boat_calls_start(&calls, &revision, &all, NULL));
+    calls.eager = true;
+    for (int i = 0; i < 3; ++i) { // Until there is something to ask about.
+        go(GRYTHOLMEN);
+        go(NORDVAAG);
+        go(SKJAERVIK);
+    }
+    go(SILDVIK);
+    static const char *const rows[] = { "news", "ask", "soup", "cod", "halvard", "enough" };
+    for (int i = 0; i < 30; ++i) {
+        CHECK(!strcmp(quay->who, "A MAN WITH A ROD"));
+        CHECK(!strstr(quay->text, "etter") && !strstr(quay->text, "ost"));
+        choose(rows[i / 5]);
+        if (i / 5 == 1 || i / 5 == 5)
+            i += 4;
+    }
+    for (int i = 0; i < 40; ++i) { // Nor does he have anything to do with a letter.
+        take(SILDVIK);
+        CHECK(aboard()[0] && strcmp(aboard(), "A LETTER"));
+        press((BoatCallsInput) { .toggle = true });
+        choose("give_up");
+    }
+    int said = 0;
+    for (int i = 0; i < NAMES; ++i) {
+        go(i);
+        bool here = false;
+        for (int n = 0; n < 8; ++n) {
+            choose("news");
+            here = here
+                || (strstr(quay->text, "postman") && strstr(quay->text, "Sildvik")
+                    && strstr(quay->text, "etters"));
+        }
+        said += here;
+    }
+    CHECK(said >= 2);
+}
+
+// Do the STATE that a package once left behind, as a table of Lua, and open it with this one.
+static void open_old(const char *state, unsigned version)
+{
+    static unsigned char bytes[BOAT_CALLS_BYTES];
+    char source[1200];
+    const int length = snprintf(source, sizeof(source),
+        "return { init = function(c) return %s, {} end, update = function(c, s) return s, {} end }",
+        state);
+    CHECK(length > 0 && (size_t)length < sizeof(source));
+    BoatPluginDiagnostic d = { 0 };
+    CHECK(boat_calls_start(&calls, &revision, &all, NULL));
+    calls.objective = (BoatPluginObjective) {
+        .generation = 1, .rng = 5, .places_enabled = true, .state_version = version
+    };
+    CHECK(boat_plugin_objective_step(&calls.objective, source, (size_t)length,
+              BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0, NULL, &d)
+        == BOAT_PLUGIN_OK);
+    const size_t size = boat_calls_encode(&calls, bytes, sizeof(bytes));
+    CHECK(size && boat_calls_start(&calls, &revision, &all, NULL));
+    CHECK(boat_calls_decode(&calls, bytes, size));
+    boat_calls_begin(&calls);
+    calls.eager = true;
+    CHECK(calls.revision);
+}
+
+static bool cod_is(const char *where)
+{
+    static const char *const all_things[]
+        = { "patch", "ladder", "hooks", "the cod", "the front of the cod", "the back of the cod" };
+    static const char *const at[] = { "home", "home", "away", "there", "broken", "broken" };
+    for (int i = 0; i < 6; ++i) {
+        const bool away = !strcmp(at[i], "away") && strcmp(where, "home");
+        if (shown(all_things[i]) != (away || !strcmp(at[i], where)))
+            return false;
+    }
+    return true;
+}
+
+// What has been carried stays where it was put, and the cod is in one village at a time.
+static void check_carried(void)
+{
+    const BoatPluginQuay *quay = &calls.objective.quay;
+    for (int broken = 0; broken < 2; ++broken) {
+        open_old("{ heard = {}, count = 9, regard = {}, fleet = true, boat = 'plan_b',"
+                 "done = { seine = true, tar = true, piano = true, cow = true, bell = true } }",
+            2);
+        CHECK(shown("tarred") && shown("piano") && shown("rosa") && cod_is("home"));
+        go(NORDVAAG);
+        CHECK(!strstr(quay->text, "hooks"));
+        take(NORDVAAG);
+        CHECK(!strcmp(aboard(), "THE COD FOR GJESTEHAVN") && cod_is("away"));
+        press((BoatCallsInput) { .toggle = true });
+        choose("give_up");
+        CHECK(cod_is("home"));
+        take(NORDVAAG);
+        for (int i = 0; broken && i < 9; ++i)
+            boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 9, BOAT_AIRBORNE, &explored, .1);
+        sleep_on_it();
+        CHECK(cod_is("away"));
+        go(NORDVAAG); // Nobody is asked to admire what is not there.
+        CHECK(strstr(quay->text, "It is out") || strstr(quay->text, "hooks"));
+        choose("ask");
+        choose("cod");
+        CHECK(strstr(quay->text, "in your boat"));
+        choose("cod");
+        CHECK(strstr(quay->text, "in your boat"));
+        go(GJESTEHAVN);
+        choose("business");
+        CHECK(cod_is(broken ? "broken" : "there"));
+        for (int i = 0; i < 3; ++i) { // For good, and Ingrid knows.
+            sleep_on_it();
+            CHECK(cod_is(broken ? "broken" : "there"));
+            go(NORDVAAG);
+            CHECK(!strstr(quay->text, "come to see the cod? You may"));
+        }
+        CHECK(strstr(quay->text, "hooks") || strstr(quay->text, "It is out"));
+        go(GJESTEHAVN);
+        go(GRYTHOLMEN);
+        go(GJESTEHAVN);
+        choose("ask");
+        choose("cod");
+        CHECK(!strstr(quay->text, "from here"));
+        CHECK(!strstr(quay->text, "back is over there") == !broken);
+    }
+}
+
+// Saves from the version before the villagers all had a face: they lack what is newer, at any point
+// of the story.
+static void check_unmarked(void)
+{
+    // Told whole; told broken, with the word still waiting; and carrying it.
+    open_old("{ heard = {}, count = 9, regard = { ['NORDVÅG'] = 5 }, fleet = true,"
+             "done = { exhibition = true }, out = { bell = true }, shown = {} }",
+        2);
+    CHECK(cod_is("there") && !shown("piano"));
+    open_old("{ heard = {}, count = 9, regard = {}, fleet = true, done = { exhibition = true },"
+             "recall = { ['NORDVÅG'] = 'They say it fell apart from pride. I believe that. I "
+             "have glue.' } }",
+        2);
+    CHECK(cod_is("broken"));
+    go(NORDVAAG);
+    CHECK(strstr(calls.objective.quay.text, "glue"));
+    sleep_on_it();
+    CHECK(cod_is("broken"));
+    open_old("{ heard = {}, count = 4, regard = {}, fleet = true, boat = 'plan_b', done = {},"
+             "job = { id = 'exhibition', from = 'NORDVÅG', to = 'GJESTEHAVN', since = 0,"
+             "spoiled = true } }",
+        2);
+    CHECK(cod_is("away"));
+    go(GJESTEHAVN);
+    choose("business");
+    CHECK(cod_is("broken"));
+    open_old("{ heard = {}, count = 0, regard = {}, done = {} }", 2);
+    CHECK(cod_is("home"));
+    go(SALTVIKA);
+    CHECK(offered("help"));
 }
 
 static void check_bigger_boat(void)
@@ -533,6 +694,7 @@ static void check_bigger_boat(void)
     choose("boat");
     choose("take");
     CHECK(boat_calls_boat(&calls) == &revision.free.boats[0] && offered("boat"));
+    CHECK(!strcmp(quay->who, "THE HARBOUR MASTER"));
 
     // No room for her there: they stay in the old one, and may ask again.
     boat_calls_refuse_boat(&calls, "");
@@ -545,6 +707,10 @@ static void check_bigger_boat(void)
     // She is remembered, and carries what the small one cannot. Not while something is aboard.
     sleep_on_it();
     CHECK(boat_calls_boat(&calls));
+    go(GJESTEHAVN); // His wife has a word about it.
+    CHECK(!strcmp(quay->who, "HIS WIFE") && strstr(quay->text, "never for a cow"));
+    go(GJESTEHAVN);
+    CHECK(!strcmp(quay->who, "THE HARBOUR MASTER"));
     static const int heavy[][2] = { { GJESTEHAVN, KIRKEVIK }, { SALTVIKA, HAVNHOLMEN },
         { KIRKEVIK, GRYTHOLMEN }, { NORDVAAG, GJESTEHAVN } };
     static const char *const loads[] = { "PIANO FOR KIRKEVIK", "COW FOR HAVNHOLMEN",
@@ -708,6 +874,9 @@ int main(int argc, char **argv)
         .resident_count = NAMES + 1 };
     check_everyone();
     check_questions();
+    check_postman();
+    check_carried();
+    check_unmarked();
     check_favours();
     check_bigger_boat();
     check_crowd();

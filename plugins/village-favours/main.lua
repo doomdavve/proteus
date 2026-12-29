@@ -24,9 +24,18 @@ local function lived_in(places, name)
   return p and p.people > 0
 end
 
-local function person(places, name)
+-- What people.lua has of the KIND "villages", "looks" or "pip" for NAME, as things are in the state S.
+local function of(s, kind, name)
+  local found = people[kind][name]
+  for _, more in ipairs(people.later) do
+    if (s.done[more.story] or s.job and s.job.id == more.story) and more[kind] and more[kind][name] then found = more[kind][name] end
+  end
+  return found
+end
+
+local function person(s, places, name)
   local _, i = find(places, name)
-  return people.villages[name] or people.strangers[(i or 1) % #people.strangers + 1]
+  return of(s, "villages", name) or people.strangers[(i or 1) % #people.strangers + 1]
 end
 
 local function away(from, to)
@@ -53,11 +62,11 @@ end
 
 -- "Nordvåg? Go north-east. Not far. Look for red houses with grass on top.": all that a stranger is
 -- told of the way. A FRIEND also hears what lies next to it.
-local function way(places, from, to, friend)
+local function way(s, places, from, to, friend)
   local far = away(from, to)
   local text = shown(to.name) .. "? Go " .. wind(from, to) .. ". "
     .. (far < 900 and "Just round the corner." or far < 2200 and "Not far." or "A proper trip.")
-  local look, near = people.looks[to.name], friend and neighbour(places, from, to)
+  local look, near = of(s, "looks", to.name), friend and neighbour(places, from, to)
   if look then text = text .. " Look for " .. look .. "." end
   if near then
     local more = " If you see " .. shown(near.name) .. ", you are close."
@@ -109,8 +118,12 @@ local function wish(c, s, at)
   if told then return told end
   if #others == 0 then return end
   local bulky = s.boat and true or nil
-  return { id = "small", from = at, to = others[c.random() % #others + 1], bulky = bulky,
-           small = c.random() % #(bulky and favours.bulky or favours.small) + 1 }
+  local kinds, to = bulky and favours.bulky or favours.small, others[c.random() % #others + 1]
+  local small = c.random() % #kinds + 1
+  while kinds[small].never and (kinds[small].never == at or kinds[small].never == to) do
+    small = small % #kinds + 1
+  end
+  return { id = "small", from = at, to = to, bulky = bulky, small = small }
 end
 
 local function please(s, name, much)
@@ -154,7 +167,7 @@ local function direct(t, to, look)
   if look then hud(t, "seek", "LOOK FOR " .. to.name:sub(1, 14)) else forget(t, "seek") end
   hud(t, "way", (bearing .. " OF " .. here.name):sub(1, 23))
   s.seek = to.name
-  return way(t.c.places, here, to, (s.regard[s.at] or 0) >= FRIEND)
+  return way(s, t.c.places, here, to, (s.regard[s.at] or 0) >= FRIEND)
 end
 
 local function lost_interest(t)
@@ -230,10 +243,11 @@ local function hear(s, text)
   end
 end
 
-local function say(t, text, rows)
+-- WHO is somebody else there than the one who usually answers.
+local function say(t, text, rows, who)
   local s, g = t.s, t.c.generation
   if not s.at then return end
-  local who = person(t.c.places, s.at)[1]
+  who = who or person(s, t.c.places, s.at)[1]
   hear(s, who .. " " .. text)
   -- The last thing said wins: the menu goes out once, at the end.
   t.menu = { { kind = "quay.say", generation = g, who = who, text = text,
@@ -286,6 +300,10 @@ end
 -- TOLD is what each place says of it the next time.
 local function finish(t, text, regard, told)
   local s = t.s
+  if s.job.spoiled and not s.job.small then
+    s.broke = s.broke or {}
+    s.broke[s.job.id] = true
+  end
   s.job = nil
   lost_interest(t)
   s.recall = s.recall or {}
@@ -378,8 +396,12 @@ local function reply(t, topic)
   local known = people.villages[s.at] and all[s.at]
   local answers, key, only = {}, topic .. " " .. s.at, false
   for _, more in ipairs(known and known.after or {}) do
-    if s.done[more.story] and (not more.told or s.told and s.told[more.story] == more.told) then
-      key, only = key .. " " .. more.story, only or more.instead
+    local broke = s.broke and s.broke[more.story] or false
+    local so = s.done[more.story]
+    if more.aboard then so = s.job and s.job.id == more.story end
+    if so and (not more.told or s.told and s.told[more.story] == more.told)
+      and (more.broke == nil or more.broke == broke) then
+      key, only = key .. " " .. more.story .. (more.aboard and "!" or ""), only or more.instead
       for _, a in ipairs(more) do answers[#answers + 1] = a end
     end
   end
@@ -392,8 +414,9 @@ local function reply(t, topic)
 end
 
 local function greet(t)
-  local p = person(t.c.places, t.s.at)
-  say(t, t.s.recalled or (t.s.regard[t.s.at] or 0) >= FRIEND and p[3] or p[2])
+  local p, recalled = person(t.s, t.c.places, t.s.at), t.s.recalled
+  if type(recalled) == "table" then return say(t, recalled[2], nil, recalled[1]) end
+  say(t, recalled or (t.s.regard[t.s.at] or 0) >= FRIEND and p[3] or p[2])
 end
 
 -- What Pip says on the way in to NAME: what we came for, or else that we are known there.
@@ -404,7 +427,7 @@ local function radio(s, name)
   elseif job and job.back and job.from == name then
     return "Back where we started, and this time with news."
   elseif regard >= FRIEND then
-    local own = people.pip[name]
+    local own = of(s, "pip", name)
     local n = (s.calls or {})[name] or 0
     if own and n % 2 == 0 then return own end
     return people.friendly[n // 2 % #people.friendly + 1]
@@ -413,15 +436,19 @@ local function radio(s, name)
   end
 end
 
--- Let the scene and the radio know how we stand, where that has changed. SHOWN is what they know.
+-- Let the scene and the radio know how we stand, where that has changed. SHOWN is what they know. The
+-- menu needs the last places of a batch; what finds no room is told the next time.
+local ROOM = 64 - 8
 local function show(t)
   local s = t.s
   s.out = s.out or {}
   for _, thing in ipairs(scene.cast.things) do
     local due = scene.when[thing.id]
-    if due and not s.out[thing.id] and due(s) and #t.out < 24 then
-      s.out[thing.id] = true
-      t.out[#t.out + 1] = { kind = "thing.show", generation = t.c.generation, id = thing.id }
+    local there = due and due(s) and true or nil
+    if due and s.out[thing.id] ~= there and #t.out < ROOM then
+      s.out[thing.id] = there
+      t.out[#t.out + 1] = { kind = there and "thing.show" or "thing.hide",
+                            generation = t.c.generation, id = thing.id }
     end
   end
   s.shown = s.shown or {}
@@ -429,7 +456,7 @@ local function show(t)
     local regard = s.regard[p.name] or 0
     local words = p.people > 0 and radio(s, p.name) or nil
     local key = regard > 0 and regard .. (words or "") or words
-    if s.shown[p.name] ~= key and #t.out < 24 then -- The menu needs the rest.
+    if s.shown[p.name] ~= key and #t.out < ROOM then
       s.shown[p.name] = key
       t.out[#t.out + 1] = { kind = "place.set", generation = t.c.generation, id = p.name,
                             regard = regard, radio = words }
@@ -484,11 +511,11 @@ end
 local function selected(t, id)
   local s, c = t.s, t.c
   if not s.at or not lived_in(c.places, s.at) then return end
-  local p = person(c.places, s.at)
   if id == "news" then
-    local n = s.heard[s.at] or 0
+    local news, n = person(s, c.places, s.at)[4], s.heard[s.at] or 0
     s.heard[s.at] = n + 1
-    say(t, p[4][n % #p[4] + 1])
+    local told = news[n % #news + 1]
+    if type(told) == "table" then say(t, told[2], nil, told[1]) else say(t, told) end
   elseif id == "ask" and s.knows then
     questions(t, talk.ask[s.at] or talk.ask.ANY)
   elseif id == "enough" then
@@ -507,6 +534,10 @@ local function selected(t, id)
     about_a_boat(t)
   elseif id == "take" and boat_here(t) then
     s.fleet = true
+    if s.at == GIVER then -- He goes in to look for the key, and she has a word with you the next time.
+      s.recall = s.recall or {}
+      s.recall[GIVER] = { "HIS WIFE", "PLAN B? He told you that she has room for a cow. It was never for a cow." }
+    end
     change_boat(t, boats[1].id,
       "She is yours! Heavy things go behind the wheelhouse. Heavy people too. Ask around, they have been saving things up.")
   elseif id == "yes" and s.offer then
@@ -546,6 +577,17 @@ local function look_after(t)
   if f.warm and t.c.tick - job.since > f.warm * SECOND then job.spoiled = true end
 end
 
+-- Saves from before BROKE say it only while somebody still has it to tell; else it arrived whole.
+local function remember_broken(s)
+  if s.broke then return end
+  s.broke = {}
+  for _, f in ipairs(favours.stories) do
+    for name, words in pairs(s.done[f.id] and f.spoiled_after or {}) do
+      if s.recall and s.recall[name] == words then s.broke[f.id] = true end
+    end
+  end
+end
+
 return {
   free = { version = 1, boats = boats, cast = scene.cast },
   -- HEARD news and REGARD by place, stories DONE, favours COUNTed, the JOB in hand, what is on
@@ -553,9 +595,9 @@ return {
   -- the last favour (RECALLED while it does), SEEK is the place in the notebook, and SHOWN what
   -- place.set has told. SUMMONED: they know of the bigger boat; FLEET: they have her; BOAT: the
   -- one they are in, nil for their own, and BEFORE the one before that. KNOWS: the topics heard of;
-  -- ASKED: how often each was asked about, by village; TOLD: which answer a story got; OUT: the
-  -- things that thing.show has brought out. All of these may be missing: they are younger than some
-  -- saves.
+  -- ASKED: how often each was asked about, by village; TOLD: which answer a story got; BROKE: the
+  -- stories whose parcel arrived cold or in pieces; OUT: the things that thing.show has brought out.
+  -- All of these may be missing: they are younger than some saves.
   init = function(c)
     return { heard = {}, regard = {}, done = {}, count = 0 }, {}
   end,
@@ -584,6 +626,7 @@ return {
         called(t, e.id)
       elseif e.kind == "world.opened" then
         s.shown, s.out = {}, {} -- Nobody has been told yet.
+        remember_broken(s)
         if s.boat then
           t.out[#t.out + 1] = { kind = "boat.take", generation = c.generation, id = s.boat }
         end

@@ -6,6 +6,7 @@
 -- AFTER, SPOILED_AFTER: what they say of it the next time we call, by village. PIP is the radio's
 -- remark on arriving with it, at most 64 characters.
 -- BIG ones need the bigger boat, and are asked only of somebody who has come in her.
+-- NEVER is a village that has nothing to do with it, neither as the one that asks nor as the other.
 -- Labels have at most 23 characters, and texts 160.
 return {
   stories = {
@@ -162,7 +163,7 @@ return {
       function() return "The chair! We have been standing since 1974. Sit down. No, not you. Well, you too." end },
     { "A GOOSE", function(to) return "Take this goose to " .. to .. ". Do not look it in the eye." end,
       function() return "There he is. You looked him in the eye, did you not. I am sorry. He will write to you now." end },
-    { "A LETTER", function(to) return "A letter for " .. to .. ". The postman has gone fishing. He took the other letters as bait." end,
+    { "A LETTER", never = "SILDVIK", function(to) return "A letter for " .. to .. ". The postman has gone fishing. He took the other letters as bait." end,
       function() return "A letter! It says that somebody is coming with a letter." end },
     { "A CLOCK", function(to) return "They keep asking the time in " .. to .. ". Give them this clock. It is right twice a day." end,
       function() return "At last. Half past four. It has always felt like half past four here." end },

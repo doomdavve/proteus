@@ -8,9 +8,10 @@ version leaves it out.
 
 - `modules/people.lua` has one person for each of Halvfem's villages: who they are, how they greet a stranger and a
   friend, and their news. `strangers` speak in every place without a line there; the same place always gets the same one.
-  `looks` finish "Look for ...", and `pip`, `known` and `friendly` are the radio's words, up to 64 characters.
+  News may be told by somebody else there: `{ "HIS WIFE", "..." }`. `later` has what takes the place of all that once
+  what a story carries has been fetched. `looks` finish "Look for ...", and `pip`, `known` and `friendly` are the radio's words, up to 64 characters.
 - `modules/favours.lua` has what they ask. `stories` are told once, where their villages exist; `small` ones never end.
-  A story's `after` is what each village says of it the next time you call, and `pip` the radio's remark on arrival.
+  `never` names a village that one of the small ones has nothing to do with. A story's `after` is what each village says of it the next time you call, and `pip` the radio's remark on arrival.
   `big` stories and `bulky` favours are asked of somebody who comes in the bigger boat.
   What is asked must say what to do and when it is done. One that makes rounds says so again in `how` when it is accepted,
   because any village will do.
@@ -18,8 +19,9 @@ version leaves it out.
 - `modules/talk.lua` has what can be asked about once somebody has mentioned it, and everybody's answers. They keep to
   [the story](../../docs/LOFOTEN_STORY.md): nobody gives away too much, and Halvard never says anything untrue.
 - `modules/cast.lua` has the people of Halvfem who have a look of their own, the things on their quays, all made of boxes, and the flags.
+  `when` says which of the hidden things are out; they come and go with the state of the story. A person's `name` must be
+  one that speaks in `people.lua`. The cod in Nordvåg is part of the world: `hooks` has `clears`, which hides it while it is away.
 - `modules/renamed.lua` gives saves from before the Norwegian names of the villages the new ones.
-  `when` says which of the hidden things have come out. A person's `name` must be the one in `people.lua`.
 - `main.lua` has the rules: what a favour needs, what late and broken mean, regard, directions, and who gets the boat (`EARNED`, `GIVER`).
 - A place without residents has a note on its door.
 

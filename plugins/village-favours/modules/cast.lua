@@ -8,12 +8,18 @@ local wood, pine, rope = { 150, 106, 66 }, { 187, 142, 90 }, { 214, 190, 140 }
 local red, orange, brass = { 200, 48, 38 }, { 214, 112, 58 }, { 226, 176, 60 }
 local navy, blue, plaster = { 38, 54, 92 }, { 62, 116, 168 }, { 240, 238, 230 }
 
--- The three wharves: a corner, and the way along them in degrees. AT goes ALONG and towards the
--- WATER, and adds TURN to the way they face: 0 along, 90 to the water, 270 to the houses.
+-- The wharves and jetties: a corner, and the way along them in degrees. AT goes ALONG and towards
+-- the WATER, and adds TURN to the way they face: 0 along, 90 to the water, 180 back, 270 to the houses.
 local wharves = {
   ["NORDVÅG"] = { 3535.43, -2360.55, 119.0 },
   GRYTHOLMEN = { 1261.37, 274.39, 29.4 },
-  ["SKJÆRVIK"] = { 3483.53, -554.55, -178.8 }
+  ["SKJÆRVIK"] = { 3483.53, -554.55, -178.8 },
+  SALTVIKA = { -27.51, 99.45, 8.1 },
+  HAVNHOLMEN = { 2278.28, -495.09, 59.2 },
+  KIRKEVIK = { 3068.15, 778.04, 154.2 },
+  GJESTEHAVN = { 3765.62, -2165.72, 58.5 }, -- The longest jetty, from its end.
+  ["FISKEVÆR"] = { 2122.37, -324.45, 108.0 },
+  SILDVIK = { 4420.57, 2813.47, 1.1 } -- The same.
 }
 local function at(place, along, water, turn, what)
   local w = wharves[place]
@@ -53,6 +59,51 @@ local function picture(x, y, wide, middle)
     { x + wide * .33, y + h * .24, .09, wide * .08, h * .5, .06, orange },
     { x - wide * .24, y + h * .5, .13, .06, .06, .04, black }
   }
+end
+
+-- A pair of eyes, and a nose of the colour NOSE.
+local function face(nose, more)
+  return with({ { -.08, .19, .15, .05, .05, .03, black }, { .08, .19, .15, .05, .05, .03, black },
+                { 0, .1, .17, .07, .1, .08, nose } }, more)
+end
+
+-- The biggest cod ever landed, as the world draws it in Nordvåg: its FRONT, its BACK or both.
+local spot, gum, paper = { 176, 82, 44 }, { 150, 40, 44 }, { 226, 224, 212 }
+local function fish(front, back)
+  local boxes = {}
+  local function part(z, thick, tall, along)
+    with(boxes, { { 0, 6.4 - tall * .1, z, thick, tall * .6, along, orange },
+                  { 0, 6.4 - tall * .5, z, thick * .9, tall * .4, along, cream } })
+  end
+  local function spots(z, thick, tall)
+    for s = -1, 1, 2 do
+      boxes[#boxes + 1] = { s * thick / 2, 6.4 + tall * .15, z + .2, .1, tall * .2, .6, spot }
+    end
+  end
+  if front then
+    part(-2.7, 1.6, 2.7, 2.1)
+    part(-.6, 1.9, 3.4, 2.2)
+    spots(-.6, 1.9, 3.4)
+    with(boxes, { { 0, 8, -.4, .34, 1.3, 2, spot }, -- A fin, lips, a mouth and a beard.
+      { 0, 6.6, -4, 1.3, .9, .8, orange }, { 0, 5.2, -3.9, 1.2, .5, .8, cream },
+      { 0, 5.7, -3.8, .9, .9, .2, gum }, { 0, 4.3, -3.7, .16, .9, .16, cream } })
+    for s = -1, 1, 2 do
+      with(boxes, { { s * .84, 6.85, -3, .2, 1.1, 1.1, white }, { s * .97, 7.1, -3.15, .12, .55, .5, black } })
+    end
+  end
+  if back then
+    part(1.5, 1.4, 2.4, 2.1)
+    part(3.1, .8, 1.2, 1.3)
+    spots(1.5, 1.4, 2.4)
+    with(boxes, { { 0, 7.5, 1.8, .34, .9, 1.2, spot }, { 0, 4.7, 4.3, .36, 3.8, 1.1, orange } })
+  end
+  return boxes
+end
+
+-- The middle of it, a little paler than the rest.
+local function patch()
+  return { { 0, 6.3, .35, 2.02, 1.5, 1.35, { 232, 158, 116 } }, { 0, 4.72, .35, 1.8, 1.34, 1.35, plaster },
+    { 1.0, 6.9, -.1, .08, .5, .5, plaster }, { -1.0, 6.7, .7, .08, .4, .4, plaster } }
 end
 
 local people = {
@@ -99,20 +150,118 @@ local people = {
     body = {
       { 0, 1.22, .02, .6, .12, .4, yellow }, -- Somebody knitted that scarf, and he wears it.
       { .16, .86, .16, .12, .36, .06, yellow } },
-    hand = { { 0, -.95, .04, .07, 1.02, .07, wood }, { 0, .02, .1, .07, .08, .24, wood } } })
+    hand = { { 0, -.95, .04, .07, 1.02, .07, wood }, { 0, .02, .1, .07, .08, .24, wood } } }),
+
+  -- Oilskins and a sou'wester, and the cook's brown eyebrows. He is telling the fish something.
+  at("SALTVIKA", 52, .6, 90, { id = "tore", name = "TORE, FISHERMAN", manner = "chats", size = 1.35,
+    coat = yellow, trousers = { 196, 142, 40 }, skin = { 218, 164, 130 }, wide = 1.12,
+    head = face({ 222, 140, 118 }, {
+      { 0, .3, 0, .4, .16, .4, yellow }, { 0, .27, -.06, .56, .06, .6, yellow }, { 0, .18, -.27, .44, .12, .16, yellow },
+      { -.09, .25, .15, .1, .03, .04, { 92, 60, 40 } }, { .09, .25, .15, .1, .03, .04, { 92, 60, 40 } },
+      { 0, -.05, .13, .3, .13, .1, { 150, 116, 84 } } }),
+    body = {
+      { 0, .42, .02, .7, .34, .44, yellow }, { 0, .7, .17, .08, .6, .04, { 196, 142, 40 } }, -- The coat's skirt.
+      { -.2, 0, .04, .28, .36, .36, { 62, 84, 70 } }, { .2, 0, .04, .28, .36, .36, { 62, 84, 70 } } },
+    hand = { { 0, -.1, .1, .16, .2, .16, { 62, 116, 168 } } } }), -- His mug. It is from Tuesday.
+
+  -- Tall and thin in lighthouse blue, with white hair and the lamp. She raises it to every boat.
+  at("HAVNHOLMEN", 39.2, 1.2, 90, { id = "agda", name = "AGDA, LIGHTHOUSE KEEPER", manner = "stirs", size = 1.35,
+    coat = { 30, 116, 134 }, trousers = { 30, 116, 134 }, skin = { 232, 188, 160 }, wide = .84, tall = 1.14,
+    head = face({ 220, 160, 134 }, {
+      { 0, .28, -.03, .36, .14, .36, white }, { 0, .04, -.17, .36, .3, .08, white },
+      { -.17, .06, -.02, .06, .28, .26, white }, { .17, .06, -.02, .06, .28, .26, white },
+      { 0, .38, -.08, .16, .16, .16, white }, { 0, .05, .15, .1, .03, .02, { 170, 70, 70 } } }),
+    body = {
+      { 0, .16, 0, .52, .66, .42, { 30, 116, 134 } }, { 0, .16, 0, .56, .09, .46, white }, -- A long skirt.
+      { 0, 1.34, .02, .4, .14, .34, red }, { -.1, 1.0, .17, .1, .36, .05, red } },
+    hand = { { 0, -.6, .06, .34, .08, .34, iron }, { 0, -.52, .06, .26, .34, .26, { 255, 232, 130 } },
+      { 0, -.18, .06, .36, .08, .36, iron }, { 0, -.1, .06, .05, .1, .05, iron },
+      { -.15, -.52, .21, .04, .34, .04, iron }, { .15, -.52, .21, .04, .34, .04, iron } } }),
+
+  -- A black gown and a ruff as wide as his shoulders. He is waving. Or conducting.
+  at("KIRKEVIK", 34.4, 1.1, 90, { id = "vicar", name = "THE VICAR", manner = "conducts", size = 1.35,
+    coat = { 44, 42, 48 }, trousers = { 44, 42, 48 }, skin = { 236, 192, 164 }, wide = .96, tall = 1.08,
+    head = face({ 226, 146, 126 }, {
+      { -.17, .08, -.03, .07, .2, .26, { 214, 206, 196 } }, { .17, .08, -.03, .07, .2, .26, { 214, 206, 196 } },
+      { 0, .08, -.16, .36, .2, .08, { 214, 206, 196 } },
+      { -.09, .26, .15, .1, .03, .03, { 214, 206, 196 } }, { .09, .26, .15, .1, .03, .03, { 214, 206, 196 } },
+      { 0, .04, .15, .08, .05, .02, { 150, 60, 60 } }, -- He is on an O.
+      { 0, -.1, .02, .74, .06, .66, white }, { 0, -.04, .02, .6, .05, .54, { 226, 224, 216 } } }),
+    body = {
+      { 0, .12, 0, .62, .72, .5, { 44, 42, 48 } }, { 0, .2, .26, .1, 1.1, .03, { 66, 62, 72 } } },
+    hand = { { 0, .02, .1, .04, .5, .04, white, 40 } } }),
+
+  -- Short, wide and in uniform. He has found out about towels.
+  at("GJESTEHAVN", 10.6, 1.2, 90, { id = "harbour master", name = "THE HARBOUR MASTER", manner = "waits", size = 1.35,
+    coat = navy, trousers = navy, skin = { 232, 176, 146 }, wide = 1.34, tall = .9,
+    head = face({ 230, 130, 112 }, {
+      { 0, .34, 0, .5, .12, .48, white }, { 0, .28, 0, .4, .08, .4, navy }, { 0, .27, .24, .34, .04, .14, black },
+      { 0, .3, .21, .1, .1, .03, brass }, -- The cap.
+      { 0, .05, .16, .3, .07, .07, { 196, 120, 52 } }, { -.16, .08, .15, .07, .07, .06, { 196, 120, 52 } },
+      { .16, .08, .15, .07, .07, .06, { 196, 120, 52 } } }),
+    body = {
+      { -.12, .72, .2, .06, .06, .03, brass }, { .12, .72, .2, .06, .06, .03, brass },
+      { -.12, .88, .2, .06, .06, .03, brass }, { .12, .88, .2, .06, .06, .03, brass },
+      { -.12, 1.04, .2, .06, .06, .03, brass }, { .12, 1.04, .2, .06, .06, .03, brass },
+      { -.42, 1.12, 0, .2, .07, .3, brass }, { .42, 1.12, 0, .2, .07, .3, brass },
+      { -.46, .5, .06, .1, .55, .4, white }, { -.46, .56, .06, .12, .07, .42, blue } } }), -- A towel.
+
+  -- In her coat, with her handbag. She came for a weekend.
+  at("GJESTEHAVN", 13.4, .5, 90, { id = "his wife", name = "HIS WIFE", manner = "stands", size = 1.35,
+    coat = { 214, 160, 84 }, trousers = { 92, 62, 52 }, skin = { 240, 196, 168 }, wide = .94, tall = 1.08,
+    head = face({ 232, 164, 142 }, {
+      { 0, .29, -.02, .38, .12, .38, blue }, { 0, .02, -.16, .4, .3, .1, blue },
+      { -.17, .02, .0, .07, .3, .3, blue }, { .17, .02, .0, .07, .3, .3, blue }, { 0, -.06, .08, .2, .08, .2, blue },
+      { 0, .29, .15, .28, .05, .05, { 236, 200, 110 } }, { 0, .04, .15, .12, .03, .02, { 190, 50, 60 } } }),
+    body = {
+      { 0, .34, 0, .62, .5, .42, { 214, 160, 84 } }, { 0, .34, .21, .04, .95, .03, { 150, 104, 52 } },
+      { 0, .8, 0, .6, .08, .4, { 150, 104, 52 } }, { 0, 1.2, .04, .44, .14, .4, cream } },
+    hand = { { 0, -.42, .02, .14, .28, .4, { 140, 40, 52 } }, { 0, -.14, .02, .04, .14, .22, { 140, 40, 52 } } } }),
+
+  -- An apron, spectacles, a pencil and a book in which everything is written down.
+  at("FISKEVÆR", 5.4, .9, 90, { id = "ragna", name = "RAGNA, FISH BUYER", manner = "chats", size = 1.35,
+    coat = { 66, 128, 84 }, trousers = { 70, 74, 82 }, skin = { 224, 176, 146 }, wide = 1.2, tall = .98,
+    head = face({ 212, 150, 122 }, {
+      { 0, .29, -.03, .38, .12, .36, { 120, 124, 132 } }, { 0, .05, -.17, .36, .28, .08, { 120, 124, 132 } },
+      { 0, .2, -.26, .2, .2, .16, { 120, 124, 132 } }, { .19, .22, .03, .04, .05, .34, yellow }, -- The pencil.
+      { -.08, .16, .16, .13, .11, .02, white }, { .08, .16, .16, .13, .11, .02, white }, { 0, .21, .17, .3, .03, .02, black },
+      { -.08, .18, .175, .05, .05, .02, black }, { .08, .18, .175, .05, .05, .02, black },
+      { 0, .04, .15, .16, .02, .02, { 120, 50, 50 } } }),
+    body = {
+      { 0, .3, .2, .58, .96, .05, white }, { 0, .5, .23, .3, .2, .03, { 214, 222, 226 } },
+      { -.18, 0, .04, .28, .3, .36, white }, { .18, 0, .04, .28, .3, .36, white } },
+    hand = { { 0, .0, .14, .34, .06, .44, { 120, 44, 40 } }, { 0, .06, .14, .3, .03, .4, cream } } }),
+
+  -- He has a cap with a brass horn on it, and a rod. He only came out for an hour.
+  at("SILDVIK", .9, .2, 180, { id = "postman", name = "A MAN WITH A ROD", manner = "fishes", size = 1.35,
+    coat = { 168, 40, 46 }, trousers = { 48, 56, 78 }, skin = { 222, 172, 140 }, tall = 1.04,
+    head = face({ 216, 134, 112 }, {
+      { 0, .32, 0, .42, .14, .42, { 48, 56, 78 } }, { 0, .27, 0, .37, .07, .37, red }, { 0, .27, .22, .32, .04, .16, black },
+      { 0, .33, .22, .12, .1, .03, yellow }, { 0, .05, -.16, .34, .22, .08, { 190, 160, 110 } },
+      { -.14, -.02, .13, .06, .14, .06, { 190, 160, 110 } }, { .14, -.02, .13, .06, .14, .06, { 190, 160, 110 } },
+      { 0, -.04, .13, .26, .07, .08, { 190, 160, 110 } } }),
+    body = {
+      { 0, 1.0, .02, .56, .08, .34, yellow }, { -.36, .56, -.02, .16, .4, .5, { 132, 88, 54 } }, -- His bag.
+      { -.37, .76, -.02, .17, .2, .52, { 112, 72, 44 } }, { -.14, 1.0, .16, .09, .36, .04, { 132, 88, 54 } },
+      { -.2, 0, .04, .27, .5, .34, { 72, 92, 66 } }, { .2, 0, .04, .27, .5, .34, { 72, 92, 66 } } },
+    hand = { { 0, -.9, 1.15, .06, 3.4, .06, pine, 55 }, { 0, -.12, .12, .12, .16, .12, iron },
+      { 0, -2.5, 2.54, .03, 4.3, .03, white }, { 0, -2.6, 2.54, .16, .22, .16, red } } })
 }
 
 local things = {
-  -- NORDVÅG. The cod hangs there already: this is the middle of it, a little paler than the rest.
-  at("NORDVÅG", 35.4, 0, 0, { id = "patch", boxes = {
-    { 0, 6.3, .35, 2.02, 1.5, 1.35, { 232, 158, 116 } }, { 0, 4.72, .35, 1.8, 1.34, 1.35, plaster },
-    { 1.0, 6.9, -.1, .08, .5, .5, plaster }, { -1.0, 6.7, .7, .08, .4, .4, plaster } } }),
+  -- NORDVÅG. The cod hangs there already, in the world itself, until it goes on tour. Then there
+  -- are only the hooks, and what they clear is not drawn.
+  at("NORDVÅG", 35.4, 0, 0, { id = "patch", hidden = true, boxes = patch() }),
+  at("NORDVÅG", 35.4, 0, 0, { id = "hooks", hidden = true, clears = { 0, 4, .2, 3.4, 6.5, 10.4 }, boxes = {
+    { 0, 5.3, 0, .34, .34, 5, wood }, { 0, 4.3, -1.1, .06, 1, .06, iron }, { 0, 4.3, 1.1, .06, 1, .06, iron },
+    { 0, 4.2, -1.3, .1, .1, .5, iron }, { 0, 4.2, .9, .1, .1, .5, iron },
+    { 0, 4.3, -1.5, .1, .34, .1, iron }, { 0, 4.3, .7, .1, .34, .1, iron } } }),
   at("NORDVÅG", 35.4, 0, 0, { id = "show", boxes = { -- A rope to stand behind, and a bucket.
     { 1.75, 0, -2.6, .16, 1.05, .16, brass }, { 1.75, 0, 0, .16, 1.05, .16, brass },
     { 1.75, 0, 2.6, .16, 1.05, .16, brass }, { 1.75, .8, -1.3, .08, .1, 2.5, red },
     { 1.75, .8, 1.3, .08, .1, 2.5, red },
     { -.9, 0, 5.2, .5, .5, .5, blue }, { -.9, .5, 5.2, .42, .08, .42, white } } }),
-  at("NORDVÅG", 38.9, 0, 0, { id = "ladder", boxes = { -- To the tail. Nobody touches the tail.
+  at("NORDVÅG", 38.9, 0, 0, { id = "ladder", hidden = true, boxes = { -- To the tail. Nobody touches the tail.
     { -.3, 0, .5, .1, 5.2, .1, pine, -12 }, { .3, 0, .5, .1, 5.2, .1, pine, -12 },
     { 0, .8, .92, .6, .08, .1, pine }, { 0, 1.6, .76, .6, .08, .1, pine },
     { 0, 2.4, .58, .6, .08, .1, pine }, { 0, 3.2, .42, .6, .08, .1, pine },
@@ -150,11 +299,115 @@ local things = {
     { 0, .34, 0, .5, .14, .5, white }, { 0, .46, 0, .72, .2, .72, white },
     { 0, .65, 0, .56, .03, .56, { 196, 190, 180 } }, { .26, .6, 0, .07, .5, .07, iron, 20 } } }),
   at("SKJÆRVIK", 40.1, -1.7, 90, { id = "photographs", hidden = true, boxes = with( -- Framed. TWO.
-    picture(-.75, .5, 1.3, orange), picture(.75, .5, 1.3, orange)) })
+    picture(-.75, .5, 1.3, orange), picture(.75, .5, 1.3, orange)) }),
+
+  -- SALTVIKA. The fish, who have never complained, and the coffee.
+  at("SALTVIKA", 52, 1.75, 270, { id = "fish", boxes = {
+    { 0, 0, 0, 1.7, .5, .7, blue }, { 0, .44, 0, 1.54, .1, .56, { 196, 226, 232 } },
+    { -.5, .4, 0, .24, .56, .3, { 150, 172, 186 } }, { 0, .4, 0, .24, .68, .3, { 150, 172, 186 } },
+    { .5, .4, 0, .24, .5, .3, { 150, 172, 186 } },
+    { -.5, .74, .16, .1, .1, .04, black }, { 0, .86, .16, .1, .1, .04, black }, { .5, .68, .16, .1, .1, .04, black },
+    { -.5, .56, .16, .14, .05, .04, gum }, { 0, .68, .16, .14, .05, .04, gum }, { .5, .5, .16, .14, .05, .04, gum } } }),
+  at("SALTVIKA", 54.2, .3, 90, { id = "coffee", boxes = {
+    { 0, 0, 0, .8, .7, .7, pine }, { 0, .3, .01, .84, .08, .72, wood },
+    { 0, .7, 0, .34, .5, .34, red }, { 0, 1.2, 0, .24, .08, .24, black }, { .24, .9, 0, .2, .08, .1, red } } }),
+
+  -- HAVNHOLMEN. Rosa, who likes to stand and look forward, and her suitcase.
+  at("HAVNHOLMEN", 42.9, .2, 180, { id = "rosa", hidden = true, boxes = {
+    { 0, 1.0, -.2, 1.15, 1.1, 2.3, { 150, 78, 48 } }, { 0, 1.3, -.8, 1.2, .84, .7, white },
+    { 0, 1.0, .5, 1.2, .5, .5, white }, { 0, .8, -.7, .6, .24, .6, { 240, 170, 160 } },
+    { -.4, 0, .65, .28, 1.1, .28, { 150, 78, 48 } }, { .4, 0, .65, .28, 1.1, .28, { 150, 78, 48 } },
+    { -.4, 0, -1.1, .28, 1.1, .28, white }, { .4, 0, -1.1, .28, 1.1, .28, white },
+    { 0, 1.7, 1.1, .5, .7, .5, { 150, 78, 48 } }, { 0, 1.8, 1.5, .66, .8, .7, { 150, 78, 48 } }, -- Neck and head,
+    { 0, 1.75, 1.9, .56, .44, .3, { 240, 170, 160 } }, { 0, 2.2, 1.86, .2, .4, .04, white },
+    { -.24, 2.25, 1.86, .12, .14, .06, black }, { .24, 2.25, 1.86, .12, .14, .06, black },
+    { -.5, 2.3, 1.4, .36, .16, .2, { 150, 78, 48 } }, { .5, 2.3, 1.4, .36, .16, .2, { 150, 78, 48 } },
+    { 0, 2.6, 1.45, 1.1, .08, 1, yellow }, { 0, 2.66, 1.45, .6, .26, .56, yellow }, { 0, 2.66, 1.45, .64, .1, .6, red }, -- a hat,
+    { 0, 1.3, 1.45, .26, .3, .2, brass }, { 0, .9, -1.4, .1, 1.1, .1, { 150, 78, 48 } }, { 0, .7, -1.4, .2, .3, .2, white },
+    { 1.3, 0, .5, .4, .62, .9, { 150, 60, 50 } }, { 1.3, .62, .5, .1, .12, .3, black } } }), -- and luggage.
+
+  -- KIRKEVIK. The vicar's boat, on trestles, and what is under her since the tar came. The piano is
+  -- on the shore below the church, where the moss is.
+  at("KIRKEVIK", 38.2, -.4, 0, { id = "vicar's boat", boxes = {
+    { 0, 0, -1.2, 1.3, .7, .16, wood }, { 0, 0, 1.2, 1.3, .7, .16, wood },
+    { 0, .7, 0, .16, .14, 4, wood }, { 0, .84, 0, .8, .22, 3.6, pine }, { 0, 1.06, .06, 1.2, .22, 3.9, pine },
+    { 0, 1.28, .1, 1.5, .26, 4.1, white }, { 0, 1.28, 2.3, .9, .3, .5, white }, { 0, 1.28, 2.6, .3, .5, .3, white },
+    { 0, 1.54, .1, 1.56, .08, 4.1, { 120, 146, 96 } }, { 0, 1.55, .1, 1.2, .09, 3.7, { 92, 64, 44 } },
+    { 0, 1.6, -.5, 1.4, .08, .3, pine }, { 0, 1.6, .8, 1.3, .08, .3, pine } } }),
+  at("KIRKEVIK", 38.2, -.4, 0, { id = "tarred", hidden = true, boxes = {
+    { 0, .68, 0, .24, .18, 4.04, black }, { 0, .82, 0, .88, .26, 3.68, black }, { 0, 1.05, .06, 1.28, .25, 3.98, black },
+    { .67, .84, -.9, .05, .3, .12, black }, { .67, .7, .3, .05, .44, .1, black }, { .67, .9, 1.3, .05, .3, .14, black },
+    { .3, .0, -.3, 1.2, .03, 1.5, black }, { .7, 0, .8, .6, .03, .5, black },
+    { 1.2, 0, 1.7, .62, .8, .62, black }, { 1.2, .16, 1.7, .67, .09, .67, yellow }, -- One of Skjærvik's barrels.
+    { 1.2, .7, 1.7, .08, .7, .08, pine, 20 } } }),
+  { id = "piano", place = "KIRKEVIK", x = 3041, y = 1.1, z = 710, heading = 245, hidden = true, boxes = {
+    { .3, -.9, .3, 3.8, 1.02, 2.6, pine }, -- Planks: the moss is soft.
+    { 0, .12, 0, 2.3, 1.7, .7, { 96, 52, 36 } }, { 0, 1.82, 0, 2.44, .12, .82, { 120, 68, 46 } },
+    { 0, .9, .5, 2.2, .16, .5, { 120, 68, 46 } }, { 0, 1.06, .52, 2.0, .06, .36, white },
+    { -.66, 1.1, .46, .34, .06, .2, black }, { -.1, 1.1, .46, .34, .06, .2, black }, { .5, 1.1, .46, .34, .06, .2, black },
+    { -1.0, .12, .62, .16, .8, .16, { 96, 52, 36 } }, { 1.0, .12, .62, .16, .8, .16, { 96, 52, 36 } },
+    { 0, 1.26, .38, .8, .5, .06, cream }, { -.7, 1.94, 0, .8, .1, .6, { 112, 156, 70 } }, -- Hymns, and the first moss.
+    { 1.5, .12, 1.1, .7, .5, .5, { 96, 52, 36 } }, { 1.5, .62, 1.1, .76, .1, .56, red },
+    { .8, 1.94, 0, .24, .34, .5, white }, { .8, 2.2, .28, .2, .24, .22, white }, { .8, 2.26, .46, .08, .08, .16, orange },
+    { .8, 2.08, -.2, .3, .12, .5, grey } } }, -- One of the four.
+
+  -- GJESTEHAVN. The sign, the guest book, and the cod: whole, or its front at one end of the jetty
+  -- and its back at the other, with something to read in between.
+  at("GJESTEHAVN", 9.0, .6, 90, { id = "no mooring", boxes = {
+    { 0, 0, 0, .16, 1.5, .16, wood }, { 0, 1.3, .1, 1.9, 1.1, .08, white }, { 0, 1.3, .15, 1.9, .1, .04, red },
+    { 0, 2.3, .15, 1.9, .1, .04, red }, { -.9, 1.3, .15, .1, 1.1, .04, red }, { .9, 1.3, .15, .1, 1.1, .04, red },
+    { -.42, 1.9, .15, .1, .3, .04, black }, { -.18, 1.9, .15, .1, .3, .04, black }, { -.3, 1.9, .15, .1, .3, .04, black, 0 },
+    { .2, 1.9, .15, .32, .3, .04, black }, { .2, 1.98, .16, .14, .14, .05, white },
+    { -.56, 1.52, .15, .3, .24, .04, black }, { -.14, 1.52, .15, .3, .24, .04, black }, { .26, 1.52, .15, .24, .24, .04, black },
+    { .6, 1.52, .15, .24, .24, .04, black } } }),
+  at("GJESTEHAVN", 12.0, 1.4, 90, { id = "guest book", boxes = {
+    { 0, 0, 0, .2, .9, .2, wood }, { 0, .9, 0, .9, .1, .7, wood }, { 0, 1.0, .02, .74, .08, .5, { 62, 116, 168 } },
+    { -.18, 1.08, .02, .33, .03, .44, white }, { .18, 1.08, .02, .33, .03, .44, white } } }),
+  at("GJESTEHAVN", 23, 0, 0, { id = "the cod", hidden = true, boxes = with(with(fish(true, true), patch()), {
+    { 0, -.1, -1.9, .4, 5.4, .4, wood }, { 0, -.1, 1.9, .4, 5.4, .4, wood },
+    { 1.06, 5.5, .8, .04, .5, .36, paper, 25 }, { 1.09, 5.66, .82, .02, .08, .26, black, 25 } }) }), -- A corner of newspaper.
+  at("GJESTEHAVN", 20, 0, 0, { id = "the front of the cod", hidden = true, boxes = with(fish(true, false), {
+    { 0, -.1, -1.9, .4, 5.4, .4, wood }, { 0, -.1, -.4, .4, 4.9, .4, wood },
+    { 0, 4.9, .6, 1.6, 2.5, .3, plaster }, { -.3, 5.4, 1.2, .6, 1.1, 1.4, paper, 12 }, { .3, 6.5, 1.1, .7, .8, 1.1, paper, -18 },
+    { .2, 4.5, .9, .7, 1, .06, paper, 10 }, { .2, 4.8, .94, .5, .12, .06, black, 10 }, { .2, 5.1, .97, .5, .2, .06, grey, 10 } }) }),
+  at("GJESTEHAVN", 42, 0, 0, { id = "the back of the cod", hidden = true, boxes = with(fish(false, true), {
+    { 0, -.1, 1.2, .4, 5.4, .4, wood }, { 0, -.1, 2.6, .4, 5.9, .4, wood },
+    { 0, 5.2, .4, 1.2, 1.8, .3, plaster }, { .1, 5.3, -.1, .7, .9, 1.2, paper, -14 }, { -.2, 6.1, .1, .6, .6, .6, paper, 25 } }) }),
+
+  -- FISKEVÆR. Her scales are honest. The herring is one of several.
+  at("FISKEVÆR", 7.6, .5, 90, { id = "scales", boxes = {
+    { 0, 0, 0, 1.5, .8, .8, wood }, { 0, .8, 0, .6, .12, .5, iron }, { 0, .9, 0, .14, 1.3, .14, brass },
+    { 0, 2.1, 0, 1.7, .1, .1, brass }, { 0, 2.2, 0, .2, .2, .16, brass },
+    { -.78, 1.5, 0, .04, .6, .04, iron }, { .78, 1.4, 0, .04, .7, .04, iron },
+    { -.78, 1.44, 0, .66, .08, .6, brass }, { .78, 1.34, 0, .66, .08, .6, brass },
+    { -.78, 1.52, 0, .26, .26, .26, iron }, { .74, 1.42, 0, .6, .16, .2, { 150, 172, 186 } },
+    { 1.06, 1.38, 0, .12, .26, .2, { 110, 134, 150 } } } }),
+  at("FISKEVÆR", 9.6, -.2, 90, { id = "herring", boxes = {
+    { 0, 0, 0, 1.3, .5, .9, { 100, 146, 176 } }, { 0, .4, 0, 1.14, .2, .74, { 186, 204, 212 } },
+    { -.3, .56, .1, .5, .12, .16, { 126, 150, 168 } }, { .24, .56, -.14, .5, .12, .16, { 126, 150, 168 } },
+    { 1.5, 0, .1, .9, .9, .9, { 150, 106, 66 } }, { 1.5, .2, .1, .96, .1, .96, iron }, { 1.5, .62, .1, .96, .1, .96, iron } } }),
+
+  -- SILDVIK. What he has caught, and a tin of what he uses. It is thin and white, with a stamp on it.
+  at("SILDVIK", 2.6, 1.5, 180, { id = "bait", boxes = {
+    { 0, 0, 0, .8, .8, .8, grey }, { 0, .7, 0, .7, .16, .7, { 186, 204, 212 } },
+    { -.12, .7, .1, .14, .5, .2, { 126, 150, 168 }, 12 }, { .16, .7, -.1, .14, .56, .2, { 126, 150, 168 }, -14 },
+    { .95, 0, .1, .7, .36, .5, { 200, 60, 52 } }, { .82, .24, .1, .36, .3, .04, white, 12 }, { 1.08, .22, .0, .34, .34, .04, cream, -10 },
+    { .92, .44, .15, .09, .09, .03, red, 12 } } })
 }
 
--- When the hidden ones come out, of the state S.
+-- When the hidden ones are out, of the state S. They are put away again when they no longer are.
+local function on_tour(s) return s.done.exhibition or s.job and s.job.id == "exhibition" end
+local function broken(s) return s.broke and s.broke.exhibition end
 local when = {
+  patch = function(s) return not on_tour(s) end,
+  ladder = function(s) return not on_tour(s) end,
+  hooks = on_tour,
+  ["the cod"] = function(s) return s.done.exhibition and not broken(s) end,
+  ["the front of the cod"] = function(s) return s.done.exhibition and broken(s) end,
+  ["the back of the cod"] = function(s) return s.done.exhibition and broken(s) end,
+  piano = function(s) return s.done.piano end,
+  rosa = function(s) return s.done.cow end,
+  tarred = function(s) return s.done.tar end,
   partly = function(s) return s.told and s.told.cod == "truth" end,
   photographs = function(s) return s.told and s.told.cod == "lie" end,
   ["his bowl"] = function(s) return s.done.soup end,

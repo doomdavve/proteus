@@ -1,6 +1,8 @@
--- Who lives where: { name, greeting, what they say to a friend, news }.
+-- Who lives where: { name, greeting, what they say to a friend, news }. News that somebody else there
+-- tells is { their name, text }.
 -- LOOKS finish "Look for ..."; PIP, KNOWN and FRIENDLY are the radio's words on the way in, with at
 -- most 64 characters: to friends in that village, to anyone we have helped, and to any friends.
+-- LATER has what takes the place of that once what a STORY carries has been fetched.
 -- A place that VILLAGES does not name, as in the worlds that players make, gets one of STRANGERS.
 return {
   looks = {
@@ -11,7 +13,8 @@ return {
     GRYTHOLMEN = "houses like a sweet shop, and a steaming pot",
     ["SKJÆRVIK"] = "black houses, yellow houses, and a proud cormorant",
     GJESTEHAVN = "a great many jetties and no guests",
-    ["FISKEVÆR"] = "a fishing quay, or the smell of one"
+    ["FISKEVÆR"] = "a fishing quay, or the smell of one",
+    SILDVIK = "a long jetty, and a man with a rod"
   },
   pip = {
     SALTVIKA = "Tore is on the quay. He has told the fish we are coming.",
@@ -21,7 +24,8 @@ return {
     GRYTHOLMEN = "They have put our bowl out. I do not eat. I am touched.",
     ["SKJÆRVIK"] = "Halvard nodded. In Skjærvik that is a parade.",
     GJESTEHAVN = "Our sign is still up. It still says no mooring.",
-    ["FISKEVÆR"] = "Ragna is smiling. Count the herring."
+    ["FISKEVÆR"] = "Ragna is smiling. Count the herring.",
+    SILDVIK = "The rod nodded. Only the rod, but it was for us."
   },
   known = {
     "Someone looked up. I think they know the boat.",
@@ -36,6 +40,7 @@ return {
     SALTVIKA = { "TORE, FISHERMAN", "Home again. Your coffee is where you left it. It has a skin now.",
       "There you are! I made new coffee. I made it on Tuesday.", {
       "The cod were here this morning. They left when they heard you coming.",
+      "Wind from the west, the herring is in, and the postman up in Sildvik uses the letters for bait. An ordinary summer.",
       "My wife says I talk to the fish. The fish have never complained.",
       "I painted the boathouse red. It was red before, but now it is on purpose." } },
     HAVNHOLMEN = { "AGDA, LIGHTHOUSE KEEPER",
@@ -47,6 +52,7 @@ return {
     KIRKEVIK = { "THE VICAR", "Welcome. The service is over, unless you want one.",
       "My favourite sailor. I say that to all of them, but I look at you.", {
       "The bell is a little flat. We pray for it.",
+      "I used to write to the bishop. But the postman lives in Sildvik, and uses the letters for bait. The herring must be very pious by now.",
       "Eleven came on Sunday. Four of them were gulls.",
       "Someone has moss on their roof and pride in their heart. I name no names. It is Nordvåg." } },
     ["NORDVÅG"] = { "BIG INGRID", "Have you seen the cod? Of course you have seen the cod.",
@@ -69,13 +75,34 @@ return {
       "Our regular! I have put up a sign with your name. It says NO MOORING, but warmly.", {
       "Mooring is free. Leaving is also free. I have not found the business in it yet.",
       "I have the best view of the sea. It is the same one, but I have it.",
-      "The blue and yellow flag is my wife's. Like yours! She put it up for a weekend, in 1974." } },
+      "The blue and yellow flag is my wife's. Like yours! She put it up for a weekend, in 1974.",
+      { "HIS WIFE", "I came for a weekend, and I meant to see all the islands. I have seen this one." },
+      { "HIS WIFE", "He wants me to sign the guest book. A guest is somebody who goes home." } } },
     ["FISKEVÆR"] = { "RAGNA, FISH BUYER",
       "If you are selling, it is a bad year. If you are buying, it is a good one.",
       "For you, the friend's price. It is higher, but I smile.", {
       "I pay by the kilo and listen for free.",
+      "Fine herring from Sildvik again. The postman catches it up there. On letters. I pay by the kilo, and do not read.",
       "The scales are honest. It is the fishermen that vary.",
-      "A Swedish boat. We do not hold it against you. I write it down, that is all." } }
+      "A Swedish boat. We do not hold it against you. I write it down, that is all." } },
+    -- He talks about fishing. Everybody else says what he is.
+    SILDVIK = { "A MAN WITH A ROD", "Sh. They are listening.",
+      "Ah, it is you. Sit down. Slowly. There is one that is nearly interested.", {
+      "Herring. Only herring. But what herring!",
+      "Worms? No. I gave up worms. They never did anything for me.",
+      "I only came out for an hour. It is such a lovely day.",
+      "It is all in the bait. Thin, and dry, and folded twice. They cannot leave it alone." } }
+  },
+  later = {
+    { story = "exhibition",
+      looks = { ["NORDVÅG"] = "red houses with grass on top, and two very large hooks" },
+      pip = { ["NORDVÅG"] = "Ingrid is polishing the hooks. That is for us." },
+      villages = {
+        ["NORDVÅG"] = { "BIG INGRID", "Have you come to see the cod? It is out.",
+          "You may touch the hooks. Not the left one. Nobody touches the left one.", {
+          "It is the biggest ever landed. Now it is also the one that has been farthest.",
+          "We mow the roof on Thursdays. Last week the sheep did it.",
+          "A man from Skjærvik said it was plaster. He swam home." } } } }
   },
   strangers = {
     { "A MAN WITH A BUCKET", "Oh! A visitor. I will tell the others when I find them.",

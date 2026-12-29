@@ -4,8 +4,8 @@ The story behind Lofoten's villages. It is what the game's favours, texts and vi
 prose comes first; [what the game takes from it](#what-the-game-takes-from-it) follows. It gives everything away.
 
 **State** — Fourth draft, 2026-12-29, after three reviews that the user passed on, with the user's Halvard. The
-favours, and the first look and questions of Halvard, the cook and Ingrid, are in the game: see
-[the citizen ladder](CITIZEN_LADDER_PLAN.md#ls1-halvard-the-cook-and-ingrid). The user asked for it:
+favours, a look for everybody, the first questions, and what the player has carried are in the game: see
+[the citizen ladder](CITIZEN_LADDER_PLAN.md#ls2-people-and-what-was-carried). The user asked for it:
 "please flesh out the story in prose so that we can then base the game on it".
 
 **The world** — The story belongs to the shipped Lofoten: seed 22 with
