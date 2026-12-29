@@ -430,6 +430,12 @@ Not checked: the motion by a person's eye, an evening of it played by hand, soun
 
 Known: the package is near its limits: all 16 modules, 247 of 256 KiB, 75 of 80 things and 51 of 56 people. More story needs more room first.
 
+### Before the pull request
+
+On 2026-12-29 the user asked for the pull request. The whole branch, with LS2 to LS6 and the
+[quiet start of a trip](BOAT_HUD.md#where-things-go), built without warnings on macOS (Debug), and `ctest --preset full` passed (763 tests).
+What each step lists as not checked is still open.
+
 ### Before merging with dangerous waters
 
 That work is on `plan/halvfem-dangerous-waters`, with its own plan. What the story assumes, checked against the code on 2026-12-29:
