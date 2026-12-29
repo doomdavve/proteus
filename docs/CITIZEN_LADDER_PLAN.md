@@ -4,11 +4,11 @@
 remembers, is accepted by the user; so are LE2, calling at a village, and LE3, the first favours. LE4, villages
 that remember you, LE5, a bigger boat for enough favours, and LS1, the first three people of the story, are implemented
 and merged (#287, 2026-12-29). LS2 to LS6, the rest of the story, are being built on `feat/halvfem-story`: LS2, a look for everybody and what was carried, LS3, the newspaper and the
-herring, LS4, the seven letters and the confessions, and LS5a, what the second party needs from C, are implemented (2026-12-29). CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
-**Open** — The user's play of LS1 to LS4, and a verdict on LE4 and LE5, which they have gone on from.
+herring, LS4, the seven letters and the confessions, and LS5, the second party, are implemented (2026-12-29). CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
+**Open** — The user's play of LS1 to LS5, and a verdict on LE4 and LE5, which they have gone on from.
 **Done when** — In Lofoten a player finds villages, does favours, is known there and earns a better boat; all of it
 survives quitting; and the user finds it fun.
-**Next** — LS5b, the second party itself, [the rest of the story](#ls2-to-ls6-the-rest-of-the-story), in order; then LE6, the closing step.
+**Next** — LS6, afterwards, the last of [the rest of the story](#ls2-to-ls6-the-rest-of-the-story); then LE6, the closing step.
 
 ## Lofoten first (decided 2026-12-28)
 
@@ -40,7 +40,7 @@ favours until the first boat is earned, switching boats at a quay, plugin conten
 | LS2 | Everybody has a look of their own, and what was carried stays where it was left | More people and things; a way to take the cod out of Nordvåg | Implemented 2026-12-29, [see below](#ls2-people-and-what-was-carried) |
 | LS3 | Chapter 6: the newspaper, the question about the letters, the herring, and the postman in Sildvik | `radio.say`; people who can be `hidden`, as things can | Implemented 2026-12-29, [see below](#ls3-the-newspaper-and-the-herring) |
 | LS4 | Chapter 7: seven letters, the question to Halvard, and the confessions | `sits` and `sleeps`; one person at different times; 16 modules in a package | Implemented 2026-12-29, [see below](#ls4-what-everybody-already-knew) |
-| LS5 | Chapter 8: PLAN B leads the way, and the second party | Boats that follow the player; one staged evening | [LS5a](#ls5a-boats-that-follow-a-load-aboard-and-an-evening), the mechanics, implemented 2026-12-29; LS5b, the party, pending |
+| LS5 | Chapter 8: PLAN B leads the way, and the second party | Boats that follow the player; one staged evening | Implemented 2026-12-29: [LS5a](#ls5a-boats-that-follow-a-load-aboard-and-an-evening), the mechanics, and [LS5b](#ls5b-the-second-party), the party |
 | LS6 | Chapter 9: afterwards, boats go between the villages by themselves | Traffic that depends on the story | Pending |
 | LE6 | Close: the contract moves to a spec, and leftovers are placed or dropped | | Pending |
 
@@ -356,7 +356,7 @@ Known: from close by the talk covers whoever is speaking, so that Halvard standi
 
 ### LS5a: boats that follow, a load aboard and an evening
 
-Implemented 2026-12-29 on `feat/halvfem-story`: only mechanics, which no package uses yet, and no text. The contract is in
+Implemented 2026-12-29 on `feat/halvfem-story`: only mechanics, and no text; LS5b is the first to use them. The contract is in
 [the plugin API](PLUGIN_API.md#cast-boats).
 
 - **Cast boats**, up to 16: they lie in berths, follow the player, or sail a route for ever (for LS6). They keep to the player's
@@ -376,6 +376,33 @@ Not checked: the motion by a person's eye, GPU time by itself, routes in the gam
 
 Known: from the usual camera the wheelhouse hides who stands in the bow, and followers are behind the camera but for the first two, which
 sail nearly abreast. In tight water with twelve boats some touch almost, and a few wait for their turn.
+
+### LS5b: the second party
+
+Implemented 2026-12-29 on `feat/halvfem-story`; the user has not played it. The words are in `modules/feast.lua`, the rules
+in `modules/party.lua`, and who and what is where in `modules/guests.lua` of [the package](../plugins/village-favours/README.md).
+
+- **The bell**: from `done.ready` the cook can be told that nobody will go first. It rings, it is evening, and people stand on every quay.
+- **The boat**: in Gjestehavn the harbour master starts the engine, and his wife takes the rope. The seven villages are fetched in any
+  order. What is fetched is gone from its quay and aboard PLAN B or a boat that follows.
+- **The evening**: a table of doors, everybody on somebody else's chair, what the player chose before mentioned once, Halvard rowing in,
+  the postman last. The player may stay for as long as they like. Then it is morning, and `done.party`.
+- **It can be left**: the little boat, another favour, or quitting at any point. The boats go home meanwhile and nothing is lost. The favour in
+  hand when the bell rings is set aside and handed back.
+- **What C got for it**: people who row and dance; a boat that comes in by its route; `boat.show` with `follows` and a `berth`, and a berth's
+  `by`, so that a convoy goes in with the player; lamps that light who is near them; a mirror that looks over the player's own load; Pip's watch by the held light.
+
+Checked on macOS (Debug), 2026-12-29: `village_party` rings the bell and fetches the villages in four orders, opens the session again all along the
+way, goes by the little boat, has a favour in hand, and walks at random until the party is over. In the shipped water it sails three whole tours: nine or ten boats
+are in their berths within 70 s of the player's arrival, and the others are there two pages into the evening. `ctest --preset quick` and the tests of the cast, the calls, the plugins and
+the views passed; the full suite was not run. The whole of it was read in order, in a transcript. GPU captures were looked at of
+fetching, the convoy in the mirror, the table from near and from some 40 m, Halvard rowing, the dance, the postman's arrival and the morning. With the party there, drawing took
+half a millisecond more of the CPU than in Gjestehavn on a plain evening (3.4 instead of 2.8 ms); frames came at the same pace, 8.3 ms.
+
+Not checked: the motion by a person's eye, the whole evening played by hand in a window, sound, Windows, Linux and the browser build.
+
+Known: the wheelhouse hides all but the headscarf of the harbour master's wife from the usual camera. A boat or two may wait outside Gjestehavn until
+the evening has begun, and is then simply in its berth. The package is near some limits: all 48 people, 63 of 64 things, all 16 modules, 220 of 256 KiB.
 
 ## The Gothenburg ladder (November 2026)
 
