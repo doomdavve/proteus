@@ -3,11 +3,11 @@
 **State** — The ladder moves to Lofoten and to ordinary free boating (the user, 2026-12-28). LE1, the chart that
 remembers, is accepted by the user; so are LE2, calling at a village, and LE3, the first favours. LE4, villages
 that remember you, LE5, a bigger boat for enough favours, and LS1, the first three people of the story, are implemented
-and merged (#287, 2026-12-29). LS2 to LS6, the rest of the story, are being built on `feat/halvfem-story`. CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
-**Open** — The user's play of LS1, and a verdict on LE4 and LE5, which they have gone on from.
+and merged (#287, 2026-12-29). LS2 to LS6, the rest of the story, are being built on `feat/halvfem-story`: LS2, a look for everybody and what was carried, is implemented (2026-12-29). CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
+**Open** — The user's play of LS1 and LS2, and a verdict on LE4 and LE5, which they have gone on from.
 **Done when** — In Lofoten a player finds villages, does favours, is known there and earns a better boat; all of it
 survives quitting; and the user finds it fun.
-**Next** — LS2, [the rest of the story](#ls2-to-ls6-the-rest-of-the-story), in order; then LE6, the closing step.
+**Next** — LS3, [the rest of the story](#ls2-to-ls6-the-rest-of-the-story), in order; then LE6, the closing step.
 
 ## Lofoten first (decided 2026-12-28)
 
@@ -36,7 +36,7 @@ favours until the first boat is earned, switching boats at a quay, plugin conten
 | LE4 | Villages remember you: people wave sooner and Pip mentions it | `place.set`: standing that the scene and the radio can read | Implemented 2026-12-28; the user's play is open |
 | LE5 | Enough favours earn a bigger boat; change boats at a quay | `free.boats` with the fields of CL1a's catalogue, `boat.take` and `boat.refused` | Implemented 2026-12-28; the user's play is open |
 | LS1 | The story's first people: Halvard, the cook and Ingrid have looks and villages of their own, and one can ask about what one has heard | `free.cast`: people and things made of boxes; `thing.show` and `thing.hide`; portraits in the talk | Implemented 2026-12-29; the user's play is open |
-| LS2 | Everybody has a look of their own, and what was carried stays where it was left | More people and things; a way to take the cod out of Nordvåg | Pending |
+| LS2 | Everybody has a look of their own, and what was carried stays where it was left | More people and things; a way to take the cod out of Nordvåg | Implemented 2026-12-29, [see below](#ls2-people-and-what-was-carried) |
 | LS3 | Chapter 6: the newspaper, the question about the letters, the herring, and the postman in Sildvik | Whatever the chain needs beyond favours | Pending |
 | LS4 | Chapter 7: seven letters, the question to Halvard, and the confessions | Favours that depend on others; chairs on the quays | Pending |
 | LS5 | Chapter 8: PLAN B leads the way, and the second party | Boats that follow the player; one staged evening | Pending |
@@ -264,6 +264,31 @@ itself, and can be left and come back to at any point.
 **LS6: afterwards.** Small boats go between the villages by themselves and lie at each other's quays. New news everywhere;
 a second guest book; a chair with a small blue boat on it. The endless favours go on, and once in a while the harbour
 master asks whether the player would mind taking the letters.
+
+### LS2: people, and what was carried
+
+Implemented 2026-12-29 on `feat/halvfem-story`; the user has not played it.
+
+- **Everybody has a look.** Tore tells the fish something, Agda lifts the lamp, the vicar conducts, the harbour master
+  waits, his wife stands ready in her coat, Ragna goes through her book, and in Sildvik a man with a rod is fishing. Each has a portrait.
+  His name in the talk is A MAN WITH A ROD: that he is the postman is what Saltvika, Kirkevik and Fiskevær say in their
+  news. His cap and his bag can be seen. In Gjestehavn the wife has some of the news, and a word about PLAN B.
+- **What was carried stays.** The piano stands on the shore below the church, Rosa beside Agda, the cod on the longest jetty in
+  Gjestehavn, whole or its front and back apart, and the vicar's boat is black underneath. From the moment the cod is
+  fetched, Nordvåg has its posts and two hooks, and Ingrid and the others speak of it as away. Given up, it hangs there again.
+- **A thing can clear a space** in the world's own scenery ([`clears`](PLUGIN_API.md#places-and-the-quay-menu)). The world
+  itself is not baked again. There are four new manners, room for more people and things, and a package may be 192 KiB.
+- **Saves from #287 go on.** `broke` in the state, which stories arrived in pieces, is new and may be missing. An older save
+  where the cod broke says so only while Nordvåg or Gjestehavn still has it to tell; after that it counts as whole.
+
+Checked on macOS, Debug, 2026-12-29: captures on the GPU of every new person near by and from about 30 m (Ragna from 20, as her
+basin is small), of all ten portraits, and of every carried thing before and after, the cod both ways; the vicar, the
+postman, Tore and Agda at four moments each; and the cod away and arrived on the CPU renderer. Tests play the cod whole and broken, given up and slept on, open
+older saves at four points, look for the cod's triangles in the shipped world, and hear all that the man with the rod
+says. `validate_gpu_sdl --window` renders a clearing and compares it with before and after. The full suite was not run for this step.
+
+Not checked: anybody in continuous motion, the talk played by hand, the frame time with the new boxes, Windows, Linux
+and the browser build.
 
 ## The Gothenburg ladder (November 2026)
 
