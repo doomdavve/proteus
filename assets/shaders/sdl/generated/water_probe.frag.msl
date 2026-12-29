@@ -46,6 +46,8 @@ struct type_WaterFsUniforms
     float4 gustWaves[4];
     float4 glitterWaves[5];
     float4 terrainRect;
+    float4 coastRect;
+    uint4 coastNodes[288];
 };
 
 struct type_WaterFsLegacyWakes
@@ -54,7 +56,7 @@ struct type_WaterFsLegacyWakes
     float4 playerWakeParameters[64];
 };
 
-constant float _75 = {};
+constant float _102 = {};
 
 struct main0_out
 {
@@ -69,43 +71,86 @@ struct main0_in
 fragment main0_out main0(main0_in in [[stage_in]], constant type_WaterFsUniforms& WaterFsUniforms [[buffer(0)]])
 {
     main0_out out = {};
-    float3 _148;
+    float3 _319;
     do
     {
         if (WaterFsUniforms.flagsA.x == 2)
         {
-            float3 _89;
-            _89 = float3(0.0);
-            for (int _92 = 0; _92 < 10; )
+            float2 _118 = fast::normalize(WaterFsUniforms.waveParameters[0].xy);
+            float2 _233;
+            float2 _234;
+            float2 _235;
+            float2 _236;
+            if (WaterFsUniforms.coastRect.z > 0.0)
             {
-                float _101 = dot(WaterFsUniforms.waveParameters[_92].xy, in.in_var_TEXCOORD2.xz) - WaterFsUniforms.waveParameters[_92].w;
-                _89 += float3(_75, WaterFsUniforms.waveParameters[_92].xy * ((WaterFsUniforms.waveParameters[_92].z * cos(_101)) * (1.0 + ((2.0 * (length(WaterFsUniforms.waveParameters[_92].xy) * WaterFsUniforms.waveParameters[_92].z)) * sin(_101)))));
-                _92++;
-                continue;
-            }
-            _148 = _89;
-            break;
-        }
-        float3 _117;
-        _117 = float3(0.0);
-        float3 _118;
-        for (int _120 = 0; _120 < 3; _117 = _118, _120++)
-        {
-            float _135;
-            if (WaterFsUniforms.flagsA.z != 0)
-            {
-                _135 = 1.0 - smoothstep(0.64999997615814208984375, 2.5, 0.0);
+                float2 _129 = fast::clamp((in.in_var_TEXCOORD2.xz - WaterFsUniforms.coastRect.xy) * WaterFsUniforms.coastRect.z, float2(0.0), float2(46.99900054931640625));
+                uint2 _130 = uint2(_129);
+                float2 _131 = fract(_129);
+                uint _135 = (_130.y * 48u) + _130.x;
+                uint _144 = WaterFsUniforms.coastNodes[_135 / 8u][(_135 / 2u) % 4u] >> ((16u * (_135 % 2u)) & 31u);
+                float2 _151 = float2(float(_144 & 255u), float((_144 >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
+                uint2 _152 = _130 + uint2(1u, 0u);
+                uint _156 = (_152.y * 48u) + _152.x;
+                uint _165 = WaterFsUniforms.coastNodes[_156 / 8u][(_156 / 2u) % 4u] >> ((16u * (_156 % 2u)) & 31u);
+                float2 _172 = float2(float(_165 & 255u), float((_165 >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
+                uint2 _173 = _130 + uint2(0u, 1u);
+                uint _177 = (_173.y * 48u) + _173.x;
+                uint _186 = WaterFsUniforms.coastNodes[_177 / 8u][(_177 / 2u) % 4u] >> ((16u * (_177 % 2u)) & 31u);
+                float2 _193 = float2(float(_186 & 255u), float((_186 >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
+                uint2 _194 = _130 + uint2(1u);
+                uint _198 = (_194.y * 48u) + _194.x;
+                uint _207 = WaterFsUniforms.coastNodes[_198 / 8u][(_198 / 2u) % 4u] >> ((16u * (_198 % 2u)) & 31u);
+                float2 _214 = float2(float(_207 & 255u), float((_207 >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
+                float2 _216 = float2(_131.x);
+                float2 _220 = float2(_131.y);
+                float2 _221 = mix(mix(_151, _172, _216), mix(_193, _214, _216), _220);
+                _233 = _221;
+                _234 = mix(_193 - _151, _214 - _172, _216) * WaterFsUniforms.coastRect.z;
+                _235 = mix(_172 - _151, _214 - _193, _220) * WaterFsUniforms.coastRect.z;
+                _236 = in.in_var_TEXCOORD2.xz + (_118 * _221.y);
             }
             else
             {
-                _135 = 1.0;
+                _233 = float2(1.0, 0.0);
+                _234 = float2(0.0);
+                _235 = float2(0.0);
+                _236 = in.in_var_TEXCOORD2.xz;
             }
-            _118 = _117 + float3(_75, WaterFsUniforms.waveParameters[_120].xy * ((WaterFsUniforms.waveParameters[_120].z * cos(dot(WaterFsUniforms.waveParameters[_120].xy, in.in_var_TEXCOORD2.xz) - WaterFsUniforms.waveParameters[_120].w)) * _135));
+            float3 _238;
+            _238 = float3(0.0);
+            for (int _241 = 0; _241 < 10; )
+            {
+                float _250 = dot(WaterFsUniforms.waveParameters[_241].xy, _236) - WaterFsUniforms.waveParameters[_241].w;
+                float _251 = sin(_250);
+                float _254 = length(WaterFsUniforms.waveParameters[_241].xy) * WaterFsUniforms.waveParameters[_241].z;
+                _238 += float3(WaterFsUniforms.waveParameters[_241].z * (_251 + (_254 * ((_251 * _251) - 0.5))), WaterFsUniforms.waveParameters[_241].xy * ((WaterFsUniforms.waveParameters[_241].z * cos(_250)) * (1.0 + ((2.0 * _254) * _251))));
+                _241++;
+                continue;
+            }
+            float2 _285 = ((_238.yz + (float2(_235.y, _234.y) * dot(_238.yz, _118))).xy * _233.x) + (float2(_235.x, _234.x) * _238.x);
+            _319 = float3(_238.x, _285.x, _285.y);
+            break;
         }
-        _148 = _117;
+        float3 _288;
+        _288 = float3(0.0);
+        float3 _289;
+        for (int _291 = 0; _291 < 3; _288 = _289, _291++)
+        {
+            float _306;
+            if (WaterFsUniforms.flagsA.z != 0)
+            {
+                _306 = 1.0 - smoothstep(0.64999997615814208984375, 2.5, 0.0);
+            }
+            else
+            {
+                _306 = 1.0;
+            }
+            _289 = _288 + float3(_102, WaterFsUniforms.waveParameters[_291].xy * ((WaterFsUniforms.waveParameters[_291].z * cos(dot(WaterFsUniforms.waveParameters[_291].xy, in.in_var_TEXCOORD2.xz) - WaterFsUniforms.waveParameters[_291].w)) * _306));
+        }
+        _319 = _288;
         break;
     } while(false);
-    out.out_var_SV_Target0 = float4(in.in_var_TEXCOORD2.y, _148.yz, 1.0);
+    out.out_var_SV_Target0 = float4(in.in_var_TEXCOORD2.y, _319.yz, 1.0);
     return out;
 }
 

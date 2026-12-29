@@ -17,6 +17,7 @@ typedef struct {
     bool plan_b, boat_set, capsize;
     int turn; // Scripted port (-1) or starboard (+1), otherwise straight.
     float scale, throttle;
+    const BoatCoast *coast;
 } WakeWaveTrial;
 
 typedef struct {

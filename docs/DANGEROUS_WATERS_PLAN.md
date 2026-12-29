@@ -1,10 +1,10 @@
 # Dangerous waters in HALVFEM
 
-**State** — DW2 in progress. The [wave trials](COMMAND_LINE.md#halvfem-wave-trials) have a crewed dinghy.
+**State** — DW2 in progress. DW4 coastal work started early in [trial D](COMMAND_LINE.md#halvfem-wave-trials).
 **Open** — Dinghy review, the larger boats, transfers, progression timing and how the player opts in.
 **Done when** — Sailing rewards reading the sea, rescue protects every favour, and the player can
 take a battered dinghy through to the night gathering in a fleet they helped equip.
-**Next** — Review the dinghy in D, then build the wooden fishing boat and crewed PLAN B.
+**Next** — Review coastal transitions and finish shoreline visuals before damage. See [handoff](#coastal-handoff).
 
 ## What makes a good crossing
 
@@ -86,7 +86,7 @@ recorded 1.88 s airborne and one landing. The captured HUD showed neither motion
 No original straight run capsized. Hands-on judgement of visibility, recovery and
 camera comfort remains open. The trials use the chase camera and existing hull meshes.
 A helm view, bespoke boats and a geographically sheltered detour are outside this first
-comparison. B and C use the shared ambient waves everywhere until exposure work in DW4.
+comparison. B and C remain unsheltered controls.
 Crest intervals include peaks from chop. The 12-second samples cover only the opening of
 the crossing and are too short to judge a full following-sea cycle near wave speed.
 
@@ -157,7 +157,7 @@ including the reflection of simulation X into render space. The capsize response
 
 Whitecaps mark high, steep forward faces. The GPU seeds the existing 60 Hz foam history
 so patches drift and fade as crests pass. These are visual breakers. The waves keep
-their energy, and neither shoaling nor island shelter is simulated yet. The CPU mesh
+their energy. This first version preceded the coastal field below. The CPU mesh
 shades the active crests without foam history.
 
 On macOS Debug, the CPU and Metal head-on captures at 10 s and 1.25 scale reported
@@ -191,6 +191,40 @@ matched. All 727 full-preset tests passed.
 Player review remains open. Heavy roll can hide Pip behind the skipper. Pip's dial
 uses the scene lighting. PLAN B still uses the trial workboat mesh. Transferring Pip,
 cargo stowage, the larger crewed boats and story integration remain to do.
+
+## Coastal handoff
+
+DW4 started early on 2026-12-29 after the player saw a peach-coloured opening near the
+red houses. Keep work on this local branch. The separate story branch lands first.
+Reconcile weather and story events after that merge. No story files or saves changed here.
+
+- [boat_coast.c](../src/core/boat_coast.c) builds one 4 m grid from unshared collision-water
+  edges at Trial D startup. The ocean apron is open. An upwind sweep spreads incoming
+  swell across adjacent rays and lets it rebuild over roughly 575 m of open water.
+  The coastal envelope tapers from 36 m to zero within about 8 m. A phase shift of up to
+  5 m bends and compresses crests approaching the bank. This approximates refraction
+  using distance to land. There is no measured bathymetry.
+- [boat_water.c](../src/core/boat_water.c) differentiates both fields for the hull.
+  [water_swell.hlsli](../assets/shaders/sdl/water_swell.hlsli) reads the same packed
+  nodes for displacement, lighting and foam. A 48 × 48 sliding window covers the 80 m
+  displacement radius and foam history. Keep that margin if changing patch size.
+  The cosmetic atlas remains independent. The sweep assumes D's fixed direction.
+- On macOS Debug, all 727 full-preset tests passed.
+  All 28,236 in-bounds shore edge midpoints had zero swell gain. The
+  exposed launch retained full gain. Near Badehus at 4862,-1482 the gain was about
+  0.22. The Metal probe passed 118,784 points including two overlapping coastal grids
+  (worst height error 0.287 mm). Inspected the muted [4× approach](COMMAND_LINE.md#halvfem-wave-trials)
+  and stills near Badehus, Saltvik and the open start. The gap was absent in those views.
+  The exact player position, wave phase and camera were unavailable.
+- **Next agent** — Compare a low camera and trough near the red houses over a full set.
+  Distinguish shore gaps from camera immersion or a missing patch triangle. The swell
+  taper leaves independent wakes alone. Test wake contact at quays before claiming a
+  watertight shore. Add steep-face foam and rock splash on exposed banks, retain calm
+  water behind islands, and decide whether weak reflected swell is worth adding.
+  Beach run-up, true breaking, reflected waves and changing wind remain open.
+  Before changing wind, generalise the sweep and crossfade paired fields. Keep
+  CPU and GPU gradients in agreement. Run `wake_wave_turns`, `validate_gpu_sdl_sea`
+  and the full preset. Rebuild shader payloads after any HLSL change.
 
 ## Boats and crew
 
@@ -250,7 +284,7 @@ with [The second party](LOFOTEN_STORY.md) and its owner before integration.
 | DW1 | Natural swell in D selected. Continue to assess broadside risk with the new hulls. |
 | DW2 | Trial dinghy and crew playable. Review framing, add the fishing boat and PLAN B, check transfers and loaded handling. |
 | DW3 | Add damage, flooding, capsize and rescue together. Replay each failure and reload around it. |
-| DW4 | Add shelter, evolving conditions, forecasts, night and story windows. Replay a wind shift and a morning departure. |
+| DW4 | Trial D has fixed-direction shelter. Finish shore effects, evolving conditions, forecasts, night and story windows. Replay a wind shift and a morning departure. |
 | DW5 | Connect favour rewards and boats. Check existing saves, short first trips and every required destination. |
 | DW6 | Try one pursuit with a physical wake. Demonstrate escape in the least capable eligible hull. |
 | DW7 | Play the arc through the seven letters in any order. Give the final convoy a safe approach into a calm, lit Gjestehavn. Protect followers and allow retries. |

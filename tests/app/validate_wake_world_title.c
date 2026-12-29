@@ -189,6 +189,35 @@ static int wave_turns(void)
     WakeWorld world = { .id = "lofoten", .title = "HALVFEM", .offered = true };
     CHECK(wake_world_enter(&world, "assets/worlds/lofoten/world.pack", NULL, session_failure,
         sizeof(session_failure)));
+    const BoatMap *map = &wake_world()->resources.map;
+    BoatCoast coast;
+    CHECK(boat_coast_init(&coast, map));
+    BoatWater waterD = wake_wave_water((WakeWaveTrial) { .sea = 'D', .scale = 1, .coast = &coast });
+    CHECK(waterD.coast == &coast);
+    CHECK(boat_coast_sample(&coast, (BoatVec2) { 5170, -1850 }).gain == 1);
+    BoatCoastSample near = boat_coast_sample(&coast, (BoatVec2) { 4862, -1482 });
+    CHECK(near.gain > 0 && near.gain < .4f && near.advance > 0);
+    CHECK(boat_coast_sample(&coast, (BoatVec2) { -11, -138 }).gain < .4f);
+    const BoatVec3 *v = map->description->mesh->vertices;
+    size_t tested = 0;
+    for (size_t i = 0; i < map->shore_count; i++) {
+        BoatVec3 a = v[map->shore[i].a], b = v[map->shore[i].b];
+        BoatVec2 at = { -.5f * (a.x + b.x), .5f * (a.z + b.z) };
+        if (boat_ocean_clearance(map->description->ocean, at, NULL) < 0)
+            continue;
+        CHECK(boat_coast_sample(&coast, at).gain == 0);
+        ++tested;
+    }
+    CHECK(tested > 1000);
+    // Compare the phase-warped slope against a height difference between grid lines.
+    BoatVec2 at = { 4861.5f, -1482.5f };
+    BoatWaterSample q = boat_water_query(waterD, at, 3);
+    float dx = (boat_water_query(waterD, (BoatVec2) { at.x + .125f, at.y }, 3).height
+                   - boat_water_query(waterD, (BoatVec2) { at.x - .125f, at.y }, 3).height)
+        / .25f;
+    CHECK(fabsf(dx + q.normal.x / q.normal.y) < .003f);
+    boat_coast_destroy(&coast);
+
     static WakeLocal local;
     static BoatSession s;
     BoatWakeObjects wakes;

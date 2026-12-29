@@ -45,6 +45,7 @@ typedef struct WaterVsUniforms {
     float vessel_origin[4];
     float vessel_motion[4];
     float vessel_shape[4];
+    BoatCoastWindow coast;
 } WaterVsUniforms;
 
 typedef struct WaterLegacyWakesUniforms {
@@ -97,6 +98,7 @@ typedef struct WaterFsUniforms {
     float gust_waves[GPU_SDL_GUST_WAVES][4];
     float glitter_waves[GPU_SDL_GLITTER_WAVES][4];
     float terrain_rect[4];
+    BoatCoastWindow coast;
 } WaterFsUniforms;
 
 bool gpu_sdl_scene_create_reflection_targets(GpuSdlScene *scene, int width, int height)
@@ -326,6 +328,7 @@ bool gpu_sdl_scene_advance_water_sim(GpuSdlScene *scene, SDL_GPUCommandBuffer *c
         GpuSdlWaterHistoryInput h_in = {
             .time = frame->time,
             .swell_scale = frame->player_water.swell_scale,
+            .coast = frame->player_water.coast,
             .content = scene->scenery_content_key + (frame->boating_basin ? 1u : 0u),
             .centre = { frame->player.hull.position.x, frame->player.hull.position.z },
             .rain = { frame->squall.centre.x, frame->squall.centre.y, frame->squall.radius,
@@ -466,6 +469,9 @@ static void set_water_waves(
     vsu->wave_flags[0] = natural ? 2 : physical_waves ? 1 : 0;
     vsu->wave_patch[0] = frame->player.hull.position.x;
     vsu->wave_patch[1] = frame->player.hull.position.z;
+    boat_coast_window(&vsu->coast, natural ? water.coast : NULL,
+        (BoatVec2) { vsu->wave_patch[0], vsu->wave_patch[1] });
+    fsu->coast = vsu->coast;
     vsu->wave_patch[2] = BOAT_WATER_PATCH_FULL;
     vsu->wave_patch[3] = BOAT_WATER_PATCH_RADIUS;
     memcpy(vsu->wave_parameters, wave_params, sizeof(vsu->wave_parameters));

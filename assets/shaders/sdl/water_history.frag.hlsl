@@ -21,6 +21,8 @@ cbuffer WaterHistoryFsUniforms : register(b0, space3)
     float4 sources[16];        // xy: world XZ, z: radius, w: height impulse
     float4 hulls[8];           // xy: world XZ, z: radius, w: pad
     float4 waveParameters[10];
+    float4 coastRect;
+    uint4 coastNodes[288];
 };
 
 #include "water_swell.hlsli"

@@ -458,6 +458,13 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
               water->crossing[0], water->crossing[1] };
     BoatVec2 gradient = { 0 };
     bool natural = water->swell_scale > 0;
+    BoatCoastSample coast = { .gain = 1 };
+    BoatVec2 wind = { 0 }, sample_at = position;
+    if (natural && water->coast) {
+        coast = boat_coast_sample(water->coast, position);
+        wind = boat_vec2_norm(swell[0].direction);
+        sample_at = boat_vec2_add(position, boat_vec2_scale(wind, coast.advance));
+    }
     for (int i = 0; i < (natural ? BOAT_SWELL_COUNT : 3); ++i) {
         BoatWave w = natural ? swell_component(i, water->swell_scale) : waves[i];
         if (w.amplitude == 0 || w.wavelength <= 0)
@@ -469,7 +476,7 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
             // Second-order deep-water profile, with matching derivatives for hull forces.
             // Use the packed wave vector before the dot product, as the shaders do.
             BoatVec2 v = boat_vec2_scale(w.direction, k);
-            phase = boat_vec2_dot(v, position) - (phase + swell[i].phase);
+            phase = boat_vec2_dot(v, sample_at) - (phase + swell[i].phase);
             float a = w.amplitude, sn = sinf(phase);
             float derivative = a * cosf(phase) * (1 + 2 * k * a * sn);
             sample.height += a * (sn + k * a * (sn * sn - .5f));
@@ -484,6 +491,16 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
         }
     }
     if (natural) {
+        if (water->coast) {
+            // Differentiate the phase warp and the amplitude envelope. The field is
+            // stationary so only transmission scales the vertical velocity.
+            gradient = boat_vec2_add(
+                gradient, boat_vec2_scale(coast.advance_gradient, boat_vec2_dot(gradient, wind)));
+            gradient = boat_vec2_add(boat_vec2_scale(gradient, coast.gain),
+                boat_vec2_scale(coast.gain_gradient, sample.height));
+            sample.height *= coast.gain;
+            sample.velocity.y *= coast.gain;
+        }
         // CPU mesh uses the same high, steep forward faces as the shader. The GPU
         // additionally breaks up the lip and keeps its foam in the history texture.
         float face = -boat_vec2_dot(gradient, boat_vec2_norm(swell[0].direction));

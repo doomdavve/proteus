@@ -107,6 +107,8 @@ static int compare(
     frame.player_active = frame.boating_basin = true;
     frame.player_water = water;
     frame.time = time;
+    frame.player.hull.position.x = x0 + 24;
+    frame.player.hull.position.z = z0 + 24;
     frame.camera.near_plane = 0.1f;
     frame.camera.far_plane = 100;
     frame.lighting = waterfront_lighting(WATERFRONT_DAYLIGHT_DAY);
@@ -228,6 +230,16 @@ static int run(Probe *p)
     BoatWater swell = { .swell_scale = 1.25f };
     CHECK(compare(p, swell, 3.25, -24, -24, tolerance, "swell") == 0);
     CHECK(compare(p, swell, 86400.25, -5170, -1850, .001f, "swell at Badehus") == 0);
+    // A nonuniform coast catches reflected X, packed-node indexing, and both
+    // gradient terms. Repeat with an overlapping window offset by one node.
+    uint16_t nodes[64 * 64];
+    for (int z = 0; z < 64; z++)
+        for (int x = 0; x < 64; x++)
+            nodes[64 * z + x] = (uint16_t)((3 * x + z) | ((x + 2 * z) << 8));
+    BoatCoast coast = { { -128, -128 }, 64, 64, nodes };
+    swell.coast = &coast;
+    CHECK(compare(p, swell, 5.25, -24, -24, tolerance, "coastal swell") == 0);
+    CHECK(compare(p, swell, 5.25, -18, -24, tolerance, "shifted coast") == 0);
     return 0;
 }
 

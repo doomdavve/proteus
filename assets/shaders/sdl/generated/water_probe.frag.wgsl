@@ -86,6 +86,8 @@ struct S {
   gustWaves : array<vec4<f32>, 4u>,
   glitterWaves : array<vec4<f32>, 5u>,
   terrainRect : vec4<f32>,
+  coastRect : vec4<f32>,
+  coastNodes : array<vec4<u32>, 288u>,
 }
 
 @group(3u) @binding(0u) var<uniform> WaterFsUniforms : S;
@@ -105,81 +107,129 @@ fn main_inner(v_1 : vec3<f32>) {
   switch(0u) {
     default: {
       if ((WaterFsUniforms.flagsA.x == 2i)) {
-        var v_4 : vec3<f32>;
+        let v_4 = normalize(WaterFsUniforms.waveParameters[0i].xy);
+        let v_5 = WaterFsUniforms.coastRect.z;
+        var v_6 : vec2<f32>;
+        var v_7 : vec2<f32>;
+        var v_8 : vec2<f32>;
+        var v_9 : vec2<f32>;
+        if ((v_5 > 0.0f)) {
+          let v_10 = clamp(((v_2 - WaterFsUniforms.coastRect.xy) * v_5), vec2<f32>(), vec2<f32>(46.99900054931640625f));
+          let v_11 = vec2<u32>(v_10);
+          let v_12 = fract(v_10);
+          let v_13 = ((v_11.y * 48u) + v_11.x);
+          let v_14 = (WaterFsUniforms.coastNodes[(v_13 / 8u)][((v_13 / 2u) % 4u)] >> ((16u * (v_13 % 2u)) & 31u));
+          let v_15 = (vec2<f32>(f32((v_14 & 255u)), f32(((v_14 >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+          let v_16 = (v_11 + vec2<u32>(1u, 0u));
+          let v_17 = ((v_16.y * 48u) + v_16.x);
+          let v_18 = (WaterFsUniforms.coastNodes[(v_17 / 8u)][((v_17 / 2u) % 4u)] >> ((16u * (v_17 % 2u)) & 31u));
+          let v_19 = (vec2<f32>(f32((v_18 & 255u)), f32(((v_18 >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+          let v_20 = (v_11 + vec2<u32>(0u, 1u));
+          let v_21 = ((v_20.y * 48u) + v_20.x);
+          let v_22 = (WaterFsUniforms.coastNodes[(v_21 / 8u)][((v_21 / 2u) % 4u)] >> ((16u * (v_21 % 2u)) & 31u));
+          let v_23 = (vec2<f32>(f32((v_22 & 255u)), f32(((v_22 >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+          let v_24 = (v_11 + vec2<u32>(1u));
+          let v_25 = ((v_24.y * 48u) + v_24.x);
+          let v_26 = (WaterFsUniforms.coastNodes[(v_25 / 8u)][((v_25 / 2u) % 4u)] >> ((16u * (v_25 % 2u)) & 31u));
+          let v_27 = (vec2<f32>(f32((v_26 & 255u)), f32(((v_26 >> 8u) & 255u))) * vec2<f32>(0.0039215688593685627f, 0.01960784383118152618f));
+          let v_28 = v_12.x;
+          let v_29 = vec2<f32>(v_28, v_28);
+          let v_30 = v_12.y;
+          let v_31 = vec2<f32>(v_30, v_30);
+          let v_32 = mix(mix(v_15, v_19, v_29), mix(v_23, v_27, v_29), v_31);
+          let v_33 = (mix((v_19 - v_15), (v_27 - v_23), v_31) * v_5);
+          let v_34 = (mix((v_23 - v_15), (v_27 - v_19), v_29) * v_5);
+          v_6 = v_32;
+          v_7 = v_34;
+          v_8 = v_33;
+          v_9 = (v_2 + (v_4 * v_32.y));
+        } else {
+          v_6 = vec2<f32>(1.0f, 0.0f);
+          v_7 = vec2<f32>();
+          v_8 = vec2<f32>();
+          v_9 = v_2;
+        }
+        let v_35 = v_9;
+        let v_36 = v_8;
+        let v_37 = v_7;
+        let v_38 = v_6;
+        var v_39 : vec3<f32>;
         {
-          var v_5 : vec3<f32>;
-          v_5 = vec3<f32>();
-          var v_6 : i32;
-          v_6 = 0i;
+          var v_40 : vec3<f32>;
+          v_40 = vec3<f32>();
+          var v_41 : i32;
+          v_41 = 0i;
           loop {
-            let v_7 = v_6;
-            let v_8 = v_5;
-            if ((v_7 < 10i)) {
+            let v_42 = v_41;
+            let v_43 = v_40;
+            if ((v_42 < 10i)) {
               continue;
             } else {
-              v_4 = v_8;
+              v_39 = v_43;
               break;
             }
 
             continuing {
-              let v_9 = WaterFsUniforms.waveParameters[v_7];
-              let v_10 = v_9.xy;
-              let v_11 = (dot(v_10, v_2) - v_9.w);
-              let v_12 = sin(v_11);
-              let v_13 = v_9.z;
-              let v_14 = (length(v_10) * v_13);
-              let v_15 = (v_10 * ((v_13 * cos(v_11)) * (1.0f + ((2.0f * v_14) * v_12))));
-              v_5 = (v_8 + vec3<f32>(0.0f, v_15.x, v_15.y));
-              v_6 = (v_7 + 1i);
+              let v_44 = WaterFsUniforms.waveParameters[v_42];
+              let v_45 = v_44.xy;
+              let v_46 = (dot(v_45, v_35) - v_44.w);
+              let v_47 = sin(v_46);
+              let v_48 = v_44.z;
+              let v_49 = (length(v_45) * v_48);
+              let v_50 = (v_45 * ((v_48 * cos(v_46)) * (1.0f + ((2.0f * v_49) * v_47))));
+              v_40 = (v_43 + vec3<f32>((v_48 * (v_47 + (v_49 * ((v_47 * v_47) - 0.5f)))), v_50.x, v_50.y));
+              v_41 = (v_42 + 1i);
             }
           }
         }
-        v_3 = v_4;
+        let v_51 = v_39;
+        let v_52 = v_51.yz;
+        v_3 = vec3<f32>(v_51.x, (((((v_52 + (vec2<f32>(v_36.y, v_37.y) * dot(v_52, v_4)))).xy * v_38.x) + (vec2<f32>(v_36.x, v_37.x) * v_51.x))).xy);
         break;
       }
-      var v_16 : vec3<f32>;
+      var v_53 : vec3<f32>;
       {
-        var v_17 : vec3<f32>;
-        v_17 = vec3<f32>();
-        var v_18 : i32;
-        v_18 = 0i;
+        var v_54 : vec3<f32>;
+        v_54 = vec3<f32>();
+        var v_55 : i32;
+        v_55 = 0i;
         loop {
-          var v_19 : vec3<f32>;
-          let v_20 = v_18;
-          let v_21 = v_17;
-          if ((v_20 < 3i)) {
-            let v_22 = WaterFsUniforms.waveParameters[v_20];
-            var v_23 : f32;
+          var v_56 : vec3<f32>;
+          let v_57 = v_55;
+          let v_58 = v_54;
+          if ((v_57 < 3i)) {
+            let v_59 = WaterFsUniforms.waveParameters[v_57];
+            var v_60 : f32;
             if ((WaterFsUniforms.flagsA.z != 0i)) {
-              v_23 = 1.0f;
+              v_60 = 1.0f;
             } else {
-              v_23 = 1.0f;
+              v_60 = 1.0f;
             }
-            let v_24 = v_23;
-            let v_25 = v_22.xy;
-            let v_26 = (v_25 * ((v_22.z * cos((dot(v_25, v_2) - v_22.w))) * v_24));
-            v_19 = (v_21 + vec3<f32>(0.0f, v_26.x, v_26.y));
+            let v_61 = v_60;
+            let v_62 = v_59.xy;
+            let v_63 = (v_62 * ((v_59.z * cos((dot(v_62, v_2) - v_59.w))) * v_61));
+            v_56 = (v_58 + vec3<f32>(0.0f, v_63.x, v_63.y));
             continue;
           } else {
-            v_16 = v_21;
+            v_53 = v_58;
             break;
           }
 
           continuing {
-            v_17 = v_19;
-            v_18 = (v_20 + 1i);
+            v_54 = v_56;
+            v_55 = (v_57 + 1i);
           }
         }
       }
-      v_3 = v_16;
+      v_3 = v_53;
     }
   }
-  let v_27 = v_3;
-  v = vec4<f32>(v_1.y, v_27.y, v_27.z, 1.0f);
+  let v_64 = v_3;
+  v = vec4<f32>(v_1.y, v_64.y, v_64.z, 1.0f);
 }
 
 @fragment
-fn main(@location(2u) v_28 : vec3<f32>) -> @location(0u) vec4<f32> {
-  main_inner(v_28);
+fn main(@location(2u) v_65 : vec3<f32>) -> @location(0u) vec4<f32> {
+  main_inner(v_65);
   return v;
 }

@@ -7,6 +7,7 @@ BoatWater wake_wave_water(WakeWaveTrial trial)
     BoatWater water = { 0 };
     if (trial.sea == 'D') {
         water.swell_scale = trial.scale;
+        water.coast = trial.coast;
         return water;
     }
     if (trial.sea == 'A') {

@@ -166,7 +166,9 @@ cannot be combined with a trial.
 - **D** combines ten components from 5 to 56 m. The long waves overtake the short ones.
   The fine ripples follow the main swell with a small spread. Whitecaps form high on steep
   advancing faces. The GPU leaves drifting foam behind them while water history is active.
-  The CPU renderer shows the current crests only. Like B and C, D runs across the entire map.
+  The CPU renderer shows the current crests only. In D, islands shelter the water downwind.
+  The swell bends and subsides near the shore, reaching mean water level at the bank.
+  The direction is fixed. B and C retain their open-water settings everywhere.
 - `--trial-boat dinghy|plan-b` switches between the 3.2 m dinghy with the skipper and Pip
   and a 9.4 m workboat. The dinghy starts with the camera 5.85 m behind and 2.65 m up.
   It follows the hull over the swell and keeps the horizon level. The usual camera
@@ -189,6 +191,12 @@ cannot be combined with a trial.
 ./build/wake_velocity --no-audio --world lofoten --wave-trial D --trial-scale 1.25 --trial-capsize
 ./build/wake_velocity --no-audio --world lofoten --wave-trial C --demo --frames 360
 ./build/wake_velocity --no-audio --world lofoten --wave-trial A --trial-boat plan-b --renderer cpu --screenshot build/final-A.png --time 12
+```
+
+For a short 4× approach to Badehus in the evening, run
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --wave-trial D --trial-scale 1.0 --trial-capsize --start 4887,-1513,-140 --clock 188 --time-scale 4 --demo --frames 480 --frame-capture build/badehus-coast.png
 ```
 
 Compare the same turn at full and reduced throttle on the simulation clock.

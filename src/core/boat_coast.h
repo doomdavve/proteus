@@ -1,0 +1,32 @@
+#ifndef PROTEUS_BOAT_COAST_H
+#define PROTEUS_BOAT_COAST_H
+
+#include "core/boat_map.h"
+
+// Immutable once built. Map east/Z, four metres per node. Low byte is swell
+// transmission, high byte is shoreward phase advance (0..5 metres).
+typedef struct {
+    BoatVec2 origin;
+    int width, height;
+    uint16_t *nodes;
+} BoatCoast;
+
+bool boat_coast_init(BoatCoast *coast, const BoatMap *map);
+void boat_coast_destroy(BoatCoast *coast);
+
+typedef struct {
+    float gain, advance;
+    BoatVec2 gain_gradient, advance_gradient; // Simulation X/Z.
+} BoatCoastSample;
+
+BoatCoastSample boat_coast_sample(const BoatCoast *coast, BoatVec2 position);
+
+// Only the 80 m displaced patch and 64 m foam history need the field on GPU.
+// Pack eight nodes per uint4. The window slides on fixed grid lines.
+typedef struct {
+    float rect[4];
+    uint32_t nodes[48 * 48 / 2];
+} BoatCoastWindow;
+void boat_coast_window(BoatCoastWindow *out, const BoatCoast *coast, BoatVec2 render_center);
+
+#endif

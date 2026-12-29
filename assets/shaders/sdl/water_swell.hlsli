@@ -14,10 +14,36 @@ float shoreNoise(float2 p)
         f.y);
 }
 
+// A 48 x 48 clip of the fixed coast grid, centred on the player. Each uint
+// holds two gain / phase-advance pairs. Outside the patch the sea is flat.
+float2 coastNode(uint2 cell)
+{
+    uint index = cell.y * 48u + cell.x;
+    uint pair = coastNodes[index / 8u][(index / 2u) % 4u];
+    uint n = pair >> (16u * (index % 2u));
+    return float2(n & 255u, (n >> 8u) & 255u) * float2(1.0, 5.0) / 255.0;
+}
+
 // The same deep-water profile as boat_water.c. All three passes use render-space X/Z.
 // xy = wave vector, z = amplitude, w = reduced clock phase plus initial phase.
 float3 naturalSwell(float2 world)
 {
+    float2 field = float2(1.0, 0.0);
+    float2 dx = float2(0.0, 0.0), dz = dx;
+    float2 wind = normalize(waveParameters[0].xy);
+    if (coastRect.z > 0.0) {
+        float2 p = clamp((world - coastRect.xy) * coastRect.z, 0.0, 46.999);
+        uint2 cell = (uint2)p;
+        float2 t = frac(p);
+        float2 a = coastNode(cell);
+        float2 b = coastNode(cell + uint2(1, 0));
+        float2 c = coastNode(cell + uint2(0, 1));
+        float2 d = coastNode(cell + uint2(1, 1));
+        field = lerp(lerp(a, b, t.x), lerp(c, d, t.x), t.y);
+        dx = lerp(b - a, d - c, t.y) * coastRect.z;
+        dz = lerp(c - a, d - b, t.x) * coastRect.z;
+        world += wind * field.y;
+    }
     float3 surface = float3(0.0, 0.0, 0.0);
     for (int i = 0; i < 10; ++i) {
         float4 w = waveParameters[i];
@@ -28,6 +54,9 @@ float3 naturalSwell(float2 world)
         float derivative = w.z * cos(phase) * (1.0 + 2.0 * ka * sn);
         surface += float3(height, derivative * w.xy);
     }
+    surface.yz += float2(dx.y, dz.y) * dot(surface.yz, wind);
+    surface.yz = surface.yz * field.x + surface.x * float2(dx.x, dz.x);
+    surface.x *= field.x;
     return surface;
 }
 

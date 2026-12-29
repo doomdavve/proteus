@@ -23,6 +23,8 @@ cbuffer WaterVsUniforms : register(b0, space1)
     float4 vesselOrigin;
     float4 vesselMotion;
     float4 vesselShape;
+    float4 coastRect;
+    uint4 coastNodes[288];
 };
 
 cbuffer WaterVsLegacyWakes : register(b1, space1)

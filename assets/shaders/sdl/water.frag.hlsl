@@ -79,6 +79,8 @@ cbuffer WaterFsUniforms : register(b0, space3)
     float4 gustWaves[4];
     float4 glitterWaves[5];
     float4 terrainRect;
+    float4 coastRect;
+    uint4 coastNodes[288];
 };
 
 cbuffer WaterFsLegacyWakes : register(b1, space3)

@@ -26,6 +26,7 @@ typedef struct WaterHistoryFsUniforms {
     float sources[GPU_SDL_WATER_HISTORY_SOURCES][4];
     float hulls[GPU_SDL_WATER_HISTORY_HULLS][4];
     float wave_parameters[BOAT_SWELL_COUNT * 4];
+    BoatCoastWindow coast;
 } WaterHistoryFsUniforms;
 
 struct GpuSdlWaterHistory {
@@ -547,6 +548,8 @@ static bool substep_cmd(GpuSdlWaterHistory *history, SDL_GPUCommandBuffer *cmd,
             gpu_sdl_wake_stamp_rect(input->stamp, fsu.stamp_rect);
         }
     }
+    if (input->coast)
+        boat_coast_window(&fsu.coast, input->coast, input->centre);
     if (input->swell_scale > 0)
         boat_water_swell_uniforms(input->swell_scale,
             (double)history->step / GPU_SDL_WATER_HISTORY_HZ, fsu.wave_parameters);

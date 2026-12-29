@@ -1,6 +1,7 @@
 #ifndef PROTEUS_BOAT_WATER_H
 #define PROTEUS_BOAT_WATER_H
 
+#include "core/boat_coast.h"
 #include "core/boat_vessel_wake.h"
 #include "core/boat_wake_objects.h"
 #include "core/geometry3d.h"
@@ -69,6 +70,7 @@ typedef struct {
     const BoatRadialWave *radial; // Borrowed combat pool, independent of ordinary wakes.
     BoatStorm storm; // Localised physical rough water; no player wake slots.
     BoatVesselWake vessel; // Opt-in race trial; independent bounded source, no player slot.
+    const BoatCoast *coast; // Optional borrowed, immutable swell field.
     float swell_scale; // Positive replaces the three ambient waves with deep-water swell.
     // A3.5j: the outer map's upstream ferries, schooner and Hisingsbron lift join the traffic
     // (waterfront_upstream.h). Set from the location (boat_world_test_water).

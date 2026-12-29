@@ -3302,6 +3302,15 @@ static int run_session(int argc, char **argv)
 
     if (!prepare_worlds(&play, &display))
         return 1;
+    BoatCoast coast = { 0 };
+    if (options.trial.sea == 'D') {
+        if (!boat_coast_init(&coast, &wake_world()->resources.map)) {
+            fprintf(stderr, "Cannot build the HALVFEM coastal swell field.\n");
+            release_worlds(&play, &display);
+            return 1;
+        }
+        options.trial.coast = &coast;
+    }
     int result = 1;
     if (!init_session(&play) || !open_scenario(&play, &profile))
         goto cleanup;
@@ -3375,6 +3384,7 @@ cleanup:
     close_audio(&audio);
     close_session(&play);
     close_display(&display, &controls);
+    boat_coast_destroy(&coast);
     if (!release_worlds(&play, &display))
         result = 1;
     return result;
