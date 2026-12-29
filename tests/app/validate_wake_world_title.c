@@ -178,41 +178,49 @@ static int wave_turns(void)
     static BoatSession s;
     BoatWakeObjects wakes;
     CHECK(boat_wake_objects_init(&wakes, 1920, 1.2f));
-    const WakeWaveTrial runs[] = {
-        { .sea = 'C', .scale = 1.5f, .turn = 1, .throttle = 1, .capsize = true },
-        { .sea = 'C', .scale = 1.5f, .turn = 1, .throttle = .4f, .capsize = true },
-        { .sea = 'C', .scale = 1.5f, .throttle = 1, .capsize = true },
-        { .sea = 'C', .scale = 1.5f, .turn = 1, .throttle = 1 },
-        // Beam sea. Staying broadside heels much further than turning into the swell.
-        { .sea = 'C', .scale = 1.5f, .throttle = 1, .capsize = true },
-        { .sea = 'C', .scale = 1.5f, .turn = -1, .throttle = 1, .capsize = true },
+    const struct {
+        int heading, turn, seconds;
+        float throttle;
+        bool exposed, capsized;
+        float min_roll, max_roll;
+    } runs[] = {
+        // Head sea. A fast turn onto the beam can roll the exposed dinghy.
+        { -140, 1, 12, 1, true, true, 150, 180 },
+        { -140, 1, 12, .4f, true, false, 30, 80 },
+        { -140, 0, 12, 1, true, false, 0, 30 },
+        { -140, 1, 12, 1, false, false, 0, 30 },
+        // Beam sea. Hold course through the set, slow down, or turn into it.
+        { -50, 0, 20, 1, true, true, 150, 180 },
+        { -50, 0, 20, .4f, true, false, 60, 110 },
+        { -50, -1, 12, 1, true, false, 0, 30 },
     };
     for (unsigned i = 0; i < sizeof(runs) / sizeof(*runs); ++i) {
-        WakeLaunchOptions options = { .trial = runs[i] };
+        WakeLaunchOptions options = { .trial = { .sea = 'C',
+                                          .scale = 1.5f,
+                                          .turn = runs[i].turn,
+                                          .throttle = runs[i].throttle,
+                                          .capsize = runs[i].exposed } };
         BoatWater water = wake_wave_water(options.trial);
         water.objects = &wakes;
         boat_session_init(&s, &wake_world()->resources, water);
         WakeVillageBoat village;
         wake_wave_boat(&village, &s, options.trial);
         s.boat.position = (BoatVec2) { 5170, -1850 };
-        s.boat.heading = (i >= 4 ? -50 : -140) * BOAT_DEG2RAD;
+        s.boat.heading = runs[i].heading * BOAT_DEG2RAD;
         WakeWaveLog log;
         wake_wave_begin(&log, &local, &options, &s);
-        for (uint64_t tick = 1; tick <= 12 * BOAT_TICK_HZ; tick++) {
+        for (uint64_t tick = 1; tick <= (uint64_t)runs[i].seconds * BOAT_TICK_HZ; tick++) {
             BoatInput input = local.script->command(local.script->context, &s.boat, tick);
             boat_session_set_tick(&s, tick);
             boat_step_handling(&s.boat, &s.world, boat_session_time(&s), input, s.handling);
             local.traced(local.traced_context, &s, NULL);
         }
-        CHECK((s.boat.motion_state == BOAT_CAPSIZED) == (i == 0));
-        if (i == 0)
-            CHECK(log.peak_roll > 150 && s.boat.throttle == 0 && s.boat.engine_response == 0);
-        else if (i == 1)
-            CHECK(log.peak_roll > 30 && log.peak_roll < 80 && !log.recovering);
-        else if (i == 4)
-            CHECK(log.peak_roll > 60);
-        else
-            CHECK(log.peak_roll < 30);
+        CHECK((s.boat.motion_state == BOAT_CAPSIZED) == runs[i].capsized);
+        CHECK(log.peak_roll >= runs[i].min_roll && log.peak_roll <= runs[i].max_roll);
+        if (runs[i].capsized)
+            CHECK(s.boat.throttle == 0 && s.boat.engine_response == 0);
+        else if (runs[i].turn && runs[i].throttle < 1)
+            CHECK(!log.recovering);
     }
     CHECK(wake_world_leave());
     return 0;

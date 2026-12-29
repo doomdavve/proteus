@@ -4,7 +4,7 @@
 **Open** — Wave feel, hull dimensions, progression timing and how the player opts in.
 **Done when** — Sailing rewards reading the sea, rescue protects every favour, and the player can
 take a battered dinghy through to the night gathering in a fleet they helped equip.
-**Next** — Play the exposed dinghy in C at 1.5 and judge how early a player can read the turn.
+**Next** — Review the stronger broadside response in C at 1.5 before choosing the DW2 baseline.
 
 ## What makes a good crossing
 
@@ -89,7 +89,7 @@ comparison. B and C use the shared ambient waves everywhere until exposure work 
 Crest intervals include peaks from chop. The 12-second samples cover only the opening of
 the crossing and are too short to judge a full following-sea cycle near wave speed.
 
-### DW1 turns and recovery · 2026-12-29
+### DW1 turns and recovery, first tuning · 2026-12-29
 
 The [optional capsize trial](COMMAND_LINE.md#halvfem-wave-trials) keeps the sea unchanged.
 A steep rising face applies a bounded roll moment proportional to the cross-hull slope and
@@ -116,9 +116,31 @@ and survived. At 7.5 s it overturned. This window depends on speed, heading and 
 
 The muted 1440-frame GPU demo reproduced the capsize. The HUD showed the Backspace
 prompt, though a wave obscured the overturned dinghy in the final frame. The
-`wake_wave_turns` test exercises these six drives with the shipped pack. These are scripted
+`wake_wave_turns` test originally exercised these six drives with the shipped pack. These are scripted
 checks. Manual reset and player judgement of fairness remain open.
 All 727 full-preset tests passed on macOS Debug. This trial has no damage, flooding or rescue at a quay.
+
+### DW1 broadside exposure · 2026-12-29
+
+The player found the first capsize trial fair but needed reckless steering to feel at risk.
+Keep the wave shape, capsize rule and recovery assists. Raise the maximum wave roll moment
+on the exposed trial dinghy from 12 to 16. The original trial without `--trial-capsize`,
+PLAN B and ordinary play retain their handling.
+
+In a local simulation sweep, holding course at full throttle from `5170,-1850,-50` in C
+at 1.5 scale previously gave 87.8° peak roll without a capsize in 20 s. With the new
+response the same course capsized at 12.82 s. At 40% throttle the dinghy rolled 88.5°
+and survived the 20 s sample. Turning to port into the waves at 4 s limited roll to
+19.8° over 12 s. At 1.25 scale the straight full-speed run reached 70.1° and stayed
+upright for 20 s. These results depend on approach and phase. A following quartering
+sea at -30° overturned the dinghy even at reduced throttle.
+
+The `wake_wave_turns` test now includes two 20 s straight broadside runs alongside
+the turn and head-sea comparisons. Review whether the next set can be read in time
+and whether the slower passage feels fair.
+On macOS Debug all 727 full-preset tests passed. A muted 1680-frame GPU demo confirmed
+the straight-course capsize and recovery prompt. The 20 s CPU capture at 40% throttle
+confirmed the dinghy stayed upright. A wave again obscured the capsized hull.
 
 ## Boats and crew
 
@@ -175,7 +197,7 @@ with [The second party](LOFOTEN_STORY.md) and its owner before integration.
 
 | Step | Deliver and check |
 | --- | --- |
-| DW1 | Broadside and turn trials implemented. Player review and baseline selection open. |
+| DW1 | First capsize drive reviewed. Stronger broadside response awaits a drive. |
 | DW2 | Build the dinghy, fishing boat and PLAN B with crew. Check transfers, camera and loaded handling. |
 | DW3 | Add damage, flooding, capsize and rescue together. Replay each failure and reload around it. |
 | DW4 | Add shelter, evolving conditions, forecasts, night and story windows. Replay a wind shift and a morning departure. |

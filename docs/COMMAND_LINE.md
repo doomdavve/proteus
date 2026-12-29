@@ -169,7 +169,8 @@ cannot be combined with a trial.
   default 1). The default start is `5170,-1850,-140` into the waves. Use
   `--start 5170,-1850,-50` for waves on the beam or `--start 5170,-1850,40` to follow them.
 - `--trial-capsize` lets a rising wave push the trial dinghy over from the side. Try C at
-  scale 1.5. Swing across the swell at speed, then repeat at lower throttle or turn the bow
+  scale 1.5 with `--start 5170,-1850,-50`. Holding a straight course at speed across the
+  swell can capsize the boat. Try again at lower throttle or turn the bow
   towards the oncoming waves. After sustained inversion the engine cuts out. Hold Backspace
   for one second to restart. PLAN B and the original trial handling keep their roll protection.
 - `--demo` and `--screenshot` drive straight at full throttle by default. Add

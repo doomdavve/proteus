@@ -611,7 +611,7 @@ static void buoyancy_step(Boat *boat, const BoatHull *hull, const BoatHandling *
         // sustained inverted contact in motion_step can actually latch a capsize.
         guard = 0;
         turn_moment
-            += copysignf(12 * steepness * rise, slope) * boat_clamp(boat_pose_up(boat) + .4f, 0, 1);
+            += copysignf(16 * steepness * rise, slope) * boat_clamp(boat_pose_up(boat) + .4f, 0, 1);
     }
     float acceleration = -GRAVITY, pitch_torque = 0, roll_torque = turn_moment + guard;
     if (world->water.objects && boat->motion_state != BOAT_CAPSIZED) {
