@@ -54,6 +54,18 @@ typedef struct {
     float length, amplitude, inverse_speed;
 } BoatWakeSegment;
 
+// Optional wind-bearing and smooth wind-shift configuration for natural swell (swell_scale > 0).
+// Zero-initialized uses the default Trial D bearing ({ 0.27, -0.32 } in simulation X/Z).
+// When duration > 0, the sea shifts smoothly from `from` to `to` over [start, start + duration]
+// seconds using a staggered per-component amplitude crossfade (no wavevector rotation while
+// active). When duration <= 0 and `shift` > 0, holds a fixed mid-shift crossfade state.
+typedef struct {
+    BoatVec2 from, to; // Simulation X/Z travel directions; zero means default Trial D wind.
+    double start; // World seconds when the shift begins.
+    float duration; // Shift duration in seconds; 0 uses static `shift`.
+    float shift; // Static crossfade fraction in [0, 1] when duration <= 0.
+} BoatSwellWind;
+
 typedef struct {
     float amplitude, wavelength, angular_speed;
     const BoatWakeObjects *objects; // Borrowed app-owned arcade world; copies do not own it.
@@ -71,6 +83,9 @@ typedef struct {
     BoatStorm storm; // Localised physical rough water; no player wake slots.
     BoatVesselWake vessel; // Opt-in race trial; independent bounded source, no player slot.
     const BoatCoast *coast; // Optional borrowed, immutable swell field.
+    const BoatCoast *coast_next; // Optional destination coastal field during a wind shift.
+    float coast_blend; // Static blend [0, 1] when swell_wind.duration <= 0.
+    BoatSwellWind swell_wind;
     float swell_scale; // Positive replaces the three ambient waves with deep-water swell.
     // A3.5j: the outer map's upstream ferries, schooner and Hisingsbron lift join the traffic
     // (waterfront_upstream.h). Set from the location (boat_world_test_water).
@@ -101,6 +116,19 @@ int boat_water_wake_uniforms(BoatWater water, double time, float *origins, float
 // Same packing for the natural swell in both the surface and foam history passes.
 #define BOAT_SWELL_COUNT 10
 void boat_water_swell_uniforms(float scale, double time, float parameters[BOAT_SWELL_COUNT * 4]);
+void boat_water_swell_water_uniforms(
+    const BoatWater *water, double time, float parameters[BOAT_SWELL_COUNT * 4]);
+// Configure a steady or shifting natural-swell wind bearing (simulation X/Z travel directions).
+void boat_water_set_swell_wind(BoatWater *water, BoatVec2 direction);
+void boat_water_set_swell_wind_shift(
+    BoatWater *water, BoatVec2 from, BoatVec2 to, double start, float duration, float static_shift);
+// Effective swell wind direction (unit vector in simulation X/Z) at TIME.
+// Optional out_render_angles receives unwrapped render-space angles {from, to, current}.
+BoatVec2 boat_water_swell_wind(const BoatWater *water, double time, float out_render_angles[3]);
+float boat_water_coast_blend(const BoatWater *water, double time);
+BoatCoastSample boat_water_coast_sample(const BoatWater *water, BoatVec2 position, double time);
+void boat_water_coast_window(
+    BoatCoastWindow *out, const BoatWater *water, BoatVec2 render_center, double time);
 // Pack three world-space vec4 ambient components: wave vector X/Z, amplitude and the phase
 // remainder(angular_speed * time, 2*pi). CPU queries subtract the same float phase.
 void boat_water_wave_uniforms(BoatWater water, double time, float *parameters);

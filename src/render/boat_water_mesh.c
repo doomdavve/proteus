@@ -582,8 +582,8 @@ const Mesh3D *boat_water_surface_visible(BoatWaterMeshCache *cache, const BoatMa
         float object_foam = 0;
         if (water.swell_scale > 0) {
             float wake_scale = 1;
-            if (water.coast) {
-                float adv = boat_coast_sample(water.coast, point).advance;
+            if (water.coast || water.coast_next) {
+                float adv = boat_water_coast_sample(&water, point, time).advance;
                 float s_w = boat_clamp(4 * (1 - adv / 5), 0, 1);
                 wake_scale = s_w * s_w * (3 - 2 * s_w);
             }

@@ -52,7 +52,7 @@ cbuffer WaterFsUniforms : register(b0, space3)
     float4 objectLives_reflTexel;          // x: objectWakeLife, y: objectWakeTrafficLife, zw: reflectionTexel
     float4 stampRect;                      // xy: origin, z: 1/extent, w: half-texel guard
     float4 historyRect;                    // xy: origin, z: 1/extent, w: edge fade m
-    float4 historyDecode;                  // x: offset (0 or 128/255), y: scale (1 or limit*255/127), zw: pad
+    float4 historyDecode;                  // x: offset (0 or 128/255), y: scale, zw: swell wind from/to render angles
     float4 sceneDepthParams;               // x: near, y: far, z: 1/width, w: 1/height
     float4 atlasRect;                      // xy: origin, zw: 1/extent
     float4 shoreFoam_gustOffset;           // xy: shoreFoam, zw: gustOffset
@@ -515,11 +515,35 @@ float2 historySlope(float2 world, float footprint, out float outHistoryFoam)
         - historyDecode.x) * historyDecode.y;
     float south = (historyField.SampleLevel(historyFieldSmp, uv - float2(0.0, texel), 0.0).g
         - historyDecode.x) * historyDecode.y;
-    float along = dot(world, float2(-0.6, -0.8));
-    float across = dot(world, float2(0.8, -0.6));
-    float lace = 0.5 + 0.25
-        * sin(across * 3.4 + 1.6 * sin(along * 0.45) + 0.8 * sin(along * 1.3 + across * 0.7))
-        * (0.6 + 0.4 * sin(along * 0.9 + 2.0 * sin(across * 1.1)));
+    float lace;
+    if (flagsA.x == 2) {
+        float a0 = historyDecode.z;
+        float a1 = historyDecode.w;
+        float2 w0 = float2(cos(a0), sin(a0));
+        float along0 = dot(world, w0);
+        float across0 = dot(world, float2(-w0.y, w0.x));
+        lace = 0.5 + 0.25
+            * sin(across0 * 3.4 + 1.6 * sin(along0 * 0.45) + 0.8 * sin(along0 * 1.3 + across0 * 0.7))
+            * (0.6 + 0.4 * sin(along0 * 0.9 + 2.0 * sin(across0 * 1.1)));
+        float span = a1 - a0;
+        if (abs(span) > 1e-4) {
+            float t = clamp((coastRect.w - a0) / span, 0.0, 1.0);
+            float2 w1 = float2(cos(a1), sin(a1));
+            float along1 = dot(world, w1);
+            float across1 = dot(world, float2(-w1.y, w1.x));
+            float lace1 = 0.5 + 0.25
+                * sin(across1 * 3.4 + 1.6 * sin(along1 * 0.45)
+                    + 0.8 * sin(along1 * 1.3 + across1 * 0.7))
+                * (0.6 + 0.4 * sin(along1 * 0.9 + 2.0 * sin(across1 * 1.1)));
+            lace = lerp(lace, lace1, t);
+        }
+    } else {
+        float along = dot(world, float2(-0.6, -0.8));
+        float across = dot(world, float2(0.8, -0.6));
+        lace = 0.5 + 0.25
+            * sin(across * 3.4 + 1.6 * sin(along * 0.45) + 0.8 * sin(along * 1.3 + across * 0.7))
+            * (0.6 + 0.4 * sin(along * 0.9 + 2.0 * sin(across * 1.1)));
+    }
     outHistoryFoam = fade * smoothstep(lace - 0.2, lace + 0.15, here.r);
     float resolvedRipple = 1.0 - smoothstep(0.35, 0.9, footprint);
     return float2(east - west, north - south) / (2.0 * texel * extent)
@@ -783,6 +807,18 @@ float2 nordicBand(float2 p, float span, float2 dir, float density, float phase, 
     return 0.64 * tilt.x * across + tilt.y * dir;
 }
 
+float2 nordicSwellBands(float2 p, float span, float2 swellDir, float tileWidth)
+{
+    float2 side = float2(-swellDir.y, swellDir.x);
+    float2 chopDir = normalize(swellDir + side * 0.14);
+    float2 chopDir2 = normalize(swellDir - side * 0.18);
+    float2 swell = nordicBand(p, span, swellDir, 4.0, nordicPhase.x, tileWidth);
+    float2 chop = nordicBand(p, span, chopDir, 10.0, nordicPhase.y, tileWidth)
+        + nordicBand(p, span, chopDir2, 17.0, nordicPhase.z, tileWidth);
+    float2 fine = nordicBand(p, span, swellDir, 32.0, nordicPhase.w, tileWidth);
+    return swell + 0.87 * chop + 0.55 * fine;
+}
+
 float2 nordicSlope(float2 p, float span)
 {
     uint nw, nh;
@@ -790,17 +826,22 @@ float2 nordicSlope(float2 p, float span)
     float tileWidth = max((float)nw, 1.0);
     float2 uv = (p * float2(0.28, 0.18) - shoreFoam_gustOffset.zw) / tileWidth;
     float strength = smoothstep(0.20, 0.70, nordicTile.SampleLevel(nordicTileSmp, uv, 0.0).b);
+    if (flagsA.x == 2) {
+        float a0 = historyDecode.z;
+        float a1 = historyDecode.w;
+        float2 bands = nordicSwellBands(p, span, float2(cos(a0), sin(a0)), tileWidth);
+        float windSpan = a1 - a0;
+        if (abs(windSpan) > 1e-4) {
+            float t = clamp((coastRect.w - a0) / windSpan, 0.0, 1.0);
+            float2 bands1 = nordicSwellBands(p, span, float2(cos(a1), sin(a1)), tileWidth);
+            bands = lerp(bands, bands1, t);
+        }
+        return (0.32 + 0.76 * strength) * bands;
+    }
     float2 swellDir = float2(0.28, 0.96);
     float2 chopDir = float2(-0.82, 0.572);
     float2 chopDir2 = float2(0.71, 0.704);
     float2 fineDir = float2(0.06, 0.998);
-    if (flagsA.x == 2) {
-        swellDir = normalize(waveParameters[0].xy);
-        float2 side = float2(-swellDir.y, swellDir.x);
-        chopDir = normalize(swellDir + side * 0.14);
-        chopDir2 = normalize(swellDir - side * 0.18);
-        fineDir = swellDir;
-    }
     float2 swell = nordicBand(p, span, swellDir, 4.0, nordicPhase.x, tileWidth);
     float2 chop = nordicBand(p, span, chopDir, 10.0, nordicPhase.y, tileWidth)
         + nordicBand(p, span, chopDir2, 17.0, nordicPhase.z, tileWidth);
@@ -913,7 +954,7 @@ float4 main(FsIn input) : SV_Target0
     if (physicalWaves != 0) {
         float3 ambient = ambientWaves(input.worldPosition.xz, footprint);
         if (physicalWaves == 2) {
-            swellFoam = coastalWhitecap(ambient, input.worldPosition.xz)
+            swellFoam = coastalWhitecap(ambient, input.worldPosition.xz, historyDecode.zw)
                 * (1.0 - smoothstep(wavePatch.z, wavePatch.w, boatDistance));
         }
         float2 slope = ambient.yz;
@@ -944,16 +985,35 @@ float4 main(FsIn input) : SV_Target0
     }
 
     if (waterfrontWater != 0) {
-        float2 wind = float2(-0.6, -0.8);
-        float2 crossing = float2(0.8, -0.6);
+        float2 detail;
         if (physicalWaves == 2) {
-            wind = normalize(waveParameters[0].xy);
-            crossing = normalize(wind + 0.16 * float2(wind.y, -wind.x));
+            float a0 = historyDecode.z;
+            float a1 = historyDecode.w;
+            float2 w0 = float2(cos(a0), sin(a0));
+            float2 c0 = normalize(w0 + 0.16 * float2(w0.y, -w0.x));
+            float lr0 = dot(w0, input.worldPosition.xz) * 1.65 - detailPhase_wakeAmp_surfScale.x;
+            float sr0 = dot(c0, input.worldPosition.xz) * 3.7 - detailPhase_wakeAmp_surfScale.y;
+            detail = w0 * cos(lr0) * resolved(1.65, footprint)
+                + c0 * cos(sr0) * 0.45 * resolved(3.7, footprint);
+            float windSpan = a1 - a0;
+            if (abs(windSpan) > 1e-4) {
+                float t = clamp((coastRect.w - a0) / windSpan, 0.0, 1.0);
+                float2 w1 = float2(cos(a1), sin(a1));
+                float2 c1 = normalize(w1 + 0.16 * float2(w1.y, -w1.x));
+                float lr1 = dot(w1, input.worldPosition.xz) * 1.65 - detailPhase_wakeAmp_surfScale.x;
+                float sr1 = dot(c1, input.worldPosition.xz) * 3.7 - detailPhase_wakeAmp_surfScale.y;
+                float2 detail1 = w1 * cos(lr1) * resolved(1.65, footprint)
+                    + c1 * cos(sr1) * 0.45 * resolved(3.7, footprint);
+                detail = lerp(detail, detail1, t);
+            }
+        } else {
+            float2 wind = float2(-0.6, -0.8);
+            float2 crossing = float2(0.8, -0.6);
+            float longRipple = dot(wind, input.worldPosition.xz) * 1.65 - detailPhase_wakeAmp_surfScale.x;
+            float shortRipple = dot(crossing, input.worldPosition.xz) * 3.7 - detailPhase_wakeAmp_surfScale.y;
+            detail = wind * cos(longRipple) * resolved(1.65, footprint)
+                + crossing * cos(shortRipple) * 0.45 * resolved(3.7, footprint);
         }
-        float longRipple = dot(wind, input.worldPosition.xz) * 1.65 - detailPhase_wakeAmp_surfScale.x;
-        float shortRipple = dot(crossing, input.worldPosition.xz) * 3.7 - detailPhase_wakeAmp_surfScale.y;
-        float2 detail = wind * cos(longRipple) * resolved(1.65, footprint)
-            + crossing * cos(shortRipple) * 0.45 * resolved(3.7, footprint);
         float2 slope = normal.xz + detail * lerp(0.004, 0.035, exposed) * (1.0 + 1.2 * gust);
         normal = normalize(float3(slope.x, normal.y, slope.y));
         base *= lerp(float3(0.97, 1.01, 1.0), float3(1.04, 1.07, 0.98), exposed);

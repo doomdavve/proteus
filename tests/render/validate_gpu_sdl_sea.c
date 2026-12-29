@@ -240,6 +240,21 @@ static int run(Probe *p)
     swell.coast = &coast;
     CHECK(compare(p, swell, 5.25, -24, -24, tolerance, "coastal swell") == 0);
     CHECK(compare(p, swell, 5.25, -18, -24, tolerance, "shifted coast") == 0);
+    // Crossfaded paired coastal fields + staggered mid-shift swell (including exact
+    // zero-amplitude crossing of component 0 at shift = 0.60).
+    uint16_t nodes_next[64 * 64];
+    for (int z = 0; z < 64; z++)
+        for (int x = 0; x < 64; x++)
+            nodes_next[64 * z + x] = (uint16_t)((255 - 3 * x - z) | (((63 - x) * 2 + z) << 8));
+    BoatCoast coast_next = { { -128, -128 }, 64, 64, nodes_next, NULL };
+    BoatWater crossfade
+        = { .swell_scale = 1.25f, .coast = &coast, .coast_next = &coast_next, .coast_blend = .37f };
+    boat_water_set_swell_wind_shift(
+        &crossfade, (BoatVec2) { .27f, -.32f }, (BoatVec2) { -.8f, .6f }, 0, 0, .37f);
+    CHECK(compare(p, crossfade, 6.5, -24, -24, 5e-4f, "coastal crossfade 0.37") == 0);
+    crossfade.coast_blend = .60f;
+    crossfade.swell_wind.shift = .60f;
+    CHECK(compare(p, crossfade, 6.5, -18, -24, 5e-4f, "coastal crossfade 0.60") == 0);
     // Coastal wake taper: verify CPU/GPU height and product-rule slope across the shore band.
     for (int z = 0; z < 64; z++)
         for (int x = 0; x < 64; x++) {

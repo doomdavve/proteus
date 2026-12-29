@@ -136,11 +136,12 @@ float4 main(FsIn input) : SV_Target0
     // Foam: drift and decay what was there, then keep the larger of it and this frame's crests.
     float foam = previousFoam(float2(texel) + 0.5 - foamCoefficients.zw, historySize, historySizeF)
         * foamCoefficients.x;
-    if (waveParameters[0].z > 0.0) {
+    if (dot(waveParameters[0].xy, waveParameters[0].xy) > 0.0) {
         float3 sw = naturalSwell(world);
-        foam = max(foam, coastalWhitecap(sw, world));
+        // fillValue.xy carries unwrapped from/to render wind angles during step mode.
+        foam = max(foam, coastalWhitecap(sw, world, fillValue.xy));
         if (coastRect.z > 0.0) {
-            float2 wind = normalize(waveParameters[0].xy);
+            float2 wind = swellWind();
             float2 side = float2(-wind.y, wind.x);
             bool landNear = closedAt(texel + int2(round(wind * 2.0)), historySize, historySizeF)
                 || closedAt(texel + int2(round(wind * 4.0)), historySize, historySizeF)

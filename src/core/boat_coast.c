@@ -91,7 +91,10 @@ static void mark_shores(const BoatCoast *c, const BoatMap *map, float *distance)
     }
 }
 
-bool boat_coast_init(BoatCoast *c, const BoatMap *map)
+static const float DEFAULT_WIND_X = 0.27f;
+static const float DEFAULT_WIND_Z = -0.32f;
+
+bool boat_coast_init_wind(BoatCoast *c, const BoatMap *map, float dir_x, float dir_z)
 {
     *c = (BoatCoast) { 0 };
     if (!boat_map_ready(map))
@@ -135,45 +138,102 @@ bool boat_coast_init(BoatCoast *c, const BoatMap *map)
                 if (x + 1 < w)
                     d[i] = fminf(d[i], d[prev + 1] + STEP * 1.414214f);
             }
-    // Sweep downwind. Incoming D swell travels toward decreasing render X and Z.
-    // Spread energy over adjacent rays (mean dx/dz = .27/.32). The shore blocks
-    // transmission and open fetch gradually rebuilds the sea in the lee.
-    float *incoming = malloc((w + 2) * sizeof(*incoming));
-    float *exposed = malloc((w + 2) * sizeof(*exposed));
-    if (!incoming || !exposed) {
-        free(incoming);
-        free(exposed);
+    // Sweep downwind in coast-grid (render) X/Z where render_x = -sim_x, render_z = sim_z.
+    // Match the default Trial D rebuild fetch (~575.7 m) and physical angular diffraction
+    // spread across all 360 degrees.
+    float len = hypotf(dir_x, dir_z);
+    if (!(len > 1e-6f)) {
+        dir_x = DEFAULT_WIND_X;
+        dir_z = DEFAULT_WIND_Z;
+        len = hypotf(dir_x, dir_z);
+    }
+    float rx = -dir_x / len, rz = dir_z / len;
+    const float default_cos = 0.32f / hypotf(DEFAULT_WIND_X, DEFAULT_WIND_Z);
+    const float rebuild_fetch_m = 110.f * STEP / default_cos;
+    const float diffusion_base = (0.15625f * (1.f - 0.15625f) + 0.2f) * default_cos;
+
+    bool major_z = fabsf(rz) >= fabsf(rx);
+    int major_len = major_z ? h : w;
+    int minor_len = major_z ? w : h;
+    int major_step = (major_z ? rz : rx) >= 0 ? 1 : -1;
+    float major_cos = major_z ? fabsf(rz) : fabsf(rx);
+    float slope = -(major_z ? rx : rz) / major_cos;
+    float rebuild = (STEP / major_cos) / rebuild_fetch_m;
+
+    int m = (int)floorf(slope + 0.5f);
+    float r = slope - (float)m;
+    float ar = fabsf(r);
+    float v_target = diffusion_base / major_cos;
+    float alpha = fmaxf(0.f, 0.5f * (v_target - ar * (1.f - ar)));
+    float w_lo = (r < 0 ? -r : 0.f) + alpha;
+    float w_mid = 1.f - ar - 2.f * alpha;
+    float w_hi = (r > 0 ? r : 0.f) + alpha;
+
+    float *prev_in = malloc((size_t)minor_len * sizeof(*prev_in));
+    float *cur_in = malloc((size_t)minor_len * sizeof(*cur_in));
+    float *prev_exp = malloc((size_t)minor_len * sizeof(*prev_exp));
+    float *cur_exp = malloc((size_t)minor_len * sizeof(*cur_exp));
+    if (!prev_in || !cur_in || !prev_exp || !cur_exp) {
+        free(prev_in);
+        free(cur_in);
+        free(prev_exp);
+        free(cur_exp);
         free(water);
         free(d);
         boat_coast_destroy(c);
         return false;
     }
-    for (int x = 0; x < w + 2; x++)
-        incoming[x] = exposed[x] = 1;
-    for (int z = h - 1; z >= 0; --z)
-        for (int x = 0; x < w; ++x) {
+    for (int t = 0; t < minor_len; ++t)
+        prev_in[t] = prev_exp[t] = 1.f;
+
+    int major_start = major_step > 0 ? 0 : major_len - 1;
+    for (int step = 0; step < major_len; ++step) {
+        int maj = major_start + step * major_step;
+        for (int t = 0; t < minor_len; ++t) {
+            int t0 = t + m - 1, t1 = t + m, t2 = t + m + 1;
+            float in0 = (t0 >= 0 && t0 < minor_len) ? prev_in[t0] : 1.f;
+            float in1 = (t1 >= 0 && t1 < minor_len) ? prev_in[t1] : 1.f;
+            float in2 = (t2 >= 0 && t2 < minor_len) ? prev_in[t2] : 1.f;
+            float exp0 = (t0 >= 0 && t0 < minor_len) ? prev_exp[t0] : 1.f;
+            float exp1 = (t1 >= 0 && t1 < minor_len) ? prev_exp[t1] : 1.f;
+            float exp2 = (t2 >= 0 && t2 < minor_len) ? prev_exp[t2] : 1.f;
+
+            int x = major_z ? t : maj;
+            int z = major_z ? maj : t;
             int i = z * w + x;
-            float energy
-                = .25625f * incoming[x] + .64375f * incoming[x + 1] + .1f * incoming[x + 2];
-            incoming[x] = d[i] == 0 ? 0 : fminf(1, energy + 1.f / 110);
-            float exp_energy
-                = .25625f * exposed[x] + .64375f * exposed[x + 1] + .1f * exposed[x + 2];
+            float energy = w_lo * in0 + w_mid * in1 + w_hi * in2;
+            cur_in[t] = d[i] == 0 ? 0 : fminf(1.f, energy + rebuild);
+            float exp_energy = w_lo * exp0 + w_mid * exp1 + w_hi * exp2;
             bool land = !water[i] || d[i] == 0;
-            exposed[x] = land ? 0 : fminf(1, exp_energy + 1.f / 110);
+            cur_exp[t] = land ? 0 : fminf(1.f, exp_energy + rebuild);
             // Lock all four corners of cells touching the shoreline to mean water.
             // Shorten incident waves approaching land by advancing their phase there.
             // Keep island interiors at zero gain / full advance so GPU upwind probes
             // never read phantom open-water energy through land.
-            float gain = water[i] ? ramp(d[i], 8, 36) * (.06f + .94f * incoming[x]) : 0.f;
+            float gain = water[i] ? ramp(d[i], 8, 36) * (.06f + .94f * cur_in[t]) : 0.f;
             float advance = water[i] ? 1 - ramp(d[i], 8, 48) : 1.f;
             nodes[i] = (uint16_t)(lroundf(255 * gain) | (lroundf(255 * advance) << 8));
-            exposure[i] = (uint8_t)lroundf(255 * boat_clamp(land ? exp_energy : exposed[x], 0, 1));
+            exposure[i] = (uint8_t)lroundf(255 * boat_clamp(land ? exp_energy : cur_exp[t], 0, 1));
         }
-    free(incoming);
-    free(exposed);
+        float *tmp = prev_in;
+        prev_in = cur_in;
+        cur_in = tmp;
+        tmp = prev_exp;
+        prev_exp = cur_exp;
+        cur_exp = tmp;
+    }
+    free(prev_in);
+    free(cur_in);
+    free(prev_exp);
+    free(cur_exp);
     free(water);
     free(d);
     return true;
+}
+
+bool boat_coast_init(BoatCoast *c, const BoatMap *map)
+{
+    return boat_coast_init_wind(c, map, DEFAULT_WIND_X, DEFAULT_WIND_Z);
 }
 
 void boat_coast_destroy(BoatCoast *c)
@@ -185,27 +245,69 @@ void boat_coast_destroy(BoatCoast *c)
 
 static uint16_t node(const BoatCoast *c, int x, int z)
 {
+    if (!c || !c->nodes)
+        return 255;
     return x >= 0 && x < c->width && z >= 0 && z < c->height ? c->nodes[z * c->width + x] : 255;
+}
+
+static uint16_t blended_node(
+    const BoatCoast *a, const BoatCoast *b, float blend, int x, int z, int bx_off, int bz_off)
+{
+    uint16_t na = node(a, x, z);
+    if (!b || blend <= 0.f)
+        return na;
+    uint16_t nb = node(b, x + bx_off, z + bz_off);
+    if (blend >= 1.f)
+        return nb;
+    // Shared uint8 quantization for both CPU sampling and GPU BoatCoastWindow packing.
+    float ga = (float)(na & 255u), gb = (float)(nb & 255u);
+    float aa = (float)((na >> 8) & 255u), ab = (float)((nb >> 8) & 255u);
+    uint32_t g = (uint32_t)lroundf(ga + (gb - ga) * blend);
+    uint32_t adv = (uint32_t)lroundf(aa + (ab - aa) * blend);
+    return (uint16_t)(g | (adv << 8));
 }
 
 static float exposure_node(const BoatCoast *c, int x, int z)
 {
+    if (!c)
+        return 1.f;
     if (!c->exposure)
         return (node(c, x, z) & 255) / 255.f;
     return x >= 0 && x < c->width && z >= 0 && z < c->height ? c->exposure[z * c->width + x] / 255.f
                                                              : 1.f;
 }
 
-BoatCoastSample boat_coast_sample(const BoatCoast *c, BoatVec2 p)
+static float blended_exposure_node(
+    const BoatCoast *a, const BoatCoast *b, float blend, int x, int z, int bx_off, int bz_off)
 {
-    float x = (-p.x - c->origin.x) / STEP, z = (p.y - c->origin.y) / STEP;
-    if (!(x >= -1 && x < c->width && z >= -1 && z < c->height))
+    float ea = exposure_node(a, x, z);
+    if (!b || blend <= 0.f)
+        return ea;
+    float eb = exposure_node(b, x + bx_off, z + bz_off);
+    if (blend >= 1.f)
+        return eb;
+    return boat_lerp(ea, eb, blend);
+}
+
+BoatCoastSample boat_coast_sample_blend(
+    const BoatCoast *c, const BoatCoast *next, float blend, BoatVec2 p)
+{
+    if (!c && !next)
+        return (BoatCoastSample) { .gain = 1, .exposure = 1 };
+    blend = boat_clamp(blend, 0.f, 1.f);
+    const BoatCoast *ref = c ? c : next;
+    int bx_off = next ? (int)lroundf((ref->origin.x - next->origin.x) / STEP) : 0;
+    int bz_off = next ? (int)lroundf((ref->origin.y - next->origin.y) / STEP) : 0;
+    float x = (-p.x - ref->origin.x) / STEP, z = (p.y - ref->origin.y) / STEP;
+    if (!(x >= -1 && x < ref->width && z >= -1 && z < ref->height))
         return (BoatCoastSample) { .gain = 1, .exposure = 1 };
     int i = (int)floorf(x), j = (int)floorf(z);
     x -= i;
     z -= j;
-    uint16_t a = node(c, i, j), b = node(c, i + 1, j), d = node(c, i, j + 1),
-             e = node(c, i + 1, j + 1);
+    uint16_t a = blended_node(c, next, blend, i, j, bx_off, bz_off);
+    uint16_t b = blended_node(c, next, blend, i + 1, j, bx_off, bz_off);
+    uint16_t d = blended_node(c, next, blend, i, j + 1, bx_off, bz_off);
+    uint16_t e = blended_node(c, next, blend, i + 1, j + 1, bx_off, bz_off);
     BoatCoastSample s = { 0 };
     for (int channel = 0; channel < 2; channel++) {
         float k = (channel ? 5.f : 1.f) / 255;
@@ -225,24 +327,43 @@ BoatCoastSample boat_coast_sample(const BoatCoast *c, BoatVec2 p)
         d >>= 8;
         e >>= 8;
     }
-    float ea = exposure_node(c, i, j), eb = exposure_node(c, i + 1, j),
-          ed = exposure_node(c, i, j + 1), ee = exposure_node(c, i + 1, j + 1);
+    float ea = blended_exposure_node(c, next, blend, i, j, bx_off, bz_off);
+    float eb = blended_exposure_node(c, next, blend, i + 1, j, bx_off, bz_off);
+    float ed = blended_exposure_node(c, next, blend, i, j + 1, bx_off, bz_off);
+    float ee = blended_exposure_node(c, next, blend, i + 1, j + 1, bx_off, bz_off);
     s.exposure = boat_lerp(boat_lerp(ea, eb, x), boat_lerp(ed, ee, x), z);
     return s;
 }
 
-void boat_coast_window(BoatCoastWindow *out, const BoatCoast *c, BoatVec2 center)
+BoatCoastSample boat_coast_sample(const BoatCoast *c, BoatVec2 p)
+{
+    return boat_coast_sample_blend(c, NULL, 0.f, p);
+}
+
+void boat_coast_window_blend(
+    BoatCoastWindow *out, const BoatCoast *c, const BoatCoast *next, float blend, BoatVec2 center)
 {
     *out = (BoatCoastWindow) { 0 };
-    if (!c)
+    if (!c && !next)
         return;
-    int x = (int)floorf((center.x - c->origin.x) / STEP) - WINDOW / 2;
-    int z = (int)floorf((center.y - c->origin.y) / STEP) - WINDOW / 2;
-    out->rect[0] = c->origin.x + x * STEP;
-    out->rect[1] = c->origin.y + z * STEP;
+    blend = boat_clamp(blend, 0.f, 1.f);
+    const BoatCoast *ref = c ? c : next;
+    int bx_off = next ? (int)lroundf((ref->origin.x - next->origin.x) / STEP) : 0;
+    int bz_off = next ? (int)lroundf((ref->origin.y - next->origin.y) / STEP) : 0;
+    int x = (int)floorf((center.x - ref->origin.x) / STEP) - WINDOW / 2;
+    int z = (int)floorf((center.y - ref->origin.y) / STEP) - WINDOW / 2;
+    out->rect[0] = ref->origin.x + x * STEP;
+    out->rect[1] = ref->origin.y + z * STEP;
     out->rect[2] = 1.f / STEP;
     for (int j = 0; j < WINDOW; j++)
-        for (int i = 0; i < WINDOW; i += 2)
-            out->nodes[(j * WINDOW + i) / 2]
-                = node(c, x + i, z + j) | ((uint32_t)node(c, x + i + 1, z + j) << 16);
+        for (int i = 0; i < WINDOW; i += 2) {
+            uint16_t lo = blended_node(c, next, blend, x + i, z + j, bx_off, bz_off);
+            uint16_t hi = blended_node(c, next, blend, x + i + 1, z + j, bx_off, bz_off);
+            out->nodes[(j * WINDOW + i) / 2] = lo | ((uint32_t)hi << 16);
+        }
+}
+
+void boat_coast_window(BoatCoastWindow *out, const BoatCoast *c, BoatVec2 center)
+{
+    boat_coast_window_blend(out, c, NULL, 0.f, center);
 }

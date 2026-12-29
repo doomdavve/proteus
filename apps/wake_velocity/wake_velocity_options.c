@@ -90,6 +90,10 @@ static void usage(void)
     cli_usage_line(stdout, "--trial-capsize", "Test exposed sides on the trial dinghy");
     cli_usage_line(stdout, "--trial-turn port|starboard", "Script a hard turn from 4 to 7 seconds");
     cli_usage_line(stdout, "--trial-throttle N", "Scripted trial throttle (0..1, default 1)");
+    cli_usage_line(stdout, "--trial-wind DEG",
+        "Trial D swell travel bearing in degrees (0 faces -Z, matching --start)");
+    cli_usage_line(stdout, "--trial-wind-shift TO,START,DUR",
+        "Trial D smooth wind shift to TO deg starting at START s over DUR s");
     cli_usage_line(stdout, "--harbour-trace SECONDS",
         "With --world lofoten, replay 0..86400 seconds as JSONL without a window");
     cli_usage_line(stdout, "--harbour-inspect",
@@ -601,17 +605,20 @@ static void resolve_camera(WakeLaunchOptions *o)
 
 static WakeLaunchResult validate_launch(WakeLaunchOptions *o, int argc)
 {
+    bool trial_wind = o->trial.wind_set || o->trial.wind_shift_set;
     if (o->trial.sea || o->trial.capsize || o->trial.turn || o->trial.boat_set || o->trial.scale
-        || o->trial.throttle >= 0) {
+        || o->trial.throttle >= 0 || trial_wind) {
         if (!o->trial.sea || !o->world_id || strcmp(o->world_id, "lofoten") || o->harbour.trace
             || o->harbour.inspect || o->skin_set || o->ashore || o->waves || o->current
             || o->crossing_wake || (o->trial.capsize && o->trial.plan_b)
+            || (trial_wind && o->trial.sea != 'D')
             || ((o->trial.turn || o->trial.throttle >= 0)
                 && (o->demo_idle || (!o->demo && !o->screenshot)))) {
             fprintf(stderr,
                 "Use --world lofoten --wave-trial A|B|C|D alone with its trial settings. "
-                "--trial-capsize needs the dinghy. --trial-throttle and --trial-turn require a "
-                "non-idle demo or screenshot.\n");
+                "--trial-capsize needs the dinghy. --trial-wind and --trial-wind-shift require "
+                "--wave-trial D. --trial-throttle and --trial-turn require a non-idle demo or "
+                "screenshot.\n");
             return WAKE_LAUNCH_ERROR;
         }
         if (!o->trial.scale)
@@ -755,6 +762,21 @@ static bool parse_integer(const char *text, long minimum, long maximum, long *va
     if (end == text || *end || parsed < minimum || parsed > maximum)
         return false;
     *value = parsed;
+    return true;
+}
+
+static bool parse_wind_shift(WakeLaunchOptions *o, const char *value)
+{
+    float to_deg = 0, start = 0, duration = 0;
+    char tail = 0;
+    if (sscanf(value, "%f,%f,%f%c", &to_deg, &start, &duration, &tail) != 3 || !isfinite(to_deg)
+        || !isfinite(start) || !isfinite(duration) || to_deg < -360.f || to_deg > 360.f
+        || start < 0.f || start > 900.f || duration < 1.f || duration > 300.f)
+        return false;
+    o->trial.wind_shift_set = true;
+    o->trial.wind_to_deg = to_deg;
+    o->trial.wind_shift_start = start;
+    o->trial.wind_shift_duration = duration;
     return true;
 }
 
@@ -920,6 +942,12 @@ static bool parse_session_value(WakeLaunchOptions *o, const char *name, const ch
         o->trial.turn = !strcmp(value, "port") ? -1 : 1;
     } else if (!strcmp(name, "--trial-throttle")) {
         return parse_float(value, 0, 1, &o->trial.throttle);
+    } else if (!strcmp(name, "--trial-wind")) {
+        if (!parse_float(value, -360.f, 360.f, &o->trial.wind_deg))
+            return false;
+        o->trial.wind_set = true;
+    } else if (!strcmp(name, "--trial-wind-shift")) {
+        return parse_wind_shift(o, value);
     } else if (!strcmp(name, "--start")) {
         return parse_start(o, value);
     } else if (!strcmp(name, "--wake-life-ticks")) {

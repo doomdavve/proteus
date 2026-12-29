@@ -3302,14 +3302,27 @@ static int run_session(int argc, char **argv)
 
     if (!prepare_worlds(&play, &display))
         return 1;
-    BoatCoast coast = { 0 };
+    BoatCoast coast = { 0 }, coast_next = { 0 };
     if (options.trial.sea == 'D') {
-        if (!boat_coast_init(&coast, &wake_world()->resources.map)) {
+        bool ok = options.trial.wind_set
+            ? boat_coast_init_wind(&coast, &wake_world()->resources.map,
+                  sinf(options.trial.wind_deg * BOAT_DEG2RAD),
+                  -cosf(options.trial.wind_deg * BOAT_DEG2RAD))
+            : boat_coast_init(&coast, &wake_world()->resources.map);
+        if (ok && options.trial.wind_shift_set)
+            ok = boat_coast_init_wind(&coast_next, &wake_world()->resources.map,
+                sinf(options.trial.wind_to_deg * BOAT_DEG2RAD),
+                -cosf(options.trial.wind_to_deg * BOAT_DEG2RAD));
+        if (!ok) {
             fprintf(stderr, "Cannot build the HALVFEM coastal swell field.\n");
+            boat_coast_destroy(&coast);
+            boat_coast_destroy(&coast_next);
             release_worlds(&play, &display);
             return 1;
         }
         options.trial.coast = &coast;
+        if (options.trial.wind_shift_set)
+            options.trial.coast_next = &coast_next;
     }
     int result = 1;
     if (!init_session(&play) || !open_scenario(&play, &profile))
@@ -3385,6 +3398,7 @@ cleanup:
     close_session(&play);
     close_display(&display, &controls);
     boat_coast_destroy(&coast);
+    boat_coast_destroy(&coast_next);
     if (!release_worlds(&play, &display))
         result = 1;
     return result;

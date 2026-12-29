@@ -329,6 +329,9 @@ bool gpu_sdl_scene_advance_water_sim(GpuSdlScene *scene, SDL_GPUCommandBuffer *c
             .time = frame->time,
             .swell_scale = frame->player_water.swell_scale,
             .coast = frame->player_water.coast,
+            .coast_next = frame->player_water.coast_next,
+            .coast_blend = frame->player_water.coast_blend,
+            .swell_wind = frame->player_water.swell_wind,
             .content = scene->scenery_content_key + (frame->boating_basin ? 1u : 0u),
             .centre = { frame->player.hull.position.x, frame->player.hull.position.z },
             .rain = { frame->squall.centre.x, frame->squall.centre.y, frame->squall.radius,
@@ -448,8 +451,10 @@ static void set_water_waves(
 
     float wave_params[BOAT_SWELL_COUNT * 4] = { 0 };
     bool natural = physical_waves && water.swell_scale > 0;
+    float render_angles[3] = { 0 };
     if (natural) {
-        boat_water_swell_uniforms(water.swell_scale, frame->time, wave_params);
+        boat_water_swell_water_uniforms(&water, frame->time, wave_params);
+        boat_water_swell_wind(&water, frame->time, render_angles);
     } else if (physical_waves) {
         boat_water_wave_uniforms(water, frame->time, wave_params);
     }
@@ -469,8 +474,13 @@ static void set_water_waves(
     vsu->wave_flags[0] = natural ? 2 : physical_waves ? 1 : 0;
     vsu->wave_patch[0] = frame->player.hull.position.x;
     vsu->wave_patch[1] = frame->player.hull.position.z;
-    boat_coast_window(&vsu->coast, physical_waves ? water.coast : NULL,
-        (BoatVec2) { vsu->wave_patch[0], vsu->wave_patch[1] });
+    boat_water_coast_window(&vsu->coast, physical_waves ? &water : NULL,
+        (BoatVec2) { vsu->wave_patch[0], vsu->wave_patch[1] }, frame->time);
+    if (natural) {
+        vsu->coast.rect[3] = render_angles[2];
+        fsu->history_decode[2] = render_angles[0];
+        fsu->history_decode[3] = render_angles[1];
+    }
     fsu->coast = vsu->coast;
     vsu->wave_patch[2] = BOAT_WATER_PATCH_FULL;
     vsu->wave_patch[3] = BOAT_WATER_PATCH_RADIUS;

@@ -77,17 +77,48 @@ float3 coastReflectedWave(float4 w, float2 sampleAt, float weight, float phaseOf
     return float3(ar * sin(phase), ar * cos(phase) * kr);
 }
 
+// Smooth effective swell wind direction in render XZ, packed in coastRect.w so it stays
+// continuous even when waveParameters[0] crosses zero amplitude during a wind shift.
+float2 swellWind()
+{
+    return float2(cos(coastRect.w), sin(coastRect.w));
+}
+
+// Evaluate directional clump/fleck noise against fixed from/to wind bearings so a wind shift
+// crossfades smoothly without coordinate whipping at large world coordinates.
+void swellClumpNoise(
+    float2 world, float2 windFromTo, float2 f1, float2 f2, out float clump, out float flecks)
+{
+    float a0 = windFromTo.x;
+    float a1 = windFromTo.y;
+    float2 w0 = float2(cos(a0), sin(a0));
+    float2 p0 = float2(dot(world, w0), dot(world, float2(-w0.y, w0.x)));
+    clump = shoreNoise(p0 * f1);
+    flecks = shoreNoise(p0 * f2);
+    float span = a1 - a0;
+    if (abs(span) > 1e-4) {
+        float t = clamp((coastRect.w - a0) / span, 0.0, 1.0);
+        float2 w1 = float2(cos(a1), sin(a1));
+        float2 p1 = float2(dot(world, w1), dot(world, float2(-w1.y, w1.x)));
+        clump = lerp(clump, shoreNoise(p1 * f1), t);
+        flecks = lerp(flecks, shoreNoise(p1 * f2), t);
+    }
+}
+
 // The same deep-water profile as boat_water.c. All three passes use render-space X/Z.
 // xy = wave vector, z = amplitude, w = reduced clock phase plus initial phase.
 float3 naturalSwell(float2 world)
 {
     float2 field, dx, dz;
     coastSample(world, field, dx, dz);
-    float2 wind = normalize(waveParameters[0].xy);
+    float2 wind = swellWind();
     world += wind * field.y;
     float3 surface = float3(0.0, 0.0, 0.0);
     for (int i = 0; i < 10; ++i) {
         float4 w = waveParameters[i];
+        if (w.z == 0.0) {
+            continue;
+        }
         float phase = dot(w.xy, world) - w.w;
         float sn = sin(phase);
         float ka = length(w.xy) * w.z;
@@ -119,13 +150,12 @@ float3 naturalSwell(float2 world)
 
 // White water forms high on a steep advancing face. Break the lip into short streaks.
 // A fixed spatial pattern leaves fragments behind as the crest moves through it.
-float whitecap(float3 surface, float2 world)
+float whitecap(float3 surface, float2 world, float2 windFromTo)
 {
-    float2 wind = normalize(waveParameters[0].xy);
+    float2 wind = swellWind();
     float face = -dot(surface.yz, wind);
-    float2 p = float2(dot(world, wind), dot(world, float2(-wind.y, wind.x)));
-    float clump = shoreNoise(p * float2(0.7, 0.37));
-    float flecks = shoreNoise(p * float2(3.1, 1.8));
+    float clump, flecks;
+    swellClumpNoise(world, windFromTo, float2(0.7, 0.37), float2(3.1, 1.8), clump, flecks);
     float steep = smoothstep(0.17, 0.39, face + 0.18 * (clump - 0.5));
     float lace = smoothstep(0.30, 0.78, 0.55 * clump + 0.45 * flecks);
     return smoothstep(0.6, 1.7, surface.x) * steep * lace;
@@ -153,11 +183,14 @@ float3 naturalSwellIncident(float2 world, out float2 field)
 {
     float2 dx, dz;
     coastSample(world, field, dx, dz);
-    float2 wind = normalize(waveParameters[0].xy);
+    float2 wind = swellWind();
     world += wind * field.y;
     float3 surface = float3(0.0, 0.0, 0.0);
     for (int i = 0; i < 10; ++i) {
         float4 w = waveParameters[i];
+        if (w.z == 0.0) {
+            continue;
+        }
         float phase = dot(w.xy, world) - w.w;
         float sn = sin(phase);
         float ka = length(w.xy) * w.z;
@@ -171,9 +204,9 @@ float3 naturalSwellIncident(float2 world, out float2 field)
 
 // Open-sea whitecaps plus coastal shoaling breakers and surf bands on exposed banks.
 // Sheltered lee water has low coastExposure and stays calm.
-float coastalWhitecap(float3 surface, float2 world)
+float coastalWhitecap(float3 surface, float2 world, float2 windFromTo)
 {
-    float cap = whitecap(surface, world);
+    float cap = whitecap(surface, world, windFromTo);
     if (coastRect.z <= 0.0) {
         return cap;
     }
@@ -182,16 +215,15 @@ float coastalWhitecap(float3 surface, float2 world)
     if (field.y <= 0.25) {
         return cap;
     }
-    float2 wind = normalize(waveParameters[0].xy);
+    float2 wind = swellWind();
     float exposed = coastExposure(world, wind);
     if (exposed <= 0.005) {
         return cap;
     }
     float3 raw = naturalSwellIncident(world, field);
     float rawFace = -dot(raw.yz, wind);
-    float2 p = float2(dot(world, wind), dot(world, float2(-wind.y, wind.x)));
-    float clump = shoreNoise(p * float2(0.85, 0.42));
-    float flecks = shoreNoise(p * float2(3.6, 2.2));
+    float clump, flecks;
+    swellClumpNoise(world, windFromTo, float2(0.85, 0.42), float2(3.6, 2.2), clump, flecks);
     float lace = smoothstep(0.24, 0.74, 0.55 * clump + 0.45 * flecks);
     float shoal = smoothstep(0.35, 4.2, field.y) * exposed;
     float breakSteep = smoothstep(0.09, 0.30, rawFace + 0.16 * (clump - 0.5));

@@ -140,25 +140,194 @@ static const struct {
     { 5, .05f, 5.9f, { .59f, -.81f } },
 };
 
-static BoatWave swell_component(int i, float scale)
+// Staggered midpoints in [0, 1] for wind-shift amplitude crossfades: shorter waves turn first
+// and the dominant components cross zero at separated times so sea energy never collapses.
+static const float swell_shift_mid[BOAT_SWELL_COUNT]
+    = { .60f, .32f, .76f, .46f, .80f, .40f, .34f, .28f, .24f, .20f };
+static const float SWELL_SHIFT_HALF = .20f;
+
+static BoatVec2 swell_default_dir(void) { return boat_vec2_norm(swell[0].direction); }
+
+static BoatVec2 swell_norm_or_default(BoatVec2 dir)
 {
+    return boat_vec2_len_sqr(dir) > 1e-6f ? boat_vec2_norm(dir) : swell_default_dir();
+}
+
+static BoatVec2 rotate_from_default(BoatVec2 base_dir, BoatVec2 target_dir, BoatVec2 v)
+{
+    float cs = base_dir.x * target_dir.x + base_dir.y * target_dir.y;
+    float sn = base_dir.x * target_dir.y - base_dir.y * target_dir.x;
+    return (BoatVec2) { cs * v.x - sn * v.y, sn * v.x + cs * v.y };
+}
+
+void boat_water_set_swell_wind(BoatWater *water, BoatVec2 direction)
+{
+    if (!water)
+        return;
+    BoatVec2 dir = swell_norm_or_default(direction);
+    water->swell_wind = (BoatSwellWind) { .from = dir, .to = dir };
+}
+
+void boat_water_set_swell_wind_shift(
+    BoatWater *water, BoatVec2 from, BoatVec2 to, double start, float duration, float static_shift)
+{
+    if (!water)
+        return;
+    water->swell_wind = (BoatSwellWind) { .from = swell_norm_or_default(from),
+        .to = swell_norm_or_default(to),
+        .start = start,
+        .duration = duration > 0 ? duration : 0,
+        .shift = boat_clamp(static_shift, 0, 1) };
+}
+
+static float swell_shift_fraction(const BoatWater *water, double time, float *dshift_dt)
+{
+    if (dshift_dt)
+        *dshift_dt = 0;
+    if (!water)
+        return 0;
+    const BoatSwellWind *w = &water->swell_wind;
+    if (w->duration > 0) {
+        double u = (time - w->start) / (double)w->duration;
+        if (u <= 0)
+            return 0;
+        if (u >= 1)
+            return 1;
+        if (dshift_dt)
+            *dshift_dt = 1.f / w->duration;
+        return (float)u;
+    }
+    return boat_clamp(w->shift, 0, 1);
+}
+
+static BoatVec2 swell_wind_eval(
+    const BoatWater *water, double time, float out_render_angles[3], BoatVec2 *dwind_dt)
+{
+    if (dwind_dt)
+        *dwind_dt = (BoatVec2) { 0 };
+    BoatVec2 from = water ? swell_norm_or_default(water->swell_wind.from) : swell_default_dir();
+    BoatVec2 to = (water && boat_vec2_len_sqr(water->swell_wind.to) > 1e-6f)
+        ? boat_vec2_norm(water->swell_wind.to)
+        : from;
+    float a0 = atan2f(from.y, -from.x);
+    float a1_raw = atan2f(to.y, -to.x);
+    float delta = remainderf(a1_raw - a0, BOAT_TWO_PI);
+    if (fabsf(delta) > BOAT_PI - 1e-5f)
+        delta = BOAT_PI;
+    float a1 = a0 + delta;
+    float du_dt = 0;
+    float u = swell_shift_fraction(water, time, &du_dt);
+    float s = u * u * (3 - 2 * u);
+    float ds_dt = (u > 0 && u < 1) ? 6 * u * (1 - u) * du_dt : 0;
+    float angle = a0 + delta * s;
+    if (out_render_angles) {
+        out_render_angles[0] = a0;
+        out_render_angles[1] = a1;
+        out_render_angles[2] = angle;
+    }
+    if (dwind_dt && ds_dt != 0 && delta != 0) {
+        float da = delta * ds_dt;
+        *dwind_dt = (BoatVec2) { sinf(angle) * da, cosf(angle) * da };
+    }
+    return (BoatVec2) { -cosf(angle), sinf(angle) };
+}
+
+BoatVec2 boat_water_swell_wind(const BoatWater *water, double time, float out_render_angles[3])
+{
+    return swell_wind_eval(water, time, out_render_angles, NULL);
+}
+
+float boat_water_coast_blend(const BoatWater *water, double time)
+{
+    if (!water || !water->coast_next)
+        return 0;
+    if (water->swell_wind.duration > 0) {
+        float u = swell_shift_fraction(water, time, NULL);
+        return u * u * (3 - 2 * u);
+    }
+    return boat_clamp(water->coast_blend, 0, 1);
+}
+
+BoatCoastSample boat_water_coast_sample(const BoatWater *water, BoatVec2 position, double time)
+{
+    if (!water || (!water->coast && !water->coast_next))
+        return (BoatCoastSample) { .gain = 1, .exposure = 1 };
+    return boat_coast_sample_blend(
+        water->coast, water->coast_next, boat_water_coast_blend(water, time), position);
+}
+
+void boat_water_coast_window(
+    BoatCoastWindow *out, const BoatWater *water, BoatVec2 render_center, double time)
+{
+    if (!water || (!water->coast && !water->coast_next)) {
+        *out = (BoatCoastWindow) { 0 };
+        return;
+    }
+    boat_coast_window_blend(
+        out, water->coast, water->coast_next, boat_water_coast_blend(water, time), render_center);
+}
+
+static BoatWave swell_component_at(const BoatWater *water, int i, double time, float *out_da_dt)
+{
+    if (out_da_dt)
+        *out_da_dt = 0;
     float length = swell[i].wavelength;
+    float scale = water ? water->swell_scale : 0;
+    BoatVec2 base_dir = swell_default_dir();
+    BoatVec2 from = water ? swell_norm_or_default(water->swell_wind.from) : base_dir;
+    BoatVec2 to = (water && boat_vec2_len_sqr(water->swell_wind.to) > 1e-6f)
+        ? boat_vec2_norm(water->swell_wind.to)
+        : from;
+    bool shifting = boat_vec2_dist_sqr(from, to) > 1e-8f;
+    float gain = 1, dgain_dt = 0;
+    BoatVec2 wind_for_i = from;
+    if (shifting) {
+        float dshift_dt = 0;
+        float shift = swell_shift_fraction(water, time, &dshift_dt);
+        float u = (shift - swell_shift_mid[i]) / SWELL_SHIFT_HALF;
+        if (u >= 0) {
+            wind_for_i = to;
+            if (u < 1) {
+                gain = u * u * (3 - 2 * u);
+                dgain_dt = 6 * u * (1 - u) * (dshift_dt / SWELL_SHIFT_HALF);
+            }
+        } else {
+            wind_for_i = from;
+            if (u > -1) {
+                float s = -u;
+                gain = s * s * (3 - 2 * s);
+                dgain_dt = -6 * s * (1 - s) * (dshift_dt / SWELL_SHIFT_HALF);
+            }
+        }
+    }
+    BoatVec2 comp_dir = boat_vec2_norm(swell[i].direction);
+    if (boat_vec2_dist_sqr(wind_for_i, base_dir) > 1e-8f)
+        comp_dir = boat_vec2_norm(rotate_from_default(base_dir, wind_for_i, comp_dir));
+    if (out_da_dt)
+        *out_da_dt = swell[i].amplitude * scale * dgain_dt;
     return (BoatWave) { .wavelength = length,
-        .amplitude = swell[i].amplitude * scale,
-        .direction = boat_vec2_norm(swell[i].direction),
+        .amplitude = swell[i].amplitude * scale * gain,
+        .direction = comp_dir,
         .angular_speed = sqrtf(9.81f * (2 * BOAT_PI / length)) };
 }
 
-void boat_water_swell_uniforms(float scale, double time, float parameters[BOAT_SWELL_COUNT * 4])
+void boat_water_swell_water_uniforms(
+    const BoatWater *water, double time, float parameters[BOAT_SWELL_COUNT * 4])
 {
     for (int i = 0; i < BOAT_SWELL_COUNT; ++i) {
-        BoatWave w = swell_component(i, scale);
+        BoatWave w = swell_component_at(water, i, time, NULL);
         float k = 2 * BOAT_PI / w.wavelength;
         parameters[i * 4] = -k * w.direction.x;
         parameters[i * 4 + 1] = k * w.direction.y;
         parameters[i * 4 + 2] = w.amplitude;
         parameters[i * 4 + 3] = boat_phase(w.angular_speed, time) + swell[i].phase;
     }
+}
+
+void boat_water_swell_uniforms(float scale, double time, float parameters[BOAT_SWELL_COUNT * 4])
+{
+    BoatWater water = { .swell_scale = scale };
+    boat_water_swell_water_uniforms(&water, time, parameters);
 }
 
 void boat_water_wave_uniforms(BoatWater water, double time, float *parameters)
@@ -494,18 +663,20 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
               water->crossing[0], water->crossing[1] };
     BoatVec2 gradient = { 0 };
     bool natural = water->swell_scale > 0;
+    bool has_coast = water->coast != NULL || water->coast_next != NULL;
     BoatCoastSample coast = { .gain = 1, .exposure = 1 };
-    BoatVec2 wind = { 0 }, sample_at = position;
+    BoatVec2 wind = { 0 }, dwind_dt = { 0 }, sample_at = position;
     if (natural)
-        wind = boat_vec2_norm(swell[0].direction);
-    if (water->coast) {
-        coast = boat_coast_sample(water->coast, position);
+        wind = swell_wind_eval(water, time, NULL, &dwind_dt);
+    if (has_coast) {
+        coast = boat_water_coast_sample(water, position, time);
         if (natural)
             sample_at = boat_vec2_add(position, boat_vec2_scale(wind, coast.advance));
     }
     for (int i = 0; i < (natural ? BOAT_SWELL_COUNT : 3); ++i) {
-        BoatWave w = natural ? swell_component(i, water->swell_scale) : waves[i];
-        if (w.amplitude == 0 || w.wavelength <= 0)
+        float da_dt = 0;
+        BoatWave w = natural ? swell_component_at(water, i, time, &da_dt) : waves[i];
+        if ((w.amplitude == 0 && da_dt == 0) || w.wavelength <= 0)
             continue;
         float k = 2 * BOAT_PI / w.wavelength;
         // The packed phase is shared with both shader stages; see boat_water_wave_uniforms.
@@ -520,6 +691,8 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
             sample.height += a * (sn + k * a * (sn * sn - .5f));
             gradient = boat_vec2_add(gradient, boat_vec2_scale(v, derivative));
             sample.velocity.y -= w.angular_speed * derivative;
+            if (da_dt != 0)
+                sample.velocity.y += da_dt * (sn + 2 * k * a * (sn * sn - .5f));
         } else {
             phase = k * boat_vec2_dot(w.direction, position) - phase;
             float slope = w.amplitude * k * cosf(phase);
@@ -531,9 +704,10 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
     if (natural) {
         float raw_height = sample.height;
         BoatVec2 raw_gradient = gradient;
-        if (water->coast) {
-            // Differentiate the phase warp and the amplitude envelope. The field is
-            // stationary so only transmission scales the vertical velocity.
+        if (has_coast) {
+            if (coast.advance != 0 && (dwind_dt.x != 0 || dwind_dt.y != 0))
+                sample.velocity.y += boat_vec2_dot(gradient, dwind_dt) * coast.advance;
+            // Differentiate the phase warp and the amplitude envelope.
             gradient = boat_vec2_add(
                 gradient, boat_vec2_scale(coast.advance_gradient, boat_vec2_dot(gradient, wind)));
             raw_gradient = gradient;
@@ -553,7 +727,10 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
                 BoatVec2 refl_g = { 0 };
                 for (int r = 0; r < 4; ++r) {
                     int idx = coast_reflection[r].index;
-                    BoatWave w = swell_component(idx, water->swell_scale);
+                    float da_dt = 0;
+                    BoatWave w = swell_component_at(water, idx, time, &da_dt);
+                    if (w.amplitude == 0 && da_dt == 0)
+                        continue;
                     float k = 2 * BOAT_PI / w.wavelength;
                     BoatVec2 v = boat_vec2_scale(w.direction, k);
                     float cr = coast_reflection[r].cos_rot, sr = coast_reflection[r].sin_rot;
@@ -563,10 +740,15 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
                         - (boat_phase(w.angular_speed, time) + swell[idx].phase)
                         + coast_reflection[r].phase;
                     float cs = ar * cosf(phase);
-                    refl_h += ar * sinf(phase);
+                    float sn = sinf(phase);
+                    refl_h += ar * sn;
                     refl_g = boat_vec2_add(refl_g, boat_vec2_scale(kr, cs));
                     refl_vy -= w.angular_speed * cs;
+                    if (da_dt != 0)
+                        refl_vy += da_dt * coast_reflection[r].weight * sn;
                 }
+                if (coast.advance != 0 && (dwind_dt.x != 0 || dwind_dt.y != 0))
+                    refl_vy += boat_vec2_dot(refl_g, dwind_dt) * coast.advance;
                 refl_g = boat_vec2_add(
                     refl_g, boat_vec2_scale(coast.advance_gradient, boat_vec2_dot(refl_g, wind)));
                 BoatVec2 env_g = boat_vec2_add(boat_vec2_scale(coast.gain_gradient, dg * a_env),
@@ -582,7 +764,7 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
         float face = -boat_vec2_dot(gradient, wind);
         sample.crest_foam = boat_clamp((face - .17f) / .22f, 0, 1)
             * boat_clamp((sample.height - .6f) / 1.1f, 0, 1);
-        if (water->coast && coast.advance > .25f) {
+        if (has_coast && coast.advance > .25f) {
             // Exposed banks shoal and break into surf bands; sheltered lee water stays calm.
             float exposed = smooth_ramp(.32f, .78f, coast.exposure);
             if (exposed > 0) {
@@ -600,7 +782,7 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
     float wake_height = 0, wake_vy = 0;
     BoatVec2 wake_gradient = { 0 };
     float wake_scale = 1, wake_scale_dadv = 0;
-    if (water->coast)
+    if (has_coast)
         wake_scale = coast_wake_gain(coast.advance, &wake_scale_dadv);
     if (water->radial)
         for (unsigned i = 0; i < BOAT_RADIAL_WAVES; ++i) {

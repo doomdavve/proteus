@@ -155,7 +155,36 @@ static int launch_options(void)
     trial[4] = "D";
     CHECK(wake_launch_parse(&options, 5, trial) == WAKE_LAUNCH_SESSION);
     water = session_water(&options);
-    CHECK(water.swell_scale == 1 && boat_water_displaced(water));
+    CHECK(water.swell_scale == 1 && boat_water_displaced(water) && !options.trial.wind_set
+        && !options.trial.wind_shift_set);
+    char *wind_ok[] = { "game", "--world", "lofoten", "--wave-trial", "D", "--trial-wind", "180",
+        "--trial-wind-shift", "270,2,20" };
+    CHECK(wake_launch_parse(&options, 7, wind_ok) == WAKE_LAUNCH_SESSION);
+    CHECK(
+        options.trial.wind_set && options.trial.wind_deg == 180.f && !options.trial.wind_shift_set);
+    water = session_water(&options);
+    BoatVec2 wd = boat_water_swell_wind(&water, 0, NULL);
+    CHECK(fabsf(wd.x) < 1e-4f && fabsf(wd.y - 1.f) < 1e-4f);
+    CHECK(wake_launch_parse(&options, 9, wind_ok) == WAKE_LAUNCH_SESSION);
+    CHECK(options.trial.wind_set && options.trial.wind_shift_set
+        && options.trial.wind_to_deg == 270.f && options.trial.wind_shift_start == 2.f
+        && options.trial.wind_shift_duration == 20.f);
+    water = session_water(&options);
+    BoatVec2 wd_end = boat_water_swell_wind(&water, 25.0, NULL);
+    CHECK(fabsf(wd_end.x + 1.f) < 1e-4f && fabsf(wd_end.y) < 1e-4f);
+    // Wind options require --wave-trial D and valid ranges.
+    wind_ok[4] = "C";
+    CHECK(wake_launch_parse(&options, 7, wind_ok) == WAKE_LAUNCH_ERROR);
+    wind_ok[4] = "D";
+    wind_ok[6] = "400";
+    CHECK(wake_launch_parse(&options, 7, wind_ok) == WAKE_LAUNCH_ERROR);
+    wind_ok[6] = "180";
+    wind_ok[8] = "270,2,0";
+    CHECK(wake_launch_parse(&options, 9, wind_ok) == WAKE_LAUNCH_ERROR);
+    wind_ok[8] = "270,2,20,extra";
+    CHECK(wake_launch_parse(&options, 9, wind_ok) == WAKE_LAUNCH_ERROR);
+    char *wind_alone[] = { "game", "--world", "lofoten", "--trial-wind", "90" };
+    CHECK(wake_launch_parse(&options, 5, wind_alone) == WAKE_LAUNCH_ERROR);
     trial[4] = "C";
     char *turn[] = { "game", "--world", "lofoten", "--wave-trial", "C", "--trial-capsize",
         "--trial-turn", "starboard", "--demo", "--trial-boat", "plan-b" };
@@ -399,6 +428,76 @@ static int wave_turns(void)
            "lee_foam=%.3f splash_peak=%d splash_h=%.2f\n",
         exposed_mid.x, exposed_mid.y, exposed_boat.x, exposed_boat.y, exposed_shore_foam,
         exposed_shoal_foam, lee_foam, peak_splash, max_splash_h);
+
+    // Generalized 360-degree upwind sweep across cardinal, diagonal, and opposite bearings:
+    // every navigable shore midpoint keeps gain == 0, open water reaches full gain, and a
+    // 180-degree reversal swaps the exposed headland into shelter and silences its rock splash.
+    const BoatVec2 bearings[]
+        = { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 }, { .7f, .7f }, { -.27f, .32f } };
+    BoatCoast coast_opp = { 0 };
+    for (unsigned bi = 0; bi < 6; ++bi) {
+        BoatCoast bc = { 0 };
+        CHECK(boat_coast_init_wind(&bc, map, bearings[bi].x, bearings[bi].y));
+        size_t zero_shores = 0;
+        for (size_t i = 0; i < map->shore_count; i++) {
+            BoatVec3 a = v[map->shore[i].a], b = v[map->shore[i].b];
+            BoatVec2 p = { -.5f * (a.x + b.x), .5f * (a.z + b.z) };
+            if (boat_ocean_clearance(map->description->ocean, p, NULL) < 0)
+                continue;
+            CHECK(boat_coast_sample(&bc, p).gain == 0);
+            ++zero_shores;
+        }
+        CHECK(zero_shores > 1000);
+        // Far upwind open-ocean perimeter reaches full gain == 1.
+        BoatVec2 open_pt = { -bc.origin.x - 20.f, bc.origin.y + 20.f };
+        BoatVec2 open_far
+            = { -(bc.origin.x + (bc.width - 5) * 4.f), bc.origin.y + (bc.height - 5) * 4.f };
+        CHECK(boat_coast_sample(&bc, open_pt).gain == 1
+            || boat_coast_sample(&bc, open_far).gain == 1);
+        if (bi == 5)
+            coast_opp = bc;
+        else
+            boat_coast_destroy(&bc);
+    }
+    BoatVec2 head_probe = boat_vec2_add(exposed_mid, boat_vec2_scale(exposed_normal, 3.f));
+    BoatCoastSample head_before = boat_coast_sample(&coast, head_probe);
+    BoatCoastSample head_after = boat_coast_sample(&coast_opp, head_probe);
+    BoatCoastSample head_mid = boat_coast_sample_blend(&coast, &coast_opp, .5f, head_probe);
+    CHECK(head_before.exposure > .85f && head_after.exposure < .25f
+        && head_mid.exposure > head_after.exposure && head_mid.exposure < head_before.exposure);
+    // Rock splash and shore surf at the formerly windward headland shut off once the wind
+    // shifts 180 degrees to leeward.
+    BoatWater water_shift = { .swell_scale = 1.f, .coast = &coast, .coast_next = &coast_opp };
+    boat_water_set_swell_wind_shift(
+        &water_shift, (BoatVec2) { .27f, -.32f }, (BoatVec2) { -.27f, .32f }, 4.0, 2.0f, 0);
+    float pre_surf = 0, post_surf = 0;
+    for (int step = 0; step < 16; ++step) {
+        pre_surf = fmaxf(
+            pre_surf, boat_water_query(water_shift, exposed_shore_pt, 0.5 + step * .2).crest_foam);
+        post_surf = fmaxf(
+            post_surf, boat_water_query(water_shift, exposed_shore_pt, 7.0 + step * .2).crest_foam);
+    }
+    CHECK(pre_surf > .45f && post_surf < .02f);
+    BoatWorld world_shift;
+    boat_world_init(&world_shift, &wake_world()->resources, water_shift);
+    BoatPresentation shift_pres;
+    boat_presentation_reset(&shift_pres);
+    int pre_near = 0, post_near = 0;
+    for (int tick = 1; tick <= 1200; ++tick) {
+        double now = boat_tick_seconds((uint64_t)tick);
+        boat_presentation_step(&shift_pres, &probe_boat, &world_shift, now);
+        int near_live = 0;
+        for (int i = 0; i < BOAT_COAST_SPLASH_PARTICLES; ++i)
+            if (shift_pres.coast_splash[i].lifetime > 0
+                && boat_vec2_dist(shift_pres.coast_splash[i].position, exposed_mid) < 25.f)
+                ++near_live;
+        if (now < 3.8 && near_live > pre_near)
+            pre_near = near_live;
+        if (now > 8.5 && near_live > post_near)
+            post_near = near_live;
+    }
+    CHECK(pre_near >= 1 && post_near == 0);
+    boat_coast_destroy(&coast_opp);
     boat_coast_destroy(&coast);
 
     static WakeLocal local;

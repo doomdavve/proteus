@@ -307,8 +307,9 @@ static void coast_splash_step(
             p->lifetime = 0;
     }
 
-    if (!(world->water.swell_scale > 0) || !world->water.coast || !world->definition->mapped
-        || !world->resources || !boat_map_ready(&world->resources->map)) {
+    if (!(world->water.swell_scale > 0) || (!world->water.coast && !world->water.coast_next)
+        || !world->definition->mapped || !world->resources
+        || !boat_map_ready(&world->resources->map)) {
         presentation->coast_splash_time = 0;
         return;
     }
@@ -317,10 +318,9 @@ static void coast_splash_step(
         return;
     presentation->coast_splash_time -= .05f;
 
-    float swell_params[BOAT_SWELL_COUNT * 4];
-    boat_water_swell_uniforms(1.f, 0, swell_params);
-    BoatVec2 swell_dir = boat_vec2_norm((BoatVec2) { -swell_params[0], swell_params[1] });
-    BoatWater incident = { .swell_scale = world->water.swell_scale };
+    BoatVec2 swell_dir = boat_water_swell_wind(&world->water, time, NULL);
+    BoatWater incident
+        = { .swell_scale = world->water.swell_scale, .swell_wind = world->water.swell_wind };
 
     const BoatMap *map = &world->resources->map;
     const BoatMapGrid *grid = &map->grid;
@@ -369,8 +369,8 @@ static void coast_splash_step(
                 float facing = -boat_vec2_dot(normal, swell_dir);
                 if (facing <= .15f)
                     continue;
-                BoatCoastSample cs = boat_coast_sample(
-                    world->water.coast, boat_vec2_add(mid, boat_vec2_scale(normal, 3.f)));
+                BoatCoastSample cs = boat_water_coast_sample(
+                    &world->water, boat_vec2_add(mid, boat_vec2_scale(normal, 3.f)), time);
                 float exposed
                     = coast_smooth(.35f, .78f, cs.exposure) * coast_smooth(.15f, .70f, facing);
                 if (exposed <= .01f)

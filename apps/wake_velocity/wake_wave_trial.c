@@ -1,6 +1,13 @@
 #include "wake_velocity/wake_wave_trial.h"
 
+#include <math.h>
 #include <stdio.h>
+
+static BoatVec2 wind_from_deg(float deg)
+{
+    float rad = deg * BOAT_DEG2RAD;
+    return (BoatVec2) { sinf(rad), -cosf(rad) };
+}
 
 BoatWater wake_wave_water(WakeWaveTrial trial)
 {
@@ -8,6 +15,14 @@ BoatWater wake_wave_water(WakeWaveTrial trial)
     if (trial.sea == 'D') {
         water.swell_scale = trial.scale;
         water.coast = trial.coast;
+        water.coast_next = trial.coast_next;
+        BoatVec2 from = trial.wind_set ? wind_from_deg(trial.wind_deg) : (BoatVec2) { 0 };
+        if (trial.wind_shift_set) {
+            boat_water_set_swell_wind_shift(&water, from, wind_from_deg(trial.wind_to_deg),
+                trial.wind_shift_start, trial.wind_shift_duration, 0);
+        } else if (trial.wind_set) {
+            boat_water_set_swell_wind(&water, from);
+        }
         return water;
     }
     if (trial.sea == 'A') {

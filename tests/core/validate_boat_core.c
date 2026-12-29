@@ -307,6 +307,116 @@ static int water(void)
             && fabsf(q.normal.z / q.normal.y + rdz) < .002f && fabsf(q.velocity.y - rvy) < .002f);
     }
     CHECK(max_refl_diff > .12f);
+    // Paired coastal field crossfade: exact node parity with BoatCoastWindow and analytic
+    // spatial gradients, plus staggered swell wind shift with zero phase whipping at 5.5 km.
+    uint16_t nodes_b[16 * 16];
+    uint8_t exp_b[16 * 16];
+    for (int z = 0; z < 16; ++z)
+        for (int x = 0; x < 16; ++x) {
+            int g = 255 - x * 14;
+            int a = z * 16;
+            nodes_b[z * 16 + x] = (uint16_t)((g < 0 ? 0 : g) | ((a > 255 ? 255 : a) << 8));
+            exp_b[z * 16 + x] = (uint8_t)(255 - z * 15);
+        }
+    BoatCoast coast_a = { { -32, -32 }, 16, 16, refl_nodes, exp_high };
+    BoatCoast coast_b = { { -32, -32 }, 16, 16, nodes_b, exp_b };
+    const float blends[] = { 0.f, .37f, .73f, 1.f };
+    for (unsigned bi = 0; bi < 4; ++bi) {
+        float bl = blends[bi];
+        BoatCoastWindow win;
+        boat_coast_window_blend(&win, &coast_a, &coast_b, bl, (BoatVec2) { 0, 0 });
+        BoatVec2 p = { -1.5f, 3.25f }; // Render X = 1.5, Z = 3.25 (inside one 4 m cell).
+        BoatCoastSample sb = boat_coast_sample_blend(&coast_a, &coast_b, bl, p);
+        float gx = (-p.x - win.rect[0]) * win.rect[2], gz = (p.y - win.rect[1]) * win.rect[2];
+        int ci = (int)floorf(gx), cj = (int)floorf(gz);
+        float fx = gx - ci, fz = gz - cj;
+        uint16_t wn[4];
+        for (int dj = 0; dj < 2; ++dj)
+            for (int di = 0; di < 2; ++di) {
+                unsigned idx = (unsigned)((cj + dj) * 48 + (ci + di));
+                uint32_t pair = win.nodes[idx / 2];
+                wn[dj * 2 + di] = (uint16_t)(pair >> (16u * (idx % 2u)));
+            }
+        float wg = boat_lerp(boat_lerp((wn[0] & 255) / 255.f, (wn[1] & 255) / 255.f, fx),
+            boat_lerp((wn[2] & 255) / 255.f, (wn[3] & 255) / 255.f, fx), fz);
+        float wa = boat_lerp(boat_lerp((wn[0] >> 8) * 5.f / 255.f, (wn[1] >> 8) * 5.f / 255.f, fx),
+            boat_lerp((wn[2] >> 8) * 5.f / 255.f, (wn[3] >> 8) * 5.f / 255.f, fx), fz);
+        CHECK(fabsf(sb.gain - wg) < 1e-6f && fabsf(sb.advance - wa) < 1e-6f);
+        float sdx
+            = (boat_coast_sample_blend(&coast_a, &coast_b, bl, (BoatVec2) { p.x + dd, p.y }).gain
+                  - boat_coast_sample_blend(&coast_a, &coast_b, bl, (BoatVec2) { p.x - dd, p.y })
+                      .gain)
+            / (2 * dd);
+        float sdz
+            = (boat_coast_sample_blend(&coast_a, &coast_b, bl, (BoatVec2) { p.x, p.y + dd }).gain
+                  - boat_coast_sample_blend(&coast_a, &coast_b, bl, (BoatVec2) { p.x, p.y - dd })
+                      .gain)
+            / (2 * dd);
+        CHECK(fabsf(sb.gain_gradient.x - sdx) < 1e-4f && fabsf(sb.gain_gradient.y - sdz) < 1e-4f);
+        if (bl == 0.f)
+            CHECK(fabsf(sb.exposure - 1.f) < 1e-5f);
+        else if (bl == 1.f)
+            CHECK(sb.exposure < .8f);
+    }
+    // Rotated steady wind and staggered crossfade across zero-amplitude component flip.
+    BoatWater shifted = { .swell_scale = 1.f };
+    boat_water_set_swell_wind(&shifted, (BoatVec2) { -1, 0 });
+    float rot_params[4 * BOAT_SWELL_COUNT];
+    boat_water_swell_water_uniforms(&shifted, 1.5, rot_params);
+    for (int i = 0; i < BOAT_SWELL_COUNT * 4; i += 4) {
+        float k = hypotf(rot_params[i], rot_params[i + 1]);
+        // Render direction for sim (-1, 0) is (+1, 0).
+        CHECK(k > 0 && rot_params[i] / k > .97f);
+    }
+    // Static mid-shift right at waveParameters[0].z == 0 (shift = 0.60) and at 0.37:
+    // continuous height across the flip, healthy crossing sea energy, and exact FD derivatives.
+    BoatWater cross = { .swell_scale = 1.f, .coast = &coast_a, .coast_next = &coast_b };
+    boat_water_set_swell_wind_shift(
+        &cross, (BoatVec2) { .27f, -.32f }, (BoatVec2) { -.27f, .32f }, 0, 0, .60f);
+    cross.coast_blend = .60f;
+    boat_water_swell_water_uniforms(&cross, 4.25, rot_params);
+    CHECK(rot_params[2] == 0.f && rot_params[4 + 2] > .5f);
+    BoatVec2 far_p = { 5170, -1850 };
+    BoatWater cross_minus = cross, cross_plus = cross;
+    cross_minus.coast = cross_plus.coast = cross_minus.coast_next = cross_plus.coast_next = NULL;
+    cross_minus.swell_wind.shift = .59999f;
+    cross_plus.swell_wind.shift = .60001f;
+    CHECK(fabsf(boat_water_query(cross_minus, far_p, 4.25).height
+              - boat_water_query(cross_plus, far_p, 4.25).height)
+        < 1e-4f);
+    BoatVec2 cp = { -1.5f, 3.25f };
+    BoatWaterSample cq = boat_water_query(cross, cp, 4.25);
+    float cdx = (boat_water_query(cross, (BoatVec2) { cp.x + dd, cp.y }, 4.25).height
+                    - boat_water_query(cross, (BoatVec2) { cp.x - dd, cp.y }, 4.25).height)
+        / (2 * dd);
+    float cdz = (boat_water_query(cross, (BoatVec2) { cp.x, cp.y + dd }, 4.25).height
+                    - boat_water_query(cross, (BoatVec2) { cp.x, cp.y - dd }, 4.25).height)
+        / (2 * dd);
+    float cvy = (boat_water_query(cross, cp, 4.25 + dd).height
+                    - boat_water_query(cross, cp, 4.25 - dd).height)
+        / (2 * dd);
+    CHECK(fabsf(cq.normal.x / cq.normal.y + cdx) < .002f
+        && fabsf(cq.normal.z / cq.normal.y + cdz) < .002f && fabsf(cq.velocity.y - cvy) < .002f);
+    // Active time-varying wind shift: exact analytic dh/dt near origin and zero phase whipping
+    // at 5.5 km from origin (where continuous k(t) rotation would produce >100 m/s velocity error).
+    BoatWater live_shift = { .swell_scale = 1.f };
+    boat_water_set_swell_wind_shift(
+        &live_shift, (BoatVec2) { .27f, -.32f }, (BoatVec2) { -.27f, .32f }, 2.0, 20.0f, 0);
+    BoatVec2 near_p = { 48.f, -21.f };
+    for (int step = 0; step < 8; ++step) {
+        double t = 4.5 + step * 2.1;
+        BoatWaterSample nq = boat_water_query(live_shift, near_p, t);
+        float nvy = (boat_water_query(live_shift, near_p, t + dd).height
+                        - boat_water_query(live_shift, near_p, t - dd).height)
+            / (2 * dd);
+        CHECK(fabsf(nq.velocity.y - nvy) < .002f);
+        BoatWaterSample lq = boat_water_query(live_shift, far_p, t);
+        float ldt = .02f;
+        float lvy = (boat_water_query(live_shift, far_p, t + ldt).height
+                        - boat_water_query(live_shift, far_p, t - ldt).height)
+            / (2 * ldt);
+        CHECK(fabsf(lq.velocity.y - lvy) < .02f);
+    }
     puts("water=ok");
     return 0;
 }

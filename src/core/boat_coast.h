@@ -14,6 +14,7 @@ typedef struct {
 } BoatCoast;
 
 bool boat_coast_init(BoatCoast *coast, const BoatMap *map);
+bool boat_coast_init_wind(BoatCoast *coast, const BoatMap *map, float dir_x, float dir_z);
 void boat_coast_destroy(BoatCoast *coast);
 
 typedef struct {
@@ -22,6 +23,8 @@ typedef struct {
 } BoatCoastSample;
 
 BoatCoastSample boat_coast_sample(const BoatCoast *coast, BoatVec2 position);
+BoatCoastSample boat_coast_sample_blend(
+    const BoatCoast *coast, const BoatCoast *next, float blend, BoatVec2 position);
 
 // Only the 80 m displaced patch and 64 m foam history need the field on GPU.
 // Pack eight nodes per uint4. The window slides on fixed grid lines.
@@ -30,5 +33,7 @@ typedef struct {
     uint32_t nodes[48 * 48 / 2];
 } BoatCoastWindow;
 void boat_coast_window(BoatCoastWindow *out, const BoatCoast *coast, BoatVec2 render_center);
+void boat_coast_window_blend(BoatCoastWindow *out, const BoatCoast *coast, const BoatCoast *next,
+    float blend, BoatVec2 render_center);
 
 #endif
