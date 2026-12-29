@@ -19,6 +19,11 @@ void boat_archipelago_windows_evaluate(
 void boat_archipelago_lanterns_evaluate(
     const BoatGeneratedWorld *world, double time, WaterfrontSceneFrame *frame);
 
+// The steady wind of a generated world in renderer coordinates, metres per second: what the
+// villages' smoke, washing and flags show, for the boat's flag too. Zero elsewhere. It moves no
+// boat.
+BoatVec3 boat_archipelago_breeze(const BoatWorldDefinition *location);
+
 typedef struct {
     BoatVec3 position; // Simulation coordinates, before renderer reflection.
     float heading;

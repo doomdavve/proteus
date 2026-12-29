@@ -300,7 +300,8 @@ A dressed world also has life, which the pack holds as data:
 
 - `RESD`: people who walk the footways to the water and pace the wharves. Where steep ground left few footways, some
   potter about before their homes. Harbours and marinas have one person each.
-- `PROP`: smoke from chimneys, flags and washing.
+- `PROP`: smoke from chimneys, flags and washing. The flags have a Nordic cross in the village's two colours. One steady wind
+  (`boat_archipelago_breeze`) moves all of it and the boat's own flag. It moves no boat, and other places keep their calm.
 - `LANT`: the lamp of a lighthouse. `DECK`: the sea below the timber docks.
 
 The game moves them all from the simulation time and the boat's position and speed alone

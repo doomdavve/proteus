@@ -461,6 +461,12 @@ static void saltvik_work(const BoatSceneDefinition *life, const WaterfrontServic
 
 static const BoatVec3 wind = { .78f, 0, .62f }; // The way it blows, renderer X/Z.
 
+BoatVec3 boat_archipelago_breeze(const BoatWorldDefinition *location)
+{
+    const bool blows = location && location->mapped && boat_generated_world(location->map);
+    return boat_vec3_scale(wind, blows ? 9 : 0);
+}
+
 static bool near(BoatVec3 p, BoatVec3 player, float range)
 {
     float dx = p.x - player.x, dz = p.z - player.z;
@@ -486,26 +492,32 @@ static void smoke(WaterfrontSceneFrame *frame, const BoatVillageProp *p, double 
     }
 }
 
-// Lengths of cloth that swing more towards the free end.
+// The cross of the boat's own flag in the village's colours, 5:2:9 along and 4:2:4 down. Lengths of
+// cloth that swing more towards the free end.
 static void flag(WaterfrontSceneFrame *frame, const BoatVillageProp *p, double time)
 {
-    enum { PIECES = 4 };
-    const float length = p->size / PIECES, tall = p->size * .5f;
+    enum { PIECES = 5, CROSS = 1 };
+    static const float lengths[PIECES] = { 5 / 16.f, 2 / 16.f, 3 / 16.f, 3 / 16.f, 3 / 16.f };
+    const float tall = p->size * .625f;
     float clock = (float)fmod(time + p->seed % 31, 200 * BOAT_PI);
-    float downwind = atan2f(wind.x, wind.z);
+    float downwind = atan2f(wind.x, wind.z), out = 0;
     BoatVec3 at = p->position;
     at.y -= tall / 2;
     for (int i = 0; i < PIECES; ++i) {
-        float yaw = downwind + sinf(clock * 5 - i * 1.3f) * (.14f + .14f * i);
+        const float length = lengths[i] * p->size;
+        float yaw = downwind + sinf(clock * 5 - out * 5.2f) * (.14f + .56f * out);
         BoatVec3 step = { sinf(yaw) * length, 0, cosf(yaw) * length };
         BoatVec3 middle = boat_vec3_add(at, boat_vec3_scale(step, .5f));
-        part(frame, middle, yaw, (BoatVec3) { 0, tall / 3, 0 },
-            (BoatVec3) { .07f, tall / 3, length + .06f }, p->color, 0);
-        part(frame, middle, yaw, (BoatVec3) { 0 }, (BoatVec3) { .07f, tall / 3, length + .06f },
-            p->second, 0);
-        part(frame, middle, yaw, (BoatVec3) { 0, -tall / 3, 0 },
-            (BoatVec3) { .07f, tall / 3, length + .06f }, p->color, 0);
+        if (i == CROSS)
+            part(frame, middle, yaw, (BoatVec3) { 0 }, (BoatVec3) { .07f, tall, length + .06f },
+                p->second, 0);
+        else
+            for (int band = -1; band <= 1; ++band)
+                part(frame, middle, yaw, (BoatVec3) { 0, .3f * tall * (float)band, 0 },
+                    (BoatVec3) { .07f, tall * (band ? .4f : .2f), length + .06f },
+                    band ? p->color : p->second, 0);
         at = boat_vec3_add(at, step);
+        out += lengths[i];
     }
 }
 
