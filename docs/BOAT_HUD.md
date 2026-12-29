@@ -150,7 +150,7 @@ after INT 1 and the S-52 day palette:
   overprint, knocked out of a paper halo. Diacritics are dropped (ALVSBORGSBRON, LANGEDRAG).
 
 Code: [`boat_minimap.c`](../src/render/boat_minimap.c); the HUD's 3×5 lettering is shared through
-`boat_hud_glyph` (with G, J, X and Z added).
+`boat_hud_glyph` (with G, J, X and Z added, and `boat_hud_letter` for Å, Æ and Ø).
 
 Review captures (agent review, 2026-10-28, macOS arm64, CPU scene, composed by the
 display-free review mode, 3× nearest): [outer corner at the dock](adventure/minimap-outer-corner.png),

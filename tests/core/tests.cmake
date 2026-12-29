@@ -6,6 +6,12 @@ target_compile_options(validate_saltvik PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME saltvik COMMAND validate_saltvik)
 set_tests_properties(saltvik PROPERTIES LABELS "core;cpu;quick")
 
+add_executable(validate_boat_text tests/core/validate_boat_text.c)
+target_link_libraries(validate_boat_text PRIVATE proteus_boat_core)
+target_compile_options(validate_boat_text PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME boat_text COMMAND validate_boat_text)
+set_tests_properties(boat_text PROPERTIES LABELS "core;cpu;quick")
+
 add_executable(validate_boat_cargo tests/core/validate_boat_cargo.c)
 target_link_libraries(validate_boat_cargo PRIVATE proteus_boat_core)
 target_compile_options(validate_boat_cargo PRIVATE ${PROTEUS_WARNINGS})

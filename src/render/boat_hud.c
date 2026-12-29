@@ -65,13 +65,14 @@ static void label(Panel p, const char *text, int x, int y, BoatColor color)
 {
     if (boat_ui_canvas_compact(p.canvas, text, p.x + x, p.y + y, color))
         return;
-    int left = x - ((int)strlen(text) * 4 - 1) / 2;
-    for (const char *c = text; *c; ++c, left += 4) {
-        const char *rows = boat_hud_glyph(*c);
-        for (int row = 0; rows && row < 5; ++row)
-            for (int col = 0; col < 3; ++col)
-                if ((rows[row] - '0') & (4 >> col))
+    int left = x - boat_hud_text_width(text) / 2;
+    for (BoatHudLetter c; boat_hud_letter(&text, &c); left += c.width + 1) {
+        for (int row = 0; row < 5; ++row)
+            for (int col = 0; col < c.width; ++col)
+                if (c.rows[row] & (1 << (c.width - 1 - col)))
                     box(p, left + col, y + row, 1, 1, color);
+        if (c.ring)
+            box(p, left + 1, y - 2, 1, 1, color);
     }
 }
 

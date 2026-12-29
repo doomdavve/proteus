@@ -202,16 +202,16 @@ static void test_png_roundtrip_and_rejections(const char *work_dir, const char *
     free(png_bytes);
     boat_image_free(&src);
 
-    // Shipped menu font atlases must decode as 192x96 RGBA8.
+    // Shipped menu font atlases must decode as 192x112 RGBA8.
     char m5x7_png[1024];
     char m3x6_png[1024];
     snprintf(m5x7_png, sizeof(m5x7_png), "%s/m5x7.png", fonts_dir);
     snprintf(m3x6_png, sizeof(m3x6_png), "%s/m3x6.png", fonts_dir);
     CHECK(boat_image_load_png_file(m5x7_png, &loaded));
-    CHECK(loaded.width == 192 && loaded.height == 96);
+    CHECK(loaded.width == 192 && loaded.height == 112);
     boat_image_free(&loaded);
     CHECK(boat_image_load_png_file(m3x6_png, &loaded));
-    CHECK(loaded.width == 192 && loaded.height == 96);
+    CHECK(loaded.width == 192 && loaded.height == 112);
     boat_image_free(&loaded);
 }
 

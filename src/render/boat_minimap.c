@@ -515,23 +515,24 @@ static void symbol(
 void boat_minimap_text(BoatMinimapLayer *layer, const char *string, int centre, int top,
     BoatColor color, BoatColor halo)
 {
-    int width = (int)strlen(string) * 4 - 1;
+    int width = boat_hud_text_width(string);
     int left = centre - width / 2;
     left = (int)fmaxf(TRIM + 1, fminf((float)left, (float)(layer->frame.width - TRIM - 1 - width)));
     top = (int)fmaxf(TRIM + 1, fminf((float)top, (float)(layer->frame.height - TRIM - 6)));
-    for (int pass = 0; pass < 2; ++pass)
-        for (const char *c = string; *c; ++c) {
-            const char *rows = boat_hud_glyph(*c);
-            int x = left + (int)(c - string) * 4;
-            for (int row = 0; rows && row < 5; ++row)
-                for (int col = 0; col < 3; ++col)
-                    if ((rows[row] - '0') & (4 >> col)) {
-                        if (pass)
-                            boat_minimap_dot(layer, x + col, top + row, color);
-                        else
-                            square(layer, x + col, top + row, 1, halo);
-                    }
-        }
+    for (int pass = 0; pass < 2; ++pass) {
+        const char *rest = string;
+        int x = left;
+        for (BoatHudLetter c; boat_hud_letter(&rest, &c); x += c.width + 1)
+            for (int row = -2; row < 5; ++row)
+                for (int col = 0; col < c.width; ++col) {
+                    const bool inked = row < 0 ? c.ring && row == -2 && col == 1
+                                               : c.rows[row] >> (c.width - 1 - col) & 1;
+                    if (inked && pass)
+                        boat_minimap_dot(layer, x + col, top + row, color);
+                    else if (inked)
+                        square(layer, x + col, top + row, 1, halo);
+                }
+    }
 }
 
 static void text(BoatMinimapLayer *layer, const char *string, int centre, int top, BoatColor color)

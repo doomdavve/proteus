@@ -4,6 +4,7 @@
 #include "core/waterfront_service.h"
 #include "core/waterfront_traffic.h"
 #include "render/boat_chart_ink.h"
+#include "render/boat_glyph.h"
 
 #include <limits.h>
 #include <math.h>
@@ -356,7 +357,7 @@ void boat_minimap_cartoon_names(BoatMinimap *minimap, const BoatGeneratedWorld *
     }
     for (int n = 0; n < count; ++n) {
         const BoatVec2 p = at(layer, world->places[n].position);
-        const int width = (int)strlen(world->places[n].name) * 4 - 1;
+        const int width = boat_hud_text_width(world->places[n].name);
         const float least = TRIM + 2 + width / 2.f;
         const float most = (float)(layer->frame.width - TRIM - 2) - width / 2.f;
         minimap->names[n].top = 0;

@@ -1,5 +1,7 @@
 #include "render/boat_glyph.h"
 
+#include "core/boat_text.h"
+
 #include <stddef.h>
 
 const char *boat_hud_glyph(char character)
@@ -20,4 +22,33 @@ const char *boat_hud_glyph(char character)
         if (glyphs[i].character == character)
             return glyphs[i].rows;
     return NULL;
+}
+
+bool boat_hud_letter(const char **text, BoatHudLetter *out)
+{
+    static const BoatHudLetter ae = { { 15, 20, 30, 20, 23 }, 5, false },
+                               oe = { { 13, 18, 21, 9, 22 }, 5, false };
+    const char *at = *text;
+    *out = (BoatHudLetter) { .width = 3 };
+    if (!*at)
+        return false;
+    const size_t bytes = boat_text_letter(at);
+    const unsigned small = boat_text_small(text);
+    if (bytes == 2 && (small == 0xe6 || small == 0xf8)) {
+        *out = small == 0xe6 ? ae : oe;
+        return true;
+    }
+    out->ring = bytes == 2 && small == 0xe5;
+    const char *rows = boat_hud_glyph(out->ring ? 'A' : *at);
+    for (int row = 0; rows && row < 5; ++row)
+        out->rows[row] = (unsigned char)(rows[row] - '0');
+    return true;
+}
+
+int boat_hud_text_width(const char *text)
+{
+    int width = 0;
+    for (BoatHudLetter letter; boat_hud_letter(&text, &letter);)
+        width += letter.width + 1;
+    return width ? width - 1 : 0;
 }

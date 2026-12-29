@@ -35,9 +35,9 @@ static void test_shipped_fonts(const char *fonts_dir)
     CHECK(boat_bmfont_load_file(path, &m5x7));
     CHECK(strcmp(m5x7.face, "m5x7") == 0);
     CHECK(m5x7.size == 16 && m5x7.line_height == 16 && m5x7.base == 11);
-    CHECK(m5x7.scale_w == 192 && m5x7.scale_h == 96 && m5x7.pages == 1);
+    CHECK(m5x7.scale_w == 192 && m5x7.scale_h == 112 && m5x7.pages == 1);
     CHECK(strcmp(m5x7.page_file, "m5x7.png") == 0);
-    CHECK(m5x7.glyph_count == 95u);
+    CHECK(m5x7.glyph_count == 101u);
 
     const BoatBmGlyph *sp = boat_bmfont_find_glyph(&m5x7, ' ');
     const BoatBmGlyph *a = boat_bmfont_find_glyph(&m5x7, 'A');
@@ -53,6 +53,7 @@ static void test_shipped_fonts(const char *fonts_dir)
         && tilde->yoffset == 6 && tilde->xadvance == 6);
     CHECK(boat_bmfont_find_glyph(&m5x7, 127) == NULL);
 
+    CHECK(boat_bmfont_find_glyph(&m5x7, 0xc6) && boat_bmfont_find_glyph(&m5x7, 0xe5));
     CHECK(boat_bmfont_cap_top(&m5x7) == 4);
     CHECK(boat_bmfont_text_width(&m5x7, "Wake", 1) == 25);
     CHECK(boat_bmfont_text_width(&m5x7, "Wake", 2) == 50);
@@ -72,14 +73,17 @@ static void test_shipped_fonts(const char *fonts_dir)
     CHECK(boat_bmfont_load_file(path, &m3x6));
     CHECK(strcmp(m3x6.face, "m3x6") == 0);
     CHECK(m3x6.size == 16 && m3x6.line_height == 16 && m3x6.base == 11);
-    CHECK(m3x6.scale_w == 192 && m3x6.scale_h == 96 && m3x6.pages == 1);
+    CHECK(m3x6.scale_w == 192 && m3x6.scale_h == 112 && m3x6.pages == 1);
     CHECK(strcmp(m3x6.page_file, "m3x6.png") == 0);
-    CHECK(m3x6.glyph_count == 95u);
+    CHECK(m3x6.glyph_count == 101u);
 
     const BoatBmGlyph *a3 = boat_bmfont_find_glyph(&m3x6, 'A');
     const BoatBmGlyph *m3 = boat_bmfont_find_glyph(&m3x6, 'M');
     CHECK(a3 && a3->width == 3 && a3->height == 6 && a3->yoffset == 5 && a3->xadvance == 4);
     CHECK(m3 && m3->width == 5 && m3->height == 6 && m3->xadvance == 6);
+    static const uint32_t nordic[] = { 0xc5, 0xc6, 0xd8, 0xe5, 0xe6, 0xf8 };
+    for (size_t i = 0; i < sizeof(nordic) / sizeof(nordic[0]); ++i)
+        CHECK(boat_bmfont_find_glyph(&m3x6, nordic[i]));
     CHECK(boat_bmfont_cap_top(&m3x6) == 5);
     CHECK(boat_bmfont_text_width(&m3x6, "Wake", 1) == 18);
 
