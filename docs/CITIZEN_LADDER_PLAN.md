@@ -434,7 +434,8 @@ Known: the package is near its limits: all 16 modules, 247 of 256 KiB, 75 of 80 
 
 On 2026-12-29 the user asked for the pull request. The whole branch, with LS2 to LS6 and the
 [quiet start of a trip](BOAT_HUD.md#where-things-go), built without warnings on macOS (Debug), and `ctest --preset full` passed (763 tests).
-What each step lists as not checked is still open.
+The user has by then played about half of the story, by their own estimate, and has not given a verdict; where a step above says that
+the user has not played it, that was so when the step was written. What else each step lists as not checked is still open.
 
 ### Before merging with dangerous waters
 
