@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FRAME_MAX = 4 << 20
 LOG_MAX = 16384
 BUNDLE_MAX = 600000
-MODULES_MAX = 8
+MODULES_MAX = 16
 MODULE_NAME_MAX = 32
 ENTRY = "main.lua"
 # The source image of src/plugins/boat_plugin_image.h;

@@ -2162,8 +2162,9 @@ static bool cast_person(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
     if (m == BOAT_CAST_MANNERS) {
         char at[64];
         join(at, sizeof(at), path, "manner");
-        return reject(
-            vm, at, "must be waits, stirs, polishes, practises, fishes, conducts, chats or stands");
+        return reject(vm, at,
+            "must be waits, stirs, polishes, practises, fishes, conducts, chats, stands, sits or "
+            "sleeps");
     }
     p->manner = (BoatCastManner)m;
     return cast_hidden(L, vm, entry, path, &p->hidden)

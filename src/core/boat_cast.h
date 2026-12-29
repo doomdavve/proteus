@@ -38,6 +38,8 @@ typedef enum {
     BOAT_CAST_CONDUCTS, // Beats time with both arms, wider to boats that come.
     BOAT_CAST_CHATS, // To what lies in front of them, until a boat is near. Then waves.
     BOAT_CAST_STANDS, // Only turns to look.
+    BOAT_CAST_SITS, // Looks at boats, and lifts a hand to those that come.
+    BOAT_CAST_SLEEPS, // Sitting up. Boats make no difference.
     BOAT_CAST_MANNERS
 } BoatCastManner;
 
@@ -98,7 +100,7 @@ typedef struct {
 bool boat_cast_validate(const BoatCast *cast, const char **why);
 uint64_t boat_cast_digest(const BoatCast *cast);
 const char *boat_cast_manner_name(BoatCastManner manner);
-// Whoever is called NAME, or NULL. CAST may be NULL.
+// Whoever is called NAME, the first if they are several, or NULL. CAST may be NULL.
 const BoatCastPerson *boat_cast_named(const BoatCast *cast, const char *name);
 
 #endif

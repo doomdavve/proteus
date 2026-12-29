@@ -2254,15 +2254,20 @@ static int manifest_modules(void)
     CHECK(boat_plugin_parse_manifest(json, strlen(json), NULL, &m, &d) == BOAT_PLUGIN_OK
         && m.module_count == 3 && !strcmp(m.modules[0], "marina")
         && !strcmp(m.modules[1], "marina.berths") && !strcmp(m.modules[2], "a.b_2.c3"));
-    // Eight is the most.
+    // Sixteen is the most.
     snprintf(json, sizeof(json),
-        "%s, \"modules\": [\"a\",\"b\",\"c\",\"d\",\"e\",\"f\",\"g\",\"h\"]}", HEAD);
+        "%s, \"modules\": "
+        "[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\",\"g\",\"h\",\"i\",\"j\",\"k\",\"l\",\"m\",\"n\","
+        "\"o\",\"p\"]}",
+        HEAD);
     CHECK(boat_plugin_parse_manifest(json, strlen(json), NULL, &m, &d) == BOAT_PLUGIN_OK
-        && m.module_count == 8);
+        && m.module_count == 16);
     static const struct {
         const char *modules, *field;
     } bad[] = {
-        { "[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\",\"g\",\"h\",\"i\"]", "modules" },
+        { "[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\",\"g\",\"h\",\"i\",\"j\",\"k\",\"l\",\"m\",\"n\","
+          "\"o\",\"p\",\"q\"]",
+            "modules" },
         { "\"marina\"", "modules" },
         { "{\"a\": 1}", "modules" },
         { "[1]", "modules[1]" },
@@ -3288,6 +3293,9 @@ static int free_cast(void)
         { "people = { { id = 'a', name = 'A', manner = 'waits', " CAST_SPOT
           " }, { id = 'b', name = 'A', manner = 'waits', " CAST_SPOT " } }",
             "free.cast" },
+        { "people = { { id = 'a', name = 'A', manner = 'waits', " CAST_SPOT
+          ", hidden = true }, { id = 'b', name = 'A', manner = 'sits', " CAST_SPOT " } }",
+            "free.cast" },
         { "things = { { id = 't', " CAST_SPOT ", boxes = { { 0, 0, 0, 1, 1, 1 } } } }",
             "free.cast.things[1].boxes[1]" },
         { "things = { { id = 't', " CAST_SPOT
@@ -3306,6 +3314,19 @@ static int free_cast(void)
             "free.cast" },
         { "extras = {}", "free.cast.extras" },
     };
+    // One and the same, awake and asleep: neither is there before somebody says so.
+    static const char twice[]
+        = "return { " JOB_CALLBACKS " free = { version = 1, cast = { people = { { id = 'a', name = "
+          "'A', manner = 'sits', " CAST_SPOT
+          ", hidden = true }, { id = 'b', name = 'A', manner = 'sleeps', " CAST_SPOT
+          ", hidden = true } } } } }";
+    const BoatPluginBundle same
+        = { VILLAGE_MANIFEST, strlen(VILLAGE_MANIFEST), twice, strlen(twice) };
+    static BoatPluginFree pair;
+    BoatPluginDiagnostic said;
+    CHECK(boat_plugin_load_free(&same, NULL, &pair, &said) == BOAT_PLUGIN_OK);
+    CHECK(pair.cast.people[0].manner == BOAT_CAST_SITS
+        && pair.cast.people[1].manner == BOAT_CAST_SLEEPS);
     static BoatPluginDecoded decoded, back;
     static BoatPluginRevision revision;
     static unsigned char bytes[BOAT_PLUGIN_EVAL_REPLY_MAX * 2];

@@ -68,6 +68,20 @@ static void person(const BoatCast *cast, const BoatCastPerson *p, double time, B
         look = 1 - ease(away, 60, 100);
         pose.nod = .03f * ease(sinf(clock * .4f), .9f, 1);
         break;
+    case BOAT_CAST_SITS:
+        look = .6f * (1 - ease(away, 60, 100));
+        position.y -= .3f * p->size * p->tall; // The feet are on the ground.
+        pose.seated = true;
+        pose.reach = .55f + .03f * sinf(clock * 1.1f);
+        pose.wave = 1.6f * look * ease(coming, .5f, 3) * (2.5f + .4f * sinf(clock * 7));
+        break;
+    case BOAT_CAST_SLEEPS:
+        look = 0;
+        position.y -= .3f * p->size * p->tall;
+        pose.seated = true;
+        pose.reach = .5f;
+        pose.nod = .11f + .03f * sinf(clock * .9f); // Breathing.
+        break;
     case BOAT_CAST_PRACTISES:
         if (away > 60) { // Nobody is looking.
             const float jump = fabsf(sinf(clock * 4));

@@ -5,8 +5,8 @@
 #include <math.h>
 #include <string.h>
 
-static const char *const manners[BOAT_CAST_MANNERS]
-    = { "waits", "stirs", "polishes", "practises", "fishes", "conducts", "chats", "stands" };
+static const char *const manners[BOAT_CAST_MANNERS] = { "waits", "stirs", "polishes", "practises",
+    "fishes", "conducts", "chats", "stands", "sits", "sleeps" };
 
 const char *boat_cast_manner_name(BoatCastManner manner)
 {
@@ -61,9 +61,15 @@ bool boat_cast_validate(const BoatCast *cast, const char **why)
         if ((unsigned)p->manner >= BOAT_CAST_MANNERS || !boxes(cast, p->head)
             || !boxes(cast, p->body) || !boxes(cast, p->hand))
             return fail(why, "somebody has no manner, or somebody else's boxes");
-        for (unsigned k = 0; k < i; ++k)
-            if (!strcmp(p->id, cast->people[k].id) || !strcmp(p->name, cast->people[k].name))
-                return fail(why, "people have ids and names of their own");
+        for (unsigned k = 0; k < i; ++k) {
+            const BoatCastPerson *other = &cast->people[k];
+            // The same person at different times.
+            const bool changed = p->hidden && other->hidden && !strcmp(p->place, other->place);
+            if (!strcmp(p->id, other->id) || (!strcmp(p->name, other->name) && !changed))
+                return fail(why,
+                    "people have ids of their own, and names unless they are hidden and in one "
+                    "place");
+        }
     }
     unsigned clearings = 0;
     for (unsigned i = 0; i < cast->thing_count; ++i) {

@@ -790,7 +790,7 @@ class Modules(unittest.TestCase):
             author.package_source(manifest, entry, {"route": b"", "route.arrival": b"", "x": b""})
         for names, message in ((["a"] * 2, "repeats modules"), (["Bad"], "dot-separated"),
                                (["main"], "must not be"), (["a.b.c.d"], "dot-separated"),
-                               ([f"m{i}" for i in range(9)], "at most 8"),
+                               ([f"m{i}" for i in range(17)], "at most 16"),
                                (["a" * 33], "dot-separated"), ("x", "array")):
             with self.assertRaisesRegex(ValueError, message):
                 author.declared_modules(json.dumps({"modules": names}))

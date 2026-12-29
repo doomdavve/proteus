@@ -94,7 +94,7 @@ def schema():
                             ["match.define"], ["match.define", "scene.define"]]},
                        "state_version": number(1, 65535, integer=True)})
     # M5 W1: optional list of package-local module names (modules/a/b.lua for "a.b").
-    manifest["properties"]["modules"] = {"type": "array", "maxItems": 8, "uniqueItems": True,
+    manifest["properties"]["modules"] = {"type": "array", "maxItems": 16, "uniqueItems": True,
                                          "items": module_name}
     manifest["allOf"] = [
         {"if": {"properties": {"location": {"const": "archipelago"}}},
@@ -280,12 +280,12 @@ def schema():
     free["properties"]["cast"] = {
         "type": "object", "additionalProperties": False,
         "properties": {
-            "people": {"type": "array", "maxItems": 8, "items": {
+            "people": {"type": "array", "maxItems": 24, "items": {
                 "type": "object",
                 "required": ["id", "place", "name", "x", "y", "z", "heading", "manner"]}},
-            "things": {"type": "array", "maxItems": 24, "items": {
+            "things": {"type": "array", "maxItems": 64, "items": {
                 "type": "object", "required": ["id", "place", "x", "y", "z", "heading", "boxes"]}}},
-        "description": "People and things made of at most 384 boxes; needs objective.places"}
+        "description": "People and things made of at most 1536 boxes; needs objective.places"}
     free["properties"]["marks"]["description"] = "P5a room objective marks; needs objective.hud"
     match = object_schema({"version": {"const": 1}, "rules": match_rules, "combat": combat,
                            "scene": scene}, required=("version", "rules", "combat"))

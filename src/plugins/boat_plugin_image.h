@@ -20,7 +20,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#define BOAT_PLUGIN_MODULES_MAX 8
+#define BOAT_PLUGIN_MODULES_MAX 16
 #define BOAT_PLUGIN_MODULE_NAME_MAX 32 // Bytes, without the terminator.
 #define BOAT_PLUGIN_MODULE_SEGMENTS_MAX 3
 #define BOAT_PLUGIN_IMAGE_VERSION 1

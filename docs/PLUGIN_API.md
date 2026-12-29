@@ -53,7 +53,7 @@ rejected. Strings are non-empty printable ASCII.
 | `location` | `"outer"` for voyage; `"basin"` for course; `"outer"` for race; `"basin"`, `"outer"` or `"archipelago"` for free; `"any"` or a supported room location for match |
 | `capabilities` | Voyages use `["voyage.define"]`, optionally followed in order by `"scene.define"`, `"objective.hud"` and `"objective.timers"`. Free, race and match packages use their kind grant (`"free.define"`, `"race.define"` or `"match.define"`), optionally followed by `"scene.define"`; a free package with work sites may follow that with `"objective.hud"` for its [job](#work-site-job-s1c), and one with [marks](#marks-p5a) requests `["free.define", "objective.hud"]` (optionally with `"scene.define"` between them). For the `archipelago`, a free package may instead request `["free.define", "objective.places"]` to [talk at its places](#places-and-the-quay-menu). A course package uses exactly `["course.define"]`. |
 | `state_version` | Objective packages: authored schema integer `1..65535`; descriptor-only packages: `1` |
-| `modules` (optional) | Up to 8 package-local module names, none by default; grammar, files, limits and `require` are in [Package modules](#package-modules-m5). |
+| `modules` (optional) | Up to 16 package-local module names, none by default; grammar, files, limits and `require` are in [Package modules](#package-modules-m5). |
 
 The manifest requests capabilities and the host grants them. Limits are the host's, never the
 package's.
@@ -500,8 +500,8 @@ them. They are to look at: boats do not hit them.
 | --- | --- | --- |
 | `id`, `place` | Both | 1–23 characters; IDs differ among people and among things. A `hidden` person and a thing with the same ID come and go together |
 | `x`, `y`, `z`, `heading` | Both | Map metres, the height they stand at (a quay's deck is at 1.6), and degrees as in `--start` |
-| `name` | People | When `quay.say` has this as its `who`, their portrait hangs beside the talk |
-| `manner` | People | `waits`: waves at boats. `stirs`: raises what is in the hand to boats that come. `polishes`: until a boat is near. `practises`: sits still, and jumps about when no boat is within 60 m. `fishes`: holds what is in the hand out over the water, and gives it a pull now and then. `conducts`: beats time with both arms. `chats`: talks with the hands to whatever is in front of them. `stands`: only turns the head to look about |
+| `name` | People | When `quay.say` has this as its `who`, their portrait hangs beside the talk. Names differ, except that hidden people at one `place` may share one: they are the same person at different times, and the first gives the portrait |
+| `manner` | People | `waits`: waves at boats. `stirs`: raises what is in the hand to boats that come. `polishes`: until a boat is near. `practises`: sits still, and jumps about when no boat is within 60 m. `fishes`: holds what is in the hand out over the water, and gives it a pull now and then. `conducts`: beats time with both arms. `chats`: talks with the hands to whatever is in front of them. `stands`: only turns the head to look about. `sits`: on the ground at `y`, or on a chair when `y` is that much higher; looks at boats, and lifts a hand to those that come. `sleeps`: sits, and does not |
 | `coat`, `trousers`, `skin` | People | Optional `{ r, g, b }` |
 | `wide`, `tall`, `size` | People | Optional, 0.5–2, where 1 is everybody else; `size` scales all of it |
 | `head`, `body`, `hand` | People | Optional lists of boxes, measured from the chin, the feet and the right hand |
@@ -616,7 +616,7 @@ Calling a removed function is an ordinary runtime error on its line.
 A package may split its Lua over a few package-local modules. This section owns the contract; the
 sections that mention modules link here.
 
-**Manifest `modules`.** An optional list of at most 8 module names (none by default; an
+**Manifest `modules`.** An optional list of at most 16 module names (none by default; an
 entry-only package is unchanged and its source stays the raw entry bytes). A name is 1-3
 dot-separated segments of `[a-z][a-z0-9_]*`, at most 32 bytes in all, unique, and never `main`. A
 name maps to a file: `a` is `modules/a.lua` and `a.b.c` is `modules/a/b/c.lua`. The manifest fixes
@@ -632,7 +632,7 @@ fails the read naming the module file (`BoatPluginDiagnostic.file` holds 64 byte
 **Source image.** With modules the package's source is one image, packed by
 `src/plugins/boat_plugin_image.[ch]`; without modules it is the raw entry text. The image starts
 with the five bytes `00 'P' 'M' 'I' 01` (magic and version 1), then a one-byte file count (the entry
-plus its modules, at most 9), then per file, entry first, a one-byte name length (1-32), the name
+plus its modules, at most 17), then per file, entry first, a one-byte name length (1-32), the name
 (`main.lua` or the dotted module name), a u32 little-endian byte length and the bytes. No trailing
 bytes, duplicate names or names outside the grammar are accepted, and an entry that begins with the
 magic is refused. The entry, all modules and the framing (6 header bytes, then 1 + name + 4 bytes
@@ -2225,7 +2225,7 @@ for, or holds without a declaration, naming the file. Staging writes `plugin.jso
 
 The editor caps a bundle manifest at 4096 bytes and its source at 196608 bytes; with modules,
 the entry, all modules and the source image's framing (6 header bytes, then 1 + name + 4 bytes per
-file) share the 196608 bytes, at most 8 modules, as `boat_plugin_read` counts them, and the
+file) share the 196608 bytes, at most 16 modules, as `boat_plugin_read` counts them, and the
 messages name the file ("modules/route.lua is larger than the N bytes left of the 196608-byte
 source budget ..."). The worker and the Wasm side hold the source as the native side does: the
 entry text without modules, a source image with them, so the native worker stays the authority. A stage result may
