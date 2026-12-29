@@ -4,11 +4,11 @@
 remembers, is accepted by the user; so are LE2, calling at a village, and LE3, the first favours. LE4, villages
 that remember you, LE5, a bigger boat for enough favours, and LS1, the first three people of the story, are implemented
 and merged (#287, 2026-12-29). LS2 to LS6, the rest of the story, are being built on `feat/halvfem-story`: LS2, a look for everybody and what was carried, LS3, the newspaper and the
-herring, and LS4, the seven letters and the confessions, are implemented (2026-12-29). CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
+herring, LS4, the seven letters and the confessions, and LS5a, what the second party needs from C, are implemented (2026-12-29). CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
 **Open** — The user's play of LS1 to LS4, and a verdict on LE4 and LE5, which they have gone on from.
 **Done when** — In Lofoten a player finds villages, does favours, is known there and earns a better boat; all of it
 survives quitting; and the user finds it fun.
-**Next** — LS5, the second party, [the rest of the story](#ls2-to-ls6-the-rest-of-the-story), in order; then LE6, the closing step.
+**Next** — LS5b, the second party itself, [the rest of the story](#ls2-to-ls6-the-rest-of-the-story), in order; then LE6, the closing step.
 
 ## Lofoten first (decided 2026-12-28)
 
@@ -40,7 +40,7 @@ favours until the first boat is earned, switching boats at a quay, plugin conten
 | LS2 | Everybody has a look of their own, and what was carried stays where it was left | More people and things; a way to take the cod out of Nordvåg | Implemented 2026-12-29, [see below](#ls2-people-and-what-was-carried) |
 | LS3 | Chapter 6: the newspaper, the question about the letters, the herring, and the postman in Sildvik | `radio.say`; people who can be `hidden`, as things can | Implemented 2026-12-29, [see below](#ls3-the-newspaper-and-the-herring) |
 | LS4 | Chapter 7: seven letters, the question to Halvard, and the confessions | `sits` and `sleeps`; one person at different times; 16 modules in a package | Implemented 2026-12-29, [see below](#ls4-what-everybody-already-knew) |
-| LS5 | Chapter 8: PLAN B leads the way, and the second party | Boats that follow the player; one staged evening | Pending |
+| LS5 | Chapter 8: PLAN B leads the way, and the second party | Boats that follow the player; one staged evening | [LS5a](#ls5a-boats-that-follow-a-load-aboard-and-an-evening), the mechanics, implemented 2026-12-29; LS5b, the party, pending |
 | LS6 | Chapter 9: afterwards, boats go between the villages by themselves | Traffic that depends on the story | Pending |
 | LE6 | Close: the contract moves to a spec, and leftovers are placed or dropped | | Pending |
 
@@ -353,6 +353,29 @@ Not checked: the talk played by hand (the captures pressed the rows by themselve
 the browser build.
 
 Known: from close by the talk covers whoever is speaking, so that Halvard standing up is seen beside it only from a little to the side. Pip says it on the radio, too.
+
+### LS5a: boats that follow, a load aboard and an evening
+
+Implemented 2026-12-29 on `feat/halvfem-story`: only mechanics, which no package uses yet, and no text. The contract is in
+[the plugin API](PLUGIN_API.md#cast-boats).
+
+- **Cast boats**, up to 16: they lie in berths, follow the player, or sail a route for ever (for LS6). They keep to the player's
+  own trail, out of the way of the player, each other, land and moored boats. Nothing hits them.
+- **Aboard**: people and things in the player's boat or in a cast boat, which may lie deeper for it.
+- **The hour**: the light goes over to an hour and back to the clock. **Lamps**: boxes that shine after dark.
+- A cast has room for 48 people, and a package may be 256 KiB.
+
+Checked on macOS (Debug), 2026-12-29: `boat_convoy` sails twelve followers in the shipped Lofoten water behind a player who
+wanders, sprints, stops, reverses and turns round, to and from berths, and along routes; `boat_hour`, `boat_plugin`, `boat_plugin_state` and
+`village_cast` have the rest. With a temporary package, GPU captures were looked at of twelve boats behind PLAN B past a
+village, the load from the usual camera, and the evening falling with its lamps. In a window at 60 Hz and 9 m/s, looking aft, frames came at the
+same pace with and without all of it (16.67 ms, 99th percentile 17.1), and drawing took about half a millisecond more of the CPU (2.6 instead of 2.1 ms).
+The full suite was not run for this step.
+
+Not checked: the motion by a person's eye, GPU time by itself, routes in the game's window, a session quit and opened again in the game, Windows, Linux and the browser build.
+
+Known: from the usual camera the wheelhouse hides who stands in the bow, and followers are behind the camera but for the first two, which
+sail nearly abreast. In tight water with twelve boats some touch almost, and a few wait for their turn.
 
 ## The Gothenburg ladder (November 2026)
 
