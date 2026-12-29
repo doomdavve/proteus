@@ -295,6 +295,37 @@ static int wave_turns(void)
             = fmaxf(lee_foam, boat_water_query(waterD, (BoatVec2) { 4862, -1482 }, t).crest_foam);
     }
     CHECK(exposed_shore_foam > .45f && exposed_shoal_foam > .25f && lee_foam < .02f);
+    // Open-water Lofoten point matches uncoasted swell identically; exposed headland shoaling
+    // band has active reflection with matching analytic spatial/time derivatives.
+    BoatWater waterD_open = waterD;
+    waterD_open.coast = NULL;
+    BoatWaterSample open_c = boat_water_query(waterD, (BoatVec2) { 5170, -1850 }, 4.25);
+    BoatWaterSample open_raw = boat_water_query(waterD_open, (BoatVec2) { 5170, -1850 }, 4.25);
+    CHECK(fabsf(open_c.height - open_raw.height) < 1e-6f
+        && fabsf(open_c.velocity.y - open_raw.velocity.y) < 1e-6f
+        && boat_vec3_equals(open_c.normal, open_raw.normal));
+    BoatVec2 refl_pt = boat_vec2_add(exposed_mid, boat_vec2_scale(exposed_normal, 26.f));
+    // Snap to the centre of a 4 m coast cell so central finite differences stay inside one cell.
+    float gx = floorf((-refl_pt.x - coast.origin.x) / 4.f) + .5f;
+    float gz = floorf((refl_pt.y - coast.origin.y) / 4.f) + .5f;
+    refl_pt = (BoatVec2) { -(coast.origin.x + gx * 4.f), coast.origin.y + gz * 4.f };
+    BoatCoastSample rcs = boat_coast_sample(&coast, refl_pt);
+    CHECK(rcs.gain > .25f && rcs.advance > .5f);
+    BoatWaterSample rq = boat_water_query(waterD, refl_pt, 4.25);
+    float rfd = .05f, rdt = .01f;
+    float rdx
+        = (boat_water_query(waterD, (BoatVec2) { refl_pt.x + rfd, refl_pt.y }, 4.25).height
+              - boat_water_query(waterD, (BoatVec2) { refl_pt.x - rfd, refl_pt.y }, 4.25).height)
+        / (2 * rfd);
+    float rdz
+        = (boat_water_query(waterD, (BoatVec2) { refl_pt.x, refl_pt.y + rfd }, 4.25).height
+              - boat_water_query(waterD, (BoatVec2) { refl_pt.x, refl_pt.y - rfd }, 4.25).height)
+        / (2 * rfd);
+    float rvy = (boat_water_query(waterD, refl_pt, 4.25 + rdt).height
+                    - boat_water_query(waterD, refl_pt, 4.25 - rdt).height)
+        / (2 * rdt);
+    CHECK(fabsf(rq.normal.x / rq.normal.y + rdx) < .003f
+        && fabsf(rq.normal.z / rq.normal.y + rdz) < .003f && fabsf(rq.velocity.y - rvy) < .003f);
 
     // Rock splash particles: active and deterministic on exposed banks, zero in Badehus lee
     // or when Trial D swell / coast is disabled, and never starving boat spray slots.

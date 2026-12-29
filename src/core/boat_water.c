@@ -451,6 +451,27 @@ static float smooth_ramp(float edge0, float edge1, float x)
     return t * t * (3 - 2 * t);
 }
 
+static float smooth_ramp_d(float edge0, float edge1, float x, float *derivative)
+{
+    float span = edge1 - edge0;
+    float t = boat_clamp((x - edge0) / span, 0, 1);
+    *derivative = t > 0 && t < 1 ? 6 * t * (1 - t) / span : 0;
+    return t * t * (3 - 2 * t);
+}
+
+// Weak counter-propagating and oblique coastal rebound components derived from the
+// incident swell spectrum (matching frequencies and phases). Keep in sync with
+// assets/shaders/sdl/water_swell.hlsli.
+static const struct {
+    int index;
+    float weight, phase, cos_rot, sin_rot;
+} coast_reflection[4] = {
+    { 0, .18f, 1.1f, -1.0f, 0.0f },
+    { 3, .28f, 2.5f, -.927184f, .374607f },
+    { 5, .38f, 4.0f, -.906308f, -.422618f },
+    { 7, .55f, .7f, -.970296f, .241922f },
+};
+
 // Shoreline wake taper from coastal phase advance (5 m at shore -> 0, <= 3.75 m -> 1).
 // Independent of upwind island shelter so sheltered bays keep healthy wakes.
 static float coast_wake_gain(float advance, float *derivative)
@@ -520,6 +541,41 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
                 boat_vec2_scale(coast.gain_gradient, sample.height));
             sample.height *= coast.gain;
             sample.velocity.y *= coast.gain;
+            // Weak reflected rebound off exposed rocky banks in the shoaling zone.
+            // Strictly zero at shore edges (gain == 0) and open ocean (advance == 0),
+            // and negligible in sheltered lees where gain stays low.
+            float dg, da;
+            float g_env = smooth_ramp_d(.20f, .68f, coast.gain, &dg);
+            float a_env = smooth_ramp_d(0, 2.5f, coast.advance, &da);
+            float env = g_env * a_env;
+            if (env > 0) {
+                float refl_h = 0, refl_vy = 0;
+                BoatVec2 refl_g = { 0 };
+                for (int r = 0; r < 4; ++r) {
+                    int idx = coast_reflection[r].index;
+                    BoatWave w = swell_component(idx, water->swell_scale);
+                    float k = 2 * BOAT_PI / w.wavelength;
+                    BoatVec2 v = boat_vec2_scale(w.direction, k);
+                    float cr = coast_reflection[r].cos_rot, sr = coast_reflection[r].sin_rot;
+                    BoatVec2 kr = { cr * v.x + sr * v.y, -sr * v.x + cr * v.y };
+                    float ar = w.amplitude * coast_reflection[r].weight;
+                    float phase = boat_vec2_dot(kr, sample_at)
+                        - (boat_phase(w.angular_speed, time) + swell[idx].phase)
+                        + coast_reflection[r].phase;
+                    float cs = ar * cosf(phase);
+                    refl_h += ar * sinf(phase);
+                    refl_g = boat_vec2_add(refl_g, boat_vec2_scale(kr, cs));
+                    refl_vy -= w.angular_speed * cs;
+                }
+                refl_g = boat_vec2_add(
+                    refl_g, boat_vec2_scale(coast.advance_gradient, boat_vec2_dot(refl_g, wind)));
+                BoatVec2 env_g = boat_vec2_add(boat_vec2_scale(coast.gain_gradient, dg * a_env),
+                    boat_vec2_scale(coast.advance_gradient, g_env * da));
+                sample.height += env * refl_h;
+                gradient = boat_vec2_add(gradient,
+                    boat_vec2_add(boat_vec2_scale(refl_g, env), boat_vec2_scale(env_g, refl_h)));
+                sample.velocity.y += env * refl_vy;
+            }
         }
         // CPU mesh uses the same high, steep forward faces as the shader. The GPU
         // additionally breaks up the lip and keeps its foam in the history texture.

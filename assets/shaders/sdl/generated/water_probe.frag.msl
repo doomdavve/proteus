@@ -97,12 +97,12 @@ struct type_WaterFsLegacyWakes
     float4 playerWakeParameters[64];
 };
 
-constant float _201 = {};
-constant float _202 = {};
+constant float _215 = {};
+constant float _216 = {};
 
-constant spvUnsafeArray<float2, 4> _179 = spvUnsafeArray<float2, 4>({ float2(-0.2700000107288360595703125, -0.319999992847442626953125), float2(-0.37999999523162841796875, -0.2599999904632568359375), float2(-0.1599999964237213134765625, -0.300000011920928955078125), float2(-0.4699999988079071044921875, -0.180000007152557373046875) });
-constant spvUnsafeArray<float, 4> _180 = spvUnsafeArray<float, 4>({ 0.800000011920928955078125, 0.4000000059604644775390625, 0.2199999988079071044921875, 0.119999997317790985107421875 });
-constant spvUnsafeArray<float, 4> _181 = spvUnsafeArray<float, 4>({ 0.0, 1.10000002384185791015625, 2.7000000476837158203125, 4.19999980926513671875 });
+constant spvUnsafeArray<float2, 4> _193 = spvUnsafeArray<float2, 4>({ float2(-0.2700000107288360595703125, -0.319999992847442626953125), float2(-0.37999999523162841796875, -0.2599999904632568359375), float2(-0.1599999964237213134765625, -0.300000011920928955078125), float2(-0.4699999988079071044921875, -0.180000007152557373046875) });
+constant spvUnsafeArray<float, 4> _194 = spvUnsafeArray<float, 4>({ 0.800000011920928955078125, 0.4000000059604644775390625, 0.2199999988079071044921875, 0.119999997317790985107421875 });
+constant spvUnsafeArray<float, 4> _195 = spvUnsafeArray<float, 4>({ 0.0, 1.10000002384185791015625, 2.7000000476837158203125, 4.19999980926513671875 });
 
 struct main0_out
 {
@@ -117,671 +117,738 @@ struct main0_in
 fragment main0_out main0(main0_in in [[stage_in]], constant type_WaterFsUniforms& WaterFsUniforms [[buffer(0)]], constant type_WaterFsLegacyWakes& WaterFsLegacyWakes [[buffer(1)]], texture2d<float> objectWakeData [[texture(5)]], texture2d<float> stampField [[texture(6)]], sampler objectWakeSmp [[sampler(5)]], sampler stampFieldSmp [[sampler(6)]])
 {
     main0_out out = {};
-    float3 _419;
+    float3 _591;
     do
     {
         if (WaterFsUniforms.flagsA.x == 2)
         {
-            float2 _327;
-            float2 _328;
-            float2 _329;
+            float2 _341;
+            float2 _342;
+            float2 _343;
             if (WaterFsUniforms.coastRect.z > 0.0)
             {
-                float2 _226 = fast::clamp((in.in_var_TEXCOORD2.xz - WaterFsUniforms.coastRect.xy) * WaterFsUniforms.coastRect.z, float2(0.0), float2(46.99900054931640625));
-                uint2 _227 = uint2(_226);
-                float2 _228 = fract(_226);
-                uint _232 = (_227.y * 48u) + _227.x;
-                uint _241 = WaterFsUniforms.coastNodes[_232 / 8u][(_232 / 2u) % 4u] >> ((16u * (_232 % 2u)) & 31u);
-                float2 _248 = float2(float(_241 & 255u), float((_241 >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
-                uint2 _249 = _227 + uint2(1u, 0u);
-                uint _253 = (_249.y * 48u) + _249.x;
-                uint _262 = WaterFsUniforms.coastNodes[_253 / 8u][(_253 / 2u) % 4u] >> ((16u * (_253 % 2u)) & 31u);
-                float2 _269 = float2(float(_262 & 255u), float((_262 >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
-                uint2 _270 = _227 + uint2(0u, 1u);
-                uint _274 = (_270.y * 48u) + _270.x;
-                uint _283 = WaterFsUniforms.coastNodes[_274 / 8u][(_274 / 2u) % 4u] >> ((16u * (_274 % 2u)) & 31u);
-                float2 _290 = float2(float(_283 & 255u), float((_283 >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
-                uint2 _291 = _227 + uint2(1u);
-                uint _295 = (_291.y * 48u) + _291.x;
-                uint _304 = WaterFsUniforms.coastNodes[_295 / 8u][(_295 / 2u) % 4u] >> ((16u * (_295 % 2u)) & 31u);
-                float2 _311 = float2(float(_304 & 255u), float((_304 >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
-                float2 _313 = float2(_228.x);
-                float2 _317 = float2(_228.y);
-                _327 = mix(_290 - _248, _311 - _269, _313) * WaterFsUniforms.coastRect.z;
-                _328 = mix(_269 - _248, _311 - _290, _317) * WaterFsUniforms.coastRect.z;
-                _329 = mix(mix(_248, _269, _313), mix(_290, _311, _313), _317);
+                float2 _240 = fast::clamp((in.in_var_TEXCOORD2.xz - WaterFsUniforms.coastRect.xy) * WaterFsUniforms.coastRect.z, float2(0.0), float2(46.99900054931640625));
+                uint2 _241 = uint2(_240);
+                float2 _242 = fract(_240);
+                uint _246 = (_241.y * 48u) + _241.x;
+                uint _255 = WaterFsUniforms.coastNodes[_246 / 8u][(_246 / 2u) % 4u] >> ((16u * (_246 % 2u)) & 31u);
+                float2 _262 = float2(float(_255 & 255u), float((_255 >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
+                uint2 _263 = _241 + uint2(1u, 0u);
+                uint _267 = (_263.y * 48u) + _263.x;
+                uint _276 = WaterFsUniforms.coastNodes[_267 / 8u][(_267 / 2u) % 4u] >> ((16u * (_267 % 2u)) & 31u);
+                float2 _283 = float2(float(_276 & 255u), float((_276 >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
+                uint2 _284 = _241 + uint2(0u, 1u);
+                uint _288 = (_284.y * 48u) + _284.x;
+                uint _297 = WaterFsUniforms.coastNodes[_288 / 8u][(_288 / 2u) % 4u] >> ((16u * (_288 % 2u)) & 31u);
+                float2 _304 = float2(float(_297 & 255u), float((_297 >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
+                uint2 _305 = _241 + uint2(1u);
+                uint _309 = (_305.y * 48u) + _305.x;
+                uint _318 = WaterFsUniforms.coastNodes[_309 / 8u][(_309 / 2u) % 4u] >> ((16u * (_309 % 2u)) & 31u);
+                float2 _325 = float2(float(_318 & 255u), float((_318 >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
+                float2 _327 = float2(_242.x);
+                float2 _331 = float2(_242.y);
+                _341 = mix(_304 - _262, _325 - _283, _327) * WaterFsUniforms.coastRect.z;
+                _342 = mix(_283 - _262, _325 - _304, _331) * WaterFsUniforms.coastRect.z;
+                _343 = mix(mix(_262, _283, _327), mix(_304, _325, _327), _331);
             }
             else
             {
-                _327 = float2(0.0);
-                _328 = float2(0.0);
-                _329 = float2(1.0, 0.0);
+                _341 = float2(0.0);
+                _342 = float2(0.0);
+                _343 = float2(1.0, 0.0);
             }
-            float2 _333 = fast::normalize(WaterFsUniforms.waveParameters[0].xy);
-            float2 _336 = in.in_var_TEXCOORD2.xz + (_333 * _329.y);
-            float3 _338;
-            _338 = float3(0.0);
-            for (int _341 = 0; _341 < 10; )
+            float2 _347 = fast::normalize(WaterFsUniforms.waveParameters[0].xy);
+            float2 _350 = in.in_var_TEXCOORD2.xz + (_347 * _343.y);
+            float3 _352;
+            _352 = float3(0.0);
+            for (int _355 = 0; _355 < 10; )
             {
-                float _350 = dot(WaterFsUniforms.waveParameters[_341].xy, _336) - WaterFsUniforms.waveParameters[_341].w;
-                float _351 = sin(_350);
-                float _354 = length(WaterFsUniforms.waveParameters[_341].xy) * WaterFsUniforms.waveParameters[_341].z;
-                _338 += float3(WaterFsUniforms.waveParameters[_341].z * (_351 + (_354 * ((_351 * _351) - 0.5))), WaterFsUniforms.waveParameters[_341].xy * ((WaterFsUniforms.waveParameters[_341].z * cos(_350)) * (1.0 + ((2.0 * _354) * _351))));
-                _341++;
+                float _364 = dot(WaterFsUniforms.waveParameters[_355].xy, _350) - WaterFsUniforms.waveParameters[_355].w;
+                float _365 = sin(_364);
+                float _368 = length(WaterFsUniforms.waveParameters[_355].xy) * WaterFsUniforms.waveParameters[_355].z;
+                _352 += float3(WaterFsUniforms.waveParameters[_355].z * (_365 + (_368 * ((_365 * _365) - 0.5))), WaterFsUniforms.waveParameters[_355].xy * ((WaterFsUniforms.waveParameters[_355].z * cos(_364)) * (1.0 + ((2.0 * _368) * _365))));
+                _355++;
                 continue;
             }
-            float2 _385 = ((_338.yz + (float2(_328.y, _327.y) * dot(_338.yz, _333))).xy * _329.x) + (float2(_328.x, _327.x) * _338.x);
-            _419 = float3(_338.x, _385.x, _385.y);
-            break;
-        }
-        float3 _388;
-        _388 = float3(0.0);
-        float3 _389;
-        for (int _391 = 0; _391 < 3; _388 = _389, _391++)
-        {
-            float _406;
-            if (WaterFsUniforms.flagsA.z != 0)
+            float2 _386 = float2(_342.y, _341.y);
+            float2 _396 = float2(_342.x, _341.x);
+            float2 _399 = ((_352.yz + (_386 * dot(_352.yz, _347))).xy * _343.x) + (_396 * _352.x);
+            float _403 = fast::clamp((_343.x - 0.20000000298023223876953125) * 2.0833332538604736328125, 0.0, 1.0);
+            float _407 = (_403 * _403) * (3.0 - (2.0 * _403));
+            bool _412;
+            if (_403 > 0.0)
             {
-                _406 = 1.0 - smoothstep(0.64999997615814208984375, 2.5, 0.0);
+                _412 = _403 < 1.0;
             }
             else
             {
-                _406 = 1.0;
+                _412 = false;
             }
-            _389 = _388 + float3(_201, WaterFsUniforms.waveParameters[_391].xy * ((WaterFsUniforms.waveParameters[_391].z * cos(dot(WaterFsUniforms.waveParameters[_391].xy, in.in_var_TEXCOORD2.xz) - WaterFsUniforms.waveParameters[_391].w)) * _406));
+            float _420;
+            if (_412)
+            {
+                _420 = ((6.0 * _403) * (1.0 - _403)) * 2.0833332538604736328125;
+            }
+            else
+            {
+                _420 = 0.0;
+            }
+            float _422 = fast::clamp(_343.y * 0.4000000059604644775390625, 0.0, 1.0);
+            float _426 = (_422 * _422) * (3.0 - (2.0 * _422));
+            bool _431;
+            if (_422 > 0.0)
+            {
+                _431 = _422 < 1.0;
+            }
+            else
+            {
+                _431 = false;
+            }
+            float _439;
+            if (_431)
+            {
+                _439 = ((6.0 * _422) * (1.0 - _422)) * 0.4000000059604644775390625;
+            }
+            else
+            {
+                _439 = 0.0;
+            }
+            float _440 = _407 * _426;
+            float3 _558;
+            if (_440 > 0.0)
+            {
+                float2 _448 = float2((-1.0) * WaterFsUniforms.waveParameters[0].x, (-1.0) * WaterFsUniforms.waveParameters[0].y);
+                float _450 = WaterFsUniforms.waveParameters[0].z * 0.180000007152557373046875;
+                float _454 = (dot(_448, _350) - WaterFsUniforms.waveParameters[0].w) + 1.10000002384185791015625;
+                float2 _473 = float2(((-0.92718398571014404296875) * WaterFsUniforms.waveParameters[3].x) - (0.3746069967746734619140625 * WaterFsUniforms.waveParameters[3].y), (0.3746069967746734619140625 * WaterFsUniforms.waveParameters[3].x) + ((-0.92718398571014404296875) * WaterFsUniforms.waveParameters[3].y));
+                float _475 = WaterFsUniforms.waveParameters[3].z * 0.2800000011920928955078125;
+                float _479 = (dot(_473, _350) - WaterFsUniforms.waveParameters[3].w) + 2.5;
+                float2 _499 = float2(((-0.906307995319366455078125) * WaterFsUniforms.waveParameters[5].x) - ((-0.4226180016994476318359375) * WaterFsUniforms.waveParameters[5].y), ((-0.4226180016994476318359375) * WaterFsUniforms.waveParameters[5].x) + ((-0.906307995319366455078125) * WaterFsUniforms.waveParameters[5].y));
+                float _501 = WaterFsUniforms.waveParameters[5].z * 0.37999999523162841796875;
+                float _505 = (dot(_499, _350) - WaterFsUniforms.waveParameters[5].w) + 4.0;
+                float2 _525 = float2(((-0.97029602527618408203125) * WaterFsUniforms.waveParameters[7].x) - (0.24192200601100921630859375 * WaterFsUniforms.waveParameters[7].y), (0.24192200601100921630859375 * WaterFsUniforms.waveParameters[7].x) + ((-0.97029602527618408203125) * WaterFsUniforms.waveParameters[7].y));
+                float _527 = WaterFsUniforms.waveParameters[7].z * 0.550000011920928955078125;
+                float _531 = (dot(_525, _350) - WaterFsUniforms.waveParameters[7].w) + 0.699999988079071044921875;
+                float3 _540 = ((float3(_450 * sin(_454), _448 * (_450 * cos(_454))) + float3(_475 * sin(_479), _473 * (_475 * cos(_479)))) + float3(_501 * sin(_505), _499 * (_501 * cos(_505)))) + float3(_527 * sin(_531), _525 * (_527 * cos(_531)));
+                float2 _541 = _540.yz;
+                float2 _556 = _399.xy + (((_541 + (_386 * dot(_541, _347))).xy * _440) + (((_396 * (_420 * _426)) + (_386 * (_407 * _439))) * _540.x));
+                _558 = float3(_352.x, _556.x, _556.y);
+            }
+            else
+            {
+                _558 = float3(_352.x, _399.x, _399.y);
+            }
+            _591 = _558;
+            break;
         }
-        _419 = _388;
+        float3 _560;
+        _560 = float3(0.0);
+        float3 _561;
+        for (int _563 = 0; _563 < 3; _560 = _561, _563++)
+        {
+            float _578;
+            if (WaterFsUniforms.flagsA.z != 0)
+            {
+                _578 = 1.0 - smoothstep(0.64999997615814208984375, 2.5, 0.0);
+            }
+            else
+            {
+                _578 = 1.0;
+            }
+            _561 = _560 + float3(_215, WaterFsUniforms.waveParameters[_563].xy * ((WaterFsUniforms.waveParameters[_563].z * cos(dot(WaterFsUniforms.waveParameters[_563].xy, in.in_var_TEXCOORD2.xz) - WaterFsUniforms.waveParameters[_563].w)) * _578));
+        }
+        _591 = _560;
         break;
     } while(false);
-    float3 _511;
+    float3 _683;
     do
     {
-        float2 _428 = in.in_var_TEXCOORD2.xz - WaterFsUniforms.wakeOffset_presScale_histGain.xy;
-        float _430 = 24.0 - _428.x;
-        float _431 = _430 * 0.25;
-        float _432 = WaterFsUniforms.cameraPosition_crossingTime.w - _431;
-        bool _439;
+        float2 _600 = in.in_var_TEXCOORD2.xz - WaterFsUniforms.wakeOffset_presScale_histGain.xy;
+        float _602 = 24.0 - _600.x;
+        float _603 = _602 * 0.25;
+        float _604 = WaterFsUniforms.cameraPosition_crossingTime.w - _603;
+        bool _611;
         if (WaterFsUniforms.detailPhase_wakeAmp_surfScale.z != 0.0)
         {
-            _439 = _431 <= 0.0;
+            _611 = _603 <= 0.0;
         }
         else
         {
-            _439 = true;
+            _611 = true;
         }
-        bool _444;
-        if (!_439)
+        bool _616;
+        if (!_611)
         {
-            _444 = _431 >= 12.0;
-        }
-        else
-        {
-            _444 = true;
-        }
-        bool _449;
-        if (!_444)
-        {
-            _449 = _432 <= 0.0;
+            _616 = _603 >= 12.0;
         }
         else
         {
-            _449 = true;
+            _616 = true;
         }
-        bool _454;
-        if (!_449)
+        bool _621;
+        if (!_616)
         {
-            _454 = _432 >= 12.0;
+            _621 = _604 <= 0.0;
         }
         else
         {
-            _454 = true;
+            _621 = true;
         }
-        if (_454)
+        bool _626;
+        if (!_621)
         {
-            _511 = float3(0.0);
+            _626 = _604 >= 12.0;
+        }
+        else
+        {
+            _626 = true;
+        }
+        if (_626)
+        {
+            _683 = float3(0.0);
             break;
         }
-        float _458 = _428.y + 8.0;
-        float _461 = sqrt((_458 * _458) + 0.25);
-        float _463 = _461 - (2.400000095367431640625 * _432);
-        if (abs(_463) >= 5.0)
+        float _630 = _600.y + 8.0;
+        float _633 = sqrt((_630 * _630) + 0.25);
+        float _635 = _633 - (2.400000095367431640625 * _604);
+        if (abs(_635) >= 5.0)
         {
-            _511 = float3(0.0);
+            _683 = float3(0.0);
             break;
         }
-        float _470 = 1.0 - ((_463 * _463) * 0.039999999105930328369140625);
-        float _471 = 1.0471975803375244140625 * _463;
-        float _472 = sin(_471);
-        float _475 = ((_472 * _470) * _470) * _470;
-        float _486 = sin(_430 * 0.06544984877109527587890625);
-        float _488 = sin(_432 * 0.261799395084381103515625);
-        float _489 = _486 * _486;
-        float _490 = _488 * _488;
-        float _497 = _489 * _490;
-        float _503 = _497 * (_470 * (_470 * (((1.0471975803375244140625 * cos(_471)) * _470) - (((_472 * 6.0) * _463) * 0.039999999105930328369140625))));
-        _511 = float3(_497 * _475, (((((0.261799395084381103515625 * sin(_430 * 0.1308996975421905517578125)) * _490) - (_489 * (0.261799395084381103515625 * sin(_432 * 0.52359879016876220703125)))) * _475) + (_503 * 2.400000095367431640625)) * (-0.25), (_503 * _458) / _461) * WaterFsUniforms.detailPhase_wakeAmp_surfScale.z;
+        float _642 = 1.0 - ((_635 * _635) * 0.039999999105930328369140625);
+        float _643 = 1.0471975803375244140625 * _635;
+        float _644 = sin(_643);
+        float _647 = ((_644 * _642) * _642) * _642;
+        float _658 = sin(_602 * 0.06544984877109527587890625);
+        float _660 = sin(_604 * 0.261799395084381103515625);
+        float _661 = _658 * _658;
+        float _662 = _660 * _660;
+        float _669 = _661 * _662;
+        float _675 = _669 * (_642 * (_642 * (((1.0471975803375244140625 * cos(_643)) * _642) - (((_644 * 6.0) * _635) * 0.039999999105930328369140625))));
+        _683 = float3(_669 * _647, (((((0.261799395084381103515625 * sin(_602 * 0.1308996975421905517578125)) * _662) - (_661 * (0.261799395084381103515625 * sin(_604 * 0.52359879016876220703125)))) * _647) + (_675 * 2.400000095367431640625)) * (-0.25), (_675 * _630) / _633) * WaterFsUniforms.detailPhase_wakeAmp_surfScale.z;
         break;
     } while(false);
-    float3 _1070;
+    float3 _1242;
     do
     {
         if (WaterFsUniforms.flagsD.x != 0)
         {
-            float3 _922;
+            float3 _1094;
             do
             {
-                uint2 _522 = uint2(objectWakeData.get_width(), objectWakeData.get_height());
-                float2 _527 = float2(float(_522.x), float(_522.y));
+                uint2 _694 = uint2(objectWakeData.get_width(), objectWakeData.get_height());
+                float2 _699 = float2(float(_694.x), float(_694.y));
                 if (WaterFsUniforms.flagsD.w != 0)
                 {
-                    float2 _539 = (in.in_var_TEXCOORD2.xz - WaterFsUniforms.stampRect.xy) * WaterFsUniforms.stampRect.z;
-                    float _540 = _539.x;
-                    bool _548;
-                    if (_540 >= WaterFsUniforms.stampRect.w)
+                    float2 _711 = (in.in_var_TEXCOORD2.xz - WaterFsUniforms.stampRect.xy) * WaterFsUniforms.stampRect.z;
+                    float _712 = _711.x;
+                    bool _720;
+                    if (_712 >= WaterFsUniforms.stampRect.w)
                     {
-                        _548 = _539.y >= WaterFsUniforms.stampRect.w;
+                        _720 = _711.y >= WaterFsUniforms.stampRect.w;
                     }
                     else
                     {
-                        _548 = false;
+                        _720 = false;
                     }
-                    bool _553;
-                    if (_548)
+                    bool _725;
+                    if (_720)
                     {
-                        _553 = _540 <= (1.0 - WaterFsUniforms.stampRect.w);
-                    }
-                    else
-                    {
-                        _553 = false;
-                    }
-                    bool _559;
-                    if (_553)
-                    {
-                        _559 = _539.y <= (1.0 - WaterFsUniforms.stampRect.w);
+                        _725 = _712 <= (1.0 - WaterFsUniforms.stampRect.w);
                     }
                     else
                     {
-                        _559 = false;
+                        _725 = false;
                     }
-                    if (_559)
+                    bool _731;
+                    if (_725)
                     {
-                        _922 = stampField.sample(stampFieldSmp, _539, level(0.0)).xyz;
+                        _731 = _711.y <= (1.0 - WaterFsUniforms.stampRect.w);
+                    }
+                    else
+                    {
+                        _731 = false;
+                    }
+                    if (_731)
+                    {
+                        _1094 = stampField.sample(stampFieldSmp, _711, level(0.0)).xyz;
                         break;
                     }
-                    float3 _570;
-                    _570 = float3(0.0);
-                    float3 _571;
-                    for (int _573 = 0; _573 < 256; _570 = _571, _573++)
+                    float3 _742;
+                    _742 = float3(0.0);
+                    float3 _743;
+                    for (int _745 = 0; _745 < 256; _742 = _743, _745++)
                     {
-                        if (_573 >= WaterFsUniforms.flagsE.x)
+                        if (_745 >= WaterFsUniforms.flagsE.x)
                         {
                             break;
                         }
-                        int _591 = int(objectWakeData.sample(objectWakeSmp, ((float2(float(_573), 2.0) + float2(0.5)) / _527), level(0.0)).x + 0.5);
-                        float _594 = float(_591);
-                        float4 _599 = objectWakeData.sample(objectWakeSmp, ((float2(_594, 0.0) + float2(0.5)) / _527), level(0.0));
-                        float4 _606 = objectWakeData.sample(objectWakeSmp, ((float2(_594, 1.0) + float2(0.5)) / _527), level(0.0));
-                        bool _615;
-                        if (_591 >= WaterFsUniforms.flagsD.z)
+                        int _763 = int(objectWakeData.sample(objectWakeSmp, ((float2(float(_745), 2.0) + float2(0.5)) / _699), level(0.0)).x + 0.5);
+                        float _766 = float(_763);
+                        float4 _771 = objectWakeData.sample(objectWakeSmp, ((float2(_766, 0.0) + float2(0.5)) / _699), level(0.0));
+                        float4 _778 = objectWakeData.sample(objectWakeSmp, ((float2(_766, 1.0) + float2(0.5)) / _699), level(0.0));
+                        bool _787;
+                        if (_763 >= WaterFsUniforms.flagsD.z)
                         {
-                            _615 = WaterFsUniforms.objectLives_reflTexel.y > 0.0;
+                            _787 = WaterFsUniforms.objectLives_reflTexel.y > 0.0;
                         }
                         else
                         {
-                            _615 = false;
+                            _787 = false;
                         }
-                        float _623;
-                        if (_615)
+                        float _795;
+                        if (_787)
                         {
-                            _623 = WaterFsUniforms.objectLives_reflTexel.y;
+                            _795 = WaterFsUniforms.objectLives_reflTexel.y;
                         }
                         else
                         {
-                            _623 = WaterFsUniforms.objectLives_reflTexel.x;
+                            _795 = WaterFsUniforms.objectLives_reflTexel.x;
                         }
-                        float3 _749;
+                        float3 _921;
                         do
                         {
-                            float2 _627 = in.in_var_TEXCOORD2.xz - _599.xy;
-                            float2 _628 = _599.zw;
-                            float _629 = dot(_627, _628);
-                            float _631 = _606.x;
-                            if (abs(_629) >= _631)
+                            float2 _799 = in.in_var_TEXCOORD2.xz - _771.xy;
+                            float2 _800 = _771.zw;
+                            float _801 = dot(_799, _800);
+                            float _803 = _778.x;
+                            if (abs(_801) >= _803)
                             {
-                                _749 = float3(0.0);
+                                _921 = float3(0.0);
                                 break;
                             }
-                            float2 _638 = float2(-_599.w, _599.z);
-                            float _639 = dot(_627, _638);
-                            float _642 = sqrt((_639 * _639) + 0.25);
-                            float _643 = _606.y;
-                            float _644 = _606.w;
-                            float _646 = _643 - (_629 * _644);
-                            float _649 = (_642 - 0.89999997615814208984375) - (2.400000095367431640625 * _646);
-                            bool _654;
-                            if ((isunordered(_649, (-7.0)) || _649 > (-7.0)))
+                            float2 _810 = float2(-_771.w, _771.z);
+                            float _811 = dot(_799, _810);
+                            float _814 = sqrt((_811 * _811) + 0.25);
+                            float _815 = _778.y;
+                            float _816 = _778.w;
+                            float _818 = _815 - (_801 * _816);
+                            float _821 = (_814 - 0.89999997615814208984375) - (2.400000095367431640625 * _818);
+                            bool _826;
+                            if ((isunordered(_821, (-7.0)) || _821 > (-7.0)))
                             {
-                                _654 = _649 >= 2.0;
+                                _826 = _821 >= 2.0;
                             }
                             else
                             {
-                                _654 = true;
+                                _826 = true;
                             }
-                            if (_654)
+                            if (_826)
                             {
-                                _749 = float3(0.0);
+                                _921 = float3(0.0);
                                 break;
                             }
-                            float _659 = 0.25 + (0.25 * step(0.0, _649));
-                            float _664 = precise::max(0.0, 1.0 - (((_649 * _649) * _659) * _659));
-                            float _665 = _649 + 4.5;
-                            float _669 = precise::max(0.0, 1.0 - ((_665 * _665) * 0.1599999964237213134765625));
-                            float _675 = ((_664 * _664) * _664) - (((0.2800000011920928955078125 * _669) * _669) * _669);
-                            float _686 = fast::clamp(_646 * 1.53846156597137451171875, 0.0, 1.0);
-                            float _691 = 0.25 * _623;
-                            float _693 = fast::clamp((_646 - ((0.75 * _623) - (_631 * _644))) / _691, 0.0, 1.0);
-                            float _697 = (_686 * _686) * (3.0 - (2.0 * _686));
-                            float _702 = 1.0 - ((_693 * _693) * (3.0 - (2.0 * _693)));
-                            float _703 = smoothstep(0.0, 0.300000011920928955078125, _643);
-                            float _705 = (_703 * _697) * _702;
-                            float _719 = 1.57079637050628662109375 * (_629 / _631);
-                            float _720 = cos(_719);
-                            float _721 = _720 * _720;
-                            float3 _748 = float3((_705 * _721) * _675, (((_628 * (((((-3.1415927410125732421875) / _631) * _720) * sin(_719)) * _675)) + (((_638 * (_639 / _642)) + (_628 * (2.400000095367431640625 * _644))) * (_721 * (((((((-6.0) * _649) * _659) * _659) * _664) * _664) + (((_665 * 0.2687999904155731201171875) * _669) * _669))))) * _705) - (_628 * (((_644 * _721) * _675) * (_703 * (((((6.0 * _686) * (1.0 - _686)) * 1.53846156597137451171875) * _702) - ((((_697 * 6.0) * _693) * (1.0 - _693)) / _691)))))) * _606.z;
-                            _749 = _748;
+                            float _831 = 0.25 + (0.25 * step(0.0, _821));
+                            float _836 = precise::max(0.0, 1.0 - (((_821 * _821) * _831) * _831));
+                            float _837 = _821 + 4.5;
+                            float _841 = precise::max(0.0, 1.0 - ((_837 * _837) * 0.1599999964237213134765625));
+                            float _847 = ((_836 * _836) * _836) - (((0.2800000011920928955078125 * _841) * _841) * _841);
+                            float _858 = fast::clamp(_818 * 1.53846156597137451171875, 0.0, 1.0);
+                            float _863 = 0.25 * _795;
+                            float _865 = fast::clamp((_818 - ((0.75 * _795) - (_803 * _816))) / _863, 0.0, 1.0);
+                            float _869 = (_858 * _858) * (3.0 - (2.0 * _858));
+                            float _874 = 1.0 - ((_865 * _865) * (3.0 - (2.0 * _865)));
+                            float _875 = smoothstep(0.0, 0.300000011920928955078125, _815);
+                            float _877 = (_875 * _869) * _874;
+                            float _891 = 1.57079637050628662109375 * (_801 / _803);
+                            float _892 = cos(_891);
+                            float _893 = _892 * _892;
+                            float3 _920 = float3((_877 * _893) * _847, (((_800 * (((((-3.1415927410125732421875) / _803) * _892) * sin(_891)) * _847)) + (((_810 * (_811 / _814)) + (_800 * (2.400000095367431640625 * _816))) * (_893 * (((((((-6.0) * _821) * _831) * _831) * _836) * _836) + (((_837 * 0.2687999904155731201171875) * _841) * _841))))) * _877) - (_800 * (((_816 * _893) * _847) * (_875 * (((((6.0 * _858) * (1.0 - _858)) * 1.53846156597137451171875) * _874) - ((((_869 * 6.0) * _865) * (1.0 - _865)) / _863)))))) * _778.z;
+                            _921 = _920;
                             break;
                         } while(false);
-                        _571 = _570 + _749;
+                        _743 = _742 + _921;
                     }
-                    _922 = _570;
+                    _1094 = _742;
                     break;
                 }
-                float3 _753;
-                _753 = float3(0.0);
-                float3 _754;
-                for (int _756 = 0; _756 < 256; _753 = _754, _756++)
+                float3 _925;
+                _925 = float3(0.0);
+                float3 _926;
+                for (int _928 = 0; _928 < 256; _925 = _926, _928++)
                 {
-                    if (_756 >= WaterFsUniforms.flagsD.y)
+                    if (_928 >= WaterFsUniforms.flagsD.y)
                     {
                         break;
                     }
-                    float _766 = float(_756);
-                    float4 _771 = objectWakeData.sample(objectWakeSmp, ((float2(_766, 0.0) + float2(0.5)) / _527), level(0.0));
-                    float4 _778 = objectWakeData.sample(objectWakeSmp, ((float2(_766, 1.0) + float2(0.5)) / _527), level(0.0));
-                    bool _787;
-                    if (_756 >= WaterFsUniforms.flagsD.z)
+                    float _938 = float(_928);
+                    float4 _943 = objectWakeData.sample(objectWakeSmp, ((float2(_938, 0.0) + float2(0.5)) / _699), level(0.0));
+                    float4 _950 = objectWakeData.sample(objectWakeSmp, ((float2(_938, 1.0) + float2(0.5)) / _699), level(0.0));
+                    bool _959;
+                    if (_928 >= WaterFsUniforms.flagsD.z)
                     {
-                        _787 = WaterFsUniforms.objectLives_reflTexel.y > 0.0;
+                        _959 = WaterFsUniforms.objectLives_reflTexel.y > 0.0;
                     }
                     else
                     {
-                        _787 = false;
+                        _959 = false;
                     }
-                    float _795;
-                    if (_787)
+                    float _967;
+                    if (_959)
                     {
-                        _795 = WaterFsUniforms.objectLives_reflTexel.y;
+                        _967 = WaterFsUniforms.objectLives_reflTexel.y;
                     }
                     else
                     {
-                        _795 = WaterFsUniforms.objectLives_reflTexel.x;
+                        _967 = WaterFsUniforms.objectLives_reflTexel.x;
                     }
-                    float3 _921;
+                    float3 _1093;
                     do
                     {
-                        float2 _799 = in.in_var_TEXCOORD2.xz - _771.xy;
-                        float2 _800 = _771.zw;
-                        float _801 = dot(_799, _800);
-                        float _803 = _778.x;
-                        if (abs(_801) >= _803)
+                        float2 _971 = in.in_var_TEXCOORD2.xz - _943.xy;
+                        float2 _972 = _943.zw;
+                        float _973 = dot(_971, _972);
+                        float _975 = _950.x;
+                        if (abs(_973) >= _975)
                         {
-                            _921 = float3(0.0);
+                            _1093 = float3(0.0);
                             break;
                         }
-                        float2 _810 = float2(-_771.w, _771.z);
-                        float _811 = dot(_799, _810);
-                        float _814 = sqrt((_811 * _811) + 0.25);
-                        float _815 = _778.y;
-                        float _816 = _778.w;
-                        float _818 = _815 - (_801 * _816);
-                        float _821 = (_814 - 0.89999997615814208984375) - (2.400000095367431640625 * _818);
-                        bool _826;
-                        if ((isunordered(_821, (-7.0)) || _821 > (-7.0)))
+                        float2 _982 = float2(-_943.w, _943.z);
+                        float _983 = dot(_971, _982);
+                        float _986 = sqrt((_983 * _983) + 0.25);
+                        float _987 = _950.y;
+                        float _988 = _950.w;
+                        float _990 = _987 - (_973 * _988);
+                        float _993 = (_986 - 0.89999997615814208984375) - (2.400000095367431640625 * _990);
+                        bool _998;
+                        if ((isunordered(_993, (-7.0)) || _993 > (-7.0)))
                         {
-                            _826 = _821 >= 2.0;
+                            _998 = _993 >= 2.0;
                         }
                         else
                         {
-                            _826 = true;
+                            _998 = true;
                         }
-                        if (_826)
+                        if (_998)
                         {
-                            _921 = float3(0.0);
+                            _1093 = float3(0.0);
                             break;
                         }
-                        float _831 = 0.25 + (0.25 * step(0.0, _821));
-                        float _836 = precise::max(0.0, 1.0 - (((_821 * _821) * _831) * _831));
-                        float _837 = _821 + 4.5;
-                        float _841 = precise::max(0.0, 1.0 - ((_837 * _837) * 0.1599999964237213134765625));
-                        float _847 = ((_836 * _836) * _836) - (((0.2800000011920928955078125 * _841) * _841) * _841);
-                        float _858 = fast::clamp(_818 * 1.53846156597137451171875, 0.0, 1.0);
-                        float _863 = 0.25 * _795;
-                        float _865 = fast::clamp((_818 - ((0.75 * _795) - (_803 * _816))) / _863, 0.0, 1.0);
-                        float _869 = (_858 * _858) * (3.0 - (2.0 * _858));
-                        float _874 = 1.0 - ((_865 * _865) * (3.0 - (2.0 * _865)));
-                        float _875 = smoothstep(0.0, 0.300000011920928955078125, _815);
-                        float _877 = (_875 * _869) * _874;
-                        float _891 = 1.57079637050628662109375 * (_801 / _803);
-                        float _892 = cos(_891);
-                        float _893 = _892 * _892;
-                        float3 _920 = float3((_877 * _893) * _847, (((_800 * (((((-3.1415927410125732421875) / _803) * _892) * sin(_891)) * _847)) + (((_810 * (_811 / _814)) + (_800 * (2.400000095367431640625 * _816))) * (_893 * (((((((-6.0) * _821) * _831) * _831) * _836) * _836) + (((_837 * 0.2687999904155731201171875) * _841) * _841))))) * _877) - (_800 * (((_816 * _893) * _847) * (_875 * (((((6.0 * _858) * (1.0 - _858)) * 1.53846156597137451171875) * _874) - ((((_869 * 6.0) * _865) * (1.0 - _865)) / _863)))))) * _778.z;
-                        _921 = _920;
+                        float _1003 = 0.25 + (0.25 * step(0.0, _993));
+                        float _1008 = precise::max(0.0, 1.0 - (((_993 * _993) * _1003) * _1003));
+                        float _1009 = _993 + 4.5;
+                        float _1013 = precise::max(0.0, 1.0 - ((_1009 * _1009) * 0.1599999964237213134765625));
+                        float _1019 = ((_1008 * _1008) * _1008) - (((0.2800000011920928955078125 * _1013) * _1013) * _1013);
+                        float _1030 = fast::clamp(_990 * 1.53846156597137451171875, 0.0, 1.0);
+                        float _1035 = 0.25 * _967;
+                        float _1037 = fast::clamp((_990 - ((0.75 * _967) - (_975 * _988))) / _1035, 0.0, 1.0);
+                        float _1041 = (_1030 * _1030) * (3.0 - (2.0 * _1030));
+                        float _1046 = 1.0 - ((_1037 * _1037) * (3.0 - (2.0 * _1037)));
+                        float _1047 = smoothstep(0.0, 0.300000011920928955078125, _987);
+                        float _1049 = (_1047 * _1041) * _1046;
+                        float _1063 = 1.57079637050628662109375 * (_973 / _975);
+                        float _1064 = cos(_1063);
+                        float _1065 = _1064 * _1064;
+                        float3 _1092 = float3((_1049 * _1065) * _1019, (((_972 * (((((-3.1415927410125732421875) / _975) * _1064) * sin(_1063)) * _1019)) + (((_982 * (_983 / _986)) + (_972 * (2.400000095367431640625 * _988))) * (_1065 * (((((((-6.0) * _993) * _1003) * _1003) * _1008) * _1008) + (((_1009 * 0.2687999904155731201171875) * _1013) * _1013))))) * _1049) - (_972 * (((_988 * _1065) * _1019) * (_1047 * (((((6.0 * _1030) * (1.0 - _1030)) * 1.53846156597137451171875) * _1046) - ((((_1041 * 6.0) * _1037) * (1.0 - _1037)) / _1035)))))) * _950.z;
+                        _1093 = _1092;
                         break;
                     } while(false);
-                    _754 = _753 + _921;
+                    _926 = _925 + _1093;
                 }
-                _922 = _753;
+                _1094 = _925;
                 break;
             } while(false);
-            _1070 = _922;
+            _1242 = _1094;
             break;
         }
-        int _925 = min(WaterFsUniforms.flagsD.y, 64);
-        float _927;
-        float2 _930;
-        float2 _932;
-        float _934;
-        _927 = 0.0;
-        _930 = float2(0.0);
-        _932 = float2(0.0);
-        _934 = 0.0;
-        float _928;
-        float2 _931;
-        float2 _933;
-        float _935;
-        for (int _936 = 0; _936 < _925; _927 = _928, _930 = _931, _932 = _933, _934 = _935, _936++)
+        int _1097 = min(WaterFsUniforms.flagsD.y, 64);
+        float _1099;
+        float2 _1102;
+        float2 _1104;
+        float _1106;
+        _1099 = 0.0;
+        _1102 = float2(0.0);
+        _1104 = float2(0.0);
+        _1106 = 0.0;
+        float _1100;
+        float2 _1103;
+        float2 _1105;
+        float _1107;
+        for (int _1108 = 0; _1108 < _1097; _1099 = _1100, _1102 = _1103, _1104 = _1105, _1106 = _1107, _1108++)
         {
-            float2 _946 = in.in_var_TEXCOORD2.xz - WaterFsLegacyWakes.playerWakeOrigins[_936].xy;
-            float2 _951 = float2(-WaterFsLegacyWakes.playerWakeOrigins[_936].w, WaterFsLegacyWakes.playerWakeOrigins[_936].z);
-            float _952 = dot(_946, WaterFsLegacyWakes.playerWakeOrigins[_936].zw);
-            if (abs(_952) >= WaterFsLegacyWakes.playerWakeParameters[_936].x)
+            float2 _1118 = in.in_var_TEXCOORD2.xz - WaterFsLegacyWakes.playerWakeOrigins[_1108].xy;
+            float2 _1123 = float2(-WaterFsLegacyWakes.playerWakeOrigins[_1108].w, WaterFsLegacyWakes.playerWakeOrigins[_1108].z);
+            float _1124 = dot(_1118, WaterFsLegacyWakes.playerWakeOrigins[_1108].zw);
+            if (abs(_1124) >= WaterFsLegacyWakes.playerWakeParameters[_1108].x)
             {
-                _928 = _927;
-                _931 = _930;
-                _933 = _932;
-                _935 = _934;
+                _1100 = _1099;
+                _1103 = _1102;
+                _1105 = _1104;
+                _1107 = _1106;
                 continue;
             }
-            float _961 = WaterFsLegacyWakes.playerWakeParameters[_936].y - (_952 * WaterFsLegacyWakes.playerWakeParameters[_936].w);
-            bool _966;
-            if ((isunordered(_961, 0.4000000059604644775390625) || _961 > 0.4000000059604644775390625))
+            float _1133 = WaterFsLegacyWakes.playerWakeParameters[_1108].y - (_1124 * WaterFsLegacyWakes.playerWakeParameters[_1108].w);
+            bool _1138;
+            if ((isunordered(_1133, 0.4000000059604644775390625) || _1133 > 0.4000000059604644775390625))
             {
-                _966 = _961 >= 20.0;
+                _1138 = _1133 >= 20.0;
             }
             else
             {
-                _966 = true;
+                _1138 = true;
             }
-            if (_966)
+            if (_1138)
             {
-                _928 = _927;
-                _931 = _930;
-                _933 = _932;
-                _935 = _934;
+                _1100 = _1099;
+                _1103 = _1102;
+                _1105 = _1104;
+                _1107 = _1106;
                 continue;
             }
-            float _969 = dot(_946, _951);
-            float _972 = sqrt((_969 * _969) + 0.25);
-            float _975 = (_972 - 0.89999997615814208984375) - (1.60000002384185791015625 * _961);
-            if (abs(_975) >= 4.5)
+            float _1141 = dot(_1118, _1123);
+            float _1144 = sqrt((_1141 * _1141) + 0.25);
+            float _1147 = (_1144 - 0.89999997615814208984375) - (1.60000002384185791015625 * _1133);
+            if (abs(_1147) >= 4.5)
             {
-                _928 = _927;
-                _931 = _930;
-                _933 = _932;
-                _935 = _934;
+                _1100 = _1099;
+                _1103 = _1102;
+                _1105 = _1104;
+                _1107 = _1106;
                 continue;
             }
-            float _981 = WaterFsLegacyWakes.playerWakeParameters[_936].x * WaterFsLegacyWakes.playerWakeParameters[_936].x;
-            float _983 = 1.0 - ((_952 * _952) / _981);
-            float _986 = 1.0 - ((_975 * _975) * 0.0493827164173126220703125);
-            float _988 = (_983 * _983) * _983;
-            float _990 = (_986 * _986) * _986;
-            float2 _999 = (-WaterFsLegacyWakes.playerWakeOrigins[_936].zw) * WaterFsLegacyWakes.playerWakeParameters[_936].w;
-            float2 _1003 = (_951 * (_969 / _972)) - (_999 * 1.60000002384185791015625);
-            float _1004 = _988 * _990;
-            float2 _1009 = (WaterFsLegacyWakes.playerWakeOrigins[_936].zw * ((((((-6.0) * _952) / _981) * _983) * _983) * _990)) + (_1003 * (_988 * (((_975 * (-0.296296298503875732421875)) * _986) * _986)));
-            float _1011 = fast::clamp(_961 - 0.4000000059604644775390625, 0.0, 1.0);
-            float _1014 = fast::clamp((_961 - 14.0) * 0.16666667163372039794921875, 0.0, 1.0);
-            float _1018 = (_1011 * _1011) * (3.0 - (2.0 * _1011));
-            float _1023 = 1.0 - ((_1014 * _1014) * (3.0 - (2.0 * _1014)));
-            float _1032 = _1018 * _1023;
-            float _1037 = 1.0471975803375244140625 * (_975 - (1.39999997615814208984375 * _961));
-            float _1038 = sin(_1037);
-            float _1043 = (WaterFsLegacyWakes.playerWakeParameters[_936].z * _1032) * _1038;
-            _928 = _927 + (_1004 * _1043);
-            _931 = _930 + _1009;
-            _933 = _932 + ((_1009 * _1043) + ((((_999 * (((((6.0 * _1011) * (1.0 - _1011)) * _1023) - ((_1018 * _1014) * (1.0 - _1014))) * _1038)) + ((_1003 - (_999 * 1.39999997615814208984375)) * (_1032 * (1.0471975803375244140625 * cos(_1037))))) * WaterFsLegacyWakes.playerWakeParameters[_936].z) * _1004));
-            _935 = _934 + _1004;
+            float _1153 = WaterFsLegacyWakes.playerWakeParameters[_1108].x * WaterFsLegacyWakes.playerWakeParameters[_1108].x;
+            float _1155 = 1.0 - ((_1124 * _1124) / _1153);
+            float _1158 = 1.0 - ((_1147 * _1147) * 0.0493827164173126220703125);
+            float _1160 = (_1155 * _1155) * _1155;
+            float _1162 = (_1158 * _1158) * _1158;
+            float2 _1171 = (-WaterFsLegacyWakes.playerWakeOrigins[_1108].zw) * WaterFsLegacyWakes.playerWakeParameters[_1108].w;
+            float2 _1175 = (_1123 * (_1141 / _1144)) - (_1171 * 1.60000002384185791015625);
+            float _1176 = _1160 * _1162;
+            float2 _1181 = (WaterFsLegacyWakes.playerWakeOrigins[_1108].zw * ((((((-6.0) * _1124) / _1153) * _1155) * _1155) * _1162)) + (_1175 * (_1160 * (((_1147 * (-0.296296298503875732421875)) * _1158) * _1158)));
+            float _1183 = fast::clamp(_1133 - 0.4000000059604644775390625, 0.0, 1.0);
+            float _1186 = fast::clamp((_1133 - 14.0) * 0.16666667163372039794921875, 0.0, 1.0);
+            float _1190 = (_1183 * _1183) * (3.0 - (2.0 * _1183));
+            float _1195 = 1.0 - ((_1186 * _1186) * (3.0 - (2.0 * _1186)));
+            float _1204 = _1190 * _1195;
+            float _1209 = 1.0471975803375244140625 * (_1147 - (1.39999997615814208984375 * _1133));
+            float _1210 = sin(_1209);
+            float _1215 = (WaterFsLegacyWakes.playerWakeParameters[_1108].z * _1204) * _1210;
+            _1100 = _1099 + (_1176 * _1215);
+            _1103 = _1102 + _1181;
+            _1105 = _1104 + ((_1181 * _1215) + ((((_1171 * (((((6.0 * _1183) * (1.0 - _1183)) * _1195) - ((_1190 * _1186) * (1.0 - _1186))) * _1210)) + ((_1175 - (_1171 * 1.39999997615814208984375)) * (_1204 * (1.0471975803375244140625 * cos(_1209))))) * WaterFsLegacyWakes.playerWakeParameters[_1108].z) * _1176));
+            _1107 = _1106 + _1176;
         }
-        float _1059 = 1.0 + (_934 * _934);
-        _1070 = float3(_927, _932 - (_930 * ((_927 * _934) / _1059))) / float3(sqrt(_1059));
+        float _1231 = 1.0 + (_1106 * _1106);
+        _1242 = float3(_1099, _1104 - (_1102 * ((_1099 * _1106) / _1231))) / float3(sqrt(_1231));
         break;
     } while(false);
-    float4 _1201;
+    float4 _1373;
     do
     {
-        bool _1082;
+        bool _1254;
         if ((isunordered(WaterFsUniforms.vesselShape.x, 0.0) || WaterFsUniforms.vesselShape.x >= 0.0))
         {
-            _1082 = WaterFsUniforms.vesselMotion.y <= 0.0;
+            _1254 = WaterFsUniforms.vesselMotion.y <= 0.0;
         }
         else
         {
-            _1082 = true;
+            _1254 = true;
         }
-        if (_1082)
+        if (_1254)
         {
-            _1201 = float4(0.0);
+            _1373 = float4(0.0);
             break;
         }
-        float2 _1088 = in.in_var_TEXCOORD2.xz - WaterFsUniforms.vesselOrigin.xy;
-        float2 _1094 = float2(-WaterFsUniforms.vesselOrigin.w, WaterFsUniforms.vesselOrigin.z);
-        float _1099 = dot(_1088, WaterFsUniforms.vesselOrigin.zw) / WaterFsUniforms.vesselMotion.x;
-        float _1100 = WaterFsUniforms.vesselShape.x - _1099;
-        bool _1107;
-        if ((isunordered(_1099, 0.0) || _1099 > 0.0))
+        float2 _1260 = in.in_var_TEXCOORD2.xz - WaterFsUniforms.vesselOrigin.xy;
+        float2 _1266 = float2(-WaterFsUniforms.vesselOrigin.w, WaterFsUniforms.vesselOrigin.z);
+        float _1271 = dot(_1260, WaterFsUniforms.vesselOrigin.zw) / WaterFsUniforms.vesselMotion.x;
+        float _1272 = WaterFsUniforms.vesselShape.x - _1271;
+        bool _1279;
+        if ((isunordered(_1271, 0.0) || _1271 > 0.0))
         {
-            _1107 = _1099 >= WaterFsUniforms.vesselMotion.z;
+            _1279 = _1271 >= WaterFsUniforms.vesselMotion.z;
         }
         else
         {
-            _1107 = true;
+            _1279 = true;
         }
-        bool _1112;
-        if (!_1107)
+        bool _1284;
+        if (!_1279)
         {
-            _1112 = _1100 <= 0.0;
-        }
-        else
-        {
-            _1112 = true;
-        }
-        bool _1119;
-        if (!_1112)
-        {
-            _1119 = _1100 >= WaterFsUniforms.vesselMotion.w;
+            _1284 = _1272 <= 0.0;
         }
         else
         {
-            _1119 = true;
+            _1284 = true;
         }
-        if (_1119)
+        bool _1291;
+        if (!_1284)
         {
-            _1201 = float4(0.0);
+            _1291 = _1272 >= WaterFsUniforms.vesselMotion.w;
+        }
+        else
+        {
+            _1291 = true;
+        }
+        if (_1291)
+        {
+            _1373 = float4(0.0);
             break;
         }
-        float _1122 = dot(_1088, _1094);
-        float _1125 = sqrt((_1122 * _1122) + 4.0);
-        float _1129 = _1125 - (WaterFsUniforms.vesselShape.z * _1100);
-        if (abs(_1129) >= WaterFsUniforms.vesselShape.w)
+        float _1294 = dot(_1260, _1266);
+        float _1297 = sqrt((_1294 * _1294) + 4.0);
+        float _1301 = _1297 - (WaterFsUniforms.vesselShape.z * _1272);
+        if (abs(_1301) >= WaterFsUniforms.vesselShape.w)
         {
-            _1201 = float4(0.0);
+            _1373 = float4(0.0);
             break;
         }
-        float _1139 = WaterFsUniforms.vesselShape.w * WaterFsUniforms.vesselShape.w;
-        float _1142 = 1.0 - ((_1129 * _1129) / _1139);
-        float _1143 = (6.283185482025146484375 / WaterFsUniforms.vesselShape.y) * _1129;
-        float _1144 = cos(_1143);
-        float _1147 = ((_1144 * _1142) * _1142) * _1142;
-        float _1162 = sin((3.1415927410125732421875 * _1099) / WaterFsUniforms.vesselMotion.z);
-        float _1167 = sin((3.1415927410125732421875 * _1100) / WaterFsUniforms.vesselMotion.w);
-        float _1168 = _1162 * _1162;
-        float _1169 = _1167 * _1167;
-        float _1184 = _1168 * _1169;
-        float _1185 = _1184 * (_1142 * (_1142 * (((((-6.283185482025146484375) / WaterFsUniforms.vesselShape.y) * sin(_1143)) * _1142) - (((_1144 * 6.0) * _1129) / _1139))));
-        _1201 = float4(_1184 * _1147, (WaterFsUniforms.vesselOrigin.zw * (((((((3.1415927410125732421875 / WaterFsUniforms.vesselMotion.z) * sin((6.283185482025146484375 * _1099) / WaterFsUniforms.vesselMotion.z)) * _1169) - (_1168 * ((3.1415927410125732421875 / WaterFsUniforms.vesselMotion.w) * sin((6.283185482025146484375 * _1100) / WaterFsUniforms.vesselMotion.w)))) * _1147) + (_1185 * WaterFsUniforms.vesselShape.z)) / WaterFsUniforms.vesselMotion.x)) + (_1094 * ((_1185 * _1122) / _1125)), _201) * WaterFsUniforms.vesselMotion.y;
+        float _1311 = WaterFsUniforms.vesselShape.w * WaterFsUniforms.vesselShape.w;
+        float _1314 = 1.0 - ((_1301 * _1301) / _1311);
+        float _1315 = (6.283185482025146484375 / WaterFsUniforms.vesselShape.y) * _1301;
+        float _1316 = cos(_1315);
+        float _1319 = ((_1316 * _1314) * _1314) * _1314;
+        float _1334 = sin((3.1415927410125732421875 * _1271) / WaterFsUniforms.vesselMotion.z);
+        float _1339 = sin((3.1415927410125732421875 * _1272) / WaterFsUniforms.vesselMotion.w);
+        float _1340 = _1334 * _1334;
+        float _1341 = _1339 * _1339;
+        float _1356 = _1340 * _1341;
+        float _1357 = _1356 * (_1314 * (_1314 * (((((-6.283185482025146484375) / WaterFsUniforms.vesselShape.y) * sin(_1315)) * _1314) - (((_1316 * 6.0) * _1301) / _1311))));
+        _1373 = float4(_1356 * _1319, (WaterFsUniforms.vesselOrigin.zw * (((((((3.1415927410125732421875 / WaterFsUniforms.vesselMotion.z) * sin((6.283185482025146484375 * _1271) / WaterFsUniforms.vesselMotion.z)) * _1341) - (_1340 * ((3.1415927410125732421875 / WaterFsUniforms.vesselMotion.w) * sin((6.283185482025146484375 * _1272) / WaterFsUniforms.vesselMotion.w)))) * _1319) + (_1357 * WaterFsUniforms.vesselShape.z)) / WaterFsUniforms.vesselMotion.x)) + (_1266 * ((_1357 * _1294) / _1297)), _215) * WaterFsUniforms.vesselMotion.y;
         break;
     } while(false);
-    float4 _1292;
+    float4 _1464;
     do
     {
-        bool _1214;
+        bool _1386;
         if ((isunordered(WaterFsUniforms.stormArea.z, 0.0) || WaterFsUniforms.stormArea.z > 0.0))
         {
-            _1214 = WaterFsUniforms.stormArea.w <= 0.0;
+            _1386 = WaterFsUniforms.stormArea.w <= 0.0;
         }
         else
         {
-            _1214 = true;
+            _1386 = true;
         }
-        if (_1214)
+        if (_1386)
         {
-            _1292 = float4(0.0);
+            _1464 = float4(0.0);
             break;
         }
-        float2 _1220 = in.in_var_TEXCOORD2.xz - WaterFsUniforms.stormArea.xy;
-        float _1222 = WaterFsUniforms.stormArea.z * WaterFsUniforms.stormArea.z;
-        float _1223 = dot(_1220, _1220) / _1222;
-        if (_1223 >= 1.0)
+        float2 _1392 = in.in_var_TEXCOORD2.xz - WaterFsUniforms.stormArea.xy;
+        float _1394 = WaterFsUniforms.stormArea.z * WaterFsUniforms.stormArea.z;
+        float _1395 = dot(_1392, _1392) / _1394;
+        if (_1395 >= 1.0)
         {
-            _1292 = float4(0.0);
+            _1464 = float4(0.0);
             break;
         }
-        float _1227 = 1.0 - _1223;
-        float _1229 = (_1227 * _1227) * _1227;
-        float2 _1234 = (_1220 * (((-6.0) * _1227) * _1227)) / float2(_1222);
-        float _1238 = dot(_1220, float2(-0.0130000002682209014892578125, 0.0170000009238719940185546875)) - WaterFsUniforms.stormMotion.z;
-        float4 _1240;
-        _1240 = float4(0.0);
-        for (int _1243 = 0; _1243 < 4; )
+        float _1399 = 1.0 - _1395;
+        float _1401 = (_1399 * _1399) * _1399;
+        float2 _1406 = (_1392 * (((-6.0) * _1399) * _1399)) / float2(_1394);
+        float _1410 = dot(_1392, float2(-0.0130000002682209014892578125, 0.0170000009238719940185546875)) - WaterFsUniforms.stormMotion.z;
+        float4 _1412;
+        _1412 = float4(0.0);
+        for (int _1415 = 0; _1415 < 4; )
         {
-            float _1250 = _1238 + (_181[_1243] * 0.730000019073486328125);
-            float _1263 = ((dot(_1220, _179[_1243]) + (0.85000002384185791015625 * sin(_1250))) + _181[_1243]) - WaterFsUniforms.stormPhase[_1243];
-            float _1268 = WaterFsUniforms.stormArea.w * _180[_1243];
-            float _1271 = (2.0 * _1263) + 0.4000000059604644775390625;
-            float _1275 = _1268 * (sin(_1263) + (0.119999997317790985107421875 * sin(_1271)));
-            _1240 += float4(_1229 * _1275, (_1234 * _1275) + ((_179[_1243] + (float2(-0.0130000002682209014892578125, 0.0170000009238719940185546875) * (0.85000002384185791015625 * cos(_1250)))) * (_1229 * (_1268 * (cos(_1263) + (0.23999999463558197021484375 * cos(_1271)))))), _202);
-            _1243++;
+            float _1422 = _1410 + (_195[_1415] * 0.730000019073486328125);
+            float _1435 = ((dot(_1392, _193[_1415]) + (0.85000002384185791015625 * sin(_1422))) + _195[_1415]) - WaterFsUniforms.stormPhase[_1415];
+            float _1440 = WaterFsUniforms.stormArea.w * _194[_1415];
+            float _1443 = (2.0 * _1435) + 0.4000000059604644775390625;
+            float _1447 = _1440 * (sin(_1435) + (0.119999997317790985107421875 * sin(_1443)));
+            _1412 += float4(_1401 * _1447, (_1406 * _1447) + ((_193[_1415] + (float2(-0.0130000002682209014892578125, 0.0170000009238719940185546875) * (0.85000002384185791015625 * cos(_1422)))) * (_1401 * (_1440 * (cos(_1435) + (0.23999999463558197021484375 * cos(_1443)))))), _216);
+            _1415++;
             continue;
         }
-        _1292 = _1240;
+        _1464 = _1412;
         break;
     } while(false);
-    float4 _1296;
-    _1296 = float4(0.0);
-    float4 _1297;
-    for (int _1299 = 0; _1299 < 4; _1296 = _1297, _1299++)
+    float4 _1468;
+    _1468 = float4(0.0);
+    float4 _1469;
+    for (int _1471 = 0; _1471 < 4; _1468 = _1469, _1471++)
     {
-        if (WaterFsUniforms.radialOrigin[_1299].w <= 0.0)
+        if (WaterFsUniforms.radialOrigin[_1471].w <= 0.0)
         {
-            _1297 = _1296;
+            _1469 = _1468;
             continue;
         }
-        float2 _1311 = in.in_var_TEXCOORD2.xz - WaterFsUniforms.radialOrigin[_1299].xy;
-        float _1312 = length(_1311);
-        float _1314 = _1312 - WaterFsUniforms.radialOrigin[_1299].z;
-        float _1315 = _1314 * 0.5;
-        if (abs(_1315) >= 1.0)
+        float2 _1483 = in.in_var_TEXCOORD2.xz - WaterFsUniforms.radialOrigin[_1471].xy;
+        float _1484 = length(_1483);
+        float _1486 = _1484 - WaterFsUniforms.radialOrigin[_1471].z;
+        float _1487 = _1486 * 0.5;
+        if (abs(_1487) >= 1.0)
         {
-            _1297 = _1296;
+            _1469 = _1468;
             continue;
         }
-        float _1322 = 1.0 - (0.25 * (_1314 * _1314));
-        float _1326 = 1.0 - (WaterFsUniforms.radialOrigin[_1299].z / WaterFsUniforms.radialMotion[_1299].y);
-        float2 _1343;
-        if (_1312 > 9.9999997473787516355514526367188e-06)
+        float _1494 = 1.0 - (0.25 * (_1486 * _1486));
+        float _1498 = 1.0 - (WaterFsUniforms.radialOrigin[_1471].z / WaterFsUniforms.radialMotion[_1471].y);
+        float2 _1515;
+        if (_1484 > 9.9999997473787516355514526367188e-06)
         {
-            _1343 = (_1311 * ((((((-2.0) * WaterFsUniforms.radialOrigin[_1299].w) * _1326) * _1326) * _1315) * _1322)) / float2(_1312);
+            _1515 = (_1483 * ((((((-2.0) * WaterFsUniforms.radialOrigin[_1471].w) * _1498) * _1498) * _1487) * _1494)) / float2(_1484);
         }
         else
         {
-            _1343 = float2(0.0);
+            _1515 = float2(0.0);
         }
-        _1297 = _1296 + float4((((WaterFsUniforms.radialOrigin[_1299].w * _1326) * _1326) * _1322) * _1322, _1343, _201);
+        _1469 = _1468 + float4((((WaterFsUniforms.radialOrigin[_1471].w * _1498) * _1498) * _1494) * _1494, _1515, _215);
     }
-    float3 _1349 = (((_511 + _1070) + _1201.xyz) + _1292.xyz) + _1296.xyz;
-    float3 _1487;
+    float3 _1521 = (((_683 + _1242) + _1373.xyz) + _1464.xyz) + _1468.xyz;
+    float3 _1659;
     do
     {
         if (WaterFsUniforms.coastRect.z <= 0.0)
         {
-            _1487 = float3(1.0, 0.0, 0.0);
+            _1659 = float3(1.0, 0.0, 0.0);
             break;
         }
-        float2 _1458;
-        float2 _1459;
-        float2 _1460;
+        float2 _1630;
+        float2 _1631;
+        float2 _1632;
         if (WaterFsUniforms.coastRect.z > 0.0)
         {
-            float2 _1365 = fast::clamp((in.in_var_TEXCOORD2.xz - WaterFsUniforms.coastRect.xy) * WaterFsUniforms.coastRect.z, float2(0.0), float2(46.99900054931640625));
-            uint2 _1366 = uint2(_1365);
-            float2 _1367 = fract(_1365);
-            uint _1371 = (_1366.y * 48u) + _1366.x;
-            float2 _1385 = float2(_202, float(((WaterFsUniforms.coastNodes[_1371 / 8u][(_1371 / 2u) % 4u] >> ((16u * (_1371 % 2u)) & 31u)) >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
-            uint2 _1386 = _1366 + uint2(1u, 0u);
-            uint _1390 = (_1386.y * 48u) + _1386.x;
-            float2 _1404 = float2(_202, float(((WaterFsUniforms.coastNodes[_1390 / 8u][(_1390 / 2u) % 4u] >> ((16u * (_1390 % 2u)) & 31u)) >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
-            uint2 _1405 = _1366 + uint2(0u, 1u);
-            uint _1409 = (_1405.y * 48u) + _1405.x;
-            float2 _1423 = float2(_202, float(((WaterFsUniforms.coastNodes[_1409 / 8u][(_1409 / 2u) % 4u] >> ((16u * (_1409 % 2u)) & 31u)) >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
-            uint2 _1424 = _1366 + uint2(1u);
-            uint _1428 = (_1424.y * 48u) + _1424.x;
-            float2 _1442 = float2(_202, float(((WaterFsUniforms.coastNodes[_1428 / 8u][(_1428 / 2u) % 4u] >> ((16u * (_1428 % 2u)) & 31u)) >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
-            float2 _1444 = float2(_1367.x);
-            float2 _1448 = float2(_1367.y);
-            _1458 = mix(_1423 - _1385, _1442 - _1404, _1444) * WaterFsUniforms.coastRect.z;
-            _1459 = mix(_1404 - _1385, _1442 - _1423, _1448) * WaterFsUniforms.coastRect.z;
-            _1460 = mix(mix(_1385, _1404, _1444), mix(_1423, _1442, _1444), _1448);
+            float2 _1537 = fast::clamp((in.in_var_TEXCOORD2.xz - WaterFsUniforms.coastRect.xy) * WaterFsUniforms.coastRect.z, float2(0.0), float2(46.99900054931640625));
+            uint2 _1538 = uint2(_1537);
+            float2 _1539 = fract(_1537);
+            uint _1543 = (_1538.y * 48u) + _1538.x;
+            float2 _1557 = float2(_216, float(((WaterFsUniforms.coastNodes[_1543 / 8u][(_1543 / 2u) % 4u] >> ((16u * (_1543 % 2u)) & 31u)) >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
+            uint2 _1558 = _1538 + uint2(1u, 0u);
+            uint _1562 = (_1558.y * 48u) + _1558.x;
+            float2 _1576 = float2(_216, float(((WaterFsUniforms.coastNodes[_1562 / 8u][(_1562 / 2u) % 4u] >> ((16u * (_1562 % 2u)) & 31u)) >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
+            uint2 _1577 = _1538 + uint2(0u, 1u);
+            uint _1581 = (_1577.y * 48u) + _1577.x;
+            float2 _1595 = float2(_216, float(((WaterFsUniforms.coastNodes[_1581 / 8u][(_1581 / 2u) % 4u] >> ((16u * (_1581 % 2u)) & 31u)) >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
+            uint2 _1596 = _1538 + uint2(1u);
+            uint _1600 = (_1596.y * 48u) + _1596.x;
+            float2 _1614 = float2(_216, float(((WaterFsUniforms.coastNodes[_1600 / 8u][(_1600 / 2u) % 4u] >> ((16u * (_1600 % 2u)) & 31u)) >> 8u) & 255u)) * float2(0.0039215688593685626983642578125, 0.01960784383118152618408203125);
+            float2 _1616 = float2(_1539.x);
+            float2 _1620 = float2(_1539.y);
+            _1630 = mix(_1595 - _1557, _1614 - _1576, _1616) * WaterFsUniforms.coastRect.z;
+            _1631 = mix(_1576 - _1557, _1614 - _1595, _1620) * WaterFsUniforms.coastRect.z;
+            _1632 = mix(mix(_1557, _1576, _1616), mix(_1595, _1614, _1616), _1620);
         }
         else
         {
-            _1458 = float2(0.0);
-            _1459 = float2(0.0);
-            _1460 = float2(1.0, 0.0);
+            _1630 = float2(0.0);
+            _1631 = float2(0.0);
+            _1632 = float2(1.0, 0.0);
         }
-        float _1465 = fast::clamp(4.0 * (1.0 - (_1460.y * 0.20000000298023223876953125)), 0.0, 1.0);
-        bool _1474;
-        if (_1465 > 0.0)
+        float _1637 = fast::clamp(4.0 * (1.0 - (_1632.y * 0.20000000298023223876953125)), 0.0, 1.0);
+        bool _1646;
+        if (_1637 > 0.0)
         {
-            _1474 = _1465 < 1.0;
+            _1646 = _1637 < 1.0;
         }
         else
         {
-            _1474 = false;
+            _1646 = false;
         }
-        float _1481;
-        if (_1474)
+        float _1653;
+        if (_1646)
         {
-            _1481 = ((-4.80000019073486328125) * _1465) * (1.0 - _1465);
+            _1653 = ((-4.80000019073486328125) * _1637) * (1.0 - _1637);
         }
         else
         {
-            _1481 = 0.0;
+            _1653 = 0.0;
         }
-        _1487 = float3((_1465 * _1465) * (3.0 - (2.0 * _1465)), _1481 * _1459.y, _1481 * _1458.y);
+        _1659 = float3((_1637 * _1637) * (3.0 - (2.0 * _1637)), _1653 * _1631.y, _1653 * _1630.y);
         break;
     } while(false);
-    out.out_var_SV_Target0 = float4(in.in_var_TEXCOORD2.y, _419.yz + ((_1349.yz * _1487.x) + (_1487.yz * _1349.x)), 1.0);
+    out.out_var_SV_Target0 = float4(in.in_var_TEXCOORD2.y, _591.yz + ((_1521.yz * _1659.x) + (_1659.yz * _1521.x)), 1.0);
     return out;
 }
 

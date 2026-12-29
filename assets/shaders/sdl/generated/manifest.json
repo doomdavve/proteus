@@ -13,12 +13,12 @@
   "includes": [
     {
       "path": "assets/shaders/sdl/water_swell.hlsli",
-      "sha256": "22df847fb6724460d3efcf329a7f7dec31cad9c79e9f91ebf2554a649f88b4e9"
+      "sha256": "b212103f586d440b916691ad35f147daada7c79d1285ef3e3424ad2bad0015f5"
     }
   ],
   "c_bundle": {
     "header": "src/render/gpu_sdl_shaders_gen.h",
-    "header_sha256": "54b3714d65bfbf03970cf4284628e43d98fc52ceb1bfb9f935da2f591f630b0f"
+    "header_sha256": "8d44e3e72aaacbee5c4a3e0be3e19ed64a38a9d12b2f4c6ee85f6e179e11764b"
   },
   "shaders": [
     {
@@ -410,18 +410,18 @@
       "outputs": {
         "msl": {
           "path": "assets/shaders/sdl/generated/water.vert.msl",
-          "size": 23738,
-          "sha256": "7c1a454527f3a5aff233bdef97a512505e3af2f92cc8bcf2f5e9ae16e2f57de6"
+          "size": 26829,
+          "sha256": "721e4ef9f3c67a603ddfab5210b2e95cb1f62f1725a9e18a2557b7f0c5d65c99"
         },
         "spirv": {
           "path": "assets/shaders/sdl/generated/water.vert.spv",
-          "size": 24216,
-          "sha256": "785007d61fcd3c81fb61fb2167bcdc2a727ef1a58b936e0867f26eab64b6a838"
+          "size": 27184,
+          "sha256": "9264428d2eaba49ade28718607c9c9178c77772972e65c8b01988fa500893f35"
         },
         "dxil": {
           "path": "assets/shaders/sdl/generated/water.vert.dxil",
-          "size": 13704,
-          "sha256": "7425a21d9d0f61c0cd4de68e28eeb6b9567fe00daeee7d5d6a859281f7086d7c"
+          "size": 14356,
+          "sha256": "7810e529e77fa63e4a1b346ebbf13dc0f7d9495c755134e9ca70fd76ca81a751"
         },
         "json": {
           "path": "assets/shaders/sdl/generated/water.vert.json",
@@ -430,8 +430,8 @@
         },
         "wgsl": {
           "path": "assets/shaders/sdl/generated/water.vert.wgsl",
-          "size": 23139,
-          "sha256": "2f426beae649081e9b81e433441a66090a68e582f8156b7fded055b44d3a8b4e"
+          "size": 26021,
+          "sha256": "9f5e53d0f166c9056843fa3f824eb3536e2215c3b7a5fab673bb412c23b85985"
         }
       }
     },
@@ -456,18 +456,18 @@
       "outputs": {
         "msl": {
           "path": "assets/shaders/sdl/generated/water.frag.msl",
-          "size": 128672,
-          "sha256": "c9d64055f483f9329c25451c14cfda83a08c3cda3090a579b92c14468fce22cd"
+          "size": 133309,
+          "sha256": "c5e6cb2d3d18910a3cb7efa2670e932d370ce4289120a70b79aec14fe5baab8e"
         },
         "spirv": {
           "path": "assets/shaders/sdl/generated/water.frag.spv",
-          "size": 111956,
-          "sha256": "e6ca31e37e9b65d158e44b0b8885967a703c97cdcda688ec76b497af27755a09"
+          "size": 115492,
+          "sha256": "a4494e47046dfe59cbedd071c9862ac453e820ca476e4ca97cf77494b3519e8d"
         },
         "dxil": {
           "path": "assets/shaders/sdl/generated/water.frag.dxil",
-          "size": 48572,
-          "sha256": "df606d03b164c632fc42f2e7639a8d12988eb75b3ad4b1f08460707e12141c4f"
+          "size": 49496,
+          "sha256": "ff494e8f741301854eb829c7447365e8cd852fac6e214e625155124e472269a7"
         },
         "json": {
           "path": "assets/shaders/sdl/generated/water.frag.json",
@@ -476,8 +476,8 @@
         },
         "wgsl": {
           "path": "assets/shaders/sdl/generated/water.frag.wgsl",
-          "size": 129773,
-          "sha256": "023113fb424db6a11752a8b34178fa51570f797d3487c40f7e56768f251abf79"
+          "size": 134221,
+          "sha256": "1767ffa17dcb444136e8ae08f3de4da8975ec7eedd580c0b7a21111866b088f7"
         }
       }
     },
@@ -640,18 +640,18 @@
       "outputs": {
         "msl": {
           "path": "assets/shaders/sdl/generated/water_history.frag.msl",
-          "size": 69235,
-          "sha256": "1be25f6416dda2c3d538c7fa6d7c0e6374bee5c882f74f9eb31fa9ac19823138"
+          "size": 73540,
+          "sha256": "040efe62ea1aa541604230fe3ff95754d4081f6904b73f6d891d6bebd80e4343"
         },
         "spirv": {
           "path": "assets/shaders/sdl/generated/water_history.frag.spv",
-          "size": 58232,
-          "sha256": "0c8d51ba77698d3e5cc7b4b1af09477fcbfa540a89d3c74ee16168c6703d84cc"
+          "size": 61908,
+          "sha256": "8fc72c4110fc5b5ad9980441b16085ea4fc41d71a74bfcad0c243c353855f6fc"
         },
         "dxil": {
           "path": "assets/shaders/sdl/generated/water_history.frag.dxil",
-          "size": 22492,
-          "sha256": "e75289473c8d975d87388f8f7c441e382e2729d52318404dab37959a8eea4c00"
+          "size": 23516,
+          "sha256": "b7a07b475704ee4b46b295e9acf6f6a9e12f3113cb752f5804104a12b031f582"
         },
         "json": {
           "path": "assets/shaders/sdl/generated/water_history.frag.json",
@@ -660,8 +660,8 @@
         },
         "wgsl": {
           "path": "assets/shaders/sdl/generated/water_history.frag.wgsl",
-          "size": 64460,
-          "sha256": "315b77da65bd7f2d070fdaa3252bb1d102e68b8ba5db0934cfe0a9a622364d4f"
+          "size": 68358,
+          "sha256": "32c45bd7b11ccb0d9eeab930db2c378db1ef1c3ffc738a178a90aa04ac4886b5"
         }
       }
     },
@@ -1054,18 +1054,18 @@
       "outputs": {
         "msl": {
           "path": "assets/shaders/sdl/generated/water_probe.frag.msl",
-          "size": 34680,
-          "sha256": "f43ffa405391adb4cd60a2a9cc8ba77b1a34490892a70cd937e4833903424136"
+          "size": 38699,
+          "sha256": "25e18591d6876627c921853bc326ccc78b4495e107157e7c0b8940686f7f32fb"
         },
         "spirv": {
           "path": "assets/shaders/sdl/generated/water_probe.frag.spv",
-          "size": 35548,
-          "sha256": "510dffa48d5d1e09241aad6256a58582b3de270dbd35f928c73e320997c008c1"
+          "size": 39132,
+          "sha256": "c880428a488bc6233faf37e9858874542d92b1a307d19b4283c8cf853ec5f050"
         },
         "dxil": {
           "path": "assets/shaders/sdl/generated/water_probe.frag.dxil",
-          "size": 16116,
-          "sha256": "89a050b185fe28645dea3f0e16376533cbba41ff29ca45f9885dbea981993f95"
+          "size": 17060,
+          "sha256": "39ef5a8decc1ea58058cbdf66b7d5bcf5fc73d40f9b3a90e9283e20ab11774f4"
         },
         "json": {
           "path": "assets/shaders/sdl/generated/water_probe.frag.json",
@@ -1074,8 +1074,8 @@
         },
         "wgsl": {
           "path": "assets/shaders/sdl/generated/water_probe.frag.wgsl",
-          "size": 35736,
-          "sha256": "eb3a65cb3beb6c0d55c7d58e7aee1e6fe2d9185c72065d905484e847f5f3fe13"
+          "size": 39357,
+          "sha256": "ae1289a2443f5475c730573651a0389bb87d77ab986918ff2867728bf4fea25e"
         }
       }
     }

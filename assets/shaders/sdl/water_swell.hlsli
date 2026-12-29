@@ -58,6 +58,25 @@ float3 coastWakeScale(float2 world)
     return float3(gain, dg * dx.y, dg * dz.y);
 }
 
+float2 smoothRampD(float edge0, float edge1, float x)
+{
+    float span = edge1 - edge0;
+    float t = clamp((x - edge0) / span, 0.0, 1.0);
+    float v = t * t * (3.0 - 2.0 * t);
+    float d = (t > 0.0 && t < 1.0) ? (6.0 * t * (1.0 - t) / span) : 0.0;
+    return float2(v, d);
+}
+
+// One counter-propagating / oblique coastal reflection component matching boat_water.c.
+float3 coastReflectedWave(float4 w, float2 sampleAt, float weight, float phaseOffset,
+    float cosRot, float sinRot)
+{
+    float2 kr = float2(cosRot * w.x - sinRot * w.y, sinRot * w.x + cosRot * w.y);
+    float ar = w.z * weight;
+    float phase = dot(kr, sampleAt) - w.w + phaseOffset;
+    return float3(ar * sin(phase), ar * cos(phase) * kr);
+}
+
 // The same deep-water profile as boat_water.c. All three passes use render-space X/Z.
 // xy = wave vector, z = amplitude, w = reduced clock phase plus initial phase.
 float3 naturalSwell(float2 world)
@@ -79,6 +98,22 @@ float3 naturalSwell(float2 world)
     surface.yz += float2(dx.y, dz.y) * dot(surface.yz, wind);
     surface.yz = surface.yz * field.x + surface.x * float2(dx.x, dz.x);
     surface.x *= field.x;
+    // Weak coastal reflected rebound in exposed shoaling zones. Zero at shore edges
+    // (field.x == 0) and open ocean (field.y == 0), negligible in sheltered lees.
+    float2 gEnv = smoothRampD(0.20, 0.68, field.x);
+    float2 aEnv = smoothRampD(0.0, 2.5, field.y);
+    float env = gEnv.x * aEnv.x;
+    if (env > 0.0) {
+        float3 refl = coastReflectedWave(waveParameters[0], world, 0.18, 1.1, -1.0, 0.0)
+            + coastReflectedWave(waveParameters[3], world, 0.28, 2.5, -0.927184, 0.374607)
+            + coastReflectedWave(waveParameters[5], world, 0.38, 4.0, -0.906308, -0.422618)
+            + coastReflectedWave(waveParameters[7], world, 0.55, 0.7, -0.970296, 0.241922);
+        refl.yz += float2(dx.y, dz.y) * dot(refl.yz, wind);
+        float2 envGrad = (gEnv.y * aEnv.x) * float2(dx.x, dz.x)
+            + (gEnv.x * aEnv.y) * float2(dx.y, dz.y);
+        surface.x += env * refl.x;
+        surface.yz += env * refl.yz + refl.x * envGrad;
+    }
     return surface;
 }
 
