@@ -4,6 +4,19 @@ from pathlib import Path
 
 from PIL import Image, ImageFont
 
+NORDIC = "ÅÆØåæø"  # After ASCII: the places of the generated worlds have them.
+# m3x6 has none, so they are drawn here from its own letters: rows from the top one, which is that
+# many pixels above the baseline.
+DRAWN = {"m3x6": {
+    "Å": (8, (".#.", "...", ".#.", "#.#", "###", "#.#", "#.#", "#.#")),
+    "Æ": (6, (".####", "#.#..", "####.", "#.#..", "#.#..", "#.###")),
+    "Ø": (6, (".##.#", "#..#.", "#.##.", "##.#.", "#..#.", "#.##.")),
+    "å": (7, (".#.", "...", ".##", "#.#", "#.#", "#.#", ".##")),
+    "æ": (5, (".#.#.", "#.#.#", "#.###", "#.#..", ".#.##")),
+    "ø": (5, (".##.#", "#..#.", "#.##.", "##.#.", "#.##.")),
+}}
+
+
 
 def generate(directory, name):
     # Pillow/FreeType sizes the em square; raylib's TTF loader sizes ascent-to-descent,
@@ -11,17 +24,23 @@ def generate(directory, name):
     font = ImageFont.truetype(str(directory / f"{name}.ttf"), 16)
     baseline = font.getmetrics()[0]
     columns, cell_width, cell_height = 16, 12, 16
-    atlas = Image.new("L", (columns * cell_width, 6 * cell_height))
+    atlas = Image.new("L", (columns * cell_width, 7 * cell_height))
     lines = [
         f'info face="{name}" size=16 bold=0 italic=0 charset="" unicode=0 stretchH=100 smooth=0 aa=1 padding=1,1,1,1 spacing=0,0',
         f"common lineHeight=16 base={baseline} scaleW={atlas.width} scaleH={atlas.height} pages=1 packed=0",
         f'page id=0 file="{name}.png"',
-        "chars count=95",
+        f"chars count={95 + len(NORDIC)}",
     ]
-    for index, codepoint in enumerate(range(32, 127)):
+    for index, codepoint in enumerate([*range(32, 127), *map(ord, NORDIC)]):
         character = chr(codepoint)
-        mask, origin = font.getmask2(character, mode="L", anchor="ls")
-        glyph = Image.frombytes("L", mask.size, bytes(mask)).point(lambda a: 255 if a >= 128 else 0)
+        drawn = DRAWN.get(name, {}).get(character)
+        if drawn:
+            top, rows = drawn
+            glyph, origin = Image.new("L", (len(rows[0]), len(rows))), (0, -top)
+            glyph.putdata([255 if c == "#" else 0 for row in rows for c in row])
+        else:
+            mask, origin = font.getmask2(character, mode="L", anchor="ls")
+            glyph = Image.frombytes("L", mask.size, bytes(mask)).point(lambda a: 255 if a >= 128 else 0)
         bounds = glyph.getbbox()
         x, y = (index % columns) * cell_width + 1, (index // columns) * cell_height + 1
         if bounds:
@@ -33,7 +52,7 @@ def generate(directory, name):
             atlas.paste(glyph, (x, y))
         else:
             width, height, offset_x, offset_y = 1, 1, 0, 0
-        advance = font.getlength(character)
+        advance = len(drawn[1][0]) + 1 if drawn else font.getlength(character)
         if advance != int(advance):
             raise ValueError(f"{name}: {character!r} has a fractional advance")
         lines.append(
@@ -42,7 +61,7 @@ def generate(directory, name):
         )
     atlas.save(directory / f"{name}.png")
     (directory / f"{name}.fnt").write_text("\n".join(lines) + "\n", encoding="ascii")
-    print(f"{name}: {atlas.width}x{atlas.height}, 95 ASCII glyphs, 16 px em")
+    print(f"{name}: {atlas.width}x{atlas.height}, {95 + len(NORDIC)} glyphs, 16 px em")
 
 
 def main():

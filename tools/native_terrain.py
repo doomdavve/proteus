@@ -16,7 +16,7 @@ import world_recipe
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = Path(os.environ.get('PROTEUS_TERRAIN_BAKE', ROOT / 'build' / 'terrain_bake'))
-BASE_DIGEST = '5e62d47f5aca236af7de3c9e2699a1260597d48d508dbc1353aa2d41c2d89a59'
+BASE_DIGEST = 'a6cc1d5ac1768b959e50458435b5ebb7a078aad2576bef7bec24e4c2e8c28d5b'
 PATCH = struct.Struct('<4sIIiiif64s')
 RANGE = struct.Struct('<4sIIiiII64s')
 KNOTS = 10  # TERRAIN_KNOTS in terrain_field.h

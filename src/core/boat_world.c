@@ -1,5 +1,6 @@
 #include "core/boat_world.h"
 #include "core/boat_generated_world.h"
+#include "core/boat_text.h"
 
 #include <assert.h>
 #include <math.h>
@@ -100,14 +101,16 @@ size_t boat_world_refused_starts(
     return count;
 }
 
-static char fold(char c) { return c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c; }
-
+// Ignoring capitals, and with or without the rings and strokes of the letters.
 static bool same_name(const char *a, const char *b)
 {
-    for (; *a && *b; ++a, ++b)
-        if (fold(*a) != fold(*b))
+    unsigned c;
+    do {
+        c = boat_text_plain(&a);
+        if (c != boat_text_plain(&b))
             return false;
-    return *a == *b;
+    } while (c);
+    return true;
 }
 
 bool boat_world_launch(
@@ -156,10 +159,7 @@ void boat_world_restart(BoatWorld *world, BoatWater water)
     world->scene = scene; // A restart does not silently discard the accepted scene.
 }
 
-bool boat_world_displaced(const BoatWorld *world)
-{
-    return boat_water_displaced(world->water);
-}
+bool boat_world_displaced(const BoatWorld *world) { return boat_water_displaced(world->water); }
 
 BoatWater boat_world_test_water(
     const BoatWorldDefinition *definition, bool waves, bool current, bool crossing)

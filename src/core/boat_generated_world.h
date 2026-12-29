@@ -121,6 +121,20 @@ typedef struct BoatGeneratedWorld {
     size_t start_count;
 } BoatGeneratedWorld;
 
+// What the people of a place make of the player: for the scene and the radio.
+typedef struct {
+    const char *name;
+    BoatVec2 position; // As the place's.
+    unsigned regard; // 0, a stranger, to BOAT_PLACE_REGARD.
+    const char *radio; // Pip's words on the way in, or NULL for his own.
+} BoatPlaceStanding;
+#define BOAT_PLACE_REGARD 5
+
+typedef struct {
+    const BoatPlaceStanding *places; // Every place that may be somebody's home.
+    size_t count;
+} BoatStandings;
+
 // The generated world MAP is the navigation water of, or NULL (no map, or any other map).
 const BoatGeneratedWorld *boat_generated_world(const BoatMapDescription *map);
 

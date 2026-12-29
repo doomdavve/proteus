@@ -4,6 +4,7 @@
 #include "scenery/boat_world_pack.h"
 
 #include "core/boat_clock.h"
+#include "core/boat_text.h"
 #include "core/saltvik.h"
 #include "core/waterfront_flock.h"
 #include "core/waterfront_route.h"
@@ -202,17 +203,17 @@ static const unsigned char *record(Reader *r, SectionId id, size_t n)
 // ---------------------------------------------------------------------------------------------
 // Header, table, text and finite numbers.
 
-static bool text_valid(const unsigned char *p, size_t size)
+static bool text_valid(const unsigned char *p, size_t size, bool letters)
 {
     size_t n = 0;
     while (n < size && p[n])
         ++n;
     if (n == size)
         return false;
-    for (size_t i = 0; i < size; ++i)
-        if (i < n ? p[i] < 32 || p[i] > 126 : p[i] != 0)
+    for (size_t i = n; i < size; ++i)
+        if (p[i])
             return false;
-    return true;
+    return boat_text_printable((const char *)p, n, letters);
 }
 
 static bool read_fields(Reader *r, SectionId id, size_t n)
@@ -225,8 +226,8 @@ static bool read_fields(Reader *r, SectionId id, size_t n)
         case 'N':
         case 'P':
             size = *field == 'A' ? 24 : *field == 'N' ? 32 : 20;
-            REQUIRE(text_valid(p, size), "text", "%s[%zu] has text that is not padded ASCII",
-                sections[id].tag, n);
+            REQUIRE(text_valid(p, size, *field == 'N'), "text",
+                "%s[%zu] has text that is not padded and printable", sections[id].tag, n);
             break;
         case 'f':
             REQUIRE(
@@ -455,15 +456,6 @@ static bool identifier(const char *s)
     return true;
 }
 
-static char lower(char c) { return c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c; }
-
-static bool same_name(const char *a, const char *b)
-{
-    for (; *a && lower(*a) == lower(*b); ++a, ++b)
-        ;
-    return lower(*a) == lower(*b);
-}
-
 // Whether record N of ID starts with the text of an earlier record.
 static bool repeats(const Reader *r, SectionId id, size_t n, bool ignore_case)
 {
@@ -471,7 +463,7 @@ static bool repeats(const Reader *r, SectionId id, size_t n, bool ignore_case)
     const char *name = text(first + n * sections[id].stride);
     for (size_t i = 0; i < n; ++i) {
         const char *other = text(first + i * sections[id].stride);
-        if (ignore_case ? same_name(name, other) : strcmp(name, other) == 0)
+        if (ignore_case ? boat_text_same(name, other) : strcmp(name, other) == 0)
             return true;
     }
     return false;
@@ -1032,6 +1024,24 @@ static void fill_life(Reader *r, BoatSceneDefinition *life)
     }
 }
 
+// Until 2026-12-29 the villages of generated worlds had Swedish spellings. Packs from then get the
+// names that new ones have, so that the people and favours of a village are found there.
+static void take_name(char out[32], const unsigned char *record)
+{
+    static const char *const names[][2] = { { "SALTVIK", "SALTVIKA" }, { "HAMNHOLM", "HAVNHOLMEN" },
+        { "KYRKVIK", "KIRKEVIK" }, { "NORDVAG", "NORDVÅG" }, { "GRYTHOLM", "GRYTHOLMEN" },
+        { "SKARVIK", "SKJÆRVIK" }, { "GASTHAMN", "GJESTEHAVN" }, { "FISKELAGE", "FISKEVÆR" },
+        { "BATVIK", "BÅTVIK" }, { "SEGELHAMN", "SEILHAVN" }, { "LUGNVIK", "LUNVIK" },
+        { "ROSHAMN", "ROSHAVN" }, { "KALVHAMN", "KALVHAVN" }, { "SILLVIK", "SILDVIK" },
+        { "LANGHAMN", "LANGHAVN" }, { "BADHUS", "BADEHUS" }, { "SJOBOD", "SJØBOD" },
+        { "VIKEN", "VIKA" }, { "BRYGGAN", "BRYGGA" }, { "SNACKVIK", "SNEKKEVIK" },
+        { "HAMNVIK", "HAVNVIK" }, { "BERGSHAMN", "BERGSHAVN" }, { "BATHUS", "BÅTHUS" } };
+    memcpy(out, record, 32);
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
+        if (!strcmp(out, names[i][0]))
+            snprintf(out, 32, "%s", names[i][1]);
+}
+
 static void fill_lists(Reader *r, BoatWorldPack *pack, const Lists *l)
 {
     BoatGeneratedWorld *w = &pack->world;
@@ -1047,14 +1057,14 @@ static void fill_lists(Reader *r, BoatWorldPack *pack, const Lists *l)
     w->place_count = count(r, PLAC);
     for (size_t n = 0; n < w->place_count; ++n) {
         p = record(r, PLAC, n);
-        memcpy(l->names[n], p, 32);
+        take_name(l->names[n], p);
         l->places[n] = (BoatArchipelagoPlace) { l->names[n], vec2(p + 32), f32(p + 40) };
     }
     w->start_count = count(r, STRT);
     for (size_t n = 0; n < w->start_count; ++n) {
         p = record(r, STRT, n);
         char *name = l->names[w->place_count + n];
-        memcpy(name, p, 32);
+        take_name(name, p);
         l->starts[n] = (BoatGeneratedStart) { name, vec2(p + 32), f32(p + 40) };
     }
     w->mooring_count = count(r, MOOR);

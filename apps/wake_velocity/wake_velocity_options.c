@@ -153,6 +153,7 @@ static void usage(void)
     cli_usage_line(stdout, "--no-vsync", "Alias for --fps 60");
     cli_usage_line(stdout, "--profiler", "Show the debug profiler at startup");
     cli_usage_line(stdout, "--map corner|chart", "Start with the map open, as N does");
+    cli_usage_line(stdout, "--ashore", "Go ashore by itself when calling at a place");
     cli_usage_line(stdout, "--performance-report PATH",
         "Write a performance bundle at exit (PATH must not exist)");
     cli_usage_line(stdout, "--visible-performance-report PATH",
@@ -184,7 +185,7 @@ static void usage(void)
 
     cli_usage_section(stdout, "RECORDINGS");
     cli_usage_line(stdout, "--save-run FILE", "Export each finish");
-    cli_usage_line(stdout, "--data-dir DIR", "Override personal-best storage");
+    cli_usage_line(stdout, "--data-dir DIR", "Keep runs, saves and charts here");
 
     cli_usage_section(stdout, "PLUGIN AUTHORING");
     cli_usage_line(
@@ -255,7 +256,7 @@ static bool resolve_world(WakeLaunchOptions *o)
         const char *refusal = wake_world_refusal(&(WakeWorldModes) { .location = o->location_set,
             .room = o->connect_to || o->host_mode || o->host_port,
             .course = o->course,
-            .recording = o->data_dir || o->export_path,
+            .recording = o->export_path,
             .plugin = o->plugin_path || o->bridge_path,
             .package = o->package_id,
             .work = o->save_path || o->fresh_work || o->save_now,
@@ -385,7 +386,10 @@ static bool resolve_connection(WakeLaunchOptions *o)
 
 static bool check_package_options(const WakeLaunchOptions *o)
 {
-    if ((!o->course && ((o->data_dir && !o->work_mode) || o->export_path))
+    // Courses keep runs there, the working harbour its save and generated worlds their charts.
+    const bool charted
+        = o->pack_world || (o->location && o->location->id == BOAT_LOCATION_ARCHIPELAGO);
+    if ((!o->course && ((o->data_dir && !o->work_mode && !charted) || o->export_path))
         || (o->replay_path && o->ghost_path))
         return usage_error();
     if (o->bridge_path && (!o->plugin_path || o->screenshot)) {
@@ -687,6 +691,8 @@ static bool parse_flag(WakeLaunchOptions *o, const char *name)
         o->demo = true;
     } else if (!strcmp(name, "--demo-idle")) {
         o->demo_idle = true;
+    } else if (!strcmp(name, "--ashore")) {
+        o->ashore = true;
     } else if (!strcmp(name, "--fixed-fov")) {
         o->camera_settings.fixed_fov = true;
     } else {

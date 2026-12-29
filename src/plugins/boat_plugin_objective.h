@@ -42,6 +42,38 @@ typedef struct {
     unsigned generation;
 } BoatPluginCommand;
 
+#define BOAT_PLUGIN_QUAY_TEXT 161
+#define BOAT_PLUGIN_QUAY_ROWS 6
+#define BOAT_PLUGIN_REGARD 5
+#define BOAT_PLUGIN_STANDINGS 32
+#define BOAT_PLUGIN_RADIO_TEXT 65
+#define BOAT_PLUGIN_THINGS 24
+
+// What is said on a quay and what can be answered. Empty TEXT and no rows: nothing.
+typedef struct {
+    char who[BOAT_PLUGIN_TEXT], text[BOAT_PLUGIN_QUAY_TEXT];
+    unsigned regard; // How well the speaker thinks of the player, 0..BOAT_PLUGIN_REGARD.
+    struct {
+        char id[BOAT_PLUGIN_TEXT], label[BOAT_PLUGIN_TEXT];
+    } rows[BOAT_PLUGIN_QUAY_ROWS];
+    unsigned row_count;
+} BoatPluginQuay;
+
+// What the world shows of how a place thinks of the player.
+typedef struct {
+    char place[BOAT_PLUGIN_TEXT];
+    unsigned regard; // 0..BOAT_PLUGIN_REGARD.
+    char radio[BOAT_PLUGIN_RADIO_TEXT]; // What Pip says on the way in, or "".
+} BoatPluginStanding;
+
+// A named place of the world, for context.places. EAST and NORTH are whole metres.
+typedef struct {
+    char name[BOAT_PLUGIN_TEXT];
+    int64_t east, north;
+    unsigned people; // Who live there.
+    bool seen; // On the player's chart.
+} BoatPluginPlace;
+
 // Caller-owned checkpoint. No Lua pointers; assignment copies the entire committed result.
 // One owner, generation fixed by host. Failed calls retain all fields except quarantine.
 typedef struct {
@@ -58,6 +90,20 @@ typedef struct {
     // record intent in COMMANDS; the host validates and applies them before it commits the
     // batch, and keeps the previous checkpoint if it cannot.
     bool work_enabled;
+    // Host grant (objective.places): context.places, and quay.say {who, text, regard?}, quay.row
+    // {id, label} and quay.close {}. A batch with any of them replaces QUAY whole. QUAY is
+    // presentation: it is in the digest but not in the byte codec, since a boat that resumes calls
+    // anew. The same goes for STANDINGS, by place.set {id, regard?, radio?}, each of which replaces
+    // what was set for that place.
+    bool places_enabled;
+    BoatPluginQuay quay;
+    BoatPluginStanding standings[BOAT_PLUGIN_STANDINGS]; // Only places with something set.
+    unsigned standing_count;
+    char boat[BOAT_PLUGIN_TEXT]; // By boat.take {id}: one of free.boats, or "" for the own boat.
+                                 // As STANDINGS, not in the codec. The host may refuse it.
+    // What thing.show {id} brought out and thing.hide {id} has not put away again. As STANDINGS.
+    char things[BOAT_PLUGIN_THINGS][BOAT_PLUGIN_TEXT];
+    unsigned thing_count;
     bool music_control_enabled; // Host capability grant (music.control); scripts cannot change it.
     uint32_t rng;
     int64_t acknowledged, tick;

@@ -64,6 +64,9 @@ playground for iterating on effects, timing, audio, and presentation.
 - `apps/wake_velocity/wake_velocity_work.[ch]`: the game's glue for the working-harbour session (`--work`); it
   copies the session into the game's `BoatSession` and hands renderers `BoatViewProps`.
 - `src/session/boat_made_worlds.[ch]` (`proteus_made_worlds`): the folder of the worlds a player has made.
+- `src/session/boat_calls.[ch]` (`proteus_calls`): calling at the places of a generated world; runs the bundled
+  `plugins/village-favours`, whose Lua owns who lives there, what they say and the favours they ask.
+  `src/session/boat_calls_save.[ch]` keeps it in a file per world. `src/render/boat_quay_view.[ch]` draws it.
 - `src/plugins/boat_plugin*.[ch]`, `plugins/`: Lua plugin host (bounded, data-only voyage descriptors
   over a pinned Lua 5.4.9 in `proteus_lua`; P1 revisions, reload policies and Undo in
   `boat_plugin_host`) and reference packages; core and net never link it. The game's native
@@ -107,14 +110,14 @@ While iterating, `ctest --preset quick` runs the tests labelled `quick` (each un
 about a second in all). Heavy validators are split into `<prefix>.<case>` tests; see
 `docs/TESTING.md` for the lanes, the case runner and `tools/test_timing.py`.
 
-World generation has its own lane outside `full`. Run `ctest --preset worldgen` before handing off
+World generation has its own lane outside `full`. Run `ctest --preset worldgen` before opening a PR
 only if you changed the generator: `tools/generate_archipelago.py`, `tools/archipelago_*.py`,
 `tools/coast_*.py`, `tools/map_pack.py`, another module or data file they use, or their tests.
 Other work does not need it.
 
 Routine PR/main CI builds `--target ci` and runs `ctest --preset ci` under a three-minute
 workflow cap; exhaustive checks and packaging are manual/release qualification. See
-`docs/TESTING.md#routine-ci-budget`. The required local full verification below is unchanged.
+`docs/TESTING.md#routine-ci-budget`. The full suite runs locally before a PR opens, as below.
 
 Tests never wait for wall-clock time. Code that depends on time takes `now` as an input, and its
 test drives a virtual clock; wall-clock limits are only failure deadlines. The `test_time` test
@@ -223,7 +226,8 @@ xcrun xctrace record --template 'Time Profiler' --output build/outer.trace \
 
 ## Before handing off
 
-Run the build and the full CTest preset above. Capture and inspect representative frames when visual effects
-change. Add a manual demo check when motion, input, windowing, audio playback, or asset loading
+While work is local, build and run only the tests that the change touches (`ctest -R`), and say which
+ran. Run the full CTest preset above once, before opening a pull request. Capture and
+inspect representative frames when visual effects change. Add a manual demo check when motion, input, windowing, audio playback, or asset loading
 changed. Use Xcode Instruments when performance or runtime behavior warrants deeper investigation.
 Report anything you could not verify.

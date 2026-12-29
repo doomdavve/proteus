@@ -1,3 +1,4 @@
+#include "core/boat_text.h"
 #include "plugins/boat_plugin_objective.h"
 
 #include <stdarg.h>
@@ -16,9 +17,8 @@ bool boat_plugin_objective_timers_valid(const BoatPluginObjective *o)
         const char *end = memchr(timer->id, 0, sizeof(timer->id));
         if (!end || end == timer->id || timer->tick <= 0)
             return false;
-        for (const char *p = timer->id; p < end; ++p)
-            if ((unsigned char)*p < 32 || (unsigned char)*p > 126)
-                return false;
+        if (!boat_text_printable(timer->id, (size_t)(end - timer->id), o->places_enabled))
+            return false;
         if (i
             && (o->timers[i - 1].tick > timer->tick
                 || (o->timers[i - 1].tick == timer->tick
@@ -73,7 +73,8 @@ bool boat_plugin_objective_encode(
         return false; // Never write what decode would refuse.
     unsigned char flags = (unsigned char)((objective->timers_enabled ? 1u : 0u)
         | (objective->work_enabled ? 2u : 0u) | (objective->initialized ? 4u : 0u)
-        | (objective->quarantined ? 8u : 0u) | (objective->music_control_enabled ? 16u : 0u));
+        | (objective->quarantined ? 8u : 0u) | (objective->music_control_enabled ? 16u : 0u)
+        | (objective->places_enabled ? 32u : 0u));
     size_t at = 0;
     if (!objective_put_uint(out, capacity, &at, (uint64_t)flags, 1)
         || !objective_put_uint(out, capacity, &at, (uint64_t)objective->state_version, 4)
@@ -219,19 +220,16 @@ static bool objective_read_uint(
 }
 
 static bool objective_read_text(
-    const unsigned char *bytes, size_t size, size_t *at, char *out, size_t capacity)
+    const unsigned char *bytes, size_t size, size_t *at, char *out, size_t capacity, bool letters)
 {
     uint64_t length = 0;
     if (!objective_read_uint(bytes, size, at, 1, &length) || length < 1 || length >= capacity
         || length > size - *at)
         return false;
-    for (size_t i = 0; i < (size_t)length; ++i) {
-        unsigned char c = bytes[*at + i];
-        if (c < 32 || c > 126)
-            return false;
-    }
     memcpy(out, bytes + *at, (size_t)length);
     out[(size_t)length] = 0;
+    if (!boat_text_printable(out, (size_t)length, letters))
+        return false;
     *at += (size_t)length;
     return true;
 }
@@ -250,7 +248,7 @@ bool boat_plugin_objective_decode(
         return false;
     size_t at = 0;
     uint64_t flags = 0, state_version = 0, generation = 0, rng = 0, acknowledged = 0, tick = 0;
-    if (!objective_read_uint(bytes, size, &at, 1, &flags) || (flags & ~UINT64_C(31))
+    if (!objective_read_uint(bytes, size, &at, 1, &flags) || (flags & ~UINT64_C(63))
         || !objective_read_uint(bytes, size, &at, 4, &state_version)
         || !objective_read_uint(bytes, size, &at, 4, &generation)
         || !objective_read_uint(bytes, size, &at, 4, &rng)
@@ -264,6 +262,7 @@ bool boat_plugin_objective_decode(
     next.initialized = (flags & 4) != 0;
     next.quarantined = (flags & 8) != 0;
     next.music_control_enabled = (flags & 16) != 0;
+    next.places_enabled = (flags & 32) != 0;
     next.state_version = (unsigned)state_version;
     next.generation = (uint32_t)generation;
     next.rng = (uint32_t)rng;
@@ -281,8 +280,10 @@ bool boat_plugin_objective_decode(
         return false;
     next.hud_count = (unsigned)hud_count;
     for (unsigned i = 0; i < next.hud_count; ++i) {
-        if (!objective_read_text(bytes, size, &at, next.hud[i].id, sizeof(next.hud[i].id))
-            || !objective_read_text(bytes, size, &at, next.hud[i].label, sizeof(next.hud[i].label)))
+        if (!objective_read_text(
+                bytes, size, &at, next.hud[i].id, sizeof(next.hud[i].id), next.places_enabled)
+            || !objective_read_text(bytes, size, &at, next.hud[i].label, sizeof(next.hud[i].label),
+                next.places_enabled))
             return false;
         uint64_t value = 0;
         if (!objective_read_uint(bytes, size, &at, 8, &value))
@@ -294,7 +295,8 @@ bool boat_plugin_objective_decode(
         return false;
     next.timer_count = (unsigned)timer_count;
     for (unsigned i = 0; i < next.timer_count; ++i) {
-        if (!objective_read_text(bytes, size, &at, next.timers[i].id, sizeof(next.timers[i].id)))
+        if (!objective_read_text(bytes, size, &at, next.timers[i].id, sizeof(next.timers[i].id),
+                next.places_enabled))
             return false;
         uint64_t due = 0;
         if (!objective_read_uint(bytes, size, &at, 8, &due))
@@ -351,6 +353,34 @@ uint64_t boat_plugin_objective_digest(const BoatPluginObjective *objective)
     hash_integer(&hash, objective->initialized);
     if (objective->work_enabled)
         hash_bytes(&hash, "work", 4);
+    if (objective->places_enabled) {
+        const BoatPluginQuay *quay = &objective->quay;
+        if (quay->row_count > BOAT_PLUGIN_QUAY_ROWS)
+            return 0;
+        hash_bytes(&hash, "places", 6);
+        hash_bytes(&hash, quay->who, sizeof(quay->who));
+        hash_bytes(&hash, quay->text, sizeof(quay->text));
+        hash_integer(&hash, quay->regard);
+        hash_integer(&hash, quay->row_count);
+        for (unsigned i = 0; i < quay->row_count; ++i) {
+            hash_bytes(&hash, quay->rows[i].id, sizeof(quay->rows[i].id));
+            hash_bytes(&hash, quay->rows[i].label, sizeof(quay->rows[i].label));
+        }
+        if (objective->standing_count > BOAT_PLUGIN_STANDINGS)
+            return 0;
+        for (unsigned i = 0; i < objective->standing_count; ++i) {
+            const BoatPluginStanding *s = &objective->standings[i];
+            hash_bytes(&hash, s->place, sizeof(s->place));
+            hash_integer(&hash, s->regard);
+            hash_bytes(&hash, s->radio, sizeof(s->radio));
+        }
+        if (objective->boat[0])
+            hash_bytes(&hash, objective->boat, sizeof(objective->boat));
+        if (objective->thing_count > BOAT_PLUGIN_THINGS)
+            return 0;
+        for (unsigned i = 0; i < objective->thing_count; ++i)
+            hash_bytes(&hash, objective->things[i], sizeof(objective->things[i]));
+    }
     if (objective->timers_enabled) {
         hash_bytes(&hash, "timers", 6);
         hash_integer(&hash, objective->timer_count);

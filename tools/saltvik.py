@@ -25,7 +25,7 @@ def fishing_berth(plan):
     heading = math.atan2(root[1] - tip[1], root[0] - tip[0])
     dx, dz = math.cos(heading), math.sin(heading)
     ties = [(tip[0] + k * dz, tip[1] - k * dx) for k in (-1.55, 1.55)]
-    return dict(id='saltvik_landing', site=plan.name, recipe='SKIFF', free=True,
+    return dict(id='saltvika_landing', site=plan.name, recipe='SKIFF', free=True,
                 x=tip[0] - 2.6 * dx, z=tip[1] - 2.6 * dz, heading=heading, ties=ties,
                 deck=DECK, hull=OCHRE, trim=WHITE, mooring='PONTOON')
 

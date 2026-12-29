@@ -31,7 +31,7 @@ RESOLUTION applies to the title and each new session. LOW draws a 320×200 scene
 use a window that fits a whole multiple of the scene. EDGES chooses PIXEL or SMOOTH
 (the default) for LOW only. Switching to 2X or HIGH preserves that choice.
 WATER STYLE defaults to NORDIC on GPU in the basin, Gothenburg Harbour and world packs (such as
-Lofoten). Skerry Reach uses CLASSIC automatically. Choose CLASSIC for the original water on every
+Halvfem). Skerry Reach uses CLASSIC automatically. Choose CLASSIC for the original water on every
 map. This changes only your view, including when you host or join a room. WAVES still controls the
 ride.
 
@@ -44,7 +44,7 @@ NORMAL, TEAL and NORMAL in that order. CLASSIC disables ADJUST and keeps these p
 
 The soundtrack is AUTO, ACID WAKE or OFF; Off leaves engine and water sounds enabled. ACID WAKE
 plays that techno track everywhere. AUTO plays the place's
-own music: a room's cue before a plugin's or world's (Lofoten has Fjords), and A little boat
+own music: a room's cue before a plugin's or world's (Halvfem has Fjords), and A little boat
 everywhere else. A cue that comes or goes takes over at the next musical boundary. Music adapts to
 local boating context (area, activity, speed and intensity). A cue that cannot be loaded leaves A
 little boat or the current music playing, and without SunVox there is one warning and only engine
@@ -66,7 +66,10 @@ its own long hull and a camera pulled back to see it); timed courses use the sta
 | Hold Backspace for one second | Reset, restart or recover, depending on mode |
 | P or Escape | Open the menu |
 | ? | Show controls |
+| E | Go ashore, when lying still at a village in a generated world |
 | N | Cycle corner minimap, full chart and off on mapped locations. In generated worlds the [chart is live](BOAT_HUD.md#cartoon-chart) |
+| J | Fold or open the notebook, where villages have favours |
+| H | Hide or show the instruments and everything else on the picture |
 | + / − | Move camera closer / farther |
 | PageUp / PageDown | Raise / lower camera |
 | C | Restore default camera |
@@ -131,8 +134,9 @@ reset/recovery action to get moving again.
 SKERRY REACH is a separate fictional archipelago. In a source build, choose SINGLE PLAYER,
 PLACE SKERRY REACH, or run `./build/wake_velocity --location archipelago`. Leave the home
 harbour to explore the island channels and outer coast, then find your way back. The chart
-(`N`) names the landings and navigation landmarks; approaching a place shows its name once
-per trip. Holding Backspace resets the boat to the home harbour. Discoveries are not saved.
+(`N`) starts blank. It fills in where you sail, with the landings and landmarks you find, and
+is kept for your next trip by itself; so do Halvfem's and those of the worlds you make.
+Approaching a place shows its name once per trip. Holding Backspace resets the boat to the home harbour.
 Local boats travel and pause on their own schedules, with gulls around the fishing circuit
 and people near the landings. Home Harbour has adjoining boat stores and homes on common
 quays; Net Sheds is a working marina with sailboat masts and more jetties; Hidden Lagoon has
@@ -149,7 +153,7 @@ recipe and alternate-seed review commands. Public downloads change
 only when a release containing this work is published.
 
 The native game also lists generated worlds on PLACE, after the built-in ones, from its
-[registry](PROCEDURAL_WORLD.md#world-registry). Choose **SINGLE PLAYER → PLACE → LOFOTEN → START**
+[registry](PROCEDURAL_WORLD.md#world-registry). Choose **SINGLE PLAYER → PLACE → HALVFEM → START**
 or run
 `./build/wake_velocity --world lofoten` to explore narrow sounds, fishing villages and
 ferry routes beneath the full granite range. You start facing Saltvik. Five more villages lie along the sounds:
@@ -160,6 +164,27 @@ on **DAY** (the default) to watch the sky change from noon onward. Other lightin
 choices fix the sky while the clock and the crew’s schedule keep running.
 Look for the two rows of stilt cabins, drying racks and the lane up to the hillside homes.
 
+**Call on people.** In Halvfem, Skerry Reach and your own worlds, lie still at a village and a sign shows who you can
+visit. Press **E** to go ashore, choose with the arrows and **Enter**, and leave with **Escape** or by sailing off.
+Any of the village's quays will do.
+Ask for news, or where to go: they know which villages are missing from your chart. When somebody mentions something
+curious, **I WANTED TO ASK...** lets you bring it up in every village. Not everybody will tell you, and it is worth asking
+again when something has happened. What you do for people can be seen on their quays.
+
+**Do a favour.** Ask **CAN I HELP?** and somebody has something to be fetched, carried or found out. They tell you the
+village and roughly which way it lies; finding it is up to you. The notebook on the left, beside the chart (**N**), has what you carry or
+promised, and a parcel lies in the boat. Some things go cold and some must not jump the waves. **WHERE WAS I GOING?**, in any village,
+points the way from there and tells you what to look for. The notebook keeps the latest directions, such as NORTH-EAST
+OF SALTVIK, so ask in a second village and you have two bearings on the same place. You have one favour at a time, and whoever asked can take it back. The studs on the talk's
+frame show how well a village likes you. Where they know you, people wave from farther off, Pip says so on the way in,
+they tell you how your last favour turned out, and friends also know which village is next to the one you seek. Everything is remembered by itself, and there is always another
+favour. Villages need a keyboard, and the browser version does not have them.
+
+**Get a bigger boat.** After five favours, word goes round that the harbour master in Gasthamn has a boat for you; in
+worlds without a Gasthamn, ask where you have friends. PLAN B is slower than the speedboat and carries what it cannot:
+people have been saving things up. In any village, **MY OLD BOAT, PLEASE** and **MY BIG BOAT, PLEASE** change boats, when
+you have nothing aboard and there is room where you lie. The game remembers which one you are in.
+
 **Your own worlds.** Choose **SINGLE PLAYER → NEW WORLD** to pull a new archipelago out of the sea. Pick
 its name, seed, mountains and villages, then **MAKE IT**. The chart shows the real work while you wait:
 coasts are tried and rejected, villages move in and boats learn their routes. It takes about 15 seconds,
@@ -168,10 +193,10 @@ or longer when many coasts are refused. **Enter** hurries it and, once the world
 NAME or SEED draws another. The same seed and choices always make the same world. The browser version
 cannot make worlds.
 
-Worlds you have made follow LOFOTEN on PLACE. With one chosen, the WORLD row
+Worlds you have made follow HALVFEM on PLACE. With one chosen, the WORLD row
 gives it another name, or deletes it once you have answered YES. A deleted world does not come back.
 
-**At the edge of Lofoten.** You can sail around the islands in open water.
+**At the edge of Halvfem.** You can sail around the islands in open water.
 A line of linked floats with taller orange lights marks the limit. The sea
 continues to the horizon beyond it. Approach at an angle to glide along the
 line. Head straight for it and the boat slows to a stop. Steer away or reverse
@@ -221,7 +246,7 @@ Generated worlds support solo free boating. The game remembers the choice, and t
 explains a world that could not be loaded.
 In SKERRY REACH and generated worlds the camera comes in over the water, and looks down more
 steeply, when land rises behind the boat, so it does not end up inside a cliff.
-In Lofoten the camera starts a little lower than elsewhere, to fit more of the mountains in.
+In Halvfem the camera starts a little lower than elsewhere, to fit more of the mountains in.
 
 Gothenburg Harbour (the title's default PLACE; `--location outer`) starts in the Eriksberg dock, with moored craft,
 moving traffic and gulls. Leave the dock and follow the river southwest towards Älvsborgsbron.
@@ -230,7 +255,7 @@ boat's wake can launch you into the air. Steering still provides modest yaw in f
 while automatic stabilization helps the boat land upright.
 
 **Nordic water** is the GPU default in the basin, Gothenburg Harbour and world packs (such as
-Lofoten). For the original look, launch with
+Halvfem). For the original look, launch with
 [`--water-style classic`](COMMAND_LINE.md#rendering-captures-and-profiling).
 The CPU renderer and Skerry Reach always use Classic.
 

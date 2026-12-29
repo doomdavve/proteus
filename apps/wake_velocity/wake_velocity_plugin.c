@@ -81,6 +81,12 @@ static const BoatWorldDefinition *package_location(const char *directory, bool w
             "--plugin accepts voyage, free and course packages; race and match run in rooms.\n");
         return NULL;
     }
+    if (manifest.places) {
+        fprintf(stderr,
+            "--plugin %s: a package with objective.places runs from the game's own catalogue.\n",
+            directory);
+        return NULL;
+    }
     if (kind == BOAT_PLUGIN_KIND_FREE && manifest.objective && !work) {
         fprintf(stderr,
             "--plugin %s: a free package's objective runs in a working harbour (work sites) or "
@@ -576,9 +582,11 @@ static size_t manifest_json(const BoatPluginManifest *m, char *out, size_t capac
         "{\"id\":\"%s\",\"name\":\"%s\",\"api\":%u,\"kind\":\"%s\",\"entry\":\"%s\","
         "\"location\":\"%s\",\"capabilities\":[\"%s.define\"%s%s%s%s%s],\"state_version\":%u%s%s}",
         id, name, m->api, kind, entry, location, m->kind, m->scene ? ",\"scene.define\"" : "",
-        m->objective ? ",\"objective.hud\"" : "", m->timers ? ",\"objective.timers\"" : "",
-        m->music_define ? ",\"music.define\"" : "", m->music_control ? ",\"music.control\"" : "",
-        m->state_version, modules, assets);
+        m->places          ? ",\"objective.places\""
+            : m->objective ? ",\"objective.hud\""
+                           : "",
+        m->timers ? ",\"objective.timers\"" : "", m->music_define ? ",\"music.define\"" : "",
+        m->music_control ? ",\"music.control\"" : "", m->state_version, modules, assets);
     return n > 0 && (size_t)n < capacity ? (size_t)n : 0;
 }
 

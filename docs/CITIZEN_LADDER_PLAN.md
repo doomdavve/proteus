@@ -1,5 +1,216 @@
 # Citizen ladder: becoming part of the harbour
 
+**State** — The ladder moves to Lofoten and to ordinary free boating (the user, 2026-12-28). LE1, the chart that
+remembers, is accepted by the user; so are LE2, calling at a village, and LE3, the first favours. LE4, villages
+that remember you, LE5, a bigger boat for enough favours, and LS1, the first three people of the story, are implemented. CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
+**Open** — The user's play of LS1, and a verdict on LE4 and LE5, which they have gone on from.
+**Done when** — In Lofoten a player finds villages, does favours, is known there and earns a better boat; all of it
+survives quitting; and the user finds it fun.
+**Next** — The user plays LS1. Then the rest of [the story of Lofoten](LOFOTEN_STORY.md), a link at a time, before LE6,
+the closing step.
+
+## Lofoten first (decided 2026-12-28)
+
+The user: "The next thing we're working on is adding things to do to the game." The proposal below was put to them with
+their own list of ideas, and they agreed: "Yes to both, open the PR and start on Lofoten".
+
+> Explore, find a village, do it a favour, become known there, get a better boat, reach farther and riskier places.
+
+This replaces the unfinished steps CL1c to CL7. The decisions of November still hold: capability before speed, free
+favours until the first boat is earned, switching boats at a quay, plugin content before C.
+
+- **It is ordinary free boating.** There is no separate mode to choose, and a player may ignore all of it. The user
+  wants the sandbox and free ride to be one thing.
+- **The world's own villages and docks.** The [working harbour](FREE_RIDE_SANDBOX_PLAN.md) brings its own boat, quays and
+  crane at surveyed coordinates. Favours only need a named place and a boat lying still by it, so they also work in the
+  worlds that players make. Cranes and crates stay in the working harbour for now.
+- **Favours are package content**: who asks, for what, why, what is said and what it earns. C finds out that the boat
+  has called, draws the menu and keeps the save.
+- **Everything saves itself.**
+
+| Step | Result | What a package gets | Status |
+| --- | --- | --- | --- |
+| LE1 | The chart starts as blank paper, fills in where you sail, and remembers | Nothing: it is the same everywhere | Done; the user played it on 2026-12-28: "It works!" |
+| LE2 | Lie still at a village dock and a small menu opens. Pack worlds, which refuse packages today, run one | Events for calling, leaving and choosing; commands for the menu's rows | Done; the user played it on 2026-12-28: "Works!" |
+| LE3 | Five or six favours with a reason and a joke, parcels aboard, and standing per village, saved | A notebook, a parcel aboard, what the boat does to it, regard, and saved state | Done; the user played it on 2026-12-28: "I tested village favours and it works" |
+| LE4 | Villages remember you: people wave sooner and Pip mentions it | `place.set`: standing that the scene and the radio can read | Implemented 2026-12-28; the user's play is open |
+| LE5 | Enough favours earn a bigger boat; change boats at a quay | `free.boats` with the fields of CL1a's catalogue, `boat.take` and `boat.refused` | Implemented 2026-12-28; the user's play is open |
+| LS1 | The story's first people: Halvard, the cook and Ingrid have looks and villages of their own, and one can ask about what one has heard | `free.cast`: people and things made of boxes; `thing.show` and `thing.hide`; portraits in the talk | Implemented 2026-12-29; the user's play is open |
+| LE6 | Close: the contract moves to a spec, and leftovers are placed or dropped | | Pending |
+
+Each step is played before the next is called good. LE2 names its events and commands in
+[the plugin API](PLUGIN_API.md) in the same step.
+
+**After it is fun**, in this order unless the user says otherwise: money and paid cargo; risky cargo and the coast guard,
+where being caught costs the cargo and never the game; the coast guard as a part to play, with rescues and tows.
+
+**Deferred by name:** programmable boats and automatic loading, stories made for each generated place, a new title
+screen, darker windows late at night, CW4 to CW6 of the [cartoon world](CARTOON_WORLD_PLAN.md), fuel, the working
+harbour's own [leftovers](#defers-open-loops-board-check-2026-11-29), and rooms.
+
+### LE1: the chart that remembers
+
+A generated world's chart is parchment until the boat has been within 800 m. The behaviour is in
+[the HUD guide](BOAT_HUD.md#cartoon-chart) and the file in [made worlds](PROCEDURAL_WORLD.md#the-players-chart).
+
+Checked 2026-12-28 on macOS (M1 Max, Debug): all 713 tests of the full lane, among them the new `boat_chart_save` and
+the blank chart in `boat_minimap.cartoon`; GPU captures of the large and the corner chart after separate runs from
+several villages that shared one saved chart; and an ordinary run that wrote its chart to the game's folder.
+
+Limits:
+
+- Gothenburg's paper chart still shows everything. It is a real harbour with a real chart.
+- The sight is a plain circle: mountains do not hide what is behind them.
+- Worlds that a player has already sailed start blank too, since nobody kept a record.
+- Only stills were looked at. How fast the chart fills is for play to judge.
+
+### LE2: calling at a village
+
+Lie still at a named place and a sign appears; **E** goes ashore. Each of Lofoten's eight villages has one person with a
+greeting and news, and any other name gets a stranger. Asked where to go, they point to the nearest inhabited place that
+is missing from the player's chart. Who they are and what they say is in
+[`plugins/village-favours`](../plugins/village-favours/); the contract is in
+[the plugin API](PLUGIN_API.md#places-and-the-quay-menu) and the look in [the HUD guide](BOAT_HUD.md#going-ashore).
+
+A call is a slow boat within the place's circle, not a mooring at a berth: only Saltvik has berths within reach of its
+place, and made worlds need no quay either.
+
+Checked 2026-12-28 on macOS (M1 Max, Debug): all 716 tests of the full lane, among them the new `boat_calls`,
+`boat_quay_view` and `boat_plugin_state.quay_menu`; and GPU captures of the sign and the talk in Lofoten and of a
+stranger in Skerry Reach. Windows, Linux and the browser build were not run.
+
+Limits:
+
+- It needs a keyboard. Touch play and the browser version have no calls.
+- The people in the talk are not yet the figures that walk about in the village.
+
+The user, after playing: "It rewarding to get an assignment (find a village by name in a general direction)." So a favour
+gives a name and a rough direction, never a marker, an arrow or a distance.
+
+### LE3: the first favours
+
+**CAN I HELP?** gets a favour. Eight are written for Lofoten and told once each:
+
+| From | To | What |
+| --- | --- | --- |
+| Saltvik | Grytholm | Lunch for a cook |
+| Grytholm | Skarvik | Soup, hot for five minutes |
+| Nordvag | Skarvik and back | What do they say of the cod? The truth and the lie please different people |
+| Skarvik | Kyrkvik | Tar that nobody ordered |
+| Kyrkvik | Hamnholm | A wedding cake that a leap makes lower |
+| Hamnholm | Any three and back | A cat |
+| Gasthamn | Any three and back | Names for the guest book |
+| Fiskelage | Saltvik | A bill from 1996 |
+
+After those, and in every other generated world, small favours of seven kinds go to a random inhabited village, without
+end. A favour cannot be failed: late or broken only pleases less. Each village's regard goes from 0 to 5, and from 3
+they greet you as a friend. The state counts finished favours, for LE5.
+
+The mechanics are in [the plugin API](PLUGIN_API.md#places-and-the-quay-menu), the words in
+[`plugins/village-favours`](../plugins/village-favours/) and the file in
+[made worlds](PROCEDURAL_WORLD.md#the-players-favours).
+
+Checked 2026-12-28 on macOS (M1 Max, Debug): all 716 tests of the full lane; `boat_calls` takes every favour to its end,
+through saving, a late soup, a dropped cake and a village that has gone; and GPU captures of the parcel aboard, the
+notebook and a delivery. Windows, Linux and the browser build were not run.
+
+Limits:
+
+- Whether five minutes are right for the soup, and 0.4 s for a leap, is for play to judge.
+- The parcel looks the same whatever it is, including the cat and the goose.
+- Regard changes only the greeting so far. LE4 and LE5 give it consequences.
+
+The user, after playing: "Finding the next location can be a challange." LE4 answers that with better directions, not
+with markers.
+
+### LE4: villages that remember you
+
+- **The scene.** Residents of a village that knows the boat wave from up to twice as far, at a lower speed, and hop at
+  half of full speed.
+- **Pip** ends his welcome with the package's words: what we came for, or that they know us here.
+- **The talk.** The next time you call, both villages of a story say how it turned out, once.
+- **Finding the way.** Directions also say what to look for ("a white church"). The notebook keeps the latest ones, such
+  as NORTH-EAST OF SALTVIK; asking in another village gives a second bearing on the same place. Friends add which
+  village lies next to it. There is still no marker, arrow or distance.
+
+The package tells the standing with `place.set` and tells it again at `world.opened`, so a favours file from LE3 works
+as it is.
+
+Checked 2026-12-28 on macOS (M1 Max, Debug): all 717 tests of the full lane, run in two halves; a play-through of seven
+stories in the real Lofoten by a helper program, whose texts were read; and a GPU capture of Pip's welcome and the
+notebook in Hamnholm. Windows, Linux and the browser build were not run.
+
+### LE5: a bigger boat
+
+- **Earning her.** After five favours the next village has a message: the harbour master in Gasthamn has a boat. She is
+  free, as decided. In a world without a Gasthamn, any village where the player has a friend offers her.
+- **PLAN B** is a 9.4 m working boat at about 24 knots, against about 40 for the speedboat. She turns like the
+  cabin boat. The parcel is tied behind her wheelhouse and is larger there.
+- **What she is for** is carrying: a piano, a cow, a church bell and the plaster cod, and after those an endless supply of
+  sofas and half houses. The stories for the small boat wait until it is taken out again.
+- **Changing** is a row in any village's talk, with nothing aboard. The game refuses while the boat moves or has no room,
+  and the villagers then say to lie farther out. The boat is saved, and taken again when the world opens.
+- The rules, texts and handling are in the package. C validates, checks for room, and applies and draws the boat.
+
+The user, playing, lay by a pier in Skarvik with somebody waving on it, and nobody answered: "I think where the guy is
+waving should be center of whatever circle, no?" The piers reach outside a village's one circle, so a call now also counts
+within 25 m of where its residents walk. Of 31 spots by Lofoten's quays 13 answered before, and all do now.
+
+Deferred to LE6 to place or drop: the boat that is not in use is not seen at a quay; every parcel looks the same, even the
+cow; one favour at a time; money.
+
+Checked 2026-12-28 on macOS (M1 Max, Debug): all 724 tests of the full lane, run in two halves, and the related ones again
+after a last camera change; `validate_village_boat` sails her under the local authority; a helper program played the
+five favours, the offer and the four big stories in the real Lofoten, and the texts were read; and captures, a GPU one at
+rest with the piano aboard and a CPU one under way. Not checked: changing boats and sailing her by hand, Windows, Linux
+and the browser build.
+
+### LS1: Halvard, the cook and Ingrid
+
+The user, on [the story](LOFOTEN_STORY.md): "Yes, start with Halvard, the cook and Ingrid. They should all have separate
+visual appearances and the surrounding village should reflect the story."
+
+- **Who they are** can be seen from the boat and in a portrait beside the talk, which is the same figure from the front.
+  Ingrid polishes the cod until somebody comes. The cook raises his ladle to boats that come, and lowers it as they go.
+  Halvard sits still with his stick; when no boat is within 60 m he jumps about on the quay.
+- **Asking.** Whoever mentions the soup, the cod or Halvard makes it something that can be asked about in every village,
+  under **I WANTED TO ASK...**. Everybody has an answer of their own, and some change with what the player has done. Halvard
+  never says anything untrue, and the three lines in which he did are changed.
+- **The villages.** Nordvag has a rope before the cod, a ladder to the tail and a paler patch in the middle. Grytholm has
+  the good chair and a table of empty bowls. Skarvik has Halvard's step, and tar.
+- **What the player has done** is seen there from then on: Halvard's empty bowl, Ingrid's sign of a cod that is partly
+  plaster or the two photographs in Skarvik, Kyrkvik's bell over a fire of its own, and soup in one bowl for a friend.
+- People, things, words and rules are in the package. C validates and draws them. They belong to the shipped Lofoten;
+  elsewhere the villages of the same names have the words and portraits only.
+
+**A country, and names (2026-12-29).** The user: "Yes, make Lofoten Norwegian with the Swedish flag in Gasthamn", "refrain
+from actually calling it Lofoten in the game", and "Do Saltvika, Skjærvik, Grytholmen and Havnholmen". So the game calls
+the islands HALVFEM, all places have Norwegian spellings, with Å, Æ and Ø where they belong, and the villages fly Norway's
+flag; [the story](LOFOTEN_STORY.md#where-it-is) has the rest. The id stays `lofoten`. The flags are the package's
+(`free.cast.flags`). The world was baked again: only the names changed, and which windows are lit when. Older saves and the
+packs of worlds that players made get the new names when they are opened. The names in the entries above are the old ones.
+
+Residents of all villages used to walk backwards, with what they carried behind them. They walk forwards now.
+
+Deferred: the cod still hangs in Nordvag after its journey to Gasthamn, because it is baked into the world; the piano and the
+vicar's tarred boat are not seen; the other five villages' people have no looks of their own; places without lines
+share one answer to each question.
+
+Checked 2026-12-29 on macOS (M1 Max, Debug): all 727 tests of the full lane, run in two halves; GPU captures at rest of the
+three wharves, near and from 30 m, before and after the favours, and of the three portraits; a helper program played the
+favours in the real Lofoten and asked everybody everything, and the answers were read; and a copy of an older
+save opened with its favours kept. Not checked: the people in motion on the GPU, Windows, Linux and the browser build.
+
+Limits:
+
+- The waving is checked by a test, and has not been looked at in motion.
+- What to look for is written for Lofoten. A world made before it had living villages may not look as described.
+- Pip's welcome comes at most once a minute for each place.
+
+## The Gothenburg ladder (November 2026)
+
+The rest of this document is the plan from before, and the record of CL0 to CL1b. Its steps CL1c to CL7 are superseded.
+
 Status, 2026-11-29: **CL0, CL1a and CL1b complete and user-accepted for PR/CI review
 (`feat/citizen-ladder`); CL1c next.** The working harbour ([sandbox plan](FREE_RIDE_SANDBOX_PLAN.md)) is
 one menu entry with one delivery job, automatic save/resume and a day/night clock, and no money,
@@ -270,7 +481,7 @@ acceptance.
 | CL0 | Specify the plugin surface per step, hull-handling-as-data boundary, R0 skiff, sheltered reach, quay/parcel hand-off, focused quay menu and save split | User decisions (2026-11-21, 2026-11-29) | Done (2026-11-29) |
 | CL1a | Playable hulls and plugin-declared boat catalogue: extended `BoatHandling` (buoyancy support span, inertia, drag, displacement/planing, wake scale, precision-speed hook), `scene.work.boats[]` with staging range checks, and recipe-based workboat rendering (`skiff` with outboard + existing `flat_deck`) | CL0 | Done (2026-11-29, local) |
 | CL1b | Non-crane `"quay"` site preset, `BOAT_SCENE_WORK_SITES` raised to 12, lightweight parcel hand-off state/prop, and 2–3 surveyed sheltered Eriksberg quays with chart marks | CL1a | Done (2026-11-29, local) |
-| CL1c | Working Harbour becomes the default new-player path in Single Player (free ride stays one click away); first run lands moored in R0 `skiff` in helm view with no HUD help overlay | CL1b | Next |
+| CL1c | *Superseded by LE1 to LE6, with the steps below it.* Working Harbour becomes the default new-player path in Single Player (free ride stays one click away); first run lands moored in R0 `skiff` in helm view with no HUD help overlay | CL1b | Next |
 | CL2 | Focused quay menu (`E QUAY` while moored) driven by plugin commands/events; 3–5 varied R0/R1 errands in `outer-work`, per-place standing counter and chaining; free, no money | CL1c | Pending |
 | CL3 | Save format v3 (clean break from S1 saves): active/owned boats, parcel state and Lua progression checkpoint saved atomically with autosave milestones | CL2 | Pending |
 | CL4 | First boat offer from standing (free R1 `flat_deck`), moored owned boats rendered/contact-tested at quays, and quay boat switching (moored, at rest, no cargo/parcel/tow) | CL3, user R0 play check | Pending |

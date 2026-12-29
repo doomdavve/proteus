@@ -148,7 +148,8 @@ static bool evaluate(const char *directory, Entry *entry)
         // The same init probe as staging, so a bundled job that cannot start fails the build.
         BoatPluginObjective probe = { .generation = 1,
             .rng = 12345,
-            .work_enabled = true,
+            .work_enabled = !entry->manifest.places,
+            .places_enabled = entry->manifest.places,
             .music_control_enabled = entry->manifest.music_control,
             .state_version = entry->manifest.state_version };
         status = boat_plugin_objective_step(&probe, files.source, files.source_size,

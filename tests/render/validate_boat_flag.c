@@ -1,4 +1,5 @@
 #include "core/boat_math.h"
+#include "render/boat_archipelago_view.h"
 #include "render/boat_flag.h"
 
 #include <math.h>
@@ -79,8 +80,32 @@ static int stopping(void)
     return 0;
 }
 
+// Villages have a wind: a boat at rest there flies its flag the way that theirs blow.
+static int village(void)
+{
+    const BoatVec3 breeze = boat_archipelago_breeze(boat_location(BOAT_LOCATION_ARCHIPELAGO));
+    CHECK(boat_vec3_len(boat_archipelago_breeze(boat_location(BOAT_LOCATION_OUTER))) == 0);
+    BoatFlag flag = { .breeze = breeze };
+    Transform3D hull = { .scale = { 1, 1, 1 } };
+    BoatVec3 average = { 0 };
+    for (int tick = 0; tick < 1440; ++tick) {
+        boat_flag_step(&flag, hull, (BoatVec3) { 0 }, tick * BOAT_FLAG_STEP);
+        if (tick >= 1200)
+            average = boat_vec3_add(average,
+                boat_vec3_scale(
+                    boat_vec3_sub(flag.surface.points[BOAT_FLAG_COLS - 1], flag.surface.points[0]),
+                    1 / 240.f));
+    }
+    const float reach = hypotf(average.x, average.z);
+    printf("Village flag: reach=%.3fm, drop=%.3fm\n", reach, -average.y);
+    CHECK(reach > .75f * BOAT_FLAG_WIDTH);
+    CHECK((average.x * breeze.x + average.z * breeze.z) / (reach * boat_vec3_len(breeze)) > .95f);
+    return 0;
+}
+
 int main(void)
 {
+    CHECK(village() == 0);
     CHECK(stopping() == 0);
     CHECK(trial((BoatVec3) { 0 }, false) == 0);
     CHECK(trial((BoatVec3) { 0, 0, -18 }, false) == 0);

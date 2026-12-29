@@ -46,4 +46,9 @@ WaterfrontLighting boat_cargo_view_work_lighting(WaterfrontLighting light);
 BoatColor boat_cargo_view_lit(
     const WaterfrontLighting *light, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatColor color);
 
+// The WORKBOAT the player sails in place of their own boat (NULL: none), with a PARCEL tied behind
+// the cabin of either, as the whole mesh M in renderer coordinates.
+void boat_cargo_view_boat(
+    BoatModel *m, const Boat *boat, const BoatCargoWorkboat *workboat, bool parcel);
+
 #endif

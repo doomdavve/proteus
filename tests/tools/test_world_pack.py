@@ -305,6 +305,9 @@ class Refusals(unittest.TestCase):
             world["places"][0]["name"] = bad
             self.refuse("text", pack.encode(world))
         world = tiny()
+        world["places"][0]["name"] = "NORDVÅG"
+        self.assertEqual(pack.read_bytes(pack.write_bytes(world))["places"][0]["name"], "NORDVÅG")
+        world = tiny()
         world["places"][0]["name"] = "H" * 32
         with self.assertRaises(pack.PackError):
             pack.encode(world)

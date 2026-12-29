@@ -125,7 +125,7 @@ are in [the world guide](PROCEDURAL_WORLD.md). Hosting and server rooms use `bas
 faces −Z. It is for solo mapped free boating. In generated worlds such as `archipelago`
 and `lofoten`, holding Backspace for one second returns to that start. On `basin` and
 `outer` a reset still returns to the location's spawn. `--start NAME` launches from a generated
-world's named start (matched ignoring case; a name without a comma). A start that is not clear
+world's named start (matched ignoring case, and `NORDVAG` finds NORDVÅG; a name without a comma). A start that is not clear
 water is reported by name and the boat launches from the spawn; an unknown name exits. The
 compiled Skerry Reach lists no named starts yet. Rooms on `outer` have no voyage
 or solo squall.
@@ -617,6 +617,22 @@ if needed. Even uncapped play can wait for a drawable or the swapchain.
 The title uses display sync. With `--verbose`, a session prints its window
 system and GPU, for example `Window: SDL cocoa, SDL_GPU metal / Apple M1 Max`.
 `--map corner|chart` starts with the [map](BOAT_HUD.md#minimap-2026-10-28) open, as `N` does.
+`--ashore` goes ashore by itself at every [call](PLAYING.md#explore) in a generated world, for captures of the talk:
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --start HAVNHOLMEN --ashore --frames 200 --frame-capture build/ashore.png
+```
+
+With `--data-dir` such runs also share one memory of [favours](PROCEDURAL_WORLD.md#the-players-favours).
+
+The chart of a generated world [remembers](PROCEDURAL_WORLD.md#the-players-chart) where you have been. To look at one
+built up by scripted runs, give them a folder of their own:
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --map chart --start HAVNHOLMEN --frames 60 --data-dir build/charts
+./build/wake_velocity --no-audio --world lofoten --map chart --start GRYTHOLM --frames 60 --data-dir build/charts --frame-capture build/chart.png
+```
+
 F3 or `--profiler` shows the last 240 completed frames. **FPS NOW** uses the latest
 frame wall time, **FPS LOW** the slowest single frame and **FPS AVG** the mean frame
 time, each converted with 1000 / milliseconds. Numbers refresh four times a second.

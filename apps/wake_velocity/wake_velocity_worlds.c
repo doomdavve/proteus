@@ -257,8 +257,7 @@ const char *wake_world_refusal(const WakeWorldModes *modes)
     if (modes->course)
         return "A world pack is free boating; it has no course, replay or ghost.";
     if (modes->recording)
-        return "A world pack is free boating; it records no runs and takes no --save-run or "
-               "--data-dir.";
+        return "A world pack is free boating; it records no runs and takes no --save-run.";
     if (modes->work)
         return "A world pack has no working harbour and no save.";
     if (modes->plugin)

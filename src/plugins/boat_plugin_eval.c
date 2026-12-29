@@ -1,4 +1,5 @@
 #include "plugins/boat_plugin_eval.h"
+#include "core/boat_text.h"
 
 #include <limits.h>
 #include <stdlib.h>
@@ -71,15 +72,12 @@ static void string(Wire *w, char *value, size_t capacity)
     value[n] = 0;
 }
 
-static bool text(const char *value, size_t capacity, bool empty)
+static bool text(const char *value, size_t capacity, bool empty, bool letters)
 {
     const char *end = memchr(value, 0, capacity);
     if (!end || (!empty && end == value))
         return false;
-    for (const char *p = value; p < end; ++p)
-        if ((unsigned char)*p < 32 || (unsigned char)*p > 126)
-            return false;
-    return true;
+    return boat_text_printable(value, (size_t)(end - value), letters);
 }
 
 // The existing canonical state format is little endian internally. Validate it directly,
@@ -152,8 +150,8 @@ static bool checkpoint(const BoatPluginObjective *o)
     } else if (o->initialized)
         return false;
     for (unsigned i = 0; i < o->hud_count; ++i) {
-        if (!text(o->hud[i].id, sizeof(o->hud[i].id), false)
-            || !text(o->hud[i].label, sizeof(o->hud[i].label), false))
+        if (!text(o->hud[i].id, sizeof(o->hud[i].id), false, o->places_enabled)
+            || !text(o->hud[i].label, sizeof(o->hud[i].label), false, o->places_enabled))
             return false;
         for (unsigned j = 0; j < i; ++j)
             if (!strcmp(o->hud[i].id, o->hud[j].id))
@@ -161,7 +159,7 @@ static bool checkpoint(const BoatPluginObjective *o)
     }
     for (unsigned i = 0; i < o->timer_count; ++i) {
         const BoatPluginTimer *t = &o->timers[i];
-        if (!text(t->id, sizeof(t->id), false) || t->tick <= 0)
+        if (!text(t->id, sizeof(t->id), false, o->places_enabled) || t->tick <= 0)
             return false;
         if (i
             && (o->timers[i - 1].tick > t->tick
@@ -174,7 +172,8 @@ static bool checkpoint(const BoatPluginObjective *o)
     unsigned musics = 0;
     for (unsigned i = 0; i < o->command_count; ++i) {
         const BoatPluginCommand *c = &o->commands[i];
-        if (!text(c->kind, sizeof(c->kind), false) || c->generation != o->generation)
+        if (!text(c->kind, sizeof(c->kind), false, o->places_enabled)
+            || c->generation != o->generation)
             return false;
         if (!strcmp(c->kind, "music.request")) {
             if (!o->music_control_enabled || ++musics > 1 || c->id[0] || c->label[0] || c->value
@@ -183,7 +182,8 @@ static bool checkpoint(const BoatPluginObjective *o)
                 return false;
             continue;
         }
-        if (!text(c->id, sizeof(c->id), false) || !text(c->label, sizeof(c->label), true))
+        if (!text(c->id, sizeof(c->id), false, o->places_enabled)
+            || !text(c->label, sizeof(c->label), true, o->places_enabled))
             return false;
         bool timer = !strcmp(c->kind, "timer.set") || !strcmp(c->kind, "timer.cancel");
         bool set = !strcmp(c->kind, "hud.set");
@@ -267,7 +267,8 @@ static bool request_valid(const BoatPluginEvalRequest *r)
     for (unsigned i = 0; i < r->event_count; ++i) {
         const BoatPluginEvent *e = &r->events[i];
         if (e->tick < tick || e->tick > r->tick || e->sequence <= sequence
-            || !text(e->kind, sizeof(e->kind), false) || !text(e->id, sizeof(e->id), true))
+            || !text(e->kind, sizeof(e->kind), false, r->objective.places_enabled)
+            || !text(e->id, sizeof(e->id), true, r->objective.places_enabled))
             return false;
         sequence = e->sequence;
         tick = e->tick;

@@ -1,0 +1,31 @@
+# Village favours
+
+Who lives in the generated worlds: Halvfem (`lofoten`), Skerry Reach and the worlds that players make. Lie still at a named place,
+press **E** and somebody has something to say.
+
+The game runs this package by itself in every solo session of a generated world. `--plugin` refuses it, and the browser
+version leaves it out.
+
+- `modules/people.lua` has one person for each of Halvfem's villages: who they are, how they greet a stranger and a
+  friend, and their news. `strangers` speak in every place without a line there; the same place always gets the same one.
+  `looks` finish "Look for ...", and `pip`, `known` and `friendly` are the radio's words, up to 64 characters.
+- `modules/favours.lua` has what they ask. `stories` are told once, where their villages exist; `small` ones never end.
+  A story's `after` is what each village says of it the next time you call, and `pip` the radio's remark on arrival.
+  `big` stories and `bulky` favours are asked of somebody who comes in the bigger boat.
+  What is asked must say what to do and when it is done. One that makes rounds says so again in `how` when it is accepted,
+  because any village will do.
+- `modules/boats.lua` has the bigger boat: her size, colours, name and handling.
+- `modules/talk.lua` has what can be asked about once somebody has mentioned it, and everybody's answers. They keep to
+  [the story](../../docs/LOFOTEN_STORY.md): nobody gives away too much, and Halvard never says anything untrue.
+- `modules/cast.lua` has the people of Halvfem who have a look of their own, the things on their quays, all made of boxes, and the flags.
+- `modules/renamed.lua` gives saves from before the Norwegian names of the villages the new ones.
+  `when` says which of the hidden things have come out. A person's `name` must be the one in `people.lua`.
+- `main.lua` has the rules: what a favour needs, what late and broken mean, regard, directions, and who gets the boat (`EARNED`, `GIVER`).
+- A place without residents has a note on its door.
+
+To add a story, copy one that carries, asks or makes rounds, and give it an `id` of its own. A saved game remembers
+stories by `id`, so renaming one lets it be told again. Rebuild to see it: the game holds a copy of the package.
+
+Text is printable ASCII, up to 160 characters; a row's label has up to 23. A longer one stops the package, and
+`validate_boat_calls` goes through the news and every story to catch that. The contract is in
+[the plugin API](../../docs/PLUGIN_API.md#places-and-the-quay-menu).

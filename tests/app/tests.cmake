@@ -175,6 +175,13 @@ target_link_libraries(validate_boat_launch PRIVATE proteus_local_drive proteus_s
   proteus_boat_session proteus_boat_deflate)
 target_compile_options(validate_boat_launch PRIVATE ${PROTEUS_WARNINGS})
 proteus_add_case_tests(boat_local_launch validate_boat_launch LABELS core cpu)
+# LE5: changing to the boat a village lets the player have, under the local authority.
+add_executable(validate_village_boat tests/app/validate_village_boat.c
+  apps/wake_velocity/wake_village_boat.c)
+target_link_libraries(validate_village_boat PRIVATE proteus_local_drive proteus_scene
+  proteus_boat_session proteus_boat_deflate proteus_calls proteus_plugin_catalog)
+target_compile_options(validate_village_boat PRIVATE ${PROTEUS_WARNINGS})
+proteus_add_case_tests(village_boat validate_village_boat LABELS core cpu)
 # Every PLACE the title offers opens its package through the title's own arguments.
 foreach(place_package
     "basin=proteus.basin-free" "outer-standard=proteus.langedrag"

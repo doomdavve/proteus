@@ -20,7 +20,8 @@ those records still support manual reports.
   knots, including sideways and reverse travel. Time follows the F10 clock
   (`waterfront_service_tick` then `boat_local_tick`) even under fixed lighting.
   Working harbour uses the saved `lighting_hours` clock. Captions show 24-hour time
-  and map spelling. Speech uses a.m./p.m. and simplifies Nordic vowels for the US voice.
+  and map spelling. Speech uses a.m./p.m. and writes Norwegian as it
+  sounds for the US voice (`boat_radio_speak`), which spells out words such as Gjestehavn: Pip says "Yestehown".
 
 ## Small talk
 
@@ -28,6 +29,8 @@ those records still support manual reports.
   report does too, starting with the first. The reading always comes first.
 - A capsize gets a remark, at most every 20 seconds, and so does landing after at least one second in the air, at
   most every 90 seconds. These work on every map.
+- Where the people of a generated world know the player, or a favour is due, the arrival ends with the
+  [package's words](PLUGIN_API.md#places-and-the-quay-menu) instead.
 - The words change from call to call in a fixed order, so a replayed trip says the same things. They are in
   [`boat_radio_quips.c`](../src/session/boat_radio_quips.c): plain ASCII sentences of at most 64
   characters, dry, and never about anyone.

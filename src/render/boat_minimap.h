@@ -1,6 +1,7 @@
 #ifndef PROTEUS_BOAT_MINIMAP_H
 #define PROTEUS_BOAT_MINIMAP_H
 
+#include "core/boat_explored.h"
 #include "core/boat_location.h"
 #include "core/boat_marks.h"
 #include "core/boat_types.h"
@@ -45,6 +46,10 @@ typedef struct {
     // A room's objective marks (P5d), drawn by every compose; NULL or empty draws none. The caller
     // owns the set and may change it between compositions.
     const BoatMarkSet *room_marks;
+    // What the player has seen of a generated world, borrowed like the marks: the rest is blank
+    // paper. NULL shows everything.
+    const BoatExplored *explored;
+    BoatRect extent; // Of the chart, simulation X/Z.
     // Set by the caller before each composition of a generated world's chart. TIME is the world's,
     // which places its craft. CLOCK is unpaused seconds, for the surf and the rest that moves by
     // itself; at zero the chart is at rest.
@@ -54,6 +59,10 @@ typedef struct {
     BoatVec2 trail[BOAT_MINIMAP_TRAIL]; // Where the boat has been, simulation X/Z, oldest first.
     int trail_count;
     unsigned char kinds[BOAT_MINIMAP_KINDS]; // What the first places are.
+    struct {
+        short x, top; // The name's middle and upper edge on the large chart; TOP 0 without room.
+    } names[BOAT_MINIMAP_KINDS];
+    double found[BOAT_MINIMAP_KINDS]; // CLOCK when they came on the chart; below 0, not yet.
     BoatMinimapLayer layers[BOAT_MINIMAP_MODES]; // Index BOAT_MINIMAP_HIDDEN is unused.
 } BoatMinimap;
 
@@ -66,9 +75,9 @@ void boat_minimap_destroy(BoatMinimap *minimap);
 bool boat_minimap_ready(const BoatMinimap *minimap);
 // The mode after MODE in the N-key cycle: corner, chart, hidden.
 BoatMinimapMode boat_minimap_next(BoatMinimapMode mode);
-// Scene-pixel rectangle of MODE's frame in a WIDTH x HEIGHT scene; empty when hidden or unready.
-BoatRect boat_minimap_bounds(
-    const BoatMinimap *minimap, BoatMinimapMode mode, int width, int height);
+// The size of MODE's frame in scene pixels, with no place yet (boat_hud_layout.h gives it one);
+// empty when hidden or unready.
+BoatRect boat_minimap_bounds(const BoatMinimap *minimap, BoatMinimapMode mode);
 // Frame pixel of simulation X/Z POSITION in MODE's frame, trim included.
 BoatVec2 boat_minimap_project(const BoatMinimap *minimap, BoatMinimapMode mode, BoatVec2 position);
 // Compose MODE's frame for a boat at simulation X/Z POSITION with HEADING (forward is

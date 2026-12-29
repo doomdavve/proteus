@@ -78,7 +78,11 @@ BoatCargoWorkboat boat_cargo_workboat_from_scene(const BoatSceneDefinition *scen
 {
     if (!scene || !scene->work_boat_count)
         return *boat_cargo_workboat(scene ? scene->work_boat : 0);
-    const BoatSceneWorkBoat *src = &scene->work_boats[index < scene->work_boat_count ? index : 0];
+    return boat_cargo_workboat_from(&scene->work_boats[index < scene->work_boat_count ? index : 0]);
+}
+
+BoatCargoWorkboat boat_cargo_workboat_from(const BoatSceneWorkBoat *src)
+{
     BoatModelSpec spec = boat_scene_work_boat_spec(src);
     bool flat = src->model == BOAT_SCENE_WORK_MODEL_FLAT_DECK;
     float yaw = src->yaw_inertia > 0

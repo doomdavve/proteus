@@ -88,7 +88,8 @@ def schema():
                            ["voyage.define", "scene.define", "objective.hud", "objective.timers"],
                            ["free.define"], ["free.define", "scene.define"],
                            ["free.define", "objective.hud"],
-                           ["free.define", "scene.define", "objective.hud"], ["course.define"],
+                           ["free.define", "scene.define", "objective.hud"],
+                           ["free.define", "objective.places"], ["course.define"],
                             ["race.define"], ["race.define", "scene.define"],
                             ["match.define"], ["match.define", "scene.define"]]},
                        "state_version": number(1, 65535, integer=True)})
@@ -98,7 +99,11 @@ def schema():
     manifest["allOf"] = [
         {"if": {"properties": {"location": {"const": "archipelago"}}},
          "then": {"properties": {"kind": {"const": "free"},
-             "capabilities": {"const": ["free.define"]}, "state_version": {"const": 1}}}},
+             "capabilities": {"enum": [["free.define"], ["free.define", "objective.places"]]}}}},
+        {"if": {"properties": {"capabilities": {"const": ["free.define"]}}},
+         "then": {"properties": {"state_version": {"const": 1}}}},
+        {"if": {"properties": {"capabilities": {"const": ["free.define", "objective.places"]}}},
+         "then": {"properties": {"location": {"const": "archipelago"}}}},
         {"if": {"properties": {"kind": {"const": "match"}}},
          "then": {"properties": {"location": {"enum": ["basin", "outer", "any"]}}}},
         {"if": {"properties": {"kind": {"const": "race"}}},
@@ -111,7 +116,8 @@ def schema():
          "then": {"properties": {"location": {"enum": ["basin", "outer", "archipelago"]},
              "capabilities": {"enum": [["free.define"], ["free.define", "scene.define"],
                  ["free.define", "objective.hud"],
-                 ["free.define", "scene.define", "objective.hud"]]}}}},
+                 ["free.define", "scene.define", "objective.hud"],
+                 ["free.define", "objective.places"]]}}}},
         {"if": {"properties": {"kind": {"const": "voyage"}}},
          "then": {"properties": {"location": {"const": "outer"},
              "capabilities": {"not": {"const": ["race.define"]}}}}},
@@ -267,6 +273,19 @@ def schema():
     # A race, free or match definition may carry the same authored scene envelope.
     race = object_schema({**race["properties"], "scene": scene}, required=race["required"])
     free = object_schema({**free["properties"], "scene": scene}, required=("version",))
+    free["properties"]["boats"] = {
+        "type": "array", "minItems": 1, "maxItems": 8,
+        "items": {"type": "object", "required": ["id", "model"]},
+        "description": "Entries as in scene.work.boats; needs objective.places"}
+    free["properties"]["cast"] = {
+        "type": "object", "additionalProperties": False,
+        "properties": {
+            "people": {"type": "array", "maxItems": 8, "items": {
+                "type": "object",
+                "required": ["id", "place", "name", "x", "y", "z", "heading", "manner"]}},
+            "things": {"type": "array", "maxItems": 24, "items": {
+                "type": "object", "required": ["id", "place", "x", "y", "z", "heading", "boxes"]}}},
+        "description": "People and things made of at most 384 boxes; needs objective.places"}
     free["properties"]["marks"]["description"] = "P5a room objective marks; needs objective.hud"
     match = object_schema({"version": {"const": 1}, "rules": match_rules, "combat": combat,
                            "scene": scene}, required=("version", "rules", "combat"))
@@ -333,6 +352,7 @@ def schema():
                     "previous_state_version": "migration only; prior schema",
                     "random": "host deterministic integer RNG function",
                     "events": "up to 64 ordered {tick, sequence, kind, id} records",
+                    "places": "objective.places only; {name, east, north, people, seen} records",
                     "timers": "with grant only; up to 16 due {tick, id}, deadline/id order"},
                 "grant": "objective.hud requires init and update; objective.timers requires HUD",
                 "state": {"values": ["boolean", "signed int64", "byte string (0..1024 bytes)", "table"],
@@ -341,8 +361,16 @@ def schema():
                     "tables": "dense arrays or records; no mixed keys, cycles or shared tables"},
                 "commands": {"max_count": 32, "required": ["kind", "generation", "id"],
                     "kinds": {"hud.set": ["label", "value"], "hud.remove": [],
-                              "timer.set": ["tick"], "timer.cancel": []}},
+                              "timer.set": ["tick"], "timer.cancel": [],
+                              "quay.say": ["who", "text"], "quay.row": ["label"], "quay.close": [],
+                              "place.set": [], "boat.take": [],
+                              "thing.show": [], "thing.hide": []}},
                 "command_constraints": ["Generation must equal context.generation",
+                    "Quay commands require objective.places; quay.say and quay.close take no id",
+                    "boat.take requires objective.places; id is one of free.boats, or own",
+                    "thing.show and thing.hide require objective.places; id is one of free.cast.things",
+                    "place.set requires objective.places; id is one of context.places; optional "
+                    "regard 0..5 and radio 1..64 characters",
                     "Timer commands require objective.timers; tick > context.tick",
                     "Unique touched ID per batch in each namespace; at most 8 HUD rows / 16 timers",
                     "Any rejected command rolls back state, RNG, acknowledgment and resources"],

@@ -1,0 +1,28 @@
+#ifndef WAKE_VILLAGE_BOAT_H
+#define WAKE_VILLAGE_BOAT_H
+
+// The boat a village lets the player have (boat.take, docs/PLUGIN_API.md): its handling in the
+// session and its look in place of the player's own.
+#include "core/boat_cargo.h"
+#include "session/boat_calls.h"
+#include "session/boat_session.h"
+
+typedef struct {
+    BoatHandling own; // The boat the player came in.
+    BoatHandling handling; // What the session and its endpoints borrow.
+    BoatCargoWorkboat boat; // While LENT.
+    bool lent, open;
+} WakeVillageBoat;
+
+// Take SESSION's handling over before its local authority starts, which borrows it by address:
+// a later change reaches both endpoints between two frames.
+void wake_village_boat_open(WakeVillageBoat *v, BoatSession *session);
+// Follow what CALLS wants. A boat that is under way, or whose new hull would touch something,
+// stays as it is and the package hears of it. True when the boat changed.
+bool wake_village_boat_update(WakeVillageBoat *v, BoatCalls *calls, const BoatSession *session);
+// The boat to draw in place of the player's own, or NULL.
+const BoatCargoWorkboat *wake_village_boat_shown(const WakeVillageBoat *v);
+// How much farther and higher the camera stands to see over it.
+BoatVec2 wake_village_boat_camera(const WakeVillageBoat *v);
+
+#endif

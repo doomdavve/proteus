@@ -21,6 +21,11 @@ typedef enum {
 BoatPluginStatus boat_plugin_objective_step(BoatPluginObjective *objective, const char *source,
     size_t size, BoatPluginTransition transition, int64_t tick, const BoatPluginEvent *events,
     unsigned event_count, const BoatPluginLimits *limits, BoatPluginDiagnostic *diagnostic);
+// The same for an objective with PLACES_ENABLED, whose callbacks see PLACES as context.places.
+BoatPluginStatus boat_plugin_objective_step_places(BoatPluginObjective *objective,
+    const char *source, size_t size, BoatPluginTransition transition, int64_t tick,
+    const BoatPluginEvent *events, unsigned event_count, const BoatPluginPlace *places,
+    unsigned place_count, BoatPluginDiagnostic *diagnostic);
 // Candidate-only migration: success replaces generation/schema/grant atomically. Removing
 // the timer grant retires its timers; retained resources can be removed by migration commands.
 BoatPluginStatus boat_plugin_objective_migrate(BoatPluginObjective *objective, const char *source,

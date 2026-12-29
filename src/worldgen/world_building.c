@@ -1,6 +1,6 @@
+#include "core/boat_text.h"
 #include "worldgen/world_shape.h"
 
-#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -355,9 +355,8 @@ void world_draw_buildings(WorldDrawing *d, const Settlement *plan)
         world_draw_village(d, plan);
         return;
     }
-    char place[sizeof(plan->name)] = { 0 }, name[NAME];
-    for (size_t i = 0; i + 1 < sizeof(place) && plan->name[i]; ++i)
-        place[i] = (char)tolower((unsigned char)plan->name[i]);
+    char place[sizeof(plan->name)], name[NAME];
+    boat_text_id(place, sizeof(place), plan->name);
     for (int32_t n = 0; n < plan->house_count; ++n) {
         snprintf(name, sizeof(name), "archipelago/%s/house/%d", place, (int)n);
         d->frame = &plan->houses[n].rect;

@@ -1,0 +1,11 @@
+{
+  "id": "proteus.village-favours",
+  "name": "Village favours",
+  "api": 1,
+  "kind": "free",
+  "entry": "main.lua",
+  "modules": ["people", "favours", "boats", "talk", "cast", "renamed"],
+  "location": "archipelago",
+  "capabilities": ["free.define", "objective.places"],
+  "state_version": 2
+}

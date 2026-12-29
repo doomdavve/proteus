@@ -45,7 +45,8 @@ BoatVec3 boat_flag_attachment(Transform3D hull, int row)
 
 void boat_flag_reset(BoatFlag *flag, Transform3D hull, BoatVec3 velocity, double time)
 {
-    BoatVec3 air = boat_vec3_sub(boat_flag_wind(hull.position, time), velocity);
+    BoatVec3 air
+        = boat_vec3_sub(boat_vec3_add(boat_flag_wind(hull.position, time), flag->breeze), velocity);
     // Begin hanging at low speed, including the initial frame at spawn/reset.
     float speed = boat_vec3_len(air);
     BoatVec3 direction = boat_vec3_norm((BoatVec3) { air.x, -9.81f / fmaxf(1, speed), air.z });
@@ -85,8 +86,8 @@ void boat_flag_step(BoatFlag *flag, Transform3D hull, BoatVec3 velocity, double 
         || boat_vec3_dist(flag->surface.points[0], boat_flag_attachment(hull, 0)) > 2)
         boat_flag_reset(flag, hull, velocity, time);
     WindPhase phase = wind_phase(time);
-    float apparent_speed
-        = boat_vec3_len(boat_vec3_sub(wind_at(boat_flag_attachment(hull, 0), phase), velocity));
+    float apparent_speed = boat_vec3_len(boat_vec3_sub(
+        boat_vec3_add(wind_at(boat_flag_attachment(hull, 0), phase), flag->breeze), velocity));
     flag->flutter_phase = remainderf(
         flag->flutter_phase + 2 * BOAT_PI * (1.7f + .32f * apparent_speed) * BOAT_FLAG_STEP,
         2 * BOAT_PI);
@@ -96,7 +97,7 @@ void boat_flag_step(BoatFlag *flag, Transform3D hull, BoatVec3 velocity, double 
             int i = y * BOAT_FLAG_COLS + x;
             BoatVec3 p = flag->surface.points[i];
             BoatVec3 v = boat_vec3_scale(boat_vec3_sub(p, flag->previous[i]), 1 / BOAT_FLAG_STEP);
-            BoatVec3 air = boat_vec3_sub(wind_at(p, phase), v);
+            BoatVec3 air = boat_vec3_sub(boat_vec3_add(wind_at(p, phase), flag->breeze), v);
             BoatVec3 across = boat_vec3_sub(
                 flag->surface.points[y * BOAT_FLAG_COLS + (x < BOAT_FLAG_COLS - 1 ? x + 1 : x)],
                 flag->surface.points[y * BOAT_FLAG_COLS + (x > 0 ? x - 1 : x)]);
@@ -111,8 +112,9 @@ void boat_flag_step(BoatFlag *flag, Transform3D hull, BoatVec3 velocity, double 
             float pressure = boat_vec3_dot(air, normal) + eddy;
             // Thin cloth: strong normal pressure, small skin drag, gravity. Acceleration
             // is bounded for hard contacts; constraints carry tension back to the hoist.
-            BoatVec3 force = boat_vec3_add(boat_vec3_scale(normal, 2.8f * pressure * fabsf(pressure)),
-                boat_vec3_scale(air, .16f * boat_vec3_len(air)));
+            BoatVec3 force
+                = boat_vec3_add(boat_vec3_scale(normal, 2.8f * pressure * fabsf(pressure)),
+                    boat_vec3_scale(air, .16f * boat_vec3_len(air)));
             force.y -= 9.81f;
             float magnitude = boat_vec3_len(force);
             acceleration[i] = boat_vec3_scale(force, magnitude > 180 ? 180 / magnitude : 1);

@@ -66,6 +66,9 @@ set(BOAT_PLUGIN_PACKAGES
   plugins/langedrag plugins/river-sprint plugins/harbor-life plugins/deathmatch
   plugins/harbor-room plugins/harbor-race plugins/grodan plugins/outer-work
   plugins/basin-work plugins/outer-hunt)
+if(NOT EMSCRIPTEN) # The game runs its Lua itself, which the browser never does.
+  list(APPEND BOAT_PLUGIN_PACKAGES plugins/village-favours)
+endif()
 set(BOAT_PLUGIN_PACKAGE_FILES)
 foreach(package IN LISTS BOAT_PLUGIN_PACKAGES)
   list(APPEND BOAT_PLUGIN_PACKAGE_FILES

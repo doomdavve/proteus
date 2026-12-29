@@ -584,6 +584,24 @@ static int files(void)
     return 0;
 }
 
+// Packs from before the villages had Norwegian names get those.
+static int renamed(void)
+{
+    Blob b = read_file("a.pack");
+    unsigned found = 0;
+    for (size_t i = 0; i + 32 <= b.size; ++i)
+        if (!memcmp(b.bytes + i, "FAR\0", 5)) {
+            memcpy(b.bytes + i, "NORDVAG", 8);
+            ++found;
+        }
+    seal(b);
+    CHECK(found == 2 && boat_world_pack_load_bytes(&pack, b.bytes, b.size, NULL));
+    free(b.bytes);
+    CHECK(!strcmp(pack.world.places[1].name, "NORDV\xc3\x85G"));
+    CHECK(!strcmp(pack.world.starts[0].name, "NORDV\xc3\x85G"));
+    return 0;
+}
+
 // What a.pack states, through the snapshot.
 static int contents(void)
 {
@@ -741,8 +759,8 @@ static LandingView landing_view(
     static WaterfrontSceneFrame frame;
     memset(&frame, 0, sizeof(frame));
     BoatVec3 origin = { -berth->x, 0, berth->z };
-    boat_archipelago_evaluate(
-        world, (BoatWater) { 0 }, boat_tick_seconds(tick), origin, (BoatVec3) { 0 }, sim, &frame);
+    boat_archipelago_evaluate(world, (BoatWater) { 0 }, boat_tick_seconds(tick), origin,
+        (BoatVec3) { 0 }, sim, (BoatStandings) { 0 }, NULL, &frame);
     LandingView view = { 0 };
     for (int i = 0; i < frame.scenery_count; ++i) {
         Transform3D part = frame.scenery[i].transform;
@@ -947,7 +965,7 @@ static int saltvik(void)
     CHECK(
         boat_world_pack_load(&pack, PROTEUS_SOURCE_DIR "/assets/worlds/lofoten/world.pack", NULL));
     const BoatSceneDefinition *life = pack.world.life;
-    const BoatSceneBerth *b = boat_scene_find_berth(life, "saltvik_landing");
+    const BoatSceneBerth *b = boat_scene_find_berth(life, "saltvika_landing");
     const BoatSceneService *service = saltvik_service(life);
     CHECK(service && b);
     static BoatSceneDefinition changed;
@@ -1038,7 +1056,7 @@ static int saltvik_routes(void)
         boat_world_pack_load(&pack, PROTEUS_SOURCE_DIR "/assets/worlds/lofoten/world.pack", NULL));
     BoatSceneDefinition *life = &pack.life;
     const BoatSceneVessel *v = boat_scene_find_vessel(life, "saltvik_skiff");
-    const BoatSceneBerth *b = boat_scene_find_berth(life, "saltvik_landing");
+    const BoatSceneBerth *b = boat_scene_find_berth(life, "saltvika_landing");
     int route = boat_scene_find_route(life, "saltvik_fishing");
     CHECK(v && v->recipe == BOAT_SCENE_BERTH_SKIFF && b && b->empty && route >= 0);
     unsigned index = (unsigned)(v - life->vessels);
@@ -1084,8 +1102,8 @@ static int saltvik_routes(void)
         CHECK(contact.vessel == route);
         CHECK(!waterfront_traffic_camera_clear_scene(life, hull.position, time, .1f));
         memset(&frame, 0, sizeof(frame));
-        boat_archipelago_evaluate(
-            &pack.world, (BoatWater) { 0 }, time, (BoatVec3) { 0 }, (BoatVec3) { 0 }, NULL, &frame);
+        boat_archipelago_evaluate(&pack.world, (BoatWater) { 0 }, time, (BoatVec3) { 0 },
+            (BoatVec3) { 0 }, NULL, (BoatStandings) { 0 }, NULL, &frame);
         CHECK(frame.traffic.hidden[route]);
         CHECK((frame.traffic.service_wake_count[index] > 0) == cases[i].trail);
         int lines = 0;
@@ -1531,10 +1549,10 @@ static int image(const char *path, const char *out)
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = { TEST_CASE(primitives), TEST_CASE(contents),
-        TEST_CASE(verdicts), SLOW_CASE(saltvik), SLOW_CASE(saltvik_routes), TEST_CASE(loads),
-        TEST_CASE(files), SLOW_CASE(truncation), SLOW_CASE(flips), SLOW_CASE(extremes),
-        SLOW_CASE(sealed_flips), SLOW_CASE(random_damage), SLOW_CASE(mutations),
-        SLOW_CASE(lifetime), SLOW_CASE(budget_stops), SLOW_CASE(budget) };
+        TEST_CASE(renamed), TEST_CASE(verdicts), SLOW_CASE(saltvik), SLOW_CASE(saltvik_routes),
+        TEST_CASE(loads), TEST_CASE(files), SLOW_CASE(truncation), SLOW_CASE(flips),
+        SLOW_CASE(extremes), SLOW_CASE(sealed_flips), SLOW_CASE(random_damage),
+        SLOW_CASE(mutations), SLOW_CASE(lifetime), SLOW_CASE(budget_stops), SLOW_CASE(budget) };
     if (argc == 3 && !strcmp(argv[1], "--load"))
         return load_by_hand(argv[2], true);
     if (argc == 3 && !strcmp(argv[1], "--load-once"))

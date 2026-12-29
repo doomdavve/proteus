@@ -141,7 +141,7 @@ def _pack(tag, fields, record):
     for name, fmt in fields:
         value = record[name]
         if fmt.endswith("s"):
-            raw = value if isinstance(value, bytes) else value.encode("ascii")
+            raw = value if isinstance(value, bytes) else value.encode("utf-8")
             require(len(raw) < int(fmt[:-1]) or isinstance(value, bytes), "text",
                     f"{tag.decode()}.{name} {value!r} is longer than {int(fmt[:-1]) - 1} bytes")
             values.append(raw)
@@ -201,12 +201,17 @@ def write_bytes(world):
 
 
 # --- decoding --------------------------------------------------------------------------------
-def _text(raw, where):
+def _text(raw, where, letters=False):
+    """Printable ASCII, and with LETTERS those of Latin-1 in UTF-8 too (core/boat_text.h)."""
     text = raw.rstrip(b"\0")
     require(len(text) < len(raw), "text", f"{where} has no terminator")
-    require(b"\0" not in text and all(32 <= c < 127 for c in text), "text",
-            f"{where} {text!r} is not printable ASCII padded with zeros")
-    return text.decode("ascii")
+    try:
+        decoded = text.decode("utf-8")
+    except UnicodeDecodeError:
+        decoded = "\0"
+    require(all(" " <= c <= "~" or letters and "\xc0" <= c <= "\xff" for c in decoded), "text",
+            f"{where} {text!r} is not printable text padded with zeros")
+    return decoded
 
 
 def _unpack(tag, fields, raw, n):
@@ -218,7 +223,7 @@ def _unpack(tag, fields, raw, n):
         value = values[k:k + size] if size else values[k]
         k += size or 1
         if fmt.endswith("s"):
-            value = _text(value, where)
+            value = _text(value, where, fmt == "32s")
         elif fmt[-1] in "fd":
             require(all(math.isfinite(v) for v in (value if size else (value,))), "finite",
                     f"{where} is not finite")

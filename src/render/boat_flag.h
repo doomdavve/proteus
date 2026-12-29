@@ -20,6 +20,7 @@ typedef struct {
 typedef struct {
     BoatFlagSurface surface;
     BoatVec3 previous[BOAT_FLAG_POINTS];
+    BoatVec3 breeze; // The place's own steady wind, on top of boat_flag_wind; survives a reset.
     float flutter_phase; // Integrated shedding phase; depends on apparent air speed.
     bool initialized;
 } BoatFlag;

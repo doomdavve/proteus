@@ -1,0 +1,610 @@
+-- Who you meet when you call at a place in a generated world, what they say and what they ask for.
+-- The game reports world.opened, place.called, place.left, quay.select, boat.refused, and boat.leapt
+-- or boat.capsized with something aboard. modules/people.lua, modules/favours.lua and
+-- modules/talk.lua hold the words, and modules/cast.lua what there is to see.
+local people, favours = require("people"), require("favours")
+local boats, talk, scene = require("boats"), require("talk"), require("cast")
+local renamed = require("renamed")
+local shown = renamed.shown
+local SECOND = 120 -- Ticks.
+local FRIEND, MOST = 3, 5 -- Regard.
+local EARNED, GIVER = 5, "GJESTEHAVN" -- So many favours, and somebody there has a boat for you.
+local WINDS = { "north", "north-east", "east", "south-east", "south", "south-west", "west",
+                "north-west" }
+local SHORT = { "N", "N-E", "E", "S-E", "S", "S-W", "W", "N-W" }
+
+local function find(places, name)
+  for i, p in ipairs(places) do
+    if p.name == name then return p, i end
+  end
+end
+
+local function lived_in(places, name)
+  local p = find(places, name)
+  return p and p.people > 0
+end
+
+local function person(places, name)
+  local _, i = find(places, name)
+  return people.villages[name] or people.strangers[(i or 1) % #people.strangers + 1]
+end
+
+local function away(from, to)
+  return math.sqrt((to.east - from.east) ^ 2 + (to.north - from.north) ^ 2)
+end
+
+local function wind(from, to)
+  local turn = math.atan(to.east - from.east, to.north - from.north) / (2 * math.pi)
+  local i = math.floor(turn * 8 + .5) % 8 + 1
+  return WINDS[i], SHORT[i]
+end
+
+-- The place with people that is next to TO, other than FROM.
+local function neighbour(places, from, to)
+  local best
+  for _, p in ipairs(places) do
+    if p.people > 0 and p.name ~= to.name and p.name ~= from.name and away(to, p) < 2500
+      and (not best or away(to, p) < away(to, best)) then
+      best = p
+    end
+  end
+  return best
+end
+
+-- "Nordvåg? Go north-east. Not far. Look for red houses with grass on top.": all that a stranger is
+-- told of the way. A FRIEND also hears what lies next to it.
+local function way(places, from, to, friend)
+  local far = away(from, to)
+  local text = shown(to.name) .. "? Go " .. wind(from, to) .. ". "
+    .. (far < 900 and "Just round the corner." or far < 2200 and "Not far." or "A proper trip.")
+  local look, near = people.looks[to.name], friend and neighbour(places, from, to)
+  if look then text = text .. " Look for " .. look .. "." end
+  if near then
+    local more = " If you see " .. shown(near.name) .. ", you are close."
+    if #text + #more <= 160 then text = text .. more end
+  end
+  return text
+end
+
+-- The nearest place with people that is not on the player's chart yet, or nothing.
+local function unseen(places, from)
+  local best
+  for _, p in ipairs(places) do
+    if not p.seen and p.people > 0 and p.name ~= from.name
+      and (not best or away(from, p) < away(from, best)) then
+      best = p
+    end
+  end
+  return best
+end
+
+-- What a job asks for: a story, or a small (or BULKY) favour made up to look like one.
+local function favour(job)
+  for _, f in ipairs(favours.stories) do
+    if f.id == job.id then return f end
+  end
+  local kind = job.bulky and favours.bulky or favours.small
+  local small = kind[job.small or 1] or kind[1]
+  local label = small[1] .. " FOR " .. job.to
+  return { id = job.id, from = job.from, to = job.to, small = true,
+           aboard = #label <= 23 and label or small[1], ask = small[2](shown(job.to)),
+           row = "THIS IS FOR YOU", done = small[3]() }
+end
+
+-- What the people of a place want next, as { id, from, to, small }.
+local function wish(c, s, at)
+  local others = {}
+  for _, p in ipairs(c.places) do
+    if p.name ~= at and p.people > 0 then others[#others + 1] = p.name end
+  end
+  local function story(big)
+    for _, f in ipairs(favours.stories) do
+      if f.from == at and not s.done[f.id] and (f.big or false) == big
+        and (not f.to or lived_in(c.places, f.to)) and #others >= (f.rounds or 1) then
+        return { id = f.id, from = at, to = f.to }
+      end
+    end
+  end
+  local told = s.boat and story(true) or story(false)
+  if told then return told end
+  if #others == 0 then return end
+  local bulky = s.boat and true or nil
+  return { id = "small", from = at, to = others[c.random() % #others + 1], bulky = bulky,
+           small = c.random() % #(bulky and favours.bulky or favours.small) + 1 }
+end
+
+local function please(s, name, much)
+  s.regard[name] = math.min(MOST, (s.regard[name] or 0) + much)
+end
+
+-- T is one callback: its context C, the state S, commands OUT, and the MENU, sent last.
+local function hud(t, id, label, value)
+  local old = t.rows[id]
+  if old then
+    old.label, old.value = label, value or 0
+    return
+  end
+  for i = #t.out, 1, -1 do
+    if t.out[i].kind == "hud.remove" and t.out[i].id == id then table.remove(t.out, i) end
+  end
+  local row = { kind = "hud.set", generation = t.c.generation, id = id, label = label,
+                value = value or 0 }
+  t.rows[id] = row
+  t.out[#t.out + 1] = row
+end
+
+local function forget(t, id)
+  t.rows[id] = nil
+  for i = #t.out, 1, -1 do -- The last word on a row wins.
+    if t.out[i].kind == "hud.set" and t.out[i].id == id then table.remove(t.out, i) end
+  end
+  for _, o in ipairs(t.out) do
+    if o.kind == "hud.remove" and o.id == id then return end
+  end
+  t.out[#t.out + 1] = { kind = "hud.remove", generation = t.c.generation, id = id }
+end
+
+-- Tell the way to TO, and write it in the notebook as it was said: "NORTH-EAST OF SALTVIKA".
+-- Asking again somewhere else gives another bearing on the same place.
+local function direct(t, to, look)
+  local s = t.s
+  local here = find(t.c.places, s.at)
+  local bearing, short = wind(here, to)
+  bearing = #bearing + 4 + #here.name <= 23 and bearing:upper() or short
+  if look then hud(t, "seek", "LOOK FOR " .. to.name:sub(1, 14)) else forget(t, "seek") end
+  hud(t, "way", (bearing .. " OF " .. here.name):sub(1, 23))
+  s.seek = to.name
+  return way(t.c.places, here, to, (s.regard[s.at] or 0) >= FRIEND)
+end
+
+local function lost_interest(t)
+  t.s.seek = nil
+  forget(t, "seek")
+  forget(t, "way")
+end
+
+-- Whether a bigger boat waits for the player, and where: nil for wherever they have a friend.
+local function earned(t)
+  local s = t.s
+  if s.fleet or s.count < EARNED or s.job then return false end
+  return true, lived_in(t.c.places, GIVER) and GIVER or nil
+end
+
+local function boat_here(t)
+  local waits, where = earned(t)
+  return waits and (where == t.s.at or not where and (t.s.regard[t.s.at] or 0) >= FRIEND)
+end
+
+-- The word goes round that somebody has a boat to give away: the text, or nil when there is none.
+local function summons(t)
+  local s = t.s
+  local waits, giver = earned(t)
+  if not waits or not giver or giver == s.at or s.summoned then return end
+  s.summoned = true
+  direct(t, find(t.c.places, giver), true)
+  return "There is a message for you! From " .. shown(giver)
+    .. ". The harbour master has a boat, and nobody to blame for it. Go and see him."
+end
+
+local function directions(t)
+  local waits, giver = earned(t)
+  if waits and giver and giver ~= t.s.at then
+    return summons(t) or direct(t, find(t.c.places, giver), true)
+  end
+  local to = unseen(t.c.places, find(t.c.places, t.s.at))
+  if not to then
+    lost_interest(t)
+    return "You have seen every place there is. I would sit down for a while."
+  end
+  return direct(t, to, true)
+end
+
+-- What can be done about the job here: a row's label, or nothing.
+local function business(t)
+  local s, job = t.s, t.s.job
+  if not job then return end
+  local f = favour(job)
+  if job.back then
+    return s.at == job.from and f.back or nil
+  elseif f.rounds then
+    return s.at ~= job.from and not job.visited[s.at] and f.row or nil
+  elseif s.at == job.to then
+    return job.spoiled and f.spoiled_row or f.row
+  end
+end
+
+local function mentions(text, word)
+  for i = 1, #text - #word + 1 do
+    if text:sub(i, i + #word - 1) == word then return true end
+  end
+end
+
+-- Whatever somebody mentions can be asked about from then on.
+local function hear(s, text)
+  text = text:lower()
+  s.knows = s.knows or {}
+  for _, topic in ipairs(talk.topics) do
+    for _, word in ipairs(topic.words) do
+      if not s.knows[topic.id] and mentions(text, word) then s.knows[topic.id] = true end
+    end
+  end
+end
+
+local function say(t, text, rows)
+  local s, g = t.s, t.c.generation
+  if not s.at then return end
+  local who = person(t.c.places, s.at)[1]
+  hear(s, who .. " " .. text)
+  -- The last thing said wins: the menu goes out once, at the end.
+  t.menu = { { kind = "quay.say", generation = g, who = who, text = text,
+               regard = s.regard[s.at] or 0 } }
+  local function row(id, label)
+    t.menu[#t.menu + 1] = { kind = "quay.row", generation = g, id = id, label = label }
+  end
+  if rows then
+    for _, r in ipairs(rows) do row(r.id, r.label) end
+    return
+  end
+  local job = s.job
+  local here = business(t)
+  if here then row("business", here) end
+  if not job then row("help", "CAN I HELP?") end
+  if boat_here(t) then
+    row("boat", "ABOUT A BOAT...")
+  elseif s.fleet and not job then
+    row("boat", s.boat and "MY OLD BOAT, PLEASE" or "MY BIG BOAT, PLEASE")
+  end
+  row("news", "ANY NEWS?")
+  if next(s.knows) then row("ask", "I WANTED TO ASK...") end
+  if not job then
+    row("where", "WHERE SHOULD I GO?")
+  elseif not here then
+    row("remind", "WHERE WAS I GOING?")
+  end
+  if job and job.from == s.at and not job.back then row("give_up", "I CANNOT DO IT") end
+  row("bye", "GOODBYE")
+end
+
+local function where_to(t)
+  local job, places = t.s.job, t.c.places
+  local f, here = favour(job), find(places, t.s.at)
+  if f.rounds and not job.back then
+    local best -- The nearest that has not been asked. It is one of many, so it is named.
+    for _, p in ipairs(places) do
+      if p.people > 0 and p.name ~= here.name and p.name ~= job.from and not job.visited[p.name]
+        and (not best or away(here, p) < away(here, best)) then
+        best = p
+      end
+    end
+    return best and direct(t, best, true) or f.how
+  end
+  local to = find(places, job.back and job.from or job.to)
+  if to.name == here.name then return "Here! You are here. It is a good start." end
+  return direct(t, to, false)
+end
+
+-- TOLD is what each place says of it the next time.
+local function finish(t, text, regard, told)
+  local s = t.s
+  s.job = nil
+  lost_interest(t)
+  s.recall = s.recall or {}
+  for name, words in pairs(told or {}) do s.recall[name] = words end
+  forget(t, "aboard")
+  forget(t, "note")
+  for name, much in pairs(regard) do please(s, name, much) end
+  s.count = s.count + 1
+  say(t, text)
+end
+
+local function accept(t)
+  local s = t.s
+  local offer = s.offer
+  s.offer = nil
+  local f = favour(offer)
+  s.job = { id = offer.id, from = offer.from, to = offer.to, small = offer.small, bulky = offer.bulky,
+            since = t.c.tick, visited = {}, calls = 0 }
+  if f.aboard then hud(t, "aboard", f.aboard) end
+  if f.note then hud(t, "note", f.note) end
+  say(t, f.how or where_to(t), { { id = "bye", label = "I AM ON MY WAY" } })
+end
+
+local function do_business(t)
+  local s, job = t.s, t.s.job
+  if not business(t) then return end
+  local f = favour(job)
+  if job.back and f.answers then
+    say(t, f.report, f.answers)
+  elseif job.back then
+    s.done[f.id] = true
+    finish(t, f.done, { [job.from] = 2 }, f.after)
+  elseif f.rounds then
+    job.visited[s.at] = true
+    job.calls = job.calls + 1
+    please(s, s.at, 1)
+    job.back = job.calls >= f.rounds or nil
+    if f.counted then hud(t, "aboard", f.aboard, job.calls) end
+    lost_interest(t)
+    if job.back then
+      hud(t, "note", "BACK TO " .. job.from)
+      if f.found then hud(t, "aboard", f.found) end
+    end
+    say(t, f.says[(job.calls - 1) % #f.says + 1])
+  elseif f.answers then
+    job.back = true
+    lost_interest(t)
+    hud(t, "note", "BACK TO " .. job.from)
+    say(t, f.question)
+  else
+    local from, to = job.from, job.to
+    if not f.small then s.done[f.id] = true end
+    finish(t, job.spoiled and f.spoiled or f.done,
+      { [from] = (f.small or job.spoiled) and 1 or 2, [to] = 1 },
+      job.spoiled and f.spoiled_after or f.after)
+  end
+end
+
+local function answer(t, id)
+  local s, job = t.s, t.s.job
+  local f = job and job.back and s.at == job.from and favour(job)
+  for _, a in ipairs(f and f.answers or {}) do
+    if a.id == id then
+      s.done[f.id] = true
+      s.told = s.told or {}
+      s.told[f.id] = id
+      finish(t, a.says, a.regard, a.after)
+      return
+    end
+  end
+end
+
+-- The things that can be asked about, under TEXT.
+local function questions(t, text)
+  local rows = {}
+  for _, topic in ipairs(talk.topics) do
+    if t.s.knows and t.s.knows[topic.id] then
+      rows[#rows + 1] = { id = topic.id, label = topic.label }
+    end
+  end
+  rows[#rows + 1] = { id = "enough", label = "THAT WAS ALL" }
+  say(t, text, rows)
+end
+
+-- Answer a question about TOPIC, a new way each time. False when it is no such thing.
+local function reply(t, topic)
+  local s = t.s
+  local all = talk.says[topic]
+  if not all or not (s.knows and s.knows[topic]) then return false end
+  local known = people.villages[s.at] and all[s.at]
+  local answers, key, only = {}, topic .. " " .. s.at, false
+  for _, more in ipairs(known and known.after or {}) do
+    if s.done[more.story] and (not more.told or s.told and s.told[more.story] == more.told) then
+      key, only = key .. " " .. more.story, only or more.instead
+      for _, a in ipairs(more) do answers[#answers + 1] = a end
+    end
+  end
+  for _, a in ipairs(not only and (known or all.ANY) or {}) do answers[#answers + 1] = a end
+  s.asked = s.asked or {}
+  local n = s.asked[key] or 0
+  s.asked[key] = (n + 1) % #answers
+  questions(t, answers[n % #answers + 1])
+  return true
+end
+
+local function greet(t)
+  local p = person(t.c.places, t.s.at)
+  say(t, t.s.recalled or (t.s.regard[t.s.at] or 0) >= FRIEND and p[3] or p[2])
+end
+
+-- What Pip says on the way in to NAME: what we came for, or else that we are known there.
+local function radio(s, name)
+  local job, regard = s.job, s.regard[name] or 0
+  if job and not job.back and job.to == name then
+    return favour(job).pip or "This is the place. Look like a delivery."
+  elseif job and job.back and job.from == name then
+    return "Back where we started, and this time with news."
+  elseif regard >= FRIEND then
+    local own = people.pip[name]
+    local n = (s.calls or {})[name] or 0
+    if own and n % 2 == 0 then return own end
+    return people.friendly[n // 2 % #people.friendly + 1]
+  elseif regard > 0 then
+    return people.known[(regard - 1) % #people.known + 1]
+  end
+end
+
+-- Let the scene and the radio know how we stand, where that has changed. SHOWN is what they know.
+local function show(t)
+  local s = t.s
+  s.out = s.out or {}
+  for _, thing in ipairs(scene.cast.things) do
+    local due = scene.when[thing.id]
+    if due and not s.out[thing.id] and due(s) and #t.out < 24 then
+      s.out[thing.id] = true
+      t.out[#t.out + 1] = { kind = "thing.show", generation = t.c.generation, id = thing.id }
+    end
+  end
+  s.shown = s.shown or {}
+  for _, p in ipairs(t.c.places) do
+    local regard = s.regard[p.name] or 0
+    local words = p.people > 0 and radio(s, p.name) or nil
+    local key = regard > 0 and regard .. (words or "") or words
+    if s.shown[p.name] ~= key and #t.out < 24 then -- The menu needs the rest.
+      s.shown[p.name] = key
+      t.out[#t.out + 1] = { kind = "place.set", generation = t.c.generation, id = p.name,
+                            regard = regard, radio = words }
+    end
+  end
+end
+
+-- The game may still say no: see boat.refused.
+local function change_boat(t, id, text)
+  local s = t.s
+  s.before = s.boat
+  s.boat = id
+  t.out[#t.out + 1] = { kind = "boat.take", generation = t.c.generation, id = id or "own" }
+  say(t, text)
+end
+
+local function about_a_boat(t)
+  if not t.s.fleet then
+    if not boat_here(t) then return end
+    say(t, "Everybody talks about you. So: a boat! PLAN B. Room for a cow. Do not ask about plan A. Fetch and change her in any village.",
+      { { id = "take", label = "I WILL TAKE HER" }, { id = "no", label = "NOT TODAY" } })
+  elseif t.s.job then
+    return
+  elseif t.s.boat then
+    change_boat(t, nil, "Your little boat! We kept it dry. On the inside. Mostly.")
+  else
+    change_boat(t, boats[1].id, "Here she comes. Mind the wheelhouse, it was on sale.")
+  end
+end
+
+local function called(t, name)
+  local s, places = t.s, t.c.places
+  s.at = name
+  if s.seek == name then lost_interest(t) end
+  s.calls = s.calls or {}
+  s.calls[name] = (s.calls[name] or 0) + 1
+  s.recalled = s.recall and s.recall[name]
+  if s.recalled then s.recall[name] = nil end
+  if s.offer and s.offer.from ~= name then s.offer = nil end
+  if not lived_in(places, name) then
+    t.menu = {
+      { kind = "quay.say", generation = t.c.generation, who = "A NOTE ON THE DOOR",
+        text = "Gone fishing. If you are the postman, so are you." },
+      { kind = "quay.row", generation = t.c.generation, id = "bye", label = "LEAVE IT THERE" }
+    }
+    return
+  end
+  local message = not s.recalled and summons(t)
+  if message then say(t, message) else greet(t) end
+end
+
+local function selected(t, id)
+  local s, c = t.s, t.c
+  if not s.at or not lived_in(c.places, s.at) then return end
+  local p = person(c.places, s.at)
+  if id == "news" then
+    local n = s.heard[s.at] or 0
+    s.heard[s.at] = n + 1
+    say(t, p[4][n % #p[4] + 1])
+  elseif id == "ask" and s.knows then
+    questions(t, talk.ask[s.at] or talk.ask.ANY)
+  elseif id == "enough" then
+    say(t, "Well. Now you know as much as we do.")
+  elseif id == "where" then
+    say(t, directions(t))
+  elseif id == "help" and not s.job then
+    s.offer = s.offer or wish(c, s, s.at)
+    if not s.offer then
+      say(t, "Help? With what? There is only us here.")
+      return
+    end
+    say(t, favour(s.offer).ask,
+      { { id = "yes", label = "I WILL DO IT" }, { id = "no", label = "NOT TODAY" } })
+  elseif id == "boat" then
+    about_a_boat(t)
+  elseif id == "take" and boat_here(t) then
+    s.fleet = true
+    change_boat(t, boats[1].id,
+      "She is yours! Heavy things go behind the wheelhouse. Heavy people too. Ask around, they have been saving things up.")
+  elseif id == "yes" and s.offer then
+    accept(t)
+  elseif id == "no" then
+    say(t, "No hurry. It has waited since before you were born.")
+  elseif id == "remind" and s.job then
+    say(t, where_to(t))
+  elseif id == "give_up" and s.job then
+    s.job = nil
+    lost_interest(t)
+    forget(t, "aboard")
+    forget(t, "note")
+    say(t, "Never mind. I shall ask again when you have forgotten that you said no.")
+  elseif id == "business" then
+    do_business(t)
+  elseif id == "bye" then
+    greet(t) -- For the next time ashore.
+  elseif not reply(t, id) then
+    answer(t, id)
+  end
+end
+
+-- What time, waves and a world that was baked again do to a job.
+local function look_after(t)
+  local s = t.s
+  local job = s.job
+  if not job then return end
+  if not lived_in(t.c.places, job.from) or (job.to and not lived_in(t.c.places, job.to)) then
+    s.job = nil
+    lost_interest(t)
+    forget(t, "aboard")
+    forget(t, "note")
+    return
+  end
+  local f = favour(job)
+  if f.warm and t.c.tick - job.since > f.warm * SECOND then job.spoiled = true end
+end
+
+return {
+  free = { version = 1, boats = boats, cast = scene.cast },
+  -- HEARD news and REGARD by place, stories DONE, favours COUNTed, the JOB in hand, what is on
+  -- OFFER, and the place the boat is AT. CALLS counts visits, RECALL holds what a place will say of
+  -- the last favour (RECALLED while it does), SEEK is the place in the notebook, and SHOWN what
+  -- place.set has told. SUMMONED: they know of the bigger boat; FLEET: they have her; BOAT: the
+  -- one they are in, nil for their own, and BEFORE the one before that. KNOWS: the topics heard of;
+  -- ASKED: how often each was asked about, by village; TOLD: which answer a story got; OUT: the
+  -- things that thing.show has brought out. All of these may be missing: they are younger than some
+  -- saves.
+  init = function(c)
+    return { heard = {}, regard = {}, done = {}, count = 0 }, {}
+  end,
+  -- Version 1 had the Swedish names of the villages.
+  migrate = function(c, old)
+    local t = { c = c, s = renamed.state(old), out = {}, rows = {} }
+    local s, job = t.s, t.s.job
+    forget(t, "way") -- It was a bearing from somewhere: they will gladly say it again.
+    if s.seek then hud(t, "seek", "LOOK FOR " .. s.seek) end
+    if job then
+      local f = favour(job)
+      local aboard = job.back and f.found or f.aboard
+      if job.spoiled then aboard = f.hurt_label or aboard end
+      if aboard then hud(t, "aboard", aboard, f.counted and job.calls or 0) end
+      local note = job.back and "BACK TO " .. job.from or f.note
+      if note then hud(t, "note", note) end
+    end
+    return s, t.out
+  end,
+  update = function(c, s)
+    local t = { c = c, s = s, out = {}, rows = {} }
+    local closed = false
+    look_after(t)
+    for _, e in ipairs(c.events) do
+      if e.kind == "place.called" then
+        called(t, e.id)
+      elseif e.kind == "world.opened" then
+        s.shown, s.out = {}, {} -- Nobody has been told yet.
+        if s.boat then
+          t.out[#t.out + 1] = { kind = "boat.take", generation = c.generation, id = s.boat }
+        end
+      elseif e.kind == "boat.refused" then
+        if e.id == "own" then s.boat = s.before else s.boat = nil end
+        say(t, "Not here, there is no room to change. Lie still a little farther out, and ask again.")
+      elseif e.kind == "place.left" then
+        s.at, s.recalled, closed = nil, nil, true
+      elseif e.kind == "quay.select" then
+        selected(t, e.id)
+      elseif s.job and favour(s.job).gentle and not s.job.spoiled then
+        s.job.spoiled = true
+        hud(t, "aboard", favour(s.job).hurt_label)
+      end
+    end
+    show(t)
+    if closed and not s.at then
+      t.out[#t.out + 1] = { kind = "quay.close", generation = c.generation }
+    else
+      for _, m in ipairs(t.menu or {}) do t.out[#t.out + 1] = m end
+    end
+    return s, t.out
+  end
+}

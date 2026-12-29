@@ -1,0 +1,382 @@
+#include "session/boat_calls.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+enum { TICKS = 120, CADENCE = 12 }; // The objective's clock (docs/PLUGIN_API.md).
+
+// Whether the place called NAME is there, near (X, Z): the index, or -1.
+static int home_at(const BoatCalls *calls, const char *name, float x, float z)
+{
+    for (unsigned i = 0; i < calls->place_count; ++i)
+        if (!strcmp(calls->places[i].name, name)
+            && hypotf(x - calls->circles[i].position.x, z - calls->circles[i].position.y)
+                < BOAT_CAST_REACH)
+            return (int)i;
+    return -1;
+}
+
+// The place where RESIDENT lives, the nearest within reach of it, or -1.
+static int home_of(const BoatCalls *calls, const BoatArchipelagoResident *resident)
+{
+    float least = 350;
+    int home = -1;
+    for (unsigned i = 0; i < calls->place_count; ++i) {
+        const BoatVec2 p = calls->circles[i].position;
+        const float away = hypotf(resident->start.x - p.x, resident->start.z - p.y);
+        if (away < least) {
+            least = away;
+            home = (int)i;
+        }
+    }
+    return home;
+}
+
+static bool step(BoatCalls *calls, BoatPluginTransition transition, BoatPluginDiagnostic *d)
+{
+    int64_t tick = 0;
+    if (transition == BOAT_PLUGIN_OBJECTIVE_UPDATE) {
+        tick = (int64_t)(calls->seconds * TICKS) / CADENCE * CADENCE;
+        if (tick <= calls->objective.tick)
+            tick = (calls->objective.tick / CADENCE + 1) * CADENCE;
+        for (unsigned i = 0; i < calls->event_count; ++i)
+            calls->events[i].tick = tick;
+    }
+    return boat_plugin_objective_step_places(&calls->objective, calls->revision->source,
+               calls->revision->source_size, transition, tick, calls->events, calls->event_count,
+               calls->places, calls->place_count, d)
+        == BOAT_PLUGIN_OK;
+}
+
+bool boat_calls_start(BoatCalls *calls, const BoatPluginRevision *revision,
+    const BoatGeneratedWorld *world, BoatPluginDiagnostic *diagnostic)
+{
+    *calls = (BoatCalls) { .near = -1, .at = -1 };
+    BoatPluginDiagnostic local = { 0 };
+    if (!diagnostic)
+        diagnostic = &local;
+    if (!revision || !world || !revision->manifest.places)
+        return false;
+    for (size_t n = 0; world->places && n < world->place_count; ++n) {
+        const BoatArchipelagoPlace *place = &world->places[n];
+        if (calls->place_count == BOAT_CALLS_PLACES)
+            break;
+        if (!place->name || !place->name[0] || strlen(place->name) >= BOAT_PLUGIN_TEXT
+            || !(place->radius > 0))
+            continue;
+        const unsigned at = calls->place_count++;
+        calls->circles[at].position = place->position;
+        calls->circles[at].radius = place->radius;
+        BoatPluginPlace *p = &calls->places[at];
+        snprintf(p->name, sizeof(p->name), "%s", place->name);
+        p->east = (int64_t)lroundf(-place->position.x);
+        p->north = (int64_t)lroundf(place->position.y);
+    }
+    calls->world = world;
+    for (size_t n = 0; world->residents && n < world->resident_count; ++n) {
+        const int home = home_of(calls, &world->residents[n]);
+        if (home >= 0)
+            ++calls->places[home].people;
+    }
+    // The cast belongs to one world; in another its places are elsewhere, or not there at all.
+    const BoatCast *cast = &revision->free.cast;
+    calls->cast.cast = cast;
+    for (unsigned i = 0; i < cast->person_count; ++i) {
+        const BoatCastPerson *p = &cast->people[i];
+        calls->homes[i] = home_at(calls, p->place, p->spot.x, p->spot.z);
+        if (calls->homes[i] >= 0)
+            calls->cast.people |= 1u << i;
+    }
+    for (unsigned i = 0; i < cast->flag_count; ++i) {
+        const BoatCastFlag *f = &cast->flags[i];
+        if (home_at(calls, f->place, f->spot.x, f->spot.z) >= 0)
+            calls->cast.flags |= 1u << i;
+    }
+    calls->revision = revision;
+    calls->objective = (BoatPluginObjective) { .generation = 1,
+        .rng = world->identity.seed_set && world->identity.seed ? world->identity.seed : 12345,
+        .places_enabled = true,
+        .state_version = revision->manifest.state_version };
+    if (!step(calls, BOAT_PLUGIN_OBJECTIVE_INIT, diagnostic)) {
+        calls->revision = NULL;
+        return false;
+    }
+    return true;
+}
+
+static const unsigned char magic[4] = { 'F', 'A', 'V', '1' };
+
+size_t boat_calls_encode(const BoatCalls *calls, unsigned char *out, size_t capacity)
+{
+    size_t size = 0;
+    if (!calls->revision || capacity < sizeof(magic)
+        || !boat_plugin_objective_encode(
+            &calls->objective, out + sizeof(magic), capacity - sizeof(magic), &size))
+        return 0;
+    memcpy(out, magic, sizeof(magic));
+    return sizeof(magic) + size;
+}
+
+bool boat_calls_decode(BoatCalls *calls, const unsigned char *bytes, size_t size)
+{
+    static BoatPluginObjective next; // Large.
+    const int64_t most = INT64_C(1) << 50;
+    if (!calls->revision || size <= sizeof(magic) || memcmp(bytes, magic, sizeof(magic))
+        || !boat_plugin_objective_decode(bytes + sizeof(magic), size - sizeof(magic), &next)
+        || !next.initialized || !next.places_enabled || next.timers_enabled || next.work_enabled
+        || next.music_control_enabled || next.tick < 0 || next.tick > most || next.acknowledged < 0
+        || next.acknowledged > most || !next.rng || !next.generation)
+        return false;
+    const unsigned version = calls->revision->manifest.state_version;
+    BoatPluginDiagnostic d = { 0 };
+    if (next.state_version != version
+        && (next.state_version > version || next.generation == UINT32_MAX
+            || boat_plugin_objective_migrate(&next, calls->revision->source,
+                   calls->revision->source_size, version, next.generation + 1, false, next.tick, &d)
+                != BOAT_PLUGIN_OK))
+        return false;
+    next.quarantined = false; // An error lasts for the session that had it.
+    calls->objective = next;
+    calls->sequence = next.acknowledged;
+    calls->seconds = (double)next.tick / TICKS;
+    return true;
+}
+
+static void show_things(BoatCalls *calls)
+{
+    const BoatPluginObjective *o = &calls->objective;
+    const BoatCast *cast = calls->cast.cast;
+    calls->cast.things = 0;
+    for (unsigned i = 0; i < cast->thing_count; ++i) {
+        const BoatCastThing *t = &cast->things[i];
+        bool there = !t->hidden;
+        for (unsigned k = 0; k < o->thing_count; ++k)
+            there = there || !strcmp(o->things[k], t->id);
+        if (there && home_at(calls, t->place, t->spot.x, t->spot.z) >= 0)
+            calls->cast.things |= 1u << i;
+    }
+}
+
+static void show_standings(BoatCalls *calls)
+{
+    const BoatPluginObjective *o = &calls->objective;
+    for (unsigned i = 0; i < calls->place_count; ++i) {
+        BoatPlaceStanding *shown = &calls->standings[i];
+        *shown = (BoatPlaceStanding) { .name = calls->places[i].name,
+            .position = calls->circles[i].position };
+        for (unsigned k = 0; k < o->standing_count; ++k)
+            if (!strcmp(o->standings[k].place, shown->name)) {
+                shown->regard = o->standings[k].regard;
+                shown->radio = o->standings[k].radio[0] ? o->standings[k].radio : NULL;
+            }
+    }
+}
+
+BoatStandings boat_calls_standings(const BoatCalls *calls)
+{
+    return calls->revision ? (BoatStandings) { calls->standings, calls->place_count }
+                           : (BoatStandings) { 0 };
+}
+
+BoatCastView boat_calls_cast(const BoatCalls *calls)
+{
+    return calls->revision ? calls->cast : (BoatCastView) { 0 };
+}
+
+static void dispatch(BoatCalls *calls, const char *kind, const char *id)
+{
+    BoatPluginEvent *event = &calls->events[calls->event_count++];
+    *event = (BoatPluginEvent) { .sequence = ++calls->sequence };
+    snprintf(event->kind, sizeof(event->kind), "%s", kind);
+    snprintf(event->id, sizeof(event->id), "%s", id);
+    BoatPluginDiagnostic d = { 0 };
+    if (!step(calls, BOAT_PLUGIN_OBJECTIVE_UPDATE, &d)) {
+        fprintf(stderr, "Package %s stopped: %s\n", calls->revision->manifest.id, d.message);
+        calls->revision = NULL;
+        calls->open = false;
+    } else
+        ++calls->changes;
+    calls->event_count = 0;
+    show_standings(calls);
+    show_things(calls);
+}
+
+void boat_calls_begin(BoatCalls *calls)
+{
+    if (!calls->revision)
+        return;
+    const unsigned changes = calls->changes;
+    dispatch(calls, "world.opened", "world");
+    calls->changes = changes; // Nothing to keep.
+}
+
+const BoatSceneWorkBoat *boat_calls_boat(const BoatCalls *calls)
+{
+    const char *wanted = calls->objective.boat;
+    for (unsigned i = 0; calls->revision && wanted[0] && i < calls->revision->free.boat_count; ++i)
+        if (!strcmp(calls->revision->free.boats[i].id, wanted))
+            return &calls->revision->free.boats[i];
+    return NULL;
+}
+
+void boat_calls_refuse_boat(BoatCalls *calls, const char *id)
+{
+    if (!calls->revision)
+        return;
+    char wanted[BOAT_PLUGIN_TEXT];
+    snprintf(wanted, sizeof(wanted), "%s",
+        calls->objective.boat[0] ? calls->objective.boat : BOAT_PLUGIN_OWN_BOAT);
+    memset(calls->objective.boat, 0, sizeof(calls->objective.boat));
+    snprintf(calls->objective.boat, sizeof(calls->objective.boat), "%s", id ? id : "");
+    dispatch(calls, "boat.refused", wanted);
+}
+
+static float beside(BoatVec2 p, BoatVec3 a, BoatVec3 b)
+{
+    const float x = b.x - a.x, y = b.z - a.z, length = x * x + y * y;
+    const float along
+        = length > 0 ? fmaxf(0, fminf(1, ((p.x - a.x) * x + (p.y - a.z) * y) / length)) : 0;
+    return hypotf(p.x - a.x - along * x, p.y - a.z - along * y);
+}
+
+// Metres outside PLACE: of its circle, or of the quays and lanes where its people walk, since a
+// village is longer than its circle.
+static float outside(const BoatCalls *calls, int place, BoatVec2 position)
+{
+    const BoatVec2 p = calls->circles[place].position;
+    const BoatGeneratedWorld *world = calls->world;
+    const float centre = hypotf(position.x - p.x, position.y - p.y);
+    float least = centre - calls->circles[place].radius;
+    if (least <= 0 || centre > 1000)
+        return least;
+    for (unsigned i = 0; i < calls->cast.cast->person_count; ++i) {
+        const BoatCastSpot *spot = &calls->cast.cast->people[i].spot;
+        if (calls->homes[i] == place)
+            least = fminf(
+                least, hypotf(position.x - spot->x, position.y - spot->z) - BOAT_CALLS_QUAY);
+    }
+    for (size_t n = 0; world->residents && n < world->resident_count; ++n) {
+        const BoatArchipelagoResident *r = &world->residents[n];
+        if (home_of(calls, r) != place)
+            continue;
+        if (!r->point_count)
+            least = fminf(least, beside(position, r->start, r->end) - BOAT_CALLS_QUAY);
+        for (unsigned i = 1; i < r->point_count; ++i)
+            least
+                = fminf(least, beside(position, r->points[i - 1], r->points[i]) - BOAT_CALLS_QUAY);
+    }
+    return least;
+}
+
+const BoatPluginHud *boat_calls_aboard(const BoatCalls *calls)
+{
+    for (unsigned i = 0; calls->revision && i < calls->objective.hud_count; ++i)
+        if (!strcmp(calls->objective.hud[i].id, BOAT_CALLS_ABOARD))
+            return &calls->objective.hud[i];
+    return NULL;
+}
+
+// What the boat does to a parcel. Without one nobody asks.
+static void handle(BoatCalls *calls, BoatMotionState motion, double seconds)
+{
+    const bool capsized = motion == BOAT_CAPSIZED, told = calls->air < 0;
+    calls->air = motion != BOAT_AIRBORNE ? 0 : told ? -1 : calls->air + seconds;
+    const bool over = capsized && !calls->capsized, leapt = calls->air >= BOAT_CALLS_LEAP;
+    calls->capsized = capsized;
+    if (leapt)
+        calls->air = -1;
+    if ((over || leapt) && boat_calls_aboard(calls))
+        dispatch(calls, over ? "boat.capsized" : "boat.leapt", BOAT_CALLS_ABOARD);
+}
+
+void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMotionState motion,
+    const BoatExplored *explored, double seconds)
+{
+    if (!calls->revision || !(seconds > 0) || !isfinite(position.x) || !isfinite(position.y))
+        return;
+    calls->seconds += seconds;
+    handle(calls, motion, seconds);
+    if (!calls->revision)
+        return;
+    if (calls->at >= 0) {
+        if (outside(calls, calls->at, position) <= BOAT_CALLS_AWAY)
+            return;
+        const char *left = calls->places[calls->at].name;
+        calls->at = -1;
+        calls->open = false;
+        dispatch(calls, "place.left", left);
+        return;
+    }
+    int near = -1;
+    float least = 0;
+    for (unsigned i = 0; i < calls->place_count; ++i) {
+        const float away = outside(calls, (int)i, position);
+        if (away <= least) {
+            least = away;
+            near = (int)i;
+        }
+    }
+    calls->still = near >= 0 && near == calls->near && speed <= BOAT_CALLS_STILL
+        ? calls->still + seconds
+        : 0;
+    calls->near = near;
+    if (near < 0 || calls->still < BOAT_CALLS_SECONDS)
+        return;
+    for (unsigned i = 0; i < calls->place_count; ++i)
+        calls->places[i].seen
+            = !explored || boat_explored_seen(explored, calls->circles[i].position);
+    calls->at = near;
+    calls->still = 0;
+    calls->selected = 0;
+    dispatch(calls, "place.called", calls->places[near].name);
+    calls->open = calls->eager && boat_calls_quay(calls);
+}
+
+const BoatPluginQuay *boat_calls_quay(const BoatCalls *calls)
+{
+    const BoatPluginQuay *quay = &calls->objective.quay;
+    return calls->revision && calls->at >= 0 && quay->text[0] ? quay : NULL;
+}
+
+const char *boat_calls_place(const BoatCalls *calls)
+{
+    return calls->revision && calls->at >= 0 ? calls->places[calls->at].name : NULL;
+}
+
+// The row called "bye" closes the menu by itself; so does a choice that leaves nothing to say.
+bool boat_calls_input(BoatCalls *calls, BoatCallsInput input)
+{
+    const BoatPluginQuay *quay = boat_calls_quay(calls);
+    if (!quay) {
+        calls->open = false;
+        return false;
+    }
+    if (!calls->open) {
+        if (!input.toggle)
+            return false;
+        calls->open = true;
+        calls->selected = 0;
+        return true;
+    }
+    if (input.toggle || input.back) {
+        calls->open = false;
+        return true;
+    }
+    if (!quay->row_count)
+        return true;
+    calls->selected
+        = (calls->selected + quay->row_count + (unsigned)input.down - (unsigned)input.up)
+        % quay->row_count;
+    if (!input.confirm)
+        return true;
+    char id[BOAT_PLUGIN_TEXT];
+    memcpy(id, quay->rows[calls->selected].id, sizeof(id));
+    dispatch(calls, "quay.select", id);
+    quay = boat_calls_quay(calls);
+    if (!quay || !strcmp(id, "bye"))
+        calls->open = false;
+    else if (calls->selected >= quay->row_count || strcmp(id, quay->rows[calls->selected].id))
+        calls->selected = 0;
+    return true;
+}

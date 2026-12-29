@@ -47,8 +47,8 @@ walkable-player interactions, navigable interiors or drive-in boat access.
 
 The boat starts at Home Harbour, facing the harbour mouth. The inner channels and more open
 eastern passage connect the landings and outer light, with alternate routes home. Press `N`
-for the chart. Place names appear on first approach during the current trip; they do not
-create a persistent save or a timed objective. Normal free-boating reset returns to the
+for the chart, which [fills in](#the-players-chart) where the boat has been and is saved. Place names appear on
+first approach during the current trip, and there is no timed objective. Normal free-boating reset returns to the
 start the run was launched with (`--start`), else the location's start. The bounded map ends at a collision boundary.
 
 Needle Pass runs between steep granite shoulders. Hidden Lagoon is surrounded by lower,
@@ -158,7 +158,7 @@ berths that the game knows by name where they are. `"saltvik"` and `"homestead"`
 `dressed` list has the villages that only a dressed bake takes.
 `lofoten-tw1.json` and `lofoten-tw2.json` have none and are planned.
 
-**Lofoten range.** The native title's LOFOTEN and `--world lofoten` load the range
+**Lofoten range.** The native title's HALVFEM and `--world lofoten` load the range
 directly from the registered pack. The scene and ground already include the v2 terrain.
 Ordinary loads use the registered water atlas and report no terrain overlay.
 The [default recipe](../tools/recipes/lofoten.json) defines `native_range_v2`.
@@ -300,7 +300,8 @@ A dressed world also has life, which the pack holds as data:
 
 - `RESD`: people who walk the footways to the water and pace the wharves. Where steep ground left few footways, some
   potter about before their homes. Harbours and marinas have one person each.
-- `PROP`: smoke from chimneys, flags and washing.
+- `PROP`: smoke from chimneys, flags and washing. The flags have a Nordic cross in the village's two colours. One steady wind
+  (`boat_archipelago_breeze`) moves all of it and the boat's own flag. It moves no boat, and other places keep their calm.
 - `LANT`: the lamp of a lighthouse. `DECK`: the sea below the timber docks.
 
 The game moves them all from the simulation time and the boat's position and speed alone
@@ -632,7 +633,7 @@ cp tests/worldgen/lofoten-base/world.pack tests/worldgen/lofoten-base/water_atla
 Export the missing inputs separately from the original Lofoten pack. Both exports
 require `terrain_bake`. The exporter validates the pack and both readers require the
 original content digest
-`5e62d47f5aca236af7de3c9e2699a1260597d48d508dbc1353aa2d41c2d89a59`.
+`a6cc1d5ac1768b959e50458435b5ebb7a078aad2576bef7bec24e4c2e8c28d5b`.
 The baked range rejects both preview formats.
 
 ```sh
@@ -879,7 +880,8 @@ section or a changed record is therefore refused by version 1 readers, never mis
 ### Sections
 
 Sections appear in this order. A section with no records is left out; `WRLD`, `SCEN`, `GRND` and
-`PLAC` are required. Text is a fixed-width field of printable ASCII (0x20..0x7E) with at least one
+`PLAC` are required. Text is a fixed-width field of printable ASCII (0x20..0x7E; names of places
+and starts also have the letters of Latin-1, in UTF-8) with at least one
 terminating zero and only zeros after it: `text24` is 24 bytes, so at most 23 characters. `look` is
 f32 length, beam and mast height, then RGBA u8 x 4 hull, deck and trim, and `text20` painted name:
 44 bytes, as `BoatSceneAppearance`, where zero means the recipe's own.
@@ -1081,13 +1083,35 @@ chop and the shore contact line read it. `tools/world_registry.py` packages it w
 | --- | --- |
 | Free boating, R, named starts, discovery, chart, clock, waves, skins, captures, `--demo` | Works |
 | Courses, replays, ghosts, run recording | Refused |
-| Plugins, packages, plugin bridge, console | Refused; no plugin runs |
+| Going ashore at its places | Works; the game runs its own [`village-favours`](PLUGIN_API.md#places-and-the-quay-menu) package |
+| `--plugin`, `--package`, plugin bridge, console | Refused |
 | Working harbour and its saves | Refused |
 | Hosting and joining rooms; session recording (a server option) | Refused; the server has no `--world` |
 | Browser | Not offered; it keeps the compiled Skerry Reach |
 
 Packages are made with `tools/world_registry.py`, which copies the registry and its packs. It refuses
 a missing or invalid pack, and any build configured with `PROTEUS_ARCHIPELAGO_BAKE_DIR`.
+
+### The player's chart
+
+What the player has seen of a generated world is a grid of at most 256 x 256 cells over its chart
+([boat_explored](../src/core/boat_explored.h)). A boat sees 800 m all round.
+
+- [boat_chart_save](../src/session/boat_chart_save.h) writes it at most every ten seconds while there is something new,
+  and when the session ends. There is nothing to press.
+- The file is `lofoten.chart` in the game's data directory for a world of the game, and `worlds/stora-vik.chart` for one
+  the player made. A pack opened by its file name keeps none.
+- A record holds its own grid. When a world is baked again, what was seen stays seen where the new chart covers it.
+- A damaged file is set aside as `NAME.rejected`, and the backup before it is used.
+- Runs with `--demo` or `--frames` start blank and write nothing unless `--data-dir DIR` says where.
+
+### The player's favours
+
+What the [people](PLUGIN_API.md#places-and-the-quay-menu) of a generated world remember, and the favour in hand, are in
+`lofoten.favours` beside [the chart](#the-players-chart), under the same rules for made worlds, scripted runs and
+damaged files. [boat_calls_save](../src/session/boat_calls_save.h) writes it whenever something was said or happened to
+a parcel. The file is `FAV1` followed by the package's objective checkpoint. One from an older state version goes
+through the package's `migrate`, and one that cannot is set aside.
 
 ### Made worlds
 
@@ -1109,6 +1133,7 @@ The worlds a player has made are packs in the folder `worlds` beside the saves, 
   be brought back, but its seed and choices make it again with the same build.
 - A damaged pack, or one of another format version, stays on PLACE with a hint that says so, because it can only be
   deleted from there.
+- The player's [chart](#the-players-chart) of a world lies beside its pack, and is renamed and deleted with it.
 - They play Lofoten's music, and are free boating like every pack world.
 - They have no water atlas yet, so their water uses the shaders' fallback.
 

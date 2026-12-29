@@ -54,7 +54,7 @@ fed the worker brief below, and keep this thread as the coordinator.
 5. **Targeted tests per step; full suite once at the end.** Step workers run
    only fast/targeted tests for what they changed and commit their step. Run the
    full test suite (and any visual/manual verification) once in a dedicated
-   final verification worker before handoff or PR creation.
+   final verification worker before PR creation.
 6. **Pause for decisions and external actions.** Stop and ask the user when a
    worker reports `needs-decision`, hits the same failure twice, or before
    pushing branches / opening a PR (unless the user already approved it).

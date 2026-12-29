@@ -45,6 +45,7 @@ typedef struct {
     bool clock_set;
     bool profiler_visible;
     BoatMinimapMode map; // As if N had been pressed.
+    bool ashore; // Open the talk at once when the boat calls at a place.
     const char *performance_report;
     bool visible_report;
     bool performance_capture;

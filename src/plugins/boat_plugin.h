@@ -5,6 +5,7 @@
 // evaluates one plugin's manifest and Lua entry text and decodes its voyage into owned native
 // data. Input is immutable bytes; nothing here touches files (boat_plugin_io.h acquires them).
 // Every load uses a fresh restricted Lua state that is closed before the call returns.
+#include "core/boat_cast.h"
 #include "core/boat_course.h"
 #include "core/boat_location.h"
 #include "core/boat_marks.h"
@@ -121,6 +122,7 @@ typedef struct {
     bool scene; // Explicit scene.define capability.
     bool objective; // Explicit objective.hud capability.
     bool timers; // objective.timers additionally grants bounded tick timers.
+    bool places; // objective.places: the world's named places and the quay menu; sets OBJECTIVE.
     bool music_define; // Explicit music.define capability.
     bool music_control; // Explicit music.control capability (requires music.define).
 } BoatPluginManifest;
@@ -159,6 +161,8 @@ typedef struct {
 // PD1: a free-boating session definition. It selects the location and nothing else; the
 // engine's registered default content applies, exactly as an absent subsystem does.
 // PD3: an optional authored scene, which also fixes the location.
+#define BOAT_PLUGIN_OWN_BOAT "own" // The boat the player came in, never in free.boats.
+
 typedef struct {
     BoatPluginManifest manifest;
     bool migrates; // SV1i: an optional work-site job migrate callback.
@@ -168,6 +172,10 @@ typedef struct {
     // P5a: marks for the package's room objective (count zero when absent). A package with marks
     // has init/update and no work sites; it runs only in rooms.
     BoatMarkSet marks;
+    // free.boats: what a package with objective.places can put the player in (boat.take).
+    BoatSceneWorkBoat boats[BOAT_SCENE_WORK_BOATS];
+    unsigned boat_count;
+    BoatCast cast; // free.cast: people and things for the scene (thing.show, thing.hide).
     uint64_t digest;
 } BoatPluginFree;
 

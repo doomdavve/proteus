@@ -1,4 +1,5 @@
 #include "render/boat_archipelago_view.h"
+#include "render/boat_figure.h"
 
 #include "core/boat_archipelago.h"
 #include "core/boat_clock.h"
@@ -9,6 +10,7 @@
 #include "scenery/building_windows.h"
 
 #include <math.h>
+#include <string.h>
 
 static const BoatColor gold_color = { 255, 203, 0, 255 };
 
@@ -22,14 +24,7 @@ BoatViewProps boat_archipelago_lighting(double time)
 static void part(WaterfrontSceneFrame *frame, BoatVec3 origin, float heading, BoatVec3 offset,
     BoatVec3 size, BoatColor color, float swing)
 {
-    if (frame->scenery_count >= (int)(sizeof(frame->scenery) / sizeof(frame->scenery[0])))
-        return;
-    offset = boat_vec3_transform(offset, boat_mat4_rotate_y(heading));
-    int i = frame->scenery_count++;
-    frame->scenery[i].transform = (Transform3D) {
-        .position = boat_vec3_add(origin, offset), .rotation = { swing, heading, 0 }, .scale = size
-    };
-    frame->scenery[i].color = color;
+    boat_figure_part(frame, origin, heading, offset, size, color, swing);
 }
 
 static BoatArchipelagoResidentPose walk_pose(
@@ -108,53 +103,13 @@ static void tie_hull(const BoatGeneratedWorld *world, WaterfrontSceneFrame *fram
     }
 }
 
-// The skiff and its landing share the resident figure. REACH raises the hands:
-// 0 at rest, 1 carrying a box, 2 hauling a line. Local +Z points towards the hands.
-// WAVE lifts one arm overhead, up to BOAT_PI; the other follows REACH.
-static BoatVec3 person_waving(WaterfrontSceneFrame *frame, BoatVec3 position, float heading,
-    float stride, BoatColor coat, float reach, bool seated, float wave)
-{
-    BoatColor trousers = { 51, 62, 70, 255 }, skin = { 186, 153, 117, 255 };
-    for (int side = -1; side <= 1; side += 2) {
-        if (seated) {
-            part(frame, position, heading, (BoatVec3) { side * .15f, .72f, .17f },
-                (BoatVec3) { .2f, .2f, .48f }, trousers, 0);
-            part(frame, position, heading, (BoatVec3) { side * .15f, .54f, .36f },
-                (BoatVec3) { .2f, .46f, .24f }, trousers, 0);
-        } else
-            part(frame, position, heading, (BoatVec3) { side * .15f, .4f, 0 },
-                (BoatVec3) { .2f, .75f, .24f }, trousers, -side * stride);
-    }
-    part(frame, position, heading, (BoatVec3) { 0, 1.03f, 0 }, (BoatVec3) { .52f, .65f, .3f }, coat,
-        0);
-    BoatVec3 hand = { 0 };
-    for (int side = -1; side <= 1; side += 2) {
-        float upper = -.65f * reach - side * stride * .55f * (1 - fminf(1, reach));
-        float lower = upper - .18f - .37f * reach;
-        if (side > 0 && wave > 0) {
-            upper = boat_lerp(upper, -wave, fminf(1, wave));
-            lower = upper - .12f;
-        }
-        BoatVec3 shoulder = { side * .33f, 1.29f, 0 };
-        BoatVec3 elbow = boat_vec3_add(
-            shoulder, boat_vec3_transform((BoatVec3) { 0, -.29f, 0 }, boat_mat4_rotate_x(upper)));
-        hand = boat_vec3_add(
-            elbow, boat_vec3_transform((BoatVec3) { 0, -.27f, 0 }, boat_mat4_rotate_x(lower)));
-        part(frame, position, heading, boat_vec3_lerp(shoulder, elbow, .5f),
-            (BoatVec3) { .16f, .31f, .18f }, coat, upper);
-        part(frame, position, heading, boat_vec3_lerp(elbow, hand, .5f),
-            (BoatVec3) { .14f, .29f, .16f }, coat, lower);
-        part(frame, position, heading, hand, (BoatVec3) { .13f, .13f, .14f }, skin, lower);
-    }
-    part(frame, position, heading, (BoatVec3) { 0, 1.56f, 0 }, (BoatVec3) { .3f, .34f, .3f }, skin,
-        0);
-    return boat_vec3_add(position, boat_vec3_transform(hand, boat_mat4_rotate_y(heading)));
-}
-
+// The skiff and its landing share the resident figure. REACH raises the hands.
 static BoatVec3 person(WaterfrontSceneFrame *frame, BoatVec3 position, float heading, float stride,
     BoatColor coat, float reach, bool seated)
 {
-    return person_waving(frame, position, heading, stride, coat, reach, seated, 0);
+    const BoatFigure figure = boat_figure_plain(coat);
+    return boat_figure_draw(frame, &figure, position, heading,
+        (BoatFigurePose) { .stride = stride, .reach = reach, .seated = seated });
 }
 
 static float ease(float t, float begin, float end)
@@ -507,6 +462,12 @@ static void saltvik_work(const BoatSceneDefinition *life, const WaterfrontServic
 
 static const BoatVec3 wind = { .78f, 0, .62f }; // The way it blows, renderer X/Z.
 
+BoatVec3 boat_archipelago_breeze(const BoatWorldDefinition *location)
+{
+    const bool blows = location && location->mapped && boat_generated_world(location->map);
+    return boat_vec3_scale(wind, blows ? 9 : 0);
+}
+
 static bool near(BoatVec3 p, BoatVec3 player, float range)
 {
     float dx = p.x - player.x, dz = p.z - player.z;
@@ -532,27 +493,67 @@ static void smoke(WaterfrontSceneFrame *frame, const BoatVillageProp *p, double 
     }
 }
 
-// Lengths of cloth that swing more towards the free end.
-static void flag(WaterfrontSceneFrame *frame, const BoatVillageProp *p, double time)
+// A Nordic cross, made of upright pieces of cloth that swing more towards the free end. With an
+// edge to the cross its proportions are Norway's, and otherwise those of the boat's own flag.
+void boat_archipelago_flag(WaterfrontSceneFrame *frame, BoatVec3 top, float size,
+    const BoatColor colors[BOAT_CAST_FLAG_COLORS], uint32_t seed, double time)
 {
-    enum { PIECES = 4 };
-    const float length = p->size / PIECES, tall = p->size * .5f;
-    float clock = (float)fmod(time + p->seed % 31, 200 * BOAT_PI);
-    float downwind = atan2f(wind.x, wind.z);
-    BoatVec3 at = p->position;
+    enum { FIELD, EDGE, CROSS, BANDS = 5 };
+    static const struct {
+        float length;
+        int color; // Of the whole height, but for the bands that cross it.
+    } plain[] = { { 5 / 16.f, FIELD }, { 2 / 16.f, CROSS }, { 3 / 16.f, FIELD },
+        { 3 / 16.f, FIELD }, { 3 / 16.f, FIELD } },
+      edged[] = { { 6 / 22.f, FIELD }, { 1 / 22.f, EDGE }, { 2 / 22.f, CROSS }, { 1 / 22.f, EDGE },
+          { 4 / 22.f, FIELD }, { 4 / 22.f, FIELD }, { 4 / 22.f, FIELD } };
+    const bool edge = memcmp(&colors[FIELD], &colors[EDGE], sizeof(*colors)) != 0;
+    const float cross = edge ? .125f : .2f, rim = edge ? .0625f : 0;
+    const float tall = size * (edge ? 16 / 22.f : .625f);
+    if (!isfinite(time))
+        return;
+    float clock = (float)fmod(time + seed % 31, 200 * BOAT_PI);
+    float downwind = atan2f(wind.x, wind.z), out = 0;
+    BoatVec3 at = top;
     at.y -= tall / 2;
-    for (int i = 0; i < PIECES; ++i) {
-        float yaw = downwind + sinf(clock * 5 - i * 1.3f) * (.14f + .14f * i);
+    const int pieces = edge ? sizeof(edged) / sizeof(edged[0]) : sizeof(plain) / sizeof(plain[0]);
+    for (int i = 0; i < pieces; ++i) {
+        const float share = edge ? edged[i].length : plain[i].length, length = share * size;
+        const int color = edge ? edged[i].color : plain[i].color;
+        float yaw = downwind + sinf(clock * 5 - out * 5.2f) * (.14f + .56f * out);
         BoatVec3 step = { sinf(yaw) * length, 0, cosf(yaw) * length };
         BoatVec3 middle = boat_vec3_add(at, boat_vec3_scale(step, .5f));
-        part(frame, middle, yaw, (BoatVec3) { 0, tall / 3, 0 },
-            (BoatVec3) { .07f, tall / 3, length + .06f }, p->color, 0);
-        part(frame, middle, yaw, (BoatVec3) { 0 }, (BoatVec3) { .07f, tall / 3, length + .06f },
-            p->second, 0);
-        part(frame, middle, yaw, (BoatVec3) { 0, -tall / 3, 0 },
-            (BoatVec3) { .07f, tall / 3, length + .06f }, p->color, 0);
+        // Down the piece: its own colour, the edge, the cross, the edge and its own colour again.
+        const float outer = .5f - cross / 2 - rim;
+        const float heights[BANDS] = { outer, rim, cross, rim, outer };
+        const int bands[BANDS] = { color, EDGE, CROSS, EDGE, color };
+        float from = -.5f;
+        for (int b = 0; b < BANDS;) {
+            const int painted = bands[b];
+            float height = 0;
+            for (; b < BANDS && (bands[b] == painted || heights[b] == 0); ++b)
+                height += heights[b];
+            part(frame, middle, yaw, (BoatVec3) { 0, tall * (from + height / 2), 0 },
+                (BoatVec3) { .07f, tall * height, length + .02f * size }, colors[painted], 0);
+            from += height;
+        }
         at = boat_vec3_add(at, step);
+        out += share;
     }
+}
+
+// The village's own two colours, unless the cast has others for this spot.
+static void flag(
+    WaterfrontSceneFrame *frame, const BoatVillageProp *p, const BoatCastView *cast, double time)
+{
+    const BoatColor own[BOAT_CAST_FLAG_COLORS] = { p->color, p->color, p->second };
+    const BoatColor *colors = own;
+    for (unsigned i = 0; cast && cast->cast && i < cast->cast->flag_count; ++i) {
+        const BoatCastFlag *f = &cast->cast->flags[i];
+        if (cast->flags >> i & 1
+            && hypotf(p->position.x + f->spot.x, p->position.z - f->spot.z) < f->reach)
+            colors = f->colors;
+    }
+    boat_archipelago_flag(frame, p->position, p->size, colors, p->seed, time);
 }
 
 // Shirts, sheets and one pair of long johns, kicking.
@@ -585,8 +586,8 @@ static void washing(WaterfrontSceneFrame *frame, const BoatVillageProp *p, doubl
     }
 }
 
-static void village_props(
-    const BoatGeneratedWorld *world, double time, BoatVec3 player, WaterfrontSceneFrame *frame)
+static void village_props(const BoatGeneratedWorld *world, double time, BoatVec3 player,
+    const BoatCastView *cast, WaterfrontSceneFrame *frame)
 {
     static const float ranges[BOAT_PROP_KINDS] = { 420, 300, 180 };
     if (!isfinite(time))
@@ -598,20 +599,37 @@ static void village_props(
         if (p->kind == BOAT_PROP_SMOKE)
             smoke(frame, p, time);
         else if (p->kind == BOAT_PROP_FLAG)
-            flag(frame, p, time);
+            flag(frame, p, cast, time);
         else
             washing(frame, p, time);
     }
 }
 
-// How much a boat that passes at SPEED, DISTANCE away, makes people look up: 0 to 1.
-static float interest(float distance, float speed)
+// How much a boat that passes at SPEED, DISTANCE away, makes people look up: 0 to 1. Those who
+// know it (REGARD from 0 to 1) see it from twice as far, and do not wait for it to hurry.
+static float interest(float distance, float speed, float regard)
 {
-    return ease(110 - distance, 0, 45) * ease(speed, 1.5f, 6);
+    return ease(110 * (1 + regard) - distance, 0, 45)
+        * ease(speed, boat_lerp(1.5f, .8f, regard), boat_lerp(6, 2.5f, regard));
+}
+
+// As boat_calls counts them: people belong to the nearest place, within 350 m.
+static float regard_at(BoatStandings standings, BoatVec3 home)
+{
+    float least = 350, regard = 0;
+    for (size_t i = 0; i < standings.count; ++i) {
+        const BoatPlaceStanding *p = &standings.places[i];
+        const float away = hypotf(home.x - p->position.x, home.z - p->position.y);
+        if (away < least) {
+            least = away;
+            regard = (float)p->regard / BOAT_PLACE_REGARD;
+        }
+    }
+    return boat_clamp(regard, 0, 1);
 }
 
 static void residents(const BoatGeneratedWorld *world, double time, BoatVec3 player,
-    BoatVec3 velocity, WaterfrontSceneFrame *frame)
+    BoatVec3 velocity, BoatStandings standings, WaterfrontSceneFrame *frame)
 {
     const float speed = hypotf(velocity.x, velocity.z);
     for (size_t i = 0; world->residents && i < world->resident_count; ++i) {
@@ -621,19 +639,25 @@ static void residents(const BoatGeneratedWorld *world, double time, BoatVec3 pla
         position.x = -position.x;
         if (!near(position, player, 600))
             continue;
-        float heading = pose.heading;
+        float heading = pose.heading + BOAT_PI; // Their faces are where a boat has its stern.
         float stride = pose.walking ? (float)sin(remainder(time, 120) * 5 + i) * .32f : 0;
         float clock = isfinite(time) ? (float)remainder(time, 40 * BOAT_PI) + (float)i * 1.7f : 0;
         float dx = player.x - position.x, dz = player.z - position.z;
-        float look = interest(hypotf(dx, dz), speed);
+        const float regard = regard_at(standings, r->start);
+        float look = interest(hypotf(dx, dz), speed, regard);
         if (!pose.walking) // Turn to the boat, the short way round.
             heading += look * remainderf(atan2f(dx, dz) - heading, 2 * BOAT_PI);
-        // A boat at full speed has them hopping on the spot.
-        float hop = pose.walking ? 0 : look * ease(speed, 11, 17);
+        // A boat at full speed has them hopping on the spot, and a friend's at half of that.
+        float hop = pose.walking
+            ? 0
+            : look * ease(speed, boat_lerp(11, 5, regard), boat_lerp(17, 9, regard));
         position.y += hop * .42f * fabsf(sinf(clock * 5));
         float wave = r->carry ? 0 : look * (2.65f + .4f * sinf(clock * 9));
-        person_waving(frame, position, heading, stride, r->coat,
-            r->carry ? 1 : hop * (1.6f + .4f * sinf(clock * 9)), false, wave);
+        const BoatFigure figure = boat_figure_plain(r->coat);
+        boat_figure_draw(frame, &figure, position, heading,
+            (BoatFigurePose) { .stride = stride,
+                .reach = r->carry ? 1 : hop * (1.6f + .4f * sinf(clock * 9)),
+                .wave = wave });
         if (r->carry)
             part(frame, position, heading, (BoatVec3) { 0, 1.05f, .48f },
                 (BoatVec3) { .65f, .45f, .45f }, (BoatColor) { 151, 116, 71, 255 }, 0);
@@ -641,7 +665,8 @@ static void residents(const BoatGeneratedWorld *world, double time, BoatVec3 pla
 }
 
 void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water, double time,
-    BoatVec3 player, BoatVec3 velocity, const Saltvik *saltvik, WaterfrontSceneFrame *frame)
+    BoatVec3 player, BoatVec3 velocity, const Saltvik *saltvik, BoatStandings standings,
+    const BoatCastView *cast, WaterfrontSceneFrame *frame)
 {
     const BoatSceneDefinition *life = world->life;
     // The baked piers supply static collision. Borrow only authored hull recipes and poses;
@@ -700,8 +725,8 @@ void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water,
         for (int part = 0; part < WATERFRONT_GULL_PARTS; ++part)
             frame->gulls[i][part].position.y += lift;
     }
-    residents(world, time, player, velocity, frame);
-    village_props(world, time, player, frame);
+    residents(world, time, player, velocity, standings, frame);
+    village_props(world, time, player, cast, frame);
 }
 
 void boat_archipelago_lanterns_evaluate(

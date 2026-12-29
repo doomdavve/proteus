@@ -304,7 +304,8 @@ int boat_plugin_stage_worker(void)
         BoatPluginObjective probe = { .generation = 1,
             .rng = 12345,
             .timers_enabled = m.timers,
-            .work_enabled = kind == BOAT_PLUGIN_KIND_FREE,
+            .work_enabled = kind == BOAT_PLUGIN_KIND_FREE && !m.places,
+            .places_enabled = m.places,
             .music_control_enabled = m.music_control,
             .state_version = m.state_version };
         status = boat_plugin_objective_step(&probe, bundle.source, bundle.source_size,

@@ -133,7 +133,7 @@ endif()
 
 if(TARGET proteus_flite)
   add_executable(validate_radio_audio tests/audio/validate_radio_audio.c)
-  target_link_libraries(validate_radio_audio PRIVATE proteus_radio_audio)
+  target_link_libraries(validate_radio_audio PRIVATE proteus_radio_audio proteus_flite proteus_boat_session)
   target_compile_options(validate_radio_audio PRIVATE ${PROTEUS_WARNINGS})
   add_test(NAME radio_audio COMMAND validate_radio_audio)
   set_tests_properties(radio_audio PROPERTIES LABELS "audio;cpu"

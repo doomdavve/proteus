@@ -53,6 +53,9 @@ typedef struct {
         char id[BOAT_MARK_TEXT], name[BOAT_MARK_TEXT];
         double x, z, radius;
     } marks[BOAT_MARKS_MAX];
+    BoatSceneWorkBoat boats[BOAT_SCENE_WORK_BOATS]; // Checked in boat_plugin.c too.
+    unsigned boat_count;
+    BoatCast cast; // As BOATS. Empty when absent.
 } BoatPluginFreeData;
 
 typedef struct {

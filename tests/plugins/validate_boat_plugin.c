@@ -12,6 +12,7 @@
 #include "core/boat_world.h"
 #include "plugins/boat_music_package.h"
 #include "plugins/boat_plugin.h"
+#include "plugins/boat_plugin_eval.h"
 #include "plugins/boat_plugin_host.h"
 #include "plugins/boat_plugin_image.h"
 #include "plugins/boat_plugin_io.h"
@@ -3245,6 +3246,141 @@ static int free_objective(void)
     return 0;
 }
 
+#define VILLAGE_MANIFEST                                                                           \
+    "{ \"id\": \"test.village\", \"name\": \"Village\", \"api\": 1, \"kind\": \"free\", "          \
+    "\"entry\": \"main.lua\", \"location\": \"archipelago\", \"capabilities\": "                   \
+    "[\"free.define\", \"objective.places\"], \"state_version\": 1 }"
+
+#define CAST_SPOT "place = 'A', x = 1, y = 2, z = 3, heading = 270"
+#define CAST_BOX "{ 0, 1, 0, .5, .25, .5, { 1, 2, 3 }, 90 }"
+
+#define CAST_CROSS "field = { 1, 2, 3 }, edge = { 1, 2, 3 }, cross = { 4, 5, 6 }"
+
+// free.cast: people, things and flags, through the parser and the staging wire.
+static int free_cast(void)
+{
+    static const struct {
+        const char *cast, *field;
+    } cases[] = {
+        { "people = { { id = 'a', name = 'OLD A', manner = 'practises', " CAST_SPOT
+          ", coat = { 9, 8, 7 }, size = 1.5, head = { " CAST_BOX " }, hand = { " CAST_BOX
+          ", " CAST_BOX " } } }, things = { { id = 't', hidden = true, " CAST_SPOT
+          ", boxes = { " CAST_BOX
+          " } } }, flags = { { place = 'NORDV\xc3\x85G', x = 1, y = 2, z = 3, "
+          "tall = 8, " CAST_CROSS " } }",
+            NULL },
+        { "flags = { { place = 'A', x = 1, y = 2, z = 3, " CAST_CROSS " } }", "free.cast" },
+        { "flags = { { place = 'A', x = 1, y = 2, z = 3, tall = 8, reach = 9, " CAST_CROSS " } }",
+            "free.cast" },
+        { "flags = { { place = 'A', x = 1, y = 2, z = 3, tall = 8 } }",
+            "free.cast.flags[1].field" },
+        { "people = { { id = 'a', name = 'A', manner = 'sings', " CAST_SPOT " } }",
+            "free.cast.people[1].manner" },
+        { "people = { { id = 'a', manner = 'waits', " CAST_SPOT " } }",
+            "free.cast.people[1].name" },
+        { "people = { { id = 'a', name = 'A', manner = 'waits', " CAST_SPOT ", hat = 1 } }",
+            "free.cast.people[1].hat" },
+        { "people = { { id = 'a', name = 'A', manner = 'waits', " CAST_SPOT ", tall = 3 } }",
+            "free.cast" },
+        { "people = { { id = 'a', name = 'A', manner = 'waits', " CAST_SPOT
+          " }, { id = 'b', name = 'A', manner = 'waits', " CAST_SPOT " } }",
+            "free.cast" },
+        { "things = { { id = 't', " CAST_SPOT ", boxes = { { 0, 0, 0, 1, 1, 1 } } } }",
+            "free.cast.things[1].boxes[1]" },
+        { "things = { { id = 't', " CAST_SPOT
+          ", boxes = { { 0, 0, 0, 1, 1, 1, { 1, 2, 256 } } } } }",
+            "free.cast.things[1].boxes[1]" },
+        { "things = { { id = 't', " CAST_SPOT ", boxes = { { 0, 0, 0, 1, 0, 1, { 1, 2, 3 } } } } }",
+            "free.cast" },
+        { "things = { { id = 't', " CAST_SPOT " } }", "free.cast" },
+        { "things = { { id = 't', place = 'A', x = 1, z = 3, heading = 0 } }",
+            "free.cast.things[1].y" },
+        { "extras = {}", "free.cast.extras" },
+    };
+    static BoatPluginDecoded decoded, back;
+    static BoatPluginRevision revision;
+    static unsigned char bytes[BOAT_PLUGIN_EVAL_REPLY_MAX * 2];
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        char source[1024];
+        snprintf(source, sizeof(source),
+            "return { " JOB_CALLBACKS " free = { version = 1, cast = { %s } } }", cases[i].cast);
+        const BoatPluginBundle b
+            = { VILLAGE_MANIFEST, strlen(VILLAGE_MANIFEST), source, strlen(source) };
+        BoatPluginDiagnostic d;
+        static BoatPluginFree free;
+        const BoatPluginStatus status = boat_plugin_load_free(&b, NULL, &free, &d);
+        if (cases[i].field) {
+            show("invalid cast", &d);
+            CHECK(status == BOAT_PLUGIN_SCHEMA && !strcmp(d.field, cases[i].field));
+            continue;
+        }
+        CHECK(status == BOAT_PLUGIN_OK && free.cast.person_count == 1 && free.cast.box_count == 4);
+        const BoatCastPerson *p = &free.cast.people[0];
+        CHECK(
+            p->manner == BOAT_CAST_PRACTISES && p->coat.r == 9 && p->size == 1.5f && p->tall == 1);
+        CHECK(fabsf(p->spot.heading + 1.5708f) < .001f && p->hand.first == 1 && p->hand.count == 2);
+        CHECK(free.cast.things[0].hidden && free.cast.things[0].boxes.first == 3);
+        CHECK(free.cast.flag_count == 1 && free.cast.flags[0].tall == 8);
+        CHECK(free.cast.flags[0].size == 2.4f && free.cast.flags[0].colors[2].b == 6);
+        CHECK(fabsf(free.cast.boxes[0].lean - 1.5708f) < .001f && free.cast.boxes[0].color.b == 3);
+        decoded = (BoatPluginDecoded) { .kind = BOAT_PLUGIN_KIND_FREE };
+        decoded.manifest_size = b.manifest_size;
+        memcpy(decoded.manifest, b.manifest, b.manifest_size);
+        decoded.source_size = b.source_size;
+        memcpy(decoded.source, source, b.source_size);
+        CHECK(boat_plugin_parse_manifest(b.manifest, b.manifest_size, NULL, &decoded.parsed, &d)
+            == BOAT_PLUGIN_OK);
+        CHECK(boat_plugin_lua_free(
+                  source, b.source_size, "main.lua", &boat_plugin_default_limits, &decoded.free, &d)
+            == BOAT_PLUGIN_OK);
+        size_t size;
+        CHECK(boat_plugin_wire_encode(&decoded, bytes, sizeof(bytes), &size));
+        CHECK(boat_plugin_wire_decode(bytes, size, &back, &d));
+        CHECK(boat_plugin_decoded_revision(&back, &revision, &d));
+        CHECK(boat_cast_digest(&revision.free.cast) == boat_cast_digest(&free.cast));
+        CHECK(revision.free.digest == free.digest);
+        boat_plugin_revision_release(&revision);
+        free.cast.boxes[2].color.g ^= 1; // Every box counts.
+        CHECK(boat_cast_digest(&back.free.cast) != boat_cast_digest(&free.cast));
+    }
+    return 0;
+}
+
+// LE5: free.boats, in the form of scene.work.boats, for a package that speaks for places.
+static int free_boats(void)
+{
+    static BoatPluginFree free;
+    static const struct {
+        const char *manifest, *boats, *field;
+    } cases[] = {
+        { VILLAGE_MANIFEST, "{ id = 'big', model = 'workboat', length = 9 }", NULL },
+        { VILLAGE_MANIFEST, "{ id = 'big', model = 'workboat', length = 99 }",
+            "free.boats[1].length" },
+        { VILLAGE_MANIFEST, "{ id = 'big', model = 'raft' }", "free.boats[1].model" },
+        { VILLAGE_MANIFEST, "{ id = 'own', model = 'skiff' }", "free.boats" },
+        { VILLAGE_MANIFEST, "", "free.boats" },
+        { JOB_MANIFEST(JOB_GRANT), "{ id = 'big', model = 'workboat' }", "free.boats" },
+    };
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        char source[1024];
+        snprintf(source, sizeof(source),
+            "return { " JOB_CALLBACKS " free = { version = 1, %s boats = { %s } } }",
+            i == 5 ? "scene = { version = 3, " JOB_WORK " }," : "", cases[i].boats);
+        const BoatPluginBundle b
+            = { cases[i].manifest, strlen(cases[i].manifest), source, strlen(source) };
+        BoatPluginDiagnostic d;
+        const BoatPluginStatus status = boat_plugin_load_free(&b, NULL, &free, &d);
+        if (cases[i].field) {
+            show("invalid boats", &d);
+            CHECK(status == BOAT_PLUGIN_SCHEMA && !strcmp(d.field, cases[i].field));
+        } else {
+            CHECK(status == BOAT_PLUGIN_OK && free.boat_count == 1 && free.digest);
+            CHECK(!strcmp(free.boats[0].id, "big") && free.boats[0].length == 9);
+        }
+    }
+    return 0;
+}
+
 // P5a: free.marks for a room objective. The bundled hunt loads, validates on the outer map and
 // survives the worker's wire; invalid marks report their field; rooms and solo refuse it.
 #define HUNT_MANIFEST JOB_MANIFEST("\"free.define\", \"objective.hud\"")
@@ -3768,6 +3904,8 @@ static const TestCase cases[] = {
     TEST_CASE(tours),
     TEST_CASE(work_sites),
     TEST_CASE(free_objective),
+    TEST_CASE(free_boats),
+    TEST_CASE(free_cast),
     TEST_CASE(marks),
     TEST_CASE(hunt_objective),
     TEST_CASE(music_assets_and_wire),

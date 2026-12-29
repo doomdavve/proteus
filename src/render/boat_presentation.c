@@ -1,6 +1,7 @@
 #include "render/boat_presentation.h"
 #include "core/boat_math.h"
 #include "core/boat_pose.h"
+#include "render/boat_archipelago_view.h"
 
 #include <math.h>
 
@@ -161,8 +162,8 @@ static void water_step(
                             + motion.velocity.y
                             + (boat_world_displaced(world) ? boat->wave_spray : 0),
                         .lifetime = 1.1f,
-                        .size = (.22f + variation * .18f) * boat_lerp(1, 1.3f, boat->planing)
-                            * strength,
+                        .size
+                        = (.22f + variation * .18f) * boat_lerp(1, 1.3f, boat->planing) * strength,
                         .spray = true });
             }
         }
@@ -200,7 +201,8 @@ static void landing_splash(
             water_emit(presentation, world, time,
                 (BoatWaterParticle) { .position = { -origin.x, origin.z },
                     .velocity = boat_vec2_add(boat_vec2_scale(boat->velocity, .35f),
-                        boat_vec2_add(boat_vec2_scale(out, (1.5f + 3.5f * strength) * (.7f + .6f * v)),
+                        boat_vec2_add(
+                            boat_vec2_scale(out, (1.5f + 3.5f * strength) * (.7f + .6f * v)),
                             boat_vec2_scale(forward, (v - .5f) * 1.5f))),
                     .height
                     = fmaxf(boat_water_query(world->water, (BoatVec2) { -origin.x, origin.z }, time)
@@ -219,8 +221,8 @@ static void landing_splash(
         float angle = 2 * BOAT_PI * ((float)i + .5f * v) / (float)foam;
         BoatVec2 out = { cosf(angle), sinf(angle) };
         BoatVec2 at = boat_vec2_add(boat->position,
-            boat_vec2_add(boat_vec2_scale(right, 1.0f * out.x),
-                boat_vec2_scale(forward, 1.9f * out.y)));
+            boat_vec2_add(
+                boat_vec2_scale(right, 1.0f * out.x), boat_vec2_scale(forward, 1.9f * out.y)));
         water_emit(presentation, world, time,
             (BoatWaterParticle) { .position = at,
                 .velocity = boat_vec2_scale(out, (1.2f + 2.2f * strength) * (.8f + .4f * v)),
@@ -254,6 +256,7 @@ void boat_presentation_step(
 {
     // Heading is final once contacts resolve; buoyancy and the cloth leave it unchanged.
     presentation->camera_heading = boat_camera_follow(presentation->camera_heading, boat->heading);
+    presentation->flag.breeze = boat_archipelago_breeze(world->definition);
     boat_presentation_step_flag(&presentation->flag, boat, now);
     water_step(presentation, boat, world, now);
     landing_step(presentation, boat, world, now);

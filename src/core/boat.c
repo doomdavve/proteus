@@ -472,6 +472,13 @@ bool boat_hull_clear(const Boat *boat, const BoatWorld *world, double time)
     return !hull_contact(boat, &SPEEDBOAT_HULL, world, time, &contact);
 }
 
+bool boat_handling_clear(
+    const Boat *boat, const BoatWorld *world, const BoatHandling *handling, double time)
+{
+    HullContact contact;
+    return !hull_contact(boat, hull_of(handling), world, time, &contact);
+}
+
 static float handling_support_fore(const BoatHandling *handling)
 {
     return handling && handling->support_fore > 0 ? handling->support_fore : 1.4f;

@@ -299,6 +299,64 @@ static void service_wire(Wire *w, BoatSceneDefinition *s)
     }
 }
 
+static void work_boat_wire(Wire *w, BoatSceneWorkBoat *b)
+{
+    string(w, b->id, sizeof(b->id));
+    b->model = (unsigned char)integer(w, b->model, 1);
+    if (b->model >= BOAT_SCENE_WORK_MODELS)
+        w->ok = false;
+    b->length = (float)number(w, b->length);
+    b->beam = (float)number(w, b->beam);
+    unsigned engines = (unsigned)integer(w, (unsigned)(b->engines + 1), 1);
+    if (engines > 3)
+        w->ok = false;
+    b->engines = (signed char)((int)engines - 1);
+    b->hull_color.r = (unsigned char)integer(w, b->hull_color.r, 1);
+    b->hull_color.g = (unsigned char)integer(w, b->hull_color.g, 1);
+    b->hull_color.b = (unsigned char)integer(w, b->hull_color.b, 1);
+    b->hull_color.a = (unsigned char)integer(w, b->hull_color.a, 1);
+    b->deck_color.r = (unsigned char)integer(w, b->deck_color.r, 1);
+    b->deck_color.g = (unsigned char)integer(w, b->deck_color.g, 1);
+    b->deck_color.b = (unsigned char)integer(w, b->deck_color.b, 1);
+    b->deck_color.a = (unsigned char)integer(w, b->deck_color.a, 1);
+    b->trim_color.r = (unsigned char)integer(w, b->trim_color.r, 1);
+    b->trim_color.g = (unsigned char)integer(w, b->trim_color.g, 1);
+    b->trim_color.b = (unsigned char)integer(w, b->trim_color.b, 1);
+    b->trim_color.a = (unsigned char)integer(w, b->trim_color.a, 1);
+    string(w, b->name, sizeof(b->name));
+    b->has_deck = integer(w, b->has_deck, 1) != 0;
+    if (b->has_deck) {
+        b->deck_x = (float)number(w, b->deck_x);
+        b->deck_y = (float)number(w, b->deck_y);
+        b->deck_z = (float)number(w, b->deck_z);
+    }
+    b->has_berth = integer(w, b->has_berth, 1) != 0;
+    if (b->has_berth) {
+        b->berth_left = (float)number(w, b->berth_left);
+        b->berth_right = (float)number(w, b->berth_right);
+        b->berth_front = (float)number(w, b->berth_front);
+        b->berth_back = (float)number(w, b->berth_back);
+    }
+    b->thrust = (float)number(w, b->thrust);
+    b->yaw_inertia = (float)number(w, b->yaw_inertia);
+    b->support_fore = (float)number(w, b->support_fore);
+    b->support_across = (float)number(w, b->support_across);
+    b->pitch_inertia = (float)number(w, b->pitch_inertia);
+    b->roll_inertia = (float)number(w, b->roll_inertia);
+    b->engine_arm = (float)number(w, b->engine_arm);
+    b->drag_linear = (float)number(w, b->drag_linear);
+    b->drag_quadratic = (float)number(w, b->drag_quadratic);
+    b->planing_mode = (unsigned char)integer(w, b->planing_mode, 1);
+    if (b->planing_mode > BOAT_SCENE_PLANING_ENABLED)
+        w->ok = false;
+    b->planing_enter = (float)number(w, b->planing_enter);
+    b->planing_exit = (float)number(w, b->planing_exit);
+    b->lateral_grip = (float)number(w, b->lateral_grip);
+    b->max_engine_angle = (float)number(w, b->max_engine_angle);
+    b->wake_scale = (float)number(w, b->wake_scale);
+    b->precision_speed = (float)number(w, b->precision_speed);
+}
+
 static void scene_wire(Wire *w, BoatSceneDefinition *s)
 {
     s->version = (unsigned)integer(w, s->version, 4);
@@ -405,63 +463,105 @@ static void scene_wire(Wire *w, BoatSceneDefinition *s)
             w->ok = false;
             return;
         }
-        for (unsigned i = 0; i < s->work_boat_count; ++i) {
-            BoatSceneWorkBoat *b = &s->work_boats[i];
-            string(w, b->id, sizeof(b->id));
-            b->model = (unsigned char)integer(w, b->model, 1);
-            if (b->model >= BOAT_SCENE_WORK_MODELS)
-                w->ok = false;
-            b->length = (float)number(w, b->length);
-            b->beam = (float)number(w, b->beam);
-            unsigned engines = (unsigned)integer(w, (unsigned)(b->engines + 1), 1);
-            if (engines > 3)
-                w->ok = false;
-            b->engines = (signed char)((int)engines - 1);
-            b->hull_color.r = (unsigned char)integer(w, b->hull_color.r, 1);
-            b->hull_color.g = (unsigned char)integer(w, b->hull_color.g, 1);
-            b->hull_color.b = (unsigned char)integer(w, b->hull_color.b, 1);
-            b->hull_color.a = (unsigned char)integer(w, b->hull_color.a, 1);
-            b->deck_color.r = (unsigned char)integer(w, b->deck_color.r, 1);
-            b->deck_color.g = (unsigned char)integer(w, b->deck_color.g, 1);
-            b->deck_color.b = (unsigned char)integer(w, b->deck_color.b, 1);
-            b->deck_color.a = (unsigned char)integer(w, b->deck_color.a, 1);
-            b->trim_color.r = (unsigned char)integer(w, b->trim_color.r, 1);
-            b->trim_color.g = (unsigned char)integer(w, b->trim_color.g, 1);
-            b->trim_color.b = (unsigned char)integer(w, b->trim_color.b, 1);
-            b->trim_color.a = (unsigned char)integer(w, b->trim_color.a, 1);
-            string(w, b->name, sizeof(b->name));
-            b->has_deck = integer(w, b->has_deck, 1) != 0;
-            if (b->has_deck) {
-                b->deck_x = (float)number(w, b->deck_x);
-                b->deck_y = (float)number(w, b->deck_y);
-                b->deck_z = (float)number(w, b->deck_z);
-            }
-            b->has_berth = integer(w, b->has_berth, 1) != 0;
-            if (b->has_berth) {
-                b->berth_left = (float)number(w, b->berth_left);
-                b->berth_right = (float)number(w, b->berth_right);
-                b->berth_front = (float)number(w, b->berth_front);
-                b->berth_back = (float)number(w, b->berth_back);
-            }
-            b->thrust = (float)number(w, b->thrust);
-            b->yaw_inertia = (float)number(w, b->yaw_inertia);
-            b->support_fore = (float)number(w, b->support_fore);
-            b->support_across = (float)number(w, b->support_across);
-            b->pitch_inertia = (float)number(w, b->pitch_inertia);
-            b->roll_inertia = (float)number(w, b->roll_inertia);
-            b->engine_arm = (float)number(w, b->engine_arm);
-            b->drag_linear = (float)number(w, b->drag_linear);
-            b->drag_quadratic = (float)number(w, b->drag_quadratic);
-            b->planing_mode = (unsigned char)integer(w, b->planing_mode, 1);
-            if (b->planing_mode > BOAT_SCENE_PLANING_ENABLED)
-                w->ok = false;
-            b->planing_enter = (float)number(w, b->planing_enter);
-            b->planing_exit = (float)number(w, b->planing_exit);
-            b->lateral_grip = (float)number(w, b->lateral_grip);
-            b->max_engine_angle = (float)number(w, b->max_engine_angle);
-            b->wake_scale = (float)number(w, b->wake_scale);
-            b->precision_speed = (float)number(w, b->precision_speed);
-        }
+        for (unsigned i = 0; i < s->work_boat_count; ++i)
+            work_boat_wire(w, &s->work_boats[i]);
+    }
+}
+
+static void real_wire(Wire *w, float *v)
+{
+    uint32_t bits;
+    memcpy(&bits, v, sizeof(bits));
+    bits = (uint32_t)integer(w, bits, 4);
+    memcpy(v, &bits, sizeof(bits));
+    if (!isfinite(*v))
+        w->ok = false;
+}
+
+static void rgb_wire(Wire *w, BoatColor *c)
+{
+    c->r = (unsigned char)integer(w, c->r, 1);
+    c->g = (unsigned char)integer(w, c->g, 1);
+    c->b = (unsigned char)integer(w, c->b, 1);
+    c->a = 255;
+}
+
+static void spot_wire(Wire *w, BoatCastSpot *s)
+{
+    real_wire(w, &s->x);
+    real_wire(w, &s->y);
+    real_wire(w, &s->z);
+    real_wire(w, &s->heading);
+}
+
+static void boxes_wire(Wire *w, BoatCastBoxes *b)
+{
+    b->first = (unsigned short)integer(w, b->first, 2);
+    b->count = (unsigned short)integer(w, b->count, 2);
+}
+
+// boat_plugin_decode_free validates what comes out.
+static void cast_wire(Wire *w, BoatCast *c)
+{
+    c->person_count = (unsigned)integer(w, c->person_count, 1);
+    c->thing_count = (unsigned)integer(w, c->thing_count, 1);
+    c->flag_count = (unsigned)integer(w, c->flag_count, 1);
+    c->box_count = (unsigned)integer(w, c->box_count, 2);
+    if (c->person_count > BOAT_CAST_PEOPLE || c->thing_count > BOAT_CAST_THINGS
+        || c->flag_count > BOAT_CAST_FLAGS || c->box_count > BOAT_CAST_BOXES) {
+        w->ok = false;
+        c->person_count = c->thing_count = c->flag_count = c->box_count = 0;
+        return;
+    }
+    for (unsigned i = 0; i < c->person_count; ++i) {
+        BoatCastPerson *p = &c->people[i];
+        string(w, p->id, sizeof(p->id));
+        string(w, p->place, sizeof(p->place));
+        string(w, p->name, sizeof(p->name));
+        spot_wire(w, &p->spot);
+        const unsigned manner = (unsigned)integer(w, (unsigned)p->manner, 1);
+        if (manner >= BOAT_CAST_MANNERS)
+            w->ok = false;
+        else
+            p->manner = (BoatCastManner)manner;
+        rgb_wire(w, &p->coat);
+        rgb_wire(w, &p->trousers);
+        rgb_wire(w, &p->skin);
+        real_wire(w, &p->wide);
+        real_wire(w, &p->tall);
+        real_wire(w, &p->size);
+        boxes_wire(w, &p->head);
+        boxes_wire(w, &p->body);
+        boxes_wire(w, &p->hand);
+    }
+    for (unsigned i = 0; i < c->thing_count; ++i) {
+        BoatCastThing *t = &c->things[i];
+        string(w, t->id, sizeof(t->id));
+        string(w, t->place, sizeof(t->place));
+        spot_wire(w, &t->spot);
+        t->hidden = integer(w, t->hidden, 1) != 0;
+        boxes_wire(w, &t->boxes);
+    }
+    for (unsigned i = 0; i < c->flag_count; ++i) {
+        BoatCastFlag *f = &c->flags[i];
+        string(w, f->place, sizeof(f->place));
+        spot_wire(w, &f->spot);
+        real_wire(w, &f->tall);
+        real_wire(w, &f->size);
+        real_wire(w, &f->reach);
+        for (int k = 0; k < BOAT_CAST_FLAG_COLORS; ++k)
+            rgb_wire(w, &f->colors[k]);
+    }
+    for (unsigned i = 0; i < c->box_count; ++i) {
+        BoatCastBox *b = &c->boxes[i];
+        real_wire(w, &b->base.x);
+        real_wire(w, &b->base.y);
+        real_wire(w, &b->base.z);
+        real_wire(w, &b->size.x);
+        real_wire(w, &b->size.y);
+        real_wire(w, &b->size.z);
+        real_wire(w, &b->lean);
+        rgb_wire(w, &b->color);
     }
 }
 
@@ -584,9 +684,13 @@ static void payload(Wire *w, BoatPluginDecoded *d)
         d->free.version = number(w, d->free.version);
         unsigned flags = (unsigned)integer(w,
             (d->free.has_scene ? 1u : 0u) | (d->free.callbacks ? 2u : 0u)
-                | (d->free.migrates ? 4u : 0u) | (d->free.mark_count ? 8u : 0u),
+                | (d->free.migrates ? 4u : 0u) | (d->free.mark_count ? 8u : 0u)
+                | (d->free.boat_count ? 16u : 0u)
+                | (d->free.cast.person_count || d->free.cast.thing_count || d->free.cast.flag_count
+                        ? 32u
+                        : 0u),
             1);
-        if (flags > 15) {
+        if (flags > 63) {
             w->ok = false;
             break;
         }
@@ -608,6 +712,16 @@ static void payload(Wire *w, BoatPluginDecoded *d)
             d->free.marks[i].z = number(w, d->free.marks[i].z);
             d->free.marks[i].radius = number(w, d->free.marks[i].radius);
         }
+        d->free.boat_count = flags & 16u ? (unsigned)integer(w, d->free.boat_count, 1) : 0;
+        if ((flags & 16u)
+            && (d->free.boat_count < 1 || d->free.boat_count > BOAT_SCENE_WORK_BOATS)) {
+            w->ok = false;
+            break;
+        }
+        for (unsigned i = 0; i < d->free.boat_count; ++i)
+            work_boat_wire(w, &d->free.boats[i]);
+        if (flags & 32u)
+            cast_wire(w, &d->free.cast);
         break;
     }
     case BOAT_PLUGIN_KIND_COURSE:

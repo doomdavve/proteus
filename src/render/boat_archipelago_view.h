@@ -19,6 +19,16 @@ void boat_archipelago_windows_evaluate(
 void boat_archipelago_lanterns_evaluate(
     const BoatGeneratedWorld *world, double time, WaterfrontSceneFrame *frame);
 
+// The steady wind of a generated world in renderer coordinates, metres per second: what the
+// villages' smoke, washing and flags show, for the boat's flag too. Zero elsewhere. It moves no
+// boat.
+BoatVec3 boat_archipelago_breeze(const BoatWorldDefinition *location);
+
+// A flag of SIZE metres that flies in that wind from TOP of its pole, in renderer coordinates.
+// COLORS as in BoatCastFlag; an edge in the colour of the field is no edge.
+void boat_archipelago_flag(WaterfrontSceneFrame *frame, BoatVec3 top, float size,
+    const BoatColor colors[BOAT_CAST_FLAG_COLORS], uint32_t seed, double time);
+
 typedef struct {
     BoatVec3 position; // Simulation coordinates, before renderer reflection.
     float heading;
@@ -34,7 +44,9 @@ BoatArchipelagoResidentPose boat_archipelago_resident_pose(
 // WORLD is the snapshot the scene belongs to (boat_generated_world of the map); every list is read
 // from it, so a second world draws its own berths, vessels, residents, gulls and lights.
 // SALTVIK is the borrowed view at this tick. NULL leaves out the pilot and its props.
+// Residents near one of the STANDINGS look up sooner the better it knows the player.
 void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water, double time,
-    BoatVec3 player, BoatVec3 velocity, const Saltvik *saltvik, WaterfrontSceneFrame *frame);
+    BoatVec3 player, BoatVec3 velocity, const Saltvik *saltvik, BoatStandings standings,
+    const BoatCastView *cast, WaterfrontSceneFrame *frame);
 
 #endif
