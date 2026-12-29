@@ -8,6 +8,11 @@ favours, and the first look and questions of Halvard, the cook and Ingrid, are i
 [the citizen ladder](CITIZEN_LADDER_PLAN.md#ls1-halvard-the-cook-and-ingrid). The user asked for it:
 "please flesh out the story in prose so that we can then base the game on it".
 
+**The world** — The story belongs to the shipped Lofoten: seed 22 with
+[a layout](../tools/recipes/lofoten-layout.json) that fixes every place, in one pack that players all share. A new bake
+must keep the places and wharves, or [the cast](../plugins/village-favours/modules/cast.lua) must be moved too. In worlds
+that players make, the villages have the same names in other places, and only the words and favours follow.
+
 ## 1. The party
 
 In the summer of 1974 there was a party in Gasthamn, and everybody came.

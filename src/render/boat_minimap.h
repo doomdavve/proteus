@@ -59,6 +59,9 @@ typedef struct {
     BoatVec2 trail[BOAT_MINIMAP_TRAIL]; // Where the boat has been, simulation X/Z, oldest first.
     int trail_count;
     unsigned char kinds[BOAT_MINIMAP_KINDS]; // What the first places are.
+    struct {
+        short x, top; // The name's middle and upper edge on the large chart; TOP 0 without room.
+    } names[BOAT_MINIMAP_KINDS];
     double found[BOAT_MINIMAP_KINDS]; // CLOCK when they came on the chart; below 0, not yet.
     BoatMinimapLayer layers[BOAT_MINIMAP_MODES]; // Index BOAT_MINIMAP_HIDDEN is unused.
 } BoatMinimap;

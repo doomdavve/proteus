@@ -206,6 +206,26 @@ static int cartoon(const char *path)
     BoatRect chart = placed(&minimap, BOAT_MINIMAP_CHART);
     CHECK(chart.y >= 0 && chart.y + chart.height <= INSTRUMENTS_TOP - 14);
     CHECK(minimap.layers[BOAT_MINIMAP_CHART].lair_x > 0);
+    // Every village and marina has its name on the chart, beside it and over no other name.
+    const BoatGeneratedWorld *world = boat_generated_world(pack.definition.map);
+    for (size_t n = 0; n < world->place_count; ++n) {
+        const BoatVec2 p
+            = boat_minimap_project(&minimap, BOAT_MINIMAP_CHART, world->places[n].position);
+        const int wide = 4 * (int)strlen(world->places[n].name) + 3;
+        CHECK(minimap.names[n].top > 0 || !minimap.kinds[n]);
+        if (!minimap.names[n].top)
+            continue;
+        CHECK(fabsf((float)minimap.names[n].top + 2 - p.y) <= 12);
+        CHECK(fabsf((float)minimap.names[n].x - p.x) <= (float)wide / 2 + 8);
+        for (size_t k = 0; k < n; ++k) {
+            if (!minimap.names[k].top)
+                continue;
+            const int other = 4 * (int)strlen(world->places[k].name) + 3;
+            CHECK(abs(minimap.names[n].top - minimap.names[k].top) > 8
+                || 2 * abs(minimap.names[n].x - minimap.names[k].x)
+                    >= wide + other - 2); // Halves are rounded.
+        }
+    }
     for (int mode = BOAT_MINIMAP_CORNER; mode <= BOAT_MINIMAP_CHART; ++mode) {
         BoatImage rest = { 0 }, was = { 0 };
         minimap.trail_count = 0;

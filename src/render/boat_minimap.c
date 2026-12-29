@@ -425,6 +425,8 @@ bool boat_minimap_init(BoatMinimap *minimap, const BoatWorldDefinition *location
             boat_minimap_destroy(minimap);
             return false;
         }
+    if (world)
+        boat_minimap_cartoon_names(minimap, world);
     if (!boat_generated_borrow(location->map->generation)) {
         boat_minimap_destroy(minimap);
         return false;

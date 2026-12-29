@@ -96,7 +96,9 @@ Generated worlds, such as Lofoten, Skerry Reach and the worlds you make, have a 
   find them, and boats show only on water that you have seen. The chart remembers from trip to trip
   ([its file](PROCEDURAL_WORLD.md#the-players-chart)). Some blank water carries an old chart maker's guess.
 - The orange arrow is you, with a yellow track of where you have been on this trip. Off the chart it waits at the edge.
-- The large chart names the nearest place in yellow and the others in white where there is room. It sits at the
+- The large chart names every village and marina, and small landings where there is room: the nearest in yellow, the
+  others in white. Each name has one place beside its house, worked out for all of them together when the chart is made, so
+  names neither cover each other nor move. It sits at the
   top right, clear of the radio's caption and beside the notebook. The widest water is worth watching.
 
 `--map corner|chart` starts with the map open. To review a chart without a window:

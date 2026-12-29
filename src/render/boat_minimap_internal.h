@@ -20,6 +20,9 @@ typedef enum { MINIMAP_LAND, MINIMAP_WATER, MINIMAP_UNCHARTED } MinimapGround;
 bool boat_minimap_cartoon_paint(BoatMinimapLayer *layer, const BoatGeneratedWorld *world,
     const unsigned char *ground, const float *offshore);
 // What each place is, judged once.
+// Once the large chart is baked: where each name stands, whatever has been found and wherever the
+// boat is, so that none moves.
+void boat_minimap_cartoon_names(BoatMinimap *minimap, const BoatGeneratedWorld *world);
 void boat_minimap_cartoon_places(BoatMinimap *minimap, const BoatGeneratedWorld *world);
 // Remember when each place came on the chart, so that it can land there. Call it every frame.
 void boat_minimap_cartoon_find(BoatMinimap *minimap, const BoatGeneratedWorld *world);

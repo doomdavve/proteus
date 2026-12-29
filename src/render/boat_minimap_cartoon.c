@@ -5,6 +5,7 @@
 #include "core/waterfront_traffic.h"
 #include "render/boat_chart_ink.h"
 
+#include <limits.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -262,8 +263,6 @@ static bool apart(Box a, Box b)
     return a.right < b.left || b.right < a.left || a.bottom < b.top || b.bottom < a.top;
 }
 
-enum { NAMED = 16 };
-
 static double shown_for(const BoatMinimap *minimap)
 {
     return minimap->clock > 0 ? minimap->clock - minimap->opened : 100;
@@ -295,13 +294,117 @@ static void draw_places(
     }
 }
 
-// Where there is room: the nearest first, then the villages.
+enum { SPOTS = 12, UNNAMED = 1000, TRIES = 400000 };
+
+typedef struct {
+    Box box;
+    int x, top, cost; // UNNAMED or more: there is no such spot.
+} Spot;
+
+typedef struct {
+    const Spot (*spots)[SPOTS];
+    const int *order;
+    int count, best_cost, tries;
+    int without[BOAT_MINIMAP_KINDS]; // What it costs to leave the name out.
+    int rest[BOAT_MINIMAP_KINDS + 1]; // The least that the names from here on can cost.
+    int now[BOAT_MINIMAP_KINDS], best[BOAT_MINIMAP_KINDS]; // The spot of each in ORDER, or SPOTS.
+} Naming;
+
+// The cheapest way to name everything in ORDER with no name over another.
+static void name_from(Naming *naming, int n, int cost)
+{
+    if (cost + naming->rest[n] >= naming->best_cost || ++naming->tries > TRIES)
+        return;
+    if (n == naming->count) {
+        naming->best_cost = cost;
+        memcpy(naming->best, naming->now, sizeof(naming->best));
+        return;
+    }
+    const Spot *spots = naming->spots[naming->order[n]];
+    for (int s = 0; s < SPOTS; ++s) {
+        bool clear = spots[s].cost < UNNAMED;
+        for (int k = 0; k < n && clear; ++k)
+            clear = naming->now[k] == SPOTS
+                || apart(spots[s].box, naming->spots[naming->order[k]][naming->now[k]].box);
+        if (!clear)
+            continue;
+        naming->now[n] = s;
+        name_from(naming, n + 1, cost + spots[s].cost);
+    }
+    naming->now[n] = SPOTS;
+    name_from(naming, n + 1, cost + naming->without[n]);
+}
+
+void boat_minimap_cartoon_names(BoatMinimap *minimap, const BoatGeneratedWorld *world)
+{
+    // Below, above, then beside it: the name's middle in half widths and pixels, and its top.
+    static const struct {
+        int halves, x, top, cost;
+    } sides[SPOTS] = { { 0, 0, 6, 0 }, { 0, 0, -12, 1 }, { 0, 6, 6, 2 }, { 0, -6, 6, 2 },
+        { 0, 6, -12, 2 }, { 0, -6, -12, 2 }, { 1, 7, -2, 2 }, { -1, -7, -2, 2 }, { 1, -3, 6, 3 },
+        { -1, 3, 6, 3 }, { 1, -3, -12, 3 }, { -1, 3, -12, 3 } };
+    static const int in_the_way[] = { [LANDING] = 3, [MARINA] = 15, [VILLAGE] = 20 };
+    const BoatMinimapLayer *layer = &minimap->layers[BOAT_MINIMAP_CHART];
+    Spot spots[BOAT_MINIMAP_KINDS][SPOTS];
+    int order[BOAT_MINIMAP_KINDS], named = 0;
+    int count = world->places ? (int)world->place_count : 0;
+    count = count < BOAT_MINIMAP_KINDS ? count : BOAT_MINIMAP_KINDS;
+    for (int kind = VILLAGE; kind >= 0; --kind) {
+        for (int n = 0; n < count; ++n)
+            if (minimap->kinds[n] == kind)
+                order[named++] = n;
+    }
+    for (int n = 0; n < count; ++n) {
+        const BoatVec2 p = at(layer, world->places[n].position);
+        const int width = (int)strlen(world->places[n].name) * 4 - 1;
+        const float least = TRIM + 2 + width / 2.f;
+        const float most = (float)(layer->frame.width - TRIM - 2) - width / 2.f;
+        minimap->names[n].top = 0;
+        for (int s = 0; s < SPOTS; ++s) {
+            const float wish = p.x + (float)(sides[s].halves * width) / 2 + (float)sides[s].x;
+            const int x = (int)fmaxf(least, fminf(wish, most));
+            const int top = (int)p.y + sides[s].top;
+            Spot spot = { { x - width / 2 - 2, top - 2, x + width / 2 + 2, top + 6 }, x, top,
+                sides[s].cost };
+            if (!boat_minimap_inside(layer, (int)p.x, (int)p.y) || spot.box.top < TRIM
+                || spot.box.bottom >= layer->frame.height - TRIM
+                || (sides[s].halves && (wish < least || wish > most)))
+                spot.cost = UNNAMED;
+            for (int k = 0; k < count; ++k) { // Rather not over another's house.
+                const BoatVec2 q = at(layer, world->places[k].position);
+                const Box house = { (int)q.x - 2, (int)q.y - 2, (int)q.x + 2, (int)q.y + 2 };
+                if (k != n && !apart(spot.box, house))
+                    spot.cost += in_the_way[minimap->kinds[k]];
+            }
+            spots[n][s] = spot;
+        }
+    }
+    Naming naming = { .spots = spots, .order = order, .count = named, .best_cost = INT_MAX };
+    for (int i = named - 1; i >= 0; --i) {
+        // A small landing gives way rather than have a village's house covered.
+        const int kind = minimap->kinds[order[i]];
+        naming.without[i] = kind == VILLAGE ? UNNAMED : kind == MARINA ? UNNAMED / 10 : 8;
+        int least = naming.without[i];
+        for (int s = 0; s < SPOTS; ++s)
+            least = spots[order[i]][s].cost < least ? spots[order[i]][s].cost : least;
+        naming.rest[i] = naming.rest[i + 1] + least;
+    }
+    name_from(&naming, 0, 0);
+    for (int i = 0; i < named; ++i)
+        if (naming.best[i] < SPOTS) {
+            const Spot *spot = &spots[order[i]][naming.best[i]];
+            minimap->names[order[i]].x = (short)spot->x;
+            minimap->names[order[i]].top = (short)spot->top;
+        }
+}
+
+// The nearest in yellow.
 static void draw_names(const BoatMinimap *minimap, BoatMinimapLayer *layer,
     const BoatGeneratedWorld *world, BoatVec2 position)
 {
     const double age = shown_for(minimap);
-    const size_t count = world->places ? world->place_count : 0;
-    size_t nearest = count;
+    size_t count = world->places ? world->place_count : 0, nearest = BOAT_MINIMAP_KINDS;
+    count = count < BOAT_MINIMAP_KINDS ? count : BOAT_MINIMAP_KINDS;
     float least = INFINITY;
     for (size_t n = 0; n < count; ++n) {
         const BoatVec2 p = world->places[n].position;
@@ -311,36 +414,11 @@ static void draw_names(const BoatMinimap *minimap, BoatMinimapLayer *layer,
             nearest = n;
         }
     }
-    Box used[NAMED];
-    int names = 0;
-    for (int kind = VILLAGE + 1; kind >= 0; --kind)
-        for (size_t n = 0; n < count && names < NAMED; ++n) {
-            const bool turn = kind > VILLAGE
-                ? n == nearest
-                : n != nearest && (n < BOAT_MINIMAP_KINDS ? minimap->kinds[n] : 0) == kind;
-            if (!turn || age < .3 + .06 * (double)n
-                || !seen_place(minimap, world->places[n].position))
-                continue;
-            const BoatVec2 p = at(layer, world->places[n].position);
-            const int width = (int)strlen(world->places[n].name) * 4 - 1;
-            const int x = (int)fmaxf(TRIM + 2 + width / 2.f,
-                fminf(p.x, (float)(layer->frame.width - TRIM - 2) - width / 2.f));
-            if (!boat_minimap_inside(layer, (int)p.x, (int)p.y))
-                continue;
-            for (int below = 1; below >= 0; --below) {
-                const int top = (int)p.y + (below ? 6 : -14);
-                const Box b = { x - width / 2 - 2, top - 2, x + width / 2 + 2, top + 6 };
-                bool clear = b.top >= TRIM && b.bottom < layer->frame.height - TRIM;
-                for (int k = 0; k < names; ++k)
-                    clear = clear && apart(b, used[k]);
-                if (!clear)
-                    continue;
-                used[names++] = b;
-                boat_minimap_text(
-                    layer, world->places[n].name, x, top, kind > VILLAGE ? yellow : white, ink);
-                break;
-            }
-        }
+    for (size_t n = 0; n < count; ++n)
+        if (minimap->names[n].top && age >= .3 + .06 * (double)n
+            && seen_place(minimap, world->places[n].position))
+            boat_minimap_text(layer, world->places[n].name, minimap->names[n].x,
+                minimap->names[n].top, n == nearest ? yellow : white, ink);
 }
 
 // --- boats -----------------------------------------------------------------------------------
