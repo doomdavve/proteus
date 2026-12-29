@@ -3,7 +3,7 @@
 -- LOOKS finish "Look for ..."; PIP, KNOWN and FRIENDLY are the radio's words on the way in, with at
 -- most 64 characters: to friends in that village, to anyone we have helped, and to any friends.
 -- LATER has what takes the place of that once what a STORY carries has been fetched, and of the ASK
--- in modules/talk.lua. modules/changed.lua has more of them.
+-- in modules/talk.lua. modules/changed.lua has more of them. WITHOUT is a story that must not have been told.
 -- A place that VILLAGES does not name, as in the worlds that players make, gets one of STRANGERS.
 local people = {
   looks = {

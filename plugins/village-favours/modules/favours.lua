@@ -5,9 +5,11 @@
 --           it is accepted: any village will do.
 -- AFTER, SPOILED_AFTER: what they say of it the next time we call, by village. PIP is the radio's
 -- remark on arriving with it, at most 64 characters. SINCE another STORY has been told, these take
--- the place of its other words. NEVER_AFTER is one after which nobody asks for it any more.
+-- the place of its other words; it may be a list, in the order of the story. NEVER_AFTER is one after which nobody asks for it any more.
 -- BIG ones need the bigger boat, and are asked only of somebody who has come in her.
 -- NEVER is a village that has nothing to do with it, neither as the one that asks nor as the other.
+-- FROM and TO are the only villages that it is for, and AFTER the story after which it is asked: one
+-- with FROM needs AFTER, and is the first thing that they ask for then. These come last. A saved game remembers small ones by their number, so new ones are added at the end.
 -- Labels have at most 23 characters, and texts 160.
 return {
   stories = {
@@ -17,7 +19,12 @@ return {
       done = "He sent lunch. To a cook. ...It is good. Do not tell him I said that. Tell him I said Hm.",
       pip = "Grytholmen. Lunch is served. By us.",
       after = { SALTVIKA = "He said Hm? About my lunch? ...That is the nicest thing he has said since 1988.",
-        GRYTHOLMEN = "It is you, with the lunch! I have looked inside the sandwich. I still have questions." } },
+        GRYTHOLMEN = "It is you, with the lunch! I have looked inside the sandwich. I still have questions." },
+      since = { story = "party",
+        ask = "My brother has soup for everybody now, and never sits down to eat. Take him this lunch. It is a sandwich. There is nothing in it to ask about.",
+        done = "He sent lunch? To a cook? ...It is good. I shall tell him so. No. I shall say Hm, and then I shall tell him.",
+        after = { SALTVIKA = "He said Hm, and then he said that it was good. In that order. I have told the fish.",
+          GRYTHOLMEN = "It is you, with the lunch! I sat down to eat it. I had forgotten that one can." } } },
 
     { id = "soup", from = "GRYTHOLMEN", to = "SKJÆRVIK", aboard = "HOT SOUP FOR SKJÆRVIK", warm = 300,
       ask = "Old Halvard in Skjærvik never takes soup, and will not say why. Bring him some. Quickly, while it is hot!",
@@ -30,8 +37,16 @@ return {
         ["SKJÆRVIK"] = "Hm. You. ...You have not got any soup with you? No. I can see that. I looked." },
       spoiled_after = { GRYTHOLMEN = "Cold?! We do not speak of it. We speak of it a little. Cold!",
         ["SKJÆRVIK"] = "Hm. The cold one. I finished it. Out of spite." },
-      since = { story = "cook",
-        ask = "Halvard. In Skjærvik. He will not ask for soup, and I dare not offer it. Take him this. Quickly, while it is hot! Do not say anything." } },
+      since = { { story = "cook",
+        ask = "Halvard. In Skjærvik. He will not ask for soup, and I dare not offer it. Take him this. Quickly, while it is hot! Do not say anything." },
+        { story = "party",
+        ask = "Halvard has never had it at home. On his own step, with nobody looking away. Take him this. Quickly, while it is hot!",
+        done = "Good. ...There. One says it, and nothing happens. I shall eat it on the step.",
+        spoiled = "Cold. It was hot when it left, then. ...It is still good. I can say so. I just did.",
+        after = { GRYTHOLMEN = "He said it again? On his own step? ...I have to stir something. It does not matter what.",
+          ["SKJÆRVIK"] = "Hm. You. ...You have not got any soup with you? I ask straight out nowadays." },
+        spoiled_after = { GRYTHOLMEN = "Cold, and he said that it was good? ...Then he meant ME.",
+          ["SKJÆRVIK"] = "The cold one was good, too. I have told him. He had to sit down." } } } },
 
     { id = "cod", from = "NORDVÅG", to = "SKJÆRVIK", never_after = "laugh", note = "ASK SKJÆRVIK ABOUT COD",
       ask = "They talk about my cod in Skjærvik. Find out what they say. I will not be angry. I will only remember it.",
@@ -106,9 +121,17 @@ return {
         "I will sign for the dog too. He was very fond of the idea." },
       back = "THREE NAMES!",
       done = "Three guests! Four, with the dog! We are nearly full. I must find out about towels.",
-      after = { GJESTEHAVN = "I found out about towels! You need more than one. It changes everything." } },
+      after = { GJESTEHAVN = "I found out about towels! You need more than one. It changes everything." },
+      since = { story = "party",
+        ask = "The second guest book! The first one is full. Take this one round, to those who had no room on the last page. Three names!",
+        how = "Any three villages will do. One name from each, and then bring it home. They may read the first page. It is a good page.",
+        says = { "Again? With pleasure. I write that I enjoyed the breakfast. There was none, but I stayed until morning.",
+          "I will write small. There are more who want to be in it. ...I have written large. I could not help it.",
+          "I will sign for the dog too. He was there. He sat under the third door." },
+        done = "Three guests! Four, with the dog! And I know every one of them. ...I must sit down. Where are all the chairs?",
+        after = { GJESTEHAVN = "I read a page of the book every night. My wife says that it has no plot. I think that it has." } } },
 
-    { id = "bill", from = "FISKEVÆR", to = "SALTVIKA", aboard = "A BILL FOR SALTVIKA",
+    { id = "bill", from = "FISKEVÆR", to = "SALTVIKA", never_after = "party", aboard = "A BILL FOR SALTVIKA",
       ask = "Tore in Saltvika owes me for a herring. From 1996. Give him this bill, and look sad.",
       row = "A BILL, I AM AFRAID",
       done = "One herring! I sent that herring back! ...Fine. I will pay. In herring. Next year.",
@@ -126,7 +149,12 @@ return {
       done = "A piano! We had an organ, but it went to sea. Put it where the moss is. It will like the moss.",
       pip = "Kirkevik. The piano has been humming since we left.",
       after = { GJESTEHAVN = "It is so quiet now. I sing instead. Still no guests.",
-        KIRKEVIK = "We sang to the piano on Sunday. All five of us. The gulls left before the end." } },
+        KIRKEVIK = "We sang to the piano on Sunday. All five of us. The gulls left before the end." },
+      since = { story = "party",
+        ask = "The vicar played it that evening, and stroked it when he left. He thought that nobody saw. Take it to him. It stands here and is only mine.",
+        done = "The piano? For us? ...Put it where the moss is. It will like the moss. I shall stay here with it. Only for a moment.",
+        after = { GJESTEHAVN = "It is so quiet now. I sing instead. Two boats have left. But they waved.",
+          KIRKEVIK = "We sang to the piano on Sunday. All nine of us. The gulls stayed to the end. One of them wept." } } },
 
     { id = "cow", from = "SALTVIKA", to = "HAVNHOLMEN", big = true, aboard = "COW FOR HAVNHOLMEN",
       ask = "The cow is going to Havnholmen for a holiday. She likes to stand and look forward. If she moos, turn left.",
@@ -142,7 +170,12 @@ return {
       done = "Turn it over! There! The biggest soup pot in the north. And when dinner is ready, we hit it.",
       pip = "Grytholmen. We are ringing. It is not me.",
       after = { KIRKEVIK = "It is peaceful without the bell. Nobody knows when to come.",
-        GRYTHOLMEN = "The soup tastes a little of hymns. People take their hats off to it." } },
+        GRYTHOLMEN = "The soup tastes a little of hymns. People take their hats off to it." },
+      since = { story = "party",
+        ask = "We heard him ring that pot. All the way here. We have a bell that is just as flat. Take it to him. They ought to be together.",
+        done = "A real one! Turn it over! There! The biggest soup pot in the north. And when dinner is ready, we hit it.",
+        after = { KIRKEVIK = "It is peaceful without the bell. Nobody knows when to come. They come all the same.",
+          GRYTHOLMEN = "The soup tastes a little of hymns. The vicar had two bowls. He said that he knew the tune." } } },
 
     { id = "exhibition", from = "NORDVÅG", to = "GJESTEHAVN", big = true, gentle = true,
       aboard = "THE COD FOR GJESTEHAVN",
@@ -156,7 +189,13 @@ return {
       spoiled = "It has... opened. Is that newspaper inside? From 1974? Now I have a cod AND something to read.",
       spoiled_after = { ["NORDVÅG"] = "They say it fell apart from pride. I believe that. I have glue.",
         GJESTEHAVN = "I put the front at one end of the harbour and the back at the other. BIGGEST COD IN THE WORLD." },
-      hurt_label = "THE COD, IN TWO PARTS" }
+      hurt_label = "THE COD, IN TWO PARTS",
+      since = { story = "party",
+        ask = "The cod has been to ONE party, and now it will not hang still! Take it to Gjestehavn for the summer. NO jumping! Plaster breaks. I have TRIED.",
+        done = "The cod! It is staying? I know what is in it, and I sell tickets all the same. I shall buy the first one, to start the queue.",
+        after = { ["NORDVÅG"] = "Everybody there has knocked on it? ALL of them? It is a sensation!",
+          GJESTEHAVN = "I have looked at the cod for days. It is plaster. I knew that. I bought another ticket." },
+        spoiled = "It has... opened. There is a newspaper inside! From 1974! Look, there we are, all of us. ...We have not changed at all." } }
   },
 
   -- Asked for ever of whoever has the bigger boat, as SMALL below.
@@ -164,36 +203,68 @@ return {
     { "A SOFA", function(to) return "The sofa goes to " .. to .. ". My uncle is asleep on it. He will not notice." end,
       function() return "The sofa! And uncle! We sent him away in the spring, on that same sofa." end },
     { "HALF A HOUSE", function(to) return "Half a house, for " .. to .. ". They have the other half. We could not agree." end,
-      function() return "The other half! Now we have two doors and can stop speaking to each other properly." end },
+      function() return "The other half! Now we have two doors and can stop speaking to each other properly." end,
+      since = { story = "party",
+        [2] = function(to) return "Half a house, for " .. to .. ". They have the other half. We have agreed at last. It was about the curtains." end,
+        [3] = function() return "The other half! Put it so that the doors meet. ...Now one can shout: Is dinner ready?" end } },
     { "A SMALLER BOAT", function(to) return "Take this boat to " .. to .. ". In your boat. No, it floats very well. That is not the point." end,
       function() return "Our boat! It arrives by boat. It has always been lazy." end },
     { "ROCKS", function(to) return "They want rocks in " .. to .. ". They have rocks. They want ours. Do not ask me, I sell rocks." end,
       function() return "Lovely rocks. Put them with the other rocks. No, a little to the left." end },
     { "A SNOWMAN", function(to) return "This snowman is for " .. to .. ". There is no hurry. There is a little hurry." end,
-      function() return "Is it a bucket, a carrot and a scarf? It is just like the one last year. Thank you." end }
+      function() return "Is it a bucket, a carrot and a scarf? It is just like the one last year. Thank you." end },
+    -- Since the party.
+    { "THE WRONG BOAT", after = "party", function(to) return "This boat belongs in " .. to .. ". We have sailed it home to them four times, and come back in it every time. Take it in yours." end,
+      function() return "Our boat! ...No. This is not ours, either. Leave it here. It is good to have one over, if somebody comes." end },
+    { "A DOOR", after = "party", function(to) return "This door was in the table. It is not ours. Ours is green. Take it to " .. to .. ". They must have been sitting in a draught since." end,
+      function() return "Our door! We had got used to being without. One could see who was coming. ...Lean it there for now." end },
+    { "GRASS", after = "party", from = "NORDVÅG", to = "KIRKEVIK", function() return "Grass, for the church roof in Kirkevik! Our man went there to mow, and there was NOTHING! He has not been himself since." end,
+      function() return "Grass? For the roof? ...He came such a long way with his scythe. Put it up. He shall have something to do on Thursday." end }
   },
 
   -- Asked for ever, everywhere, of anybody: { label, asked, thanked }. Both take the other village's name.
   small = {
-    { "MITTENS", function(to) return "My sister in " .. to .. " is cold. She is always cold. Take her these mittens. All seven." end,
-      function() return "Seven mittens. She still thinks I have a friend with one hand." end },
+    { "MITTENS", never = "GRYTHOLMEN", function(to) return "My sister in " .. to .. " is cold. She is always cold. Take her these mittens. All seven." end,
+      function() return "Seven mittens. She still thinks I have a friend with one hand." end,
+      since = { story = "party",
+        [2] = function(to) return "My sister in " .. to .. " is cold. Take her these mittens. There are six. The cook in Grytholmen has the seventh, and will not part with it." end,
+        [3] = function() return "Six mittens. ...Six! She must have noticed. I had just got used to that friend." end } },
     { "A CHAIR", function(to) return "This chair belongs in " .. to .. ". It has been here since a party in 1974." end,
       function() return "The chair! We have been standing since 1974. Sit down. No, not you. Well, you too." end,
-      since = { story = "letters", -- By now they come out by themselves.
+      since = { { story = "letters", -- By now they come out by themselves.
         [2] = function(to) return "This chair belongs in " .. to .. ". No, not the good one. The good one stays where it is, until we know." end,
-        [3] = function() return "A chair! Put it beside the good one. ...No, do not sit there. We are only looking at them." end } },
+        [3] = function() return "A chair! Put it beside the good one. ...No, do not sit there. We are only looking at them." end },
+        { story = "party",
+        [2] = function(to) return "This chair is not ours. It came home with us from the party. Take it to " .. to .. ". Ours is there, I think. Or it is not." end,
+        [3] = function() return "That is not our chair, either. ...Put it there. Now we shall have to go round and ask everybody. How nice." end } } },
     { "A GOOSE", function(to) return "Take this goose to " .. to .. ". Do not look it in the eye." end,
       function() return "There he is. You looked him in the eye, did you not. I am sorry. He will write to you now." end },
     { "A LETTER", never = "SILDVIK", function(to) return "A letter for " .. to .. ". The postman has gone fishing. He took the other letters as bait." end,
       function() return "A letter! It says that somebody is coming with a letter." end,
-      since = { story = "letters",
+      since = { { story = "letters",
         [2] = function(to) return "A letter for " .. to .. ". The postman has put down his rod, and does not know what to do with his hands. So: you." end,
-        [3] = function() return "ANOTHER letter? We have only just stopped reading the first one." end } },
+        [3] = function() return "ANOTHER letter? We have only just stopped reading the first one." end },
+        { story = "party",
+        [2] = function(to) return "A letter for " .. to .. ". The postman was here an hour ago, but I had not finished it. I had written: Dear." end,
+        [3] = function() return "A letter! It says: Dear. And then it says that you were in a hurry. ...It is the nicest one this week." end } } },
     { "A CLOCK", function(to) return "They keep asking the time in " .. to .. ". Give them this clock. It is right twice a day." end,
       function() return "At last. Half past four. It has always felt like half past four here." end },
     { "JAM", function(to) return "Cloudberry jam for " .. to .. ". One jar. If there are two when you get there, do not open the other." end,
       function() return "Jam! From them? We must have done something right. Or they want the ladder back." end },
     { "AN ANCHOR", function(to) return "They have lost their anchor in " .. to .. ". Take ours. We are not going anywhere." end,
-      function() return "An anchor! Good. ...You did not pass a boat on the way? Blue? Nobody in it?" end }
+      function() return "An anchor! Good. ...You did not pass a boat on the way? Blue? Nobody in it?" end,
+      since = { story = "party",
+        [2] = function(to) return "They have lost their anchor in " .. to .. ". Take ours. We used to say that we were not going anywhere. We go somewhere all the time now." end } },
+    -- Since the party. The first is ordered, this time.
+    { "SOUP", after = "party", from = "GRYTHOLMEN", to = "SKJÆRVIK", function() return "Halvard has ORDERED soup! On paper! It says: Soup. Take it to Skjærvik. He says that there is no hurry. He has never been so close to a lie." end,
+      function() return "Hm. My soup. ...Good. I say it before I taste it now. It saves time, and it is just as true." end },
+    { "A LOAF", after = "party", function(to) return "They are coming here for dinner, from " .. to .. ". Take them this loaf, so that they have something to bring." end,
+      function() return "Bread! Now we have something to bring tonight. ...Who is it from? ...No. Then we say nothing. We say that we baked it." end },
+    { "A HAT", after = "party", function(to) return "Somebody from " .. to .. " forgot this hat here. That is the third time. Say that it was found, and that they are welcome to forget it again." end,
+      function() return "My hat! Did they say anything? ...Welcome to forget it? THEN it has worked. I go there again on Friday." end },
+    { "A PARCEL", after = "party", function(to) return "Take this parcel to " .. to .. ". There is nothing in it. It is only so that somebody looks in and asks how they are." end,
+      function() return "It is empty. ...How kind. Tell them that we are well. And put something in it for the way back. No, do not. Then it is even." end },
+    { "THE WRONG SHOES", after = "party", function(to) return "Somebody danced home in my shoes, and I in theirs. I think that it was somebody from " .. to .. ". Mine know the way home. These do not." end,
+      function() return "My shoes! ...And these ones? No, they were never mine. They have only been to parties since. They will not want to go home." end }
   }
 }

@@ -15,6 +15,12 @@ local lent = {
 -- in the wrong one, except for Halvard, who rowed. His berth 1 and the postman's are out at sea, and
 -- a route leads in from there. The moored boats of the world itself lie in between, so a new berth has
 -- to be tried out: tests/session/validate_village_party.c does.
+--
+-- ROUTES are what the others sail for ever once they have been to the party: from the wrong home to
+-- somebody else's quay, and back. They go in with the bow to the quay. The long parts are from the
+-- game's own route planner (core/boat_route_search.h), and the ends are laid by hand;
+-- tests/session/validate_village_party.c looks them over against the planner's chart, and sails them.
+-- Skjaervik's black boat has gone home by then, and has an hour to keep: dinner.
 local HOST = "GJESTEHAVN"
 local function berth(place, x, z, heading) return { place = place, x = x, z = z, heading = heading } end
 local home = {
@@ -25,9 +31,31 @@ local home = {
   agda = berth("HAVNHOLMEN", 2303.8, -506.0, 60), church = berth("KIRKEVIK", 3074.7, 800.0, 150),
   ragna = berth("FISKEVÆR", 2123.1, -300.2, 15), postman = berth("SILDVIK", 4425, 2793, 0)
 }
+local routes = {
+  ["tore's boat"] = { rest = 90, points = { { 2303.8, -506 }, { 2313, -497 }, { 2316, -474 }, { 2340, -463 }, { 2392, -472 }, { 2584, -248 },
+    { 2856, -104 }, { 3112, -600 }, { 3336, -600 }, { 3446, -540.3 }, { 3460.8, -540.3 } } },
+  ["his brother's boat"] = { rest = 60, points = { { 3074.7, 800 }, { 3065.8, 806.7 }, { 3045, 815 }, { 3027, 845 }, { 3048, 1224 }, { 2968, 1704 },
+    { 3048, 1944 }, { 3336, 2040 }, { 4040, 2840 }, { 4264, 2888 }, { 4340, 2870 }, { 4395, 2810 }, { 4402, 2783.3 }, { 4416, 2783.3 } } },
+  ["agda's boat"] = { rest = 80, points = { { -17.9, 61.4 }, { -4, 58 }, { 30, 62 }, { 45, 48 }, { 40, 20 }, { -24, -312 }, { 40, -424 }, { 200, -472 },
+    { 1848, 40 }, { 1944, -24 }, { 2360, -376 }, { 2392, -472 }, { 2362, -490 }, { 2343.2, -512.4 }, { 2331, -505.4 } } },
+  ["the soup boat"] = { rest = 70, points = { { 3480.2, -502.1 }, { 3466, -506 }, { 3440, -530 }, { 3400, -584 }, { 3400, -1000 }, { 3896, -1656 },
+    { 3735, -2190 }, { 3762, -2198 }, { 3777.2, -2195 }, { 3785.5, -2184.2 } } },
+  ["the other soup boat"] = { rest = 100, points = { { -18.4, 66.4 }, { -2, 70 }, { 30, 66 }, { 47, 48 }, { 42, 20 }, { -20, -312 }, { 44, -420 },
+    { 200, -466 }, { 1288, -40 }, { 1336, 40 }, { 1320, 220 }, { 1288.3, 265.9 }, { 1276.1, 258.9 } } },
+  ["the church boat"] = { rest = 60, points = { { 1290.6, 227.6 }, { 1304, 222 }, { 1912, 8 }, { 2085, -266 }, { 2091.2, -291.9 }, { 2096.4, -304.9 } } },
+  ["ingrid's boat"] = { rest = 80, points = { { 2123.1, -300.2 }, { 2114, -295 }, { 2105.5, -281 }, { 2106, -264 }, { 2360, -152 }, { 2856, -104 }, { 3400, -1128 },
+    { 3896, -1656 }, { 3880, -1736 }, { 3600, -2280 }, { 3557.7, -2322.3 }, { 3565.5, -2336.3 } } },
+  ["the grass boat"] = { speed = 6, rest = 60, points = { { 1287.6, 230.6 }, { 1301, 238 }, { 1330, 210 }, { 2168, 8 }, { 2440, -24 }, { 2744, 56 }, { 3240, 488 },
+    { 3768, 1064 }, { 4696, 2456 }, { 4536, 2648 }, { 4360, 2664 }, { 4280, 2872 }, { 4008, 2824 }, { 3256, 1960 }, { 3064, 1960 },
+    { 2968, 1736 }, { 3016, 1304 }, { 3048, 1224 }, { 3024, 850 }, { 3040, 815 }, { 3053.5, 811 }, { 3059.5, 823.7 } } },
+  ["ragna's boat"] = { speed = 3, rest = 120, points = { { 3581.6, -2332.1 }, { 3577, -2318 }, { 3600, -2290 }, { 3735, -2205 }, { 3767.6, -2192.9 }, { 3775.9, -2179.3 } } },
+  ["the black boat"] = { speed = 5, rest = 110, hour = 17.5, points = { { 3477.9, -548.8 }, { 3463.9, -548.8 }, { 3336, -584 }, { 3144, -616 }, { 2904, -344 }, { 2888, -136 }, { 2776, -104 },
+    { 1330, 170 }, { 1310, 240 }, { 1283.2, 275.3 }, { 1271, 268.3 } } }
+}
 local function boat(id, mine, x, z, heading, wrong, look)
   look.id, look.hidden = id, true
   look.berths = { home[mine], berth(HOST, x, z, heading), home[wrong] }
+  look.route = routes[id]
   look.berths[2].by = { 3740, -2176 } -- Round the end of the longest jetty, for whoever comes from the south.
   return look
 end

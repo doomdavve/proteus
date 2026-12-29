@@ -1,7 +1,8 @@
 -- What comes out on the quays while the letters go round: in each village the good chair that nobody
 -- likes to sit in, because it belongs to somebody else, and what the confessions leave behind.
 -- Whose chair it is can be seen: they all went home with the wrong one in 1974.
-local boxes = require("boxes")
+-- After the second party they have all taken the wrong one home again.
+local boxes, party = require("boxes"), require("party")
 local c, at, chair, with = boxes.colours, boxes.at, boxes.chair, boxes.with
 local black, iron, grey, white, cream, yellow = c.black, c.iron, c.grey, c.white, c.cream, c.yellow
 local wood, pine, red, brass, blue, feather = c.wood, c.pine, c.red, c.brass, c.blue, c.feather
@@ -92,11 +93,23 @@ local when = {
   margin = function(s) return s.done.margin end,
   box = function(s) return s.done.letters end
 }
+
+-- Whose stands WHERE afterwards: the chair that stood in the other village until the party.
+local afterwards = { SALTVIKA = "GRYTHOLMEN", HAVNHOLMEN = "KIRKEVIK", KIRKEVIK = "FISKEVÆR", ["NORDVÅG"] = "SKJÆRVIK",
+  GRYTHOLMEN = "SALTVIKA", ["SKJÆRVIK"] = "HAVNHOLMEN", ["FISKEVÆR"] = "NORDVÅG" }
+local function over(s) return party.phase(s) == "over" or party.since(s, "morning") end
+local good = {}
 for _, thing in ipairs(things) do
   if thing.id:sub(1, 6) == "chair " then
+    good[#good + 1], good[thing.place] = thing, thing
     local read = "read " .. thing.place
-    when[thing.id] = function(s) return s.done[read] end
+    when[thing.id] = function(s) return s.done[read] and not over(s) end
   end
+end
+for _, old in ipairs(good) do
+  local other = boxes.like(old, { id = "wrong " .. old.place, boxes = good[afterwards[old.place]].boxes })
+  if old.place == "NORDVÅG" then other.y = other.y - .2 end -- She sits lower than Ragna.
+  things[#things + 1], when[other.id] = other, over
 end
 
 return { things = things, when = when }

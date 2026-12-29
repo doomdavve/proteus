@@ -31,14 +31,16 @@ end
 local function of(s, kind, name)
   local found = people[kind] and people[kind][name]
   for _, more in ipairs(people.later) do
-    if (s.done[more.story] or s.job and s.job.id == more.story) and more[kind] and more[kind][name] then found = more[kind][name] end
+    if (s.done[more.story] or s.job and s.job.id == more.story) and not s.done[more.without]
+      and more[kind] and more[kind][name] then found = more[kind][name] end
   end
   return found
 end
 
 local function person(s, places, name)
   local _, i = find(places, name)
-  return of(s, "villages", name) or people.strangers[(i or 1) % #people.strangers + 1]
+  local stranger = (i or 1) % #people.strangers + 1
+  return of(s, "villages", name) or of(s, "strangers", stranger)
 end
 
 local function away(from, to)
@@ -94,12 +96,14 @@ local function unseen(places, from)
   return best
 end
 
--- What is said of the favour F since another story has been told: its own words, or those of SINCE.
+-- What is said of the favour F since other stories have been told: its own words, or those of SINCE.
 local function now(s, f)
-  if not f.since or not s.done[f.since.story] then return f end
   local out = {}
   for k, v in pairs(f) do out[k] = v end
-  for k, v in pairs(f.since) do out[k] = v end
+  local since = f.since or {}
+  for _, more in ipairs(since.story and { since } or since) do
+    for k, v in pairs(s.done[more.story] and more or {}) do out[k] = v end
+  end
   return out
 end
 
@@ -111,7 +115,7 @@ local function favour(s, job)
   local kind = job.bulky and favours.bulky or favours.small
   local small = now(s, kind[job.small or 1] or kind[1])
   local label = small[1] .. " FOR " .. job.to
-  return { id = job.id, from = job.from, to = job.to, small = true,
+  return { id = job.id, from = job.from, to = job.to, small = true, once = small.from and small[1],
            aboard = #label <= 23 and label or small[1], ask = small[2](shown(job.to)),
            row = "THIS IS FOR YOU", done = small[3]() }
 end
@@ -134,12 +138,17 @@ local function wish(c, s, at)
   if told then return told end
   if #others == 0 then return end
   local bulky = s.boat and true or nil
-  local kinds, to = bulky and favours.bulky or favours.small, others[c.random() % #others + 1]
-  local small = c.random() % #kinds + 1
-  while kinds[small].never and (kinds[small].never == at or kinds[small].never == to) do
-    small = small % #kinds + 1
+  local to, open = others[c.random() % #others + 1], {}
+  for i, f in ipairs(bulky and favours.bulky or favours.small) do
+    if (not f.after or s.done[f.after]) and (not f.from or f.from == at) and (not f.to or lived_in(c.places, f.to))
+      and not (f.never and (f.never == at or f.never == to)) then open[#open + 1] = { i, f.to or to } end
   end
-  return { id = "small", from = at, to = to, bulky = bulky, small = small }
+  local small = open[c.random() % #open + 1]
+  for _, one in ipairs(open) do -- What only they can ask for comes first, once.
+    local f = (bulky and favours.bulky or favours.small)[one[1]]
+    if f.from and not s.after[f[1]] then small = one end
+  end
+  return { id = "small", from = at, to = small[2], bulky = bulky, small = small[1] }
 end
 
 local function please(s, name, much)
@@ -421,6 +430,7 @@ local function accept(t)
   local f = favour(s, offer)
   s.job = { id = offer.id, from = offer.from, to = offer.to, small = offer.small, bulky = offer.bulky,
             since = t.c.tick, visited = {}, calls = 0 }
+  if f.once then s.after[f.once] = true end
   if f.aboard then hud(t, "aboard", f.aboard) end
   if f.note then hud(t, "note", f.note) end
   say(t, f.how or where_to(t), { { id = "bye", label = "I AM ON MY WAY" } })
@@ -493,9 +503,9 @@ local function answer_about(t, topic)
   local s = t.s
   local all = talk.says[topic]
   if not all or not (s.knows and s.knows[topic]) then return end
-  local known = people.villages[s.at] and all[s.at]
+  local known = people.villages[s.at] and all[s.at] or all.ANY
   local answers, key, only = {}, topic .. " " .. s.at, false
-  for _, more in ipairs(known and known.after or {}) do
+  for _, more in ipairs(known.after or {}) do
     local broke = s.broke and s.broke[more.story] or false
     local so = s.done[more.story]
     if more.aboard then so = s.job and s.job.id == more.story end
@@ -505,7 +515,7 @@ local function answer_about(t, topic)
       for _, a in ipairs(more) do answers[#answers + 1] = a end
     end
   end
-  for _, a in ipairs(not only and (known or all.ANY) or {}) do answers[#answers + 1] = a end
+  for _, a in ipairs(not only and known or {}) do answers[#answers + 1] = a end
   s.asked = s.asked or {}
   local n = s.asked[key] or 0
   s.asked[key] = (n + 1) % #answers
@@ -666,7 +676,7 @@ local function called(t, name)
   if not lived_in(places, name) then
     t.menu = {
       { kind = "quay.say", generation = t.c.generation, who = "A NOTE ON THE DOOR",
-        text = "Gone fishing. If you are the postman, so are you." },
+        text = s.after and feast.gone or "Gone fishing. If you are the postman, so are you." },
       { kind = "quay.row", generation = t.c.generation, id = "bye", label = "LEAVE IT THERE" }
     }
     return
@@ -695,6 +705,9 @@ local function selected(t, id)
     else
       say(t, in_turn(t, true, directions))
     end
+  elseif id == "help" and s.after and not s.after.asked then
+    s.after.asked = true
+    say(t, feast.rather, { { id = "help", label = feast.what }, { id = "bye", label = "GOODBYE" } })
   elseif id == "help" and not s.job then
     s.offer = s.offer or wish(c, s, s.at)
     if not s.offer then
@@ -766,7 +779,7 @@ return {
   -- stories whose parcel arrived cold or in pieces; OUT: what thing.show has brought out. TALE and
   -- the links of the long story in DONE are in modules/tale.lua, which also keeps what has been
   -- GREETED with; TURN: whether they were last asked the way in it, and POINTED: how often.
-  -- PARTY, WAITING and DAWN are in modules/party.lua, and HELD is the hour that the light is
+  -- PARTY, WAITING, DAWN and AFTER are in modules/party.lua, and HELD is the hour that the light is
   -- kept at, in hundredths.
   -- All of these may be missing: they are younger than some saves.
   init = function(c)
@@ -785,6 +798,7 @@ return {
     local t = { c = c, s = s, out = {}, rows = {} }
     local closed = false
     t.tale = tale.possible(c.places)
+    party.settle(s)
     look_after(t)
     for _, e in ipairs(c.events) do
       if e.kind == "place.called" then

@@ -13,6 +13,12 @@
 -- s.party = { GOT = the villages that were fetched, STEP = the panel of the evening, STAYED = how
 -- often they stayed a little; TAKING: the harbour master is starting the engine }. s.waiting is the
 -- favour that was put down on his jetty for so long. s.dawn: it is still the morning after.
+--
+-- Then it is over, for ever, and once in a while the harbour master has next year's invitations. They
+-- go to the seven villages, and he says thank you: there is no other party. s.after = { SINCE = the
+-- count of favours when that last happened, ROUNDS = how often, GOT = who has had theirs, or nil when
+-- nobody is asked; AWAY: the player has called somewhere else; ASKED: they have said that they could
+-- do it themselves now; and by its name each favour that only one village asks for, once it has }.
 local words, known = require("feast"), require("known")
 local HOST, COOK, ROD = "GJESTEHAVN", "GRYTHOLMEN", "SILDVIK"
 local WIFE = "HIS WIFE"
@@ -33,6 +39,36 @@ function party.phase(s)
   if not s.party or s.party.taking then return "rung" end
   return s.party.step and "table" or s.boat and "out" or "off"
 end
+
+-- Once it is over: also in a save from when there was nothing after it. What a place had still to
+-- say of the last favour is from before the party.
+function party.settle(s)
+  if s.done.party and not s.after then s.after, s.recall = { since = s.count, rounds = 0 }, {} end
+end
+
+-- Whether he has the invitations in his hand.
+local function due(s)
+  local a = s.after
+  return a and a.away and not a.got and s.count - a.since >= (a.rounds == 0 and 2 or 6)
+end
+
+-- The villages that have not had theirs.
+local function unasked(s)
+  local names = {}
+  for _, name in ipairs(SEVEN) do
+    if not s.after.got[name] then names[#names + 1] = name end
+  end
+  return names
+end
+
+local function has(names, at)
+  for _, name in ipairs(names) do
+    if name == at then return true end
+  end
+end
+
+-- LIST has something else to say each time that they go round.
+local function in_turn(s, list) return list[s.after.rounds % #list + 1] end
 
 function party.count(s)
   local n = 0
@@ -89,7 +125,13 @@ function party.called(s, at, said)
   if party.phase(s) == "out" and at == HOST and party.count(s) == #SEVEN then
     s.party.step = words.evening[1][1]
   end
-  return known.called(s, at, said)
+  local a = party.phase(s) == "over" and s.after
+  if not a then return known.called(s, at, said) end
+  known.called(s, at, true) -- What it greets with is from before.
+  a.away = a.away or at ~= HOST
+  if said or at ~= ROD or not a.got or a.seen then return said end
+  a.seen = true
+  return in_turn(s, words.post.postman)
 end
 
 -- They have sailed. Who has not cast off yet has not taken the boat for it.
@@ -103,6 +145,31 @@ function party.row(s, at)
   local phase = party.phase(s)
   if phase == "ready" and at == COOK then return "tale_ring", words.ring end
   if phase == "rung" and at == HOST then return "tale_go", words.go end
+  if phase ~= "over" or not s.after then return end
+  if at == HOST and due(s) then return "tale_mind", words.post.mind end
+  if not s.after.got then return end
+  if at == HOST and #unasked(s) == 0 then return "tale_thanks", words.post.back end
+  if has(unasked(s), at) then return "tale_post", words.post.row end
+end
+
+-- Next year's invitations: the scene that follows on the row ID at AT.
+local function post(s, at, id)
+  local a, says = s.after, words.post
+  if at == HOST and due(s) then
+    if id == "tale_mind" then
+      return { in_turn(s, says.ask), { { id = "tale_take", label = says.take }, { id = "bye", label = "NOT TODAY" } } }
+    elseif id == "tale_take" then
+      a.got, a.seen = {}, nil
+      return { in_turn(s, says.given), { WHERE, { id = "bye", label = "I AM ON MY WAY" } } }
+    end
+  elseif a.got and id == "tale_post" and has(unasked(s), at) then
+    a.got[at] = true
+    return { in_turn(s, says[at]) }, true
+  elseif a.got and id == "tale_thanks" and at == HOST and #unasked(s) == 0 then
+    local scene = { in_turn(s, says.thanks) }
+    a.got, a.since, a.rounds = nil, s.count, a.rounds + 1
+    return scene, true
+  end
 end
 
 -- One of the LINES of a scene, whose rows are called NAME and a number.
@@ -160,6 +227,8 @@ function party.choose(s, at, id)
     elseif id == "tale_islands" and words.islands[party.count(s)] then
       return { words.islands[party.count(s)], { WHERE, { id = "bye", label = words.sail_on } }, WIFE }
     end
+  elseif phase == "over" and s.after then
+    return post(s, at, id)
   elseif phase == "table" and at == HOST then
     if id == "tale_stay" and s.party.step == "rest" then
       s.party.stayed = (s.party.stayed or 0) + 1
@@ -176,6 +245,7 @@ function party.choose(s, at, id)
       -- The last one: that was the party.
       local last = words.evening[i]
       s.done.party, s.party, s.dawn = true, nil, true
+      party.settle(s)
       return { last[3], { { id = "bye", label = last[4] } }, last[2] }, true
     end
   end
@@ -188,6 +258,10 @@ function party.notes(s)
   if phase == "rung" then return { { notes.go } } end
   if phase == "off" then return { { notes.off } } end
   if phase == "table" then return { { notes.table } } end
+  if phase == "over" and s.after and s.after.got then
+    local left = #unasked(s)
+    return { left > 0 and { notes.post, left } or { notes.back } }
+  end
   if phase ~= "out" then return {} end
   local left = #SEVEN - party.count(s)
   return { left > 0 and { notes.out, left } or { notes.all } }
@@ -203,6 +277,9 @@ function party.goals(s)
     return { { names = {}, hint = hints.off } }
   elseif phase == "table" then
     return { { names = { HOST }, hint = hints.table } }
+  elseif phase == "over" and s.after and s.after.got then
+    local names = unasked(s)
+    return { #names > 0 and { names = names } or { names = { HOST }, hint = hints.back } }
   elseif phase == "out" then
     local names = {}
     for _, name in ipairs(SEVEN) do
@@ -219,6 +296,12 @@ function party.pip(s, name)
   if phase == "ready" then return pip.ring[name] end
   if phase == "rung" then return pip.go[name] end
   if phase == "table" then return name == HOST and pip.table or name ~= ROD and pip.empty or nil end
+  if phase == "over" and s.after then
+    if name == HOST and due(s) then return pip.mind end
+    if not s.after.got then return end
+    if name == HOST and #unasked(s) == 0 then return pip.back end
+    return has(unasked(s), name) and pip.post or nil
+  end
   if phase ~= "out" then return end
   if name == HOST and party.count(s) == #SEVEN then return pip.all end
   if s.party.got[name] then return name == "SKJÆRVIK" and pip.behind or pip.fetched end

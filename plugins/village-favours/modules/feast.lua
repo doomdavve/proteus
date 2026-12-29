@@ -101,6 +101,9 @@ return {
     behind = "Halvard is standing by his boat. He is not looking at us.",
     all = "There are lamps on the jetty. I will be quiet now.",
     table = "The lamps are still burning. We still have a chair.",
+    mind = "He has seven letters in his hand. He is looking at us.",
+    post = "We have post for them. Sit up straight, skipper.",
+    back = "He is on the jetty. He is pretending to count the boats.",
     empty = "Nobody is at home. They have left the light on."
   },
 
@@ -110,7 +113,7 @@ return {
 
   notes = {
     go = "IT RANG. GJESTEHAVN.", out = "VILLAGES TO FETCH", all = "ALL ABOARD. GJESTEHAVN.",
-    off = "PLAN B IS WAITING", table = "THE PARTY"
+    off = "PLAN B IS WAITING", table = "THE PARTY", post = "NEXT YEAR'S LETTERS", back = "BACK TO GJESTEHAVN"
   },
   hints = {
     nobody = function() return "The chairs are out, and we all have boats. It is only that nobody likes to go first. Somebody ought to ring a bell." end,
@@ -118,7 +121,8 @@ return {
     go = function(go) return "It rang, and we all came out. We do not know what comes next. There is a boat in Gjestehavn that was bought for it. " .. go end,
     all = function(go) return "Home, then. ...I said home. " .. go end,
     off = function() return "PLAN B? She is waiting for you, with somebody aboard who is good at it. Ask for your big boat in any village." end,
-    table = function(go) return "They are all in Gjestehavn. One can hear it from here, when the wind is right. " .. go end
+    table = function(go) return "They are all in Gjestehavn. One can hear it from here, when the wind is right. " .. go end,
+    back = function(go) return "All seven have had theirs. He will want to hear it. He stands on the jetty, and pretends that he does not. " .. go end
   },
 
   -- The evening: { ID, WHO, text or a function of the state, row, only when }. The row leads to the
@@ -181,6 +185,56 @@ return {
     { "morning", HM, "They shook hands, and promised to do it again next year. And then they went home. ...Every one of them in the wrong boat.", "AND THE CHAIRS?" },
     { "chairs", WIFE, "The wrong chairs, too. ...They will have to come back with them.", "GOOD MORNING", function(s) return not s.waiting end },
     { "parcel", WIFE, "The wrong chairs, too. ...That parcel of yours is still here. It has had a quiet night.", "GOOD MORNING", function(s) return s.waiting end }
+  },
+  -- Afterwards. The first time that one offers to help, and the note where nobody lives.
+  rather = "We could do it ourselves now. We have thought about it, and we would rather that you came.",
+  what = "WHAT IS IT?",
+  gone = "Gone to dinner. If you are the postman, so are you.",
+  -- Next year's invitations. Each list has one text for each time that they go round, and begins again.
+  post = {
+    mind = "WHAT HAVE YOU THERE?", take = "I WILL TAKE THEM", row = "A LETTER FOR YOU", back = "ALL SEVEN DELIVERED",
+    ask = {
+      "These? Next year's invitations. It is a little early. ...Would you mind taking them? The postman offered. But he went so pale.",
+      "It is time for the invitations again. They have all said yes already. ...But one ought to be asked. Would you mind?" },
+    given = {
+      "Seven. The stamps are straight. I have written the same thing as the last time. ...It worked.",
+      "Seven. It says: Bring your chairs. It does not say whose. They will know." },
+    SALTVIKA = {
+      "To me? And it is DRY! ...I do not know how one opens a dry one. I shall ask my brother.",
+      "From Gjestehavn! I have asked the fish to wait. They may hear it afterwards.",
+      "I read them aloud now, out here. The herring listen as if they had been invited." },
+    HAVNHOLMEN = {
+      "A letter, and I did not even write it! ...Open it? No, no. I shall sit with it for a while first.",
+      "We are invited! I shall put it in the lamp. Then it goes round.",
+      "I know what it says. I want to read it all the same. The light goes round for the same reason." },
+    KIRKEVIK = {
+      "An answer! ...No. A question. It is even better. I shall read it out on Sunday, instead of the end.",
+      "Bring your chairs, it says. I have stopped looking for mine. I bring the one that I have.",
+      "I read the last one out in church. They all said: Yes, please. It is not in the hymn book, but it ought to be." },
+    ["NORDVÅG"] = {
+      "A LETTER! Quiet, everybody! ...It says that I am to come. ME! Somebody fetch a frame!",
+      "The wall is full of letters. I have had to take down a window!",
+      "I KNOW that we are going! Give it here all the same! I want to be ASKED!" },
+    GRYTHOLMEN = {
+      "Wait. I have to wash my hands. ...It does not say a word about soup. That means that I am to bring it.",
+      "It does not smell of herring. I had got used to that.",
+      "He asks how many bowls. I always answer: One more." },
+    ["SKJÆRVIK"] = {
+      "Hm. A letter. ...It says that I am welcome. It is spelled right. I have looked twice.",
+      "Hm. Again. ...One was enough. I do not mind two.",
+      "I have kept the others. I will not say where. You have not asked." },
+    ["FISKEVÆR"] = {
+      "Eight grams. The last one was nine. That was the herring. ...I shall enter it under: letters.",
+      "I have a page for letters now. There is nothing to add up on it. It is my best page.",
+      "Eight grams, again. A reliable man. I shall write that in the margin." },
+    postman = {
+      "Is that... seven letters? No, no. You take them. I only want to hold the bag for a moment. ...There. That is what it weighs.",
+      "Seven, again. I can feel it from here. ...You have not been fishing on the way? No. I had to ask.",
+      "I offered, this year too. I got as far as the door. That is farther than the last time." },
+    thanks = {
+      "All seven? Already? And nobody has said no? ...There is a whole year to go. I had better start sweeping. Thank you.",
+      "All seven. Thank you. ...The first time, I waited by the window every day. Now I only do it because the view is good.",
+      "That was all of them, then, and no herring. Thank you. ...The same again next year? I like to say that. The same again." }
   },
   -- While the lamp burns.
   stay = "I WILL STAY A LITTLE",

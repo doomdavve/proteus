@@ -133,11 +133,14 @@ return function(one, fish, patch, rosa, piano)
     { "tore's boat", "SALTVIKA", coats[1], yellow }, { "his brother's boat", "SALTVIKA", yellow, coats[3] },
     { "agda's boat", "HAVNHOLMEN", coats[2], white }, { "the soup boat", "GRYTHOLMEN", { 246, 150, 138 }, cream },
     { "the other soup boat", "GRYTHOLMEN", coats[4], white }, { "the church boat", "KIRKEVIK", black, coats[5] },
-    { "the grass boat", "NORDVÅG", coats[3], red }, { "the black boat", "SKJÆRVIK", black, coats[4] }
+    { "the grass boat", "NORDVÅG", coats[3], red }, { "the black boat", "SKJÆRVIK", black, coats[4] },
+    { "ingrid's boat", nil, coats[5], yellow }, { "ragna's boat", nil, coats[1], white } -- Only afterwards.
   }) do
     local two = with(sitter(0, .55, -1.05, crew[3], hats[i % 3 + 1][1][7]), sitter(0, .55, .35, crew[4]))
     with(two, moved(chair(.95, i % 2 == 0 and pine or red, cream), 0, .9, 1.35)) -- With a chair of their own.
-    thing(aboard(crew[1], 0, 0, 0, 0, { id = "crew " .. i, boxes = two }), comes(crew[2]))
+    thing(aboard(crew[1], 0, 0, 0, 0, { id = "crew " .. i, boxes = two }), function(s)
+      return s.done.party and not s.dawn or crew[2] and comes(crew[2])(s)
+    end)
   end
 
   -- The table: eleven doors along the longest jetty, a lamp for each two, and bowls.
@@ -243,10 +246,16 @@ return function(one, fish, patch, rosa, piano)
   thing(at(HOST, 1.6, -.6, 58, { id = "piano on the jetty", boxes = moved(upright, 0, -.1, 0) }), seated("ashore"))
 
   -- Where the boats of modules/boats.lua are: how, in which berth, and whether at once.
+  -- Once the player has left Gjestehavn they begin to visit each other, and never stop.
+  local routed = {}
+  for _, boat in ipairs(require("boats").cast) do
+    routed[boat.id] = boat.id ~= "halvard's boat" and boat.id ~= "postman's boat"
+  end
   local function sails(s, id)
     local phase = party.phase(s)
     if not phase then return end
     local wrong = phase == "over" or party.since(s, "morning")
+    if wrong and routed[id] and not s.dawn and phase == "over" then return "sails" end
     if wrong then return "lies", 3, true end
     if id == "postman's boat" then
       if not party.since(s, "music") then return end

@@ -348,6 +348,18 @@ local things = {
   at("GJESTEHAVN", 12.0, 1.4, 90, { id = "guest book", boxes = {
     { 0, 0, 0, .2, .9, .2, wood }, { 0, .9, 0, .9, .1, .7, wood }, { 0, 1.0, .02, .74, .08, .5, { 62, 116, 168 } },
     { -.18, 1.08, .02, .33, .03, .44, white }, { .18, 1.08, .02, .33, .03, .44, white } } }),
+  -- After the party the book is full, and there is a second one; and a chair with a small blue boat on it.
+  at("GJESTEHAVN", 12.0, 1.4, 90, { id = "names", hidden = true, boxes = {
+    { -.2, 1.11, .16, .24, .01, .03, black }, { -.17, 1.11, .08, .28, .01, .03, navy }, { -.2, 1.11, 0, .22, .01, .03, red }, { -.18, 1.11, -.08, .26, .01, .03, black },
+    { .17, 1.11, .16, .26, .01, .03, navy }, { .19, 1.11, .08, .22, .01, .03, black }, { .17, 1.11, 0, .28, .01, .03, black }, { .19, 1.11, -.08, .24, .01, .03, navy } } }),
+  at("GJESTEHAVN", 14.7, 1.4, 90, { id = "second book", hidden = true, boxes = {
+    { 0, 0, 0, .2, .9, .2, pine }, { 0, .9, 0, .9, .1, .7, pine }, { 0, 1.0, .02, .74, .08, .5, red },
+    { -.18, 1.08, .02, .33, .03, .44, white }, { .18, 1.08, .02, .33, .03, .44, white },
+    { -.2, 1.11, .16, .24, .01, .03, black }, { -.17, 1.11, .08, .28, .01, .03, red }, { -.19, 1.11, 0, .24, .01, .03, navy }, { .3, 1.06, .2, .04, .3, .04, yellow, 20 } } }),
+  at("GJESTEHAVN", 16.6, .5, 90, { id = "your chair", hidden = true, boxes = with(chair(1.7, white, blue), {
+    { 0, 1.32, -.34, .56, .12, .04, blue }, { .02, 1.22, -.34, .4, .12, .04, blue }, { -.08, 1.44, -.34, .2, .16, .04, blue }, -- They were in a hurry.
+    { -.06, 1.5, -.31, .08, .06, .03, yellow }, { .2, 1.44, -.34, .03, .34, .04, black }, { .28, 1.68, -.34, .16, .1, .04, red },
+    { -.26, 1.12, -.34, .22, .05, .04, navy }, { .04, 1.09, -.34, .22, .05, .04, navy }, { .32, 1.12, -.34, .18, .05, .04, navy } }) }),
   -- The front page of 1974, on a fish box, until somebody takes it round: a table made of doors.
   at("GJESTEHAVN", 16.2, .9, 90, { id = "newspaper", hidden = true, boxes = {
     { 0, 0, 0, 1.5, .6, .8, pine }, { 0, .24, .01, 1.54, .08, .8, wood },
@@ -431,6 +443,9 @@ local when = {
   ["your bowl"] = function(s) return (s.regard.GRYTHOLMEN or 0) >= 3 end,
   bell = function(s) return s.done.bell end
 }
+for _, id in ipairs({ "names", "second book", "your chair" }) do
+  when[id] = function(s) return party.phase(s) == "over" or party.since(s, "morning") end
+end
 
 with(things, chairs.things)
 for id, due in pairs(chairs.when) do when[id] = due end
@@ -470,6 +485,23 @@ when["his wife"] = function(s)
   local phase = party.phase(s)
   return phase ~= "out" and (phase ~= "table" or party.since(s, "morning"))
 end
+
+-- And ever after, as soon as the player has been somewhere else: Agda has her hands free, his wife has
+-- hung up her coat, and the postman has something to deliver.
+local function settled(s) return party.phase(s) == "over" and s.after and s.after.away end
+local function instead(id, changes)
+  local due = when[id]
+  when[id] = function(s) return not settled(s) and due(s) end
+  local other = like(one[id], changes)
+  other.hidden = true
+  people[#people + 1], when[other.id] = other, settled
+end
+instead("agda", { id = "agda in daylight", manner = "waits", hand = {} })
+instead("postman", { id = "postman with post", manner = "waits", hand = {
+  { 0, -.1, .1, .34, .24, .04, white, 12 }, { .06, -.02, .13, .34, .24, .04, cream, -8 }, { .16, .12, .16, .08, .08, .03, red, -8 } } })
+instead("his wife", { id = "his wife at home", coat = { 74, 134, 150 }, hand = {}, manner = "waits", body = {
+  { 0, .14, 0, .58, .7, .42, { 74, 134, 150 } }, { 0, .3, .21, .4, .62, .04, cream }, { 0, .86, 0, .6, .08, .4, cream },
+  { 0, 1.24, .02, .4, .08, .34, white } } })
 with(people, evening.people)
 with(things, evening.things)
 for id, due in pairs(evening.when) do when[id] = due end
