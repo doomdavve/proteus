@@ -1,5 +1,6 @@
 #include "core/boat_math.h"
 #include "core/boat_pose.h"
+#include "render/boat_dinghy.h"
 #include "render/boat_flag.h"
 #include "render/boat_skin.h"
 #include "render/boat_view.h"
@@ -120,8 +121,47 @@ static void cabin_waterline(void)
     assert(memcmp(&flag.surface, &original, sizeof(original)) == 0);
 }
 
+// Every aboard triangle follows the same hull transform. The skipper and motor also
+// move locally on a turn, independently of the radio on the forward bench.
+static void dinghy(void)
+{
+    static BoatModel still, turn, posed;
+    Boat b = { 0 };
+    boat_dinghy(&still, &b, 423);
+    b.wheel = 1;
+    b.engine_angle = .55f;
+    boat_dinghy(&turn, &b, 423);
+    b.heading = 2.4f;
+    b.position = (BoatVec2) { 5170, -1850 };
+    b.height = 1.4f;
+    boat_dinghy(&posed, &b, 423);
+    assert(!still.overflow && !turn.overflow && !posed.overflow);
+    assert(still.mesh.triangle_count == turn.mesh.triangle_count
+        && turn.mesh.triangle_count == posed.mesh.triangle_count);
+    bool skipper = false, pip = false, engine = false;
+    for (size_t i = 0; i < turn.mesh.triangle_count; ++i) {
+        const BoatVec3 *v = &turn.vertices[3 * i];
+        assert(boat_vec3_len(boat_vec3_cross(boat_vec3_sub(v[1], v[0]), boat_vec3_sub(v[2], v[0])))
+            > .000001f);
+        for (int j = 0; j < 3; j++) {
+            size_t k = 3 * i + j;
+            BoatVec3 p = turn.vertices[k];
+            assert(boat_vec3_dist(boat_pose_attachment(&b, p), posed.vertices[k]) < .001f);
+            float motion = boat_vec3_dist(still.vertices[k], p);
+            if (p.z < -.5f && p.y > .7f) {
+                pip = true;
+                assert(motion == 0);
+            }
+            skipper |= p.z > .4f && p.y > 1.25f && motion > .05f;
+            engine |= p.z > 1.65f && p.y < .8f && motion > .1f;
+        }
+    }
+    assert(skipper && pip && engine);
+}
+
 int main(void)
 {
+    dinghy();
     cabin_waterline();
     twin_outboards();
     flags();

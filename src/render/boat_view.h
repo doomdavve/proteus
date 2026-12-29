@@ -9,12 +9,15 @@
 #include "render/waterfront_harbor_view.h"
 #include "render/waterfront_scene.h"
 
+#define BOAT_DINGHY_DISTANCE 5.85f
+#define BOAT_DINGHY_HEIGHT 2.65f
 #define BOAT_CAMERA_DEFAULT ((BoatCamera) { .distance = 20, .height = 14 })
 
 typedef struct {
-    float distance; // Horizontal distance behind the boat, 8..48 world units.
-    float height; // Height above the water, 4..36 world units.
+    float distance; // Horizontal distance behind the boat, 8..48 (dinghy minimum 5.85).
+    float height; // Height above the water, 4..36 (dinghy minimum 2.65).
     bool fixed_fov; // Disable the modest speed lens for a constant 55-degree vertical view.
+    bool dinghy; // Short arm and a closer aim, following the small boat over crests.
     bool rear_view; // Stern-mounted, level aft view; independent of chase-camera smoothing.
 } BoatCamera;
 

@@ -119,12 +119,22 @@ static int launch_options(void)
     char *trial[] = { "game", "--world", "lofoten", "--wave-trial", "A" };
     CHECK(wake_launch_parse(&options, 5, trial) == WAKE_LAUNCH_SESSION);
     CHECK(options.trial.throttle == 1 && !options.trial.plan_b && options.start_set);
+    CHECK(options.camera_settings.dinghy && options.camera_settings.distance == BOAT_DINGHY_DISTANCE
+        && options.camera_settings.height == BOAT_DINGHY_HEIGHT);
+    char *custom[] = { "game", "--world", "lofoten", "--wave-trial", "D", "--camera-distance", "14",
+        "--camera-height", "6" };
+    WakeLaunchOptions camera;
+    CHECK(wake_launch_parse(&camera, 9, custom) == WAKE_LAUNCH_SESSION);
+    CHECK(camera.camera_settings.dinghy && camera.camera_settings.distance == 14
+        && camera.camera_settings.height == 6
+        && camera.camera_default.distance == BOAT_DINGHY_DISTANCE);
     BoatWater water = session_water(&options);
     CHECK(water.storm.height == 1.6f && water.storm.centre.x == options.start.x
         && water.storm.centre.y == options.start.y);
     char *swell[] = { "game", "--trial-boat", "plan-b", "--wave-trial", "B", "--world", "lofoten",
         "--start", "5170,-1850,-50", "--trial-throttle", "0.4", "--demo", "--trial-scale", "1.5" };
     CHECK(wake_launch_parse(&options, 14, swell) == WAKE_LAUNCH_SESSION);
+    CHECK(!options.camera_settings.dinghy);
     CHECK(options.trial.plan_b && options.trial.throttle == .4f && options.start.z == -50);
     water = session_water(&options);
     CHECK(!water.storm.height && !water.crossing[0].amplitude && water.wavelength == 40);
@@ -164,8 +174,8 @@ static int launch_options(void)
     trial[4] = "dinghy";
     CHECK(wake_launch_parse(&options, 5, trial) == WAKE_LAUNCH_ERROR);
     CHECK(wake_launch_parse(&options, 3, trial) == WAKE_LAUNCH_SESSION);
-    CHECK(
-        !options.trial.sea && !options.start_set && !boat_water_displaced(session_water(&options)));
+    CHECK(!options.trial.sea && !options.camera_settings.dinghy && !options.start_set
+        && !boat_water_displaced(session_water(&options)));
 
     char *trace[] = { "game", "--world", "lofoten", "--harbour-trace", "10" };
     CHECK(wake_launch_parse(&options, 5, trace) == WAKE_LAUNCH_TRACE);

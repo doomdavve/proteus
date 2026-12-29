@@ -164,6 +164,11 @@ on **DAY** (the default) to watch the sky change from noon onward. Other lightin
 choices fix the sky while the clock and the crew’s schedule keep running.
 Look for the two rows of stilt cabins, drying racks and the lane up to the hillside homes.
 
+**Try the wooden dinghy.** The [wave trials](COMMAND_LINE.md#halvfem-wave-trials) are a
+separate drive off Badehus. The skipper takes the tiller and Pip rides on the front bench.
+Use `--world lofoten --wave-trial D` for natural swell. Village calls and chart saving are off
+during the trial.
+
 **Call on people.** In Halvfem, Skerry Reach and your own worlds, lie still at a village and a sign shows who you can
 visit. Press **E** to go ashore, choose with the arrows and **Enter**, and leave with **Escape** or by sailing off.
 Any of the village's quays will do.

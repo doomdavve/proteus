@@ -191,6 +191,13 @@ View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
     eye.y = fmaxf(eye.y, CAMERA_LOWEST);
     BoatVec3 look_at = boat_vec3_add(boat_position, boat_vec3_scale(follow, 5));
     look_at.y = 0.6f;
+    if (camera_settings.dinghy) {
+        // Keep the horizon level. The eye follows some heave and the aim follows the
+        // crew, so a climb out of a trough cannot carry the boat behind the gauges.
+        eye.y = fmaxf(CAMERA_LOWEST, eye.y + .68f * boat->height);
+        look_at = boat_vec3_add(boat_position, boat_vec3_scale(follow, 1.0f));
+        look_at.y = boat->height + .16f;
+    }
     return (View3D) { .position = eye,
         .target = look_at,
         .up = { 0, 1, 0 },

@@ -587,6 +587,11 @@ static void resolve_camera(WakeLaunchOptions *o)
         o->camera_default.distance += 12;
         o->camera_default.height += 4;
     }
+    if (o->trial.sea && !o->trial.plan_b) {
+        o->camera_default.distance = BOAT_DINGHY_DISTANCE;
+        o->camera_default.height = BOAT_DINGHY_HEIGHT;
+        o->camera_default.dinghy = o->camera_settings.dinghy = true;
+    }
     o->camera_default.fixed_fov = o->camera_settings.fixed_fov;
     if (!o->camera_distance_set)
         o->camera_settings.distance = o->camera_default.distance;

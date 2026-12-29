@@ -20,6 +20,7 @@
 #include "render/boat_cargo_view.h"
 #include "render/boat_course_hud.h"
 #include "render/boat_course_view.h"
+#include "render/boat_dinghy.h"
 #include "render/boat_hud.h"
 #include "render/boat_hud_layout.h"
 #include "render/boat_minimap.h"
@@ -764,6 +765,8 @@ static bool local_eligible(const WakePlay *play)
 static void adjust_boat_camera(WakePlay *play, BoatVec2 before)
 {
     const BoatVec2 step = boat_vec2_sub(wake_village_boat_camera(play->village_boat), before);
+    if (!step.x && !step.y)
+        return;
     WakeLaunchOptions *options = play->options;
     options->camera_default.distance += step.x;
     options->camera_default.height += step.y;
@@ -1207,9 +1210,11 @@ static bool frame_input(WakePlay *play, WakeControls *controls, WakeDisplay *dis
         int elevation = host_input_key_down(&app_window.input, HOST_KEY_PAGE_UP)
             - host_input_key_down(&app_window.input, HOST_KEY_PAGE_DOWN);
         options->camera_settings.distance
-            = fmaxf(8, fminf(48, options->camera_settings.distance + zoom * 12 * dt));
+            = fmaxf(options->camera_settings.dinghy ? BOAT_DINGHY_DISTANCE : 8,
+                fminf(48, options->camera_settings.distance + zoom * 12 * dt));
         options->camera_settings.height
-            = fmaxf(4, fminf(36, options->camera_settings.height + elevation * 8 * dt));
+            = fmaxf(options->camera_settings.dinghy ? BOAT_DINGHY_HEIGHT : 4,
+                fminf(36, options->camera_settings.height + elevation * 8 * dt));
         if (host_input_key_pressed(&app_window.input, HOST_KEY_C))
             options->camera_settings = options->camera_default;
     }
@@ -1662,7 +1667,10 @@ static void show_village_boat(const WakePlay *play, WakeScene *scene)
         scene->live.props = NULL; // From the frame before.
     if (!boat && !aboard)
         return;
-    boat_cargo_view_boat(&scene->aboard, &scene->live.boat, boat, aboard);
+    if (play->options->trial.sea && !play->options->trial.plan_b)
+        boat_dinghy(&scene->aboard, &scene->live.boat, scene->live.time);
+    else
+        boat_cargo_view_boat(&scene->aboard, &scene->live.boat, boat, aboard);
     scene->archipelago_light.solids = &scene->aboard.mesh;
     scene->archipelago_light.hide_player = boat;
     scene->live.props = &scene->archipelago_light;

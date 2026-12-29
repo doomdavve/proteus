@@ -1,10 +1,10 @@
 # Dangerous waters in HALVFEM
 
-**State** — DW1 [wave trials](COMMAND_LINE.md#halvfem-wave-trials) playable in the local build.
-**Open** — Wave feel, hull dimensions, progression timing and how the player opts in.
+**State** — DW2 in progress. The [wave trials](COMMAND_LINE.md#halvfem-wave-trials) have a crewed dinghy.
+**Open** — Dinghy review, the larger boats, transfers, progression timing and how the player opts in.
 **Done when** — Sailing rewards reading the sea, rescue protects every favour, and the player can
 take a battered dinghy through to the night gathering in a fleet they helped equip.
-**Next** — Compare C and D at 1.25 across the swell and choose a starting sea for DW2.
+**Next** — Review the dinghy in D, then build the wooden fishing boat and crewed PLAN B.
 
 ## What makes a good crossing
 
@@ -168,7 +168,29 @@ off Badehus after a simulated day. Across 110,592 points the largest height erro
 scale 1.25 gave 13.8° peak roll in C and 56.6° in D. These are individual approaches.
 All 727 full-preset tests passed. The core water test checks directional spread,
 dispersion and the analytic derivatives against samples. Windows, Linux and browser
-playback and player judgement of the new motion remain open.
+playback remain open. The player loved D and agreed to use it as the story sea baseline.
+A, B and C remain available for comparison.
+
+### DW2 dinghy and crew · 2026-12-29
+
+The [wooden dinghy](../src/render/boat_dinghy.c) replaces the placeholder skiff in all
+four wave trials. The hull, old outboard, oars, bucket, fuel tank, Swedish flag, skipper
+and Pip share the same world-space mesh on CPU and GPU. The seated skipper holds the
+tiller, turns to look and leans against roll and landings. Pip faces aft on a raised
+mount on the bow bench. The whip aerial flexes in the spray. The closer camera follows
+some heave and leaves the horizon level. Trial handling and ordinary village play stay
+unchanged.
+
+On macOS Debug, `boat_skin`, `boat_camera`, `wake_launch_options` and `wake_wave_turns`
+passed. Inspected muted CPU and Metal captures including a starboard turn in D at 0.75
+scale and the 780-frame Metal demo with gauges. D at 1.25 scale across the swell gave
+56.6° peak roll at six seconds. The three-second D drive at scale 1 retained the
+placeholder's position, speed, roll and landing readings. PLAN B's reference frame
+matched. All 727 full-preset tests passed.
+
+Player review remains open. Heavy roll can hide Pip behind the skipper. Pip's dial
+uses the scene lighting. PLAN B still uses the trial workboat mesh. Transferring Pip,
+cargo stowage, the larger crewed boats and story integration remain to do.
 
 ## Boats and crew
 
@@ -225,8 +247,8 @@ with [The second party](LOFOTEN_STORY.md) and its owner before integration.
 
 | Step | Deliver and check |
 | --- | --- |
-| DW1 | Natural swell in D and the stronger broadside response await player review. |
-| DW2 | Build the dinghy, fishing boat and PLAN B with crew. Check transfers, camera and loaded handling. |
+| DW1 | Natural swell in D selected. Continue to assess broadside risk with the new hulls. |
+| DW2 | Trial dinghy and crew playable. Review framing, add the fishing boat and PLAN B, check transfers and loaded handling. |
 | DW3 | Add damage, flooding, capsize and rescue together. Replay each failure and reload around it. |
 | DW4 | Add shelter, evolving conditions, forecasts, night and story windows. Replay a wind shift and a morning departure. |
 | DW5 | Connect favour rewards and boats. Check existing saves, short first trips and every required destination. |

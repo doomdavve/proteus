@@ -154,7 +154,7 @@ stops the launch. Omit the patch on the original pack to see the old skyline.
 
 ### HALVFEM wave trials
 
-Use `--world lofoten --wave-trial A|B|C|D` to drive toward Badehus in a temporary dinghy.
+Use `--world lofoten --wave-trial A|B|C|D` to drive toward Badehus in a wooden dinghy.
 The trial runs the usual solo physics with village calls and chart persistence disabled.
 Hold Backspace for one second to restart the comparison. Omit the trial switches to play
 normally. Other worlds, skins, shore visits, harbour inspection and separate water settings
@@ -167,8 +167,10 @@ cannot be combined with a trial.
   The fine ripples follow the main swell with a small spread. Whitecaps form high on steep
   advancing faces. The GPU leaves drifting foam behind them while water history is active.
   The CPU renderer shows the current crests only. Like B and C, D runs across the entire map.
-- `--trial-boat dinghy|plan-b` switches between a 3.2 m skiff and a 9.4 m workboat. The
-  camera moves back for the longer boat. The usual camera overrides still apply.
+- `--trial-boat dinghy|plan-b` switches between the 3.2 m dinghy with the skipper and Pip
+  and a 9.4 m workboat. The dinghy starts with the camera 5.85 m behind and 2.65 m up.
+  It follows the hull over the swell and keeps the horizon level. The usual camera
+  overrides still apply. Press **C** to restore the close view. PLAN B keeps its longer arm.
 - `--trial-scale 0.75` multiplies all component heights without changing timing (0.25–2,
   default 1). The default start is `5170,-1850,-140` into the waves. Use
   `--start 5170,-1850,-50` for waves on the beam or `--start 5170,-1850,40` to follow them.
