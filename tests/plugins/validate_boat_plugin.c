@@ -2198,8 +2198,8 @@ static int package_modules(void)
     if (read_modules(sized, BOAT_PLUGIN_LIMIT, "modules/a.lua", "source budget"))
         return 1;
     // Total oversize: each file fits alone, the sum does not.
-    CHECK(!add_file(sized, "modules/a.lua", block, 120000));
-    CHECK(!add_file(sized, "modules/b.lua", block, 120000));
+    CHECK(!add_file(sized, "modules/a.lua", block, 160000));
+    CHECK(!add_file(sized, "modules/b.lua", block, 160000));
     if (read_modules(sized, BOAT_PLUGIN_LIMIT, "modules/b.lua", "source budget"))
         return 1;
     // Exactly the budget: header 6, entry (1+8+4+10), a (1+1+4), b (1+1+4) leave room for the rest.
@@ -3261,6 +3261,138 @@ static int free_objective(void)
 
 #define CAST_CROSS "field = { 1, 2, 3 }, edge = { 1, 2, 3 }, cross = { 4, 5, 6 }"
 
+#define CAST_BERTHS "berths = { { place = 'A', x = 1, z = 3, heading = 90 } }"
+
+// free.cast.boats, what is aboard them, and lamps: through the parser and the staging wire.
+static int free_afloat(void)
+{
+    static const struct {
+        const char *cast, *field;
+    } cases[] = {
+        { "boats = { { id = 'smack', model = 'workboat', length = 7, hull = { 9, 8, 7 }, "
+          "name = 'ELSA', hidden = true, boxes = { { 0, 1, 2, 1, 1, 1, { 1, 2, 3 }, 0, 'glows' } "
+          "}, berths = { { place = 'A', x = 1, z = 3, heading = 90 }, "
+          "{ place = 'B', x = 5, z = 6, heading = 0 } }, "
+          "route = { points = { { 0, 0 }, { 90, 0 }, { 90, 80 } }, speed = 3, rest = 20 } } }, "
+          "people = { { id = 'a', name = 'A', manner = 'sits', aboard = 'smack', x = .5, y = .6, "
+          "z = -2, heading = 180, sinks = .1 } }, "
+          "things = { { id = 'cow', aboard = 'barge', x = 0, y = 1, z = 2, heading = 0, "
+          "sinks = .25, boxes = { " CAST_BOX " } } }",
+            NULL },
+        { "boats = { { id = 'b', model = 'canoe', " CAST_BERTHS " } }",
+            "free.cast.boats[1].model" },
+        { "boats = { { id = 'b', model = 'skiff' } }", "free.cast.boats[1].berths" },
+        { "boats = { { id = 'b', model = 'skiff', berths = { { x = 1, z = 1, heading = 1 } } } }",
+            "free.cast.boats[1].berths[1].place" },
+        { "boats = { { id = 'b', model = 'skiff', length = 11, " CAST_BERTHS " } }", "free.cast" },
+        { "boats = { { id = 'b', model = 'skiff', " CAST_BERTHS
+          " }, { id = 'b', model = 'skiff', " CAST_BERTHS " } }",
+            "free.cast" },
+        { "boats = { { id = 'b', model = 'skiff', " CAST_BERTHS
+          ", route = { points = { { 0, 0 } } } } }",
+            "free.cast.boats[1].route.points" },
+        { "boats = { { id = 'b', model = 'skiff', " CAST_BERTHS
+          ", route = { points = { { 0, 0 }, { 1, 2, 3 } } } } }",
+            "free.cast.boats[1].route.points[2]" },
+        { "boats = { { id = 'b', model = 'skiff', " CAST_BERTHS
+          ", route = { points = { { 0, 0 }, { 1, 0 } } } } }",
+            "free.cast" }, // Too near each other.
+        { "boats = { { id = 'b', model = 'skiff', " CAST_BERTHS
+          ", route = { points = { { 0, 0 }, { 9, 0 } }, speed = 30 } } }",
+            "free.cast" },
+        { "things = { { id = 't', aboard = 'nothing', x = 0, y = 0, z = 0, heading = 0, "
+          "boxes = { " CAST_BOX " } } }",
+            "free.cast" },
+        { "things = { { id = 't', aboard = 'barge', place = 'A', x = 0, y = 0, z = 0, "
+          "heading = 0, boxes = { " CAST_BOX " } } }",
+            "free.cast.things[1].place" },
+        { "things = { { id = 't', aboard = 'barge', x = 0, y = 0, z = 30, heading = 0, "
+          "boxes = { " CAST_BOX " } } }",
+            "free.cast" },
+        { "things = { { id = 't', aboard = 'barge', x = 0, y = 0, z = 0, heading = 0, sinks = 2, "
+          "boxes = { " CAST_BOX " } } }",
+            "free.cast" },
+        { "things = { { id = 't', " CAST_SPOT
+          ", boxes = { { 0, 0, 0, 1, 1, 1, { 1, 2, 3 }, 0, 'shines' } } } }",
+            "free.cast.things[1].boxes[1]" },
+    };
+    static BoatPluginFree free;
+    static BoatPluginDecoded decoded, back;
+    static BoatPluginRevision revision;
+    static unsigned char bytes[BOAT_PLUGIN_EVAL_REPLY_MAX * 2];
+    BoatPluginDiagnostic d;
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        char source[2048];
+        snprintf(source, sizeof(source),
+            "return { " JOB_CALLBACKS " free = { version = 1, boats = { { id = 'barge', model = "
+            "'workboat' } }, cast = { %s } } }",
+            cases[i].cast);
+        const BoatPluginBundle b
+            = { VILLAGE_MANIFEST, strlen(VILLAGE_MANIFEST), source, strlen(source) };
+        const BoatPluginStatus status = boat_plugin_load_free(&b, NULL, &free, &d);
+        if (cases[i].field) {
+            show("invalid boats", &d);
+            CHECK(status == BOAT_PLUGIN_SCHEMA && !strcmp(d.field, cases[i].field));
+            continue;
+        }
+        if (status != BOAT_PLUGIN_OK)
+            show("boats", &d);
+        CHECK(status == BOAT_PLUGIN_OK && free.cast.boat_count == 1);
+        const BoatCastBoat *boat = &free.cast.boats[0];
+        CHECK(boat->hidden && boat->berth_count == 2 && !strcmp(boat->berths[1].place, "B"));
+        CHECK(fabsf(boat->berths[0].heading - 1.5708f) < .001f && boat->look.length == 7);
+        CHECK(boat->look.hull.r == 9 && !strcmp(boat->look.name, "ELSA"));
+        CHECK(boat->route.count == 3 && boat->route.points[2].y == 80 && boat->route.rest == 20);
+        CHECK(!strcmp(free.cast.people[0].aboard, "smack") && !free.cast.people[0].place[0]);
+        CHECK(free.cast.boxes[boat->boxes.first].glows);
+        BoatCastView view = { .cast = &free.cast, .people = 1, .things = 1 };
+        CHECK(boat_cast_sink(&view, "smack") == .1f && boat_cast_sink(&view, "barge") == .25f);
+        CHECK(!boat_cast_sink(&view, "own"));
+        decoded = (BoatPluginDecoded) { .kind = BOAT_PLUGIN_KIND_FREE };
+        decoded.manifest_size = b.manifest_size;
+        memcpy(decoded.manifest, b.manifest, b.manifest_size);
+        decoded.source_size = b.source_size;
+        memcpy(decoded.source, source, b.source_size);
+        CHECK(boat_plugin_parse_manifest(b.manifest, b.manifest_size, NULL, &decoded.parsed, &d)
+            == BOAT_PLUGIN_OK);
+        CHECK(boat_plugin_lua_free(
+                  source, b.source_size, "main.lua", &boat_plugin_default_limits, &decoded.free, &d)
+            == BOAT_PLUGIN_OK);
+        size_t size;
+        CHECK(boat_plugin_wire_encode(&decoded, bytes, sizeof(bytes), &size));
+        CHECK(boat_plugin_wire_decode(bytes, size, &back, &d));
+        CHECK(boat_plugin_decoded_revision(&back, &revision, &d));
+        CHECK(revision.free.digest == free.digest);
+        boat_plugin_revision_release(&revision);
+        const uint64_t digest = boat_cast_digest(&free.cast);
+        free.cast.boats[0].route.points[1].x += 1;
+        CHECK(boat_cast_digest(&free.cast) != digest);
+        free.cast.boats[0].route.points[1].x -= 1;
+        free.cast.boxes[boat->boxes.first].glows = false;
+        CHECK(boat_cast_digest(&free.cast) != digest);
+    }
+    // Every recipe keeps its proportions at every length that is allowed.
+    for (int model = BOAT_SCENE_WORK_MODEL_SKIFF; model < BOAT_SCENE_WORK_MODELS; ++model)
+        for (float length = 4; length <= 10; length += .5f) {
+            const BoatSceneWorkBoat changes
+                = { .model = (unsigned char)model, .length = length, .engines = -1 };
+            const BoatModelSpec look = boat_cast_look(&changes);
+            CHECK(boat_model_spec_valid(look) && look.length == length);
+        }
+    // One boat too many.
+    static char source[8192];
+    size_t used = (size_t)snprintf(source, sizeof(source),
+        "return { " JOB_CALLBACKS " free = { version = 1, cast = { boats = {");
+    for (int i = 0; i <= BOAT_CAST_BOATS; ++i)
+        used += (size_t)snprintf(source + used, sizeof(source) - used,
+            "{ id = 'b%d', model = 'skiff', " CAST_BERTHS " },", i);
+    used += (size_t)snprintf(source + used, sizeof(source) - used, "} } } }");
+    const BoatPluginBundle many = { VILLAGE_MANIFEST, strlen(VILLAGE_MANIFEST), source, used };
+    CHECK(boat_plugin_load_free(&many, NULL, &free, &d) == BOAT_PLUGIN_SCHEMA
+        && !strcmp(d.field, "free.cast.boats"));
+    return 0;
+}
+
 // free.cast: people, things and flags, through the parser and the staging wire.
 static int free_cast(void)
 {
@@ -3940,6 +4072,7 @@ static const TestCase cases[] = {
     TEST_CASE(free_objective),
     TEST_CASE(free_boats),
     TEST_CASE(free_cast),
+    TEST_CASE(free_afloat),
     TEST_CASE(marks),
     TEST_CASE(hunt_objective),
     TEST_CASE(music_assets_and_wire),

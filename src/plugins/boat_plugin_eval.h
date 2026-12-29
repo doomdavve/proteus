@@ -3,7 +3,7 @@
 
 #include "plugins/boat_plugin_state.h"
 
-#define BOAT_PLUGIN_EVAL_REQUEST_MAX 262144u
+#define BOAT_PLUGIN_EVAL_REQUEST_MAX 327680u
 #define BOAT_PLUGIN_EVAL_REPLY_MAX 49152u
 
 // Private PEQ1/PER1 protocol. No native layouts, pointers or JavaScript numeric conversion.

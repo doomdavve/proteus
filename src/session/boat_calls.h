@@ -72,6 +72,8 @@ void boat_calls_refuse_boat(BoatCalls *calls, const char *id);
 BoatStandings boat_calls_standings(const BoatCalls *calls);
 // Who and what the package has put into the world. Borrowed as the standings.
 BoatCastView boat_calls_cast(const BoatCalls *calls);
+// The hour the package wants the light to have; not held: the world's own.
+BoatHourWish boat_calls_hour(const BoatCalls *calls);
 // What the package has for the boat's radio since the last time: true once, with the text in OUT.
 bool boat_calls_radio(BoatCalls *calls, char out[BOAT_PLUGIN_RADIO_TEXT]);
 // The menu of the place called at, open or not, or NULL.

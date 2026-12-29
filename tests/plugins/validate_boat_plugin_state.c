@@ -886,6 +886,65 @@ static int village_things(void)
     return 0;
 }
 
+// boat.show sends a boat until boat.hide, and hour.hold has the light until hour.release.
+static int village_fleet(void)
+{
+    static const char script[]
+        = "return {init=function(c) return {}, {} end,update=function(c,s) local t={};"
+          " local function add(k,v) v.kind=k v.generation=c.generation t[#t+1]=v end;"
+          " if c.tick==12 then add('boat.show',{id='a',how='follows'}) add('boat.show',{id='b',"
+          "berth=3,now=true}) add('hour.hold',{hour=22}) end;"
+          " if c.tick==24 then add('boat.show',{id='b',how='sails'}) add('boat.hide',{id='a'})"
+          " add('boat.hide',{id='c'}) add('hour.release',{over=9}) end;"
+          " if c.tick==36 then for i=1,15 do add('boat.show',{id='x'..i}) end end;"
+          " if c.tick==48 then add('boat.show',{id='a'}) end;"
+          " return s,t end}";
+    BoatPluginObjective o = fresh();
+    o.places_enabled = true;
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 12, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(o.boat_count == 2 && !strcmp(o.boats[0].id, "a") && o.hour.held && o.hour.hour == 22
+        && o.hour.over == 6);
+    CHECK(o.boats[0].order.errand == BOAT_CAST_FOLLOWS && !o.boats[0].order.now);
+    CHECK(o.boats[1].order.errand == BOAT_CAST_LIES && o.boats[1].order.berth == 2
+        && o.boats[1].order.now);
+    const uint64_t digest = boat_plugin_objective_digest(&o);
+    o.boats[1].order.berth = 1;
+    CHECK(boat_plugin_objective_digest(&o) != digest);
+    o.boats[1].order.berth = 2;
+    o.hour.hour = 21;
+    CHECK(boat_plugin_objective_digest(&o) != digest);
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 24, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(o.boat_count == 1 && !strcmp(o.boats[0].id, "b") && !o.boats[1].id[0]);
+    CHECK(o.boats[0].order.errand == BOAT_CAST_SAILS && !o.hour.held && o.hour.over == 9);
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 36, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(o.boat_count == BOAT_PLUGIN_BOATS);
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 48, NULL, 0) == BOAT_PLUGIN_SCHEMA);
+    CHECK(o.boat_count == BOAT_PLUGIN_BOATS && strstr(diagnostic.message, "capacity"));
+    static const char *const wrong[] = { "'boat.show'", "'boat.show',id='a',how='flies'",
+        "'boat.show',id='a',berth=0", "'boat.show',id='a',berth=5",
+        "'boat.show',id='a',how='follows',berth=1", "'boat.show',id='a',now=1",
+        "'boat.show',id='a',to='b'", "'boat.hide',id='a',how='lies'",
+        "'boat.hide',id='a'},{kind='boat.show',generation=c.generation,id='a'", "'hour.hold'",
+        "'hour.hold',hour=24", "'hour.hold',hour=-1", "'hour.hold',hour=2,over=61",
+        "'hour.release',hour=2", "'hour.release'},{kind='hour.hold',generation=c.generation,hour=2",
+        "'boat.show',id='a'", "'hour.release'" };
+    const unsigned count = sizeof(wrong) / sizeof(*wrong);
+    for (unsigned i = 0; i < count; ++i) {
+        char source[512];
+        snprintf(source, sizeof(source),
+            "return {init=function(c) return {}, {{generation=c.generation,kind=%s}} "
+            "end,update=function(c,s) return s,{} end}",
+            wrong[i]);
+        o = fresh();
+        o.places_enabled = i + 2 < count; // The last two are right, but not granted.
+        CHECK(step(&o, source, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_SCHEMA);
+        CHECK(!o.boat_count && !o.hour.held);
+    }
+    CHECK(strstr(diagnostic.message, "hour.release requires objective.places"));
+    return 0;
+}
+
 // radio.say is there after its own batch, and gone after the next.
 static int village_radio(void)
 {
@@ -1081,6 +1140,7 @@ static const TestCase cases[] = {
     TEST_CASE(place_standing),
     TEST_CASE(village_boat),
     TEST_CASE(village_things),
+    TEST_CASE(village_fleet),
     TEST_CASE(village_radio),
     TEST_CASE(music_requests),
     TEST_CASE(work_commands),

@@ -34,7 +34,7 @@ The workspace carries instructions for the agent, a permission file and the ./wv
 A package may split its Lua into modules: list them in plugin.json ("modules": ["route",
 "route.arrival"]) and put them under MY-PLUGIN/modules (route.arrival is modules/route/arrival.lua).
 validate, preview, capture and workspace-read/write all carry them, and the entry and modules
-share the 192 KiB source limit. To move a package to or from the browser editor:
+share the 256 KiB source limit. To move a package to or from the browser editor:
 
   python3 AUTHORING/plugin_author.py export MY-PLUGIN > my.wake-plugin.json    (version 2 bundle)
   python3 AUTHORING/plugin_author.py import NEW-DIRECTORY < my.wake-plugin.json

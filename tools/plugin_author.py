@@ -20,11 +20,11 @@ sys.dont_write_bytecode = True
 from plugin_schema import schema  # noqa: E402
 
 MANIFEST_MAX = 4096
-SOURCE_MAX = 196608
+SOURCE_MAX = 262144
 ROOT = Path(__file__).resolve().parent.parent
 FRAME_MAX = 4 << 20
 LOG_MAX = 16384
-BUNDLE_MAX = 600000
+BUNDLE_MAX = 800000
 MODULES_MAX = 16
 MODULE_NAME_MAX = 32
 ENTRY = "main.lua"
@@ -232,7 +232,7 @@ def pack_image(files):
         names.add(name)
         out += bytes([len(raw)]) + raw + struct.pack("<I", len(data)) + data
         if len(out) > SOURCE_MAX:
-            raise ValueError("package image exceeds the 192 KiB source budget")
+            raise ValueError("package image exceeds the 256 KiB source budget")
     return bytes(out)
 
 
@@ -422,7 +422,7 @@ def bundle_package(text):
     """(manifest, entry, modules) bytes of a bundle's JSON text, refusing what the browser and
     the native read refuse. Version 1 bundles are not supported."""
     if len(text.encode("utf-8")) > BUNDLE_MAX:
-        raise ValueError("Bundle exceeds the 600 KB import limit")
+        raise ValueError("Bundle exceeds the 800 KB import limit")
     data = json.loads(text)
     if isinstance(data, dict) and data.get("format") == "wake-velocity-plugin" \
             and data.get("version") == 1:
@@ -438,7 +438,7 @@ def bundle_package(text):
         raise ValueError("Expected source text")
     manifest, entry = data["manifest"].encode("utf-8"), data["source"].encode("utf-8")
     if len(manifest) > MANIFEST_MAX:
-        raise ValueError("Package exceeds the 4 KiB manifest or 192 KiB source limit")
+        raise ValueError("Package exceeds the 4 KiB manifest or 256 KiB source limit")
     modules = {name: value.encode("utf-8") for name, value in modules.items()}
     package_source(manifest.decode("utf-8"), entry, modules)
     names = declared_modules(manifest.decode("utf-8"))
@@ -1082,7 +1082,7 @@ def main():
             encoded = (json.dumps(export_bundle(args.directory), ensure_ascii=False, indent=2)
                        + "\n").encode("utf-8")
             if len(encoded) > BUNDLE_MAX:
-                raise ValueError("bundle exceeds the 600000-byte import limit")
+                raise ValueError("bundle exceeds the 800000-byte import limit")
             sys.stdout.buffer.write(encoded)
             return 0
         if args.operation == "import":

@@ -602,7 +602,7 @@ the game thread. `race` and `match` imports are rejected with a message pointing
 imported Lua executes on the game thread. A completed descriptor receipt is bound to exact bytes
 and the current revision/commit epoch before native schema/map checks.
 
-Stage replies may be the source limit (192 KiB) and 32 KiB, which holds a maximum scene with a full source. The browser worker deadline is 15 seconds. The bundled catalog is generated for
+Stage replies may be the source limit (256 KiB) and 32 KiB, which holds a maximum scene with a full source. The browser worker deadline is 15 seconds. The bundled catalog is generated for
 Wasm by the same Node generator the native build runs through CMake's cross-compiling emulator;
 only the solo entries (basin and river free, time trial, Långedrag and Harbor life) are linked.
 The game Wasm links `proteus_plugins` (over the Lua-free `proteus_plugin_data`) for runtime

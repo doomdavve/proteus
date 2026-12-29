@@ -2041,12 +2041,16 @@ static bool free_marks(lua_State *L, Vm *vm, int free, BoatPluginFreeData *d)
     return true;
 }
 
-static const char *const CAST[] = { "people", "things", "flags", NULL };
+static const char *const CAST[] = { "people", "things", "flags", "boats", NULL };
 static const char *const CAST_PERSON[]
     = { "id", "place", "name", "x", "y", "z", "heading", "manner", "hidden", "coat", "trousers",
-          "skin", "wide", "tall", "size", "head", "body", "hand", NULL };
-static const char *const CAST_THING[]
-    = { "id", "place", "x", "y", "z", "heading", "hidden", "boxes", "clears", NULL };
+          "skin", "wide", "tall", "size", "head", "body", "hand", "aboard", "sinks", NULL };
+static const char *const CAST_THING[] = { "id", "place", "x", "y", "z", "heading", "hidden",
+    "boxes", "clears", "aboard", "sinks", NULL };
+static const char *const CAST_BOAT[] = { "id", "model", "length", "beam", "engines", "name", "hull",
+    "deck", "trim", "boxes", "hidden", "berths", "route", NULL };
+static const char *const CAST_BERTH[] = { "place", "x", "z", "heading", NULL };
+static const char *const CAST_ROUTE[] = { "points", "speed", "rest", NULL };
 static const char *const CAST_FLAG[]
     = { "place", "x", "y", "z", "tall", "size", "reach", "field", "edge", "cross", NULL };
 
@@ -2067,7 +2071,20 @@ static bool cast_list(lua_State *L, Vm *vm, int owner, const char *path, const c
     return true;
 }
 
-// Boxes are { x, y, z, wide, tall, deep, { r, g, b }, lean in degrees (optional) }.
+// The numbers of the list on top of the stack: exactly COUNT.
+static bool cast_numbers(lua_State *L, double *out, unsigned count)
+{
+    bool fits = lua_type(L, -1) == LUA_TTABLE && lua_rawlen(L, -1) == count;
+    for (unsigned k = 0; fits && k < count; ++k) {
+        fits = lua_rawgeti(L, -1, k + 1) == LUA_TNUMBER;
+        out[k] = lua_tonumber(L, -1);
+        lua_pop(L, 1);
+    }
+    return fits;
+}
+
+// Boxes are { x, y, z, wide, tall, deep, { r, g, b }, lean in degrees, "glows" }, the last two
+// optional.
 static bool cast_boxes(lua_State *L, Vm *vm, int owner, const char *path, const char *key,
     BoatCast *cast, BoatCastBoxes *out)
 {
@@ -2083,7 +2100,13 @@ static bool cast_boxes(lua_State *L, Vm *vm, int owner, const char *path, const 
         if (lua_rawgeti(L, -1, i + 1) != LUA_TTABLE)
             return reject(vm, one, "must be a table, not a %s", luaL_typename(L, -1));
         double v[8] = { 0 };
-        const lua_Unsigned size = lua_rawlen(L, -1);
+        lua_Unsigned size = lua_rawlen(L, -1);
+        bool glows = false;
+        if (size == 9) {
+            glows = lua_rawgeti(L, -1, 9) == LUA_TSTRING && !strcmp(lua_tostring(L, -1), "glows");
+            lua_pop(L, 1);
+            size = glows ? 8 : 0;
+        }
         bool fits = size == 7 || size == 8;
         for (unsigned k = 0; fits && k < size; ++k) {
             if (k == 6)
@@ -2101,13 +2124,16 @@ static bool cast_boxes(lua_State *L, Vm *vm, int owner, const char *path, const 
             lua_pop(L, 1);
         }
         if (!fits)
-            return reject(
-                vm, one, "must be { x, y, z, wide, tall, deep, { r, g, b } } and an optional lean");
+            return reject(vm, one,
+                "must be { x, y, z, wide, tall, deep, { r, g, b } }, an optional lean, and an "
+                "optional "
+                "\"glows\" after it");
         lua_pop(L, 2);
         *box = (BoatCastBox) { .base = { (float)v[0], (float)v[1], (float)v[2] },
             .size = { (float)v[3], (float)v[4], (float)v[5] },
             .lean = (float)(v[7] * 3.14159265358979 / 180),
-            .color = { rgb[0], rgb[1], rgb[2], 255 } };
+            .color = { rgb[0], rgb[1], rgb[2], 255 },
+            .glows = glows };
         vm->fields += (unsigned)size;
     }
     lua_pop(L, 1);
@@ -2126,7 +2152,7 @@ static bool cast_spot(lua_State *L, Vm *vm, int entry, const char *path, BoatCas
     return true;
 }
 
-// Whether an entry stays away until thing.show.
+// Whether an entry stays away until thing.show or boat.show.
 static bool cast_hidden(lua_State *L, Vm *vm, int entry, const char *path, bool *out)
 {
     char at[64];
@@ -2136,6 +2162,23 @@ static bool cast_hidden(lua_State *L, Vm *vm, int entry, const char *path, bool 
     *out = lua_toboolean(L, -1);
     lua_pop(L, 1);
     return true;
+}
+
+// Either a place, or a boat with, optionally, how much it sinks under this.
+static bool cast_place(lua_State *L, Vm *vm, int entry, const char *path,
+    char place[BOAT_CAST_TEXT], char aboard[BOAT_CAST_TEXT], float *sinks)
+{
+    char at[64];
+    const int type = field(L, entry, "aboard", path, at);
+    lua_pop(L, 1);
+    if (type == LUA_TNIL)
+        return string(L, vm, entry, path, "place", place, BOAT_CAST_TEXT);
+    const int both = field(L, entry, "place", path, at);
+    lua_pop(L, 1);
+    if (both != LUA_TNIL)
+        return reject(vm, at, "is left out for what is aboard a boat");
+    return string(L, vm, entry, path, "aboard", aboard, BOAT_CAST_TEXT)
+        && optional_positive(L, vm, entry, path, "sinks", sinks);
 }
 
 static bool cast_person(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
@@ -2151,7 +2194,7 @@ static bool cast_person(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
     char manner[BOAT_CAST_TEXT];
     if (!only(L, vm, entry, path, CAST_PERSON)
         || !string(L, vm, entry, path, "id", p->id, sizeof(p->id))
-        || !string(L, vm, entry, path, "place", p->place, sizeof(p->place))
+        || !cast_place(L, vm, entry, path, p->place, p->aboard, &p->sinks)
         || !string(L, vm, entry, path, "name", p->name, sizeof(p->name))
         || !string(L, vm, entry, path, "manner", manner, sizeof(manner))
         || !cast_spot(L, vm, entry, path, &p->spot))
@@ -2210,11 +2253,113 @@ static bool cast_thing(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
     *t = (BoatCastThing) { 0 };
     if (!only(L, vm, entry, path, CAST_THING)
         || !string(L, vm, entry, path, "id", t->id, sizeof(t->id))
-        || !string(L, vm, entry, path, "place", t->place, sizeof(t->place))
+        || !cast_place(L, vm, entry, path, t->place, t->aboard, &t->sinks)
         || !cast_spot(L, vm, entry, path, &t->spot))
         return false;
     return cast_hidden(L, vm, entry, path, &t->hidden) && cast_clears(L, vm, entry, path, t)
         && cast_boxes(L, vm, entry, path, "boxes", cast, &t->boxes);
+}
+
+static bool cast_berths(lua_State *L, Vm *vm, int entry, const char *path, BoatCastBoat *b)
+{
+    char at[64], one[64];
+    if (!cast_list(L, vm, entry, path, "berths", BOAT_CAST_BERTHS, at, &b->berth_count))
+        return false;
+    if (!b->berth_count)
+        return reject(vm, at, "must list 1 to %d berths", BOAT_CAST_BERTHS);
+    for (unsigned i = 0; i < b->berth_count; ++i) {
+        element(one, sizeof(one), at, i + 1);
+        if (lua_rawgeti(L, -1, i + 1) != LUA_TTABLE)
+            return reject(vm, one, "must be a table, not a %s", luaL_typename(L, -1));
+        const int berth = lua_absindex(L, -1);
+        double x, z, heading;
+        if (!only(L, vm, berth, one, CAST_BERTH)
+            || !string(L, vm, berth, one, "place", b->berths[i].place, sizeof(b->berths[i].place))
+            || !number(L, vm, berth, one, "x", &x) || !number(L, vm, berth, one, "z", &z)
+            || !number(L, vm, berth, one, "heading", &heading))
+            return false;
+        b->berths[i].position = (BoatVec2) { (float)x, (float)z };
+        b->berths[i].heading = (float)(remainder(heading, 360) * 3.14159265358979 / 180);
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+    return true;
+}
+
+// Optional { points = { { x, z }, ... }, speed, rest }.
+static bool cast_route(lua_State *L, Vm *vm, int entry, const char *path, BoatCastBoat *b)
+{
+    char at[64], list[64], one[64];
+    const int type = field(L, entry, "route", path, at);
+    if (type == LUA_TNIL) {
+        lua_pop(L, 1);
+        return true;
+    }
+    if (type != LUA_TTABLE)
+        return reject(vm, at, "must be a table, not a %s", lua_typename(L, type));
+    const int route = lua_absindex(L, -1);
+    b->route.speed = 4;
+    b->route.rest = 60;
+    if (!only(L, vm, route, at, CAST_ROUTE)
+        || !optional_positive(L, vm, route, at, "speed", &b->route.speed)
+        || !optional_positive(L, vm, route, at, "rest", &b->route.rest)
+        || !cast_list(L, vm, route, at, "points", BOAT_CAST_ROUTE, list, &b->route.count))
+        return false;
+    if (b->route.count < 2)
+        return reject(vm, list, "must list 2 to %d points", BOAT_CAST_ROUTE);
+    for (unsigned i = 0; i < b->route.count; ++i) {
+        double v[2] = { 0 };
+        element(one, sizeof(one), list, i + 1);
+        lua_rawgeti(L, -1, i + 1);
+        if (!cast_numbers(L, v, 2))
+            return reject(vm, one, "must be { x, z }");
+        b->route.points[i] = (BoatVec2) { (float)v[0], (float)v[1] };
+        lua_pop(L, 1);
+        vm->fields += 2;
+    }
+    lua_pop(L, 2);
+    return true;
+}
+
+// The look is a recipe with changes, as in scene.work.boats.
+static bool cast_boat(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
+{
+    const int entry = lua_absindex(L, -1);
+    BoatCastBoat *b = &cast->boats[cast->boat_count++];
+    *b = (BoatCastBoat) { 0 };
+    BoatSceneWorkBoat look = { .engines = -1 };
+    char model[BOAT_CAST_TEXT], at[64];
+    BoatSceneWorkModel m;
+    if (!only(L, vm, entry, path, CAST_BOAT)
+        || !string(L, vm, entry, path, "id", b->id, sizeof(b->id))
+        || !string(L, vm, entry, path, "model", model, sizeof(model)))
+        return false;
+    if (!boat_scene_work_model_from_name(model, &m) || m == BOAT_SCENE_WORK_MODEL_FLAT_DECK) {
+        join(at, sizeof(at), path, "model");
+        return reject(vm, at, "must be skiff, runabout, cruiser, sailboat, workboat or speedboat");
+    }
+    look.model = (unsigned char)m;
+    if (!optional_positive(L, vm, entry, path, "length", &look.length)
+        || !optional_positive(L, vm, entry, path, "beam", &look.beam)
+        || !optional_rgb(L, vm, entry, path, "hull", &look.hull_color)
+        || !optional_rgb(L, vm, entry, path, "deck", &look.deck_color)
+        || !optional_rgb(L, vm, entry, path, "trim", &look.trim_color))
+        return false;
+    int type = field(L, entry, "engines", path, at);
+    if (type != LUA_TNIL) {
+        if (!lua_isinteger(L, -1) || lua_tointeger(L, -1) < 0 || lua_tointeger(L, -1) > 2)
+            return reject(vm, at, "must be an integer 0, 1 or 2");
+        look.engines = (signed char)lua_tointeger(L, -1);
+    }
+    lua_pop(L, 1);
+    type = field(L, entry, "name", path, at);
+    lua_pop(L, 1);
+    if (type != LUA_TNIL && !string(L, vm, entry, path, "name", look.name, sizeof(look.name)))
+        return false;
+    b->look = boat_cast_look(&look);
+    return cast_hidden(L, vm, entry, path, &b->hidden)
+        && cast_boxes(L, vm, entry, path, "boxes", cast, &b->boxes)
+        && cast_berths(L, vm, entry, path, b) && cast_route(L, vm, entry, path, b);
 }
 
 static bool cast_flag(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
@@ -2262,8 +2407,9 @@ static bool free_cast(lua_State *L, Vm *vm, int free, BoatCast *cast)
         const char *key;
         unsigned most;
         bool (*read)(lua_State *, Vm *, const char *, BoatCast *);
-    } lists[] = { { "people", BOAT_CAST_PEOPLE, cast_person },
-        { "things", BOAT_CAST_THINGS, cast_thing }, { "flags", BOAT_CAST_FLAGS, cast_flag } };
+    } lists[]
+        = { { "people", BOAT_CAST_PEOPLE, cast_person }, { "things", BOAT_CAST_THINGS, cast_thing },
+              { "flags", BOAT_CAST_FLAGS, cast_flag }, { "boats", BOAT_CAST_BOATS, cast_boat } };
     for (size_t k = 0; k < sizeof(lists) / sizeof(lists[0]); ++k) {
         unsigned count;
         if (!cast_list(L, vm, owner, at, lists[k].key, lists[k].most, list, &count))

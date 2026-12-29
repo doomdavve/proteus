@@ -373,7 +373,7 @@ class Workspace(unittest.TestCase):
         pin = before["bundle_id"]
         for filename, content, expected in [("../escape", b"x", pin),
                 ("main.lua", b"x", None), ("main.lua", b"\xff", pin),
-                ("main.lua", b"x" * 196609, pin), ("plugin.json", b"x" * 4097, pin)]:
+                ("main.lua", b"x" * 262145, pin), ("plugin.json", b"x" * 4097, pin)]:
             with self.assertRaises((ValueError, UnicodeError)):
                 author.workspace_write(self.directory, filename, content, expected)
             self.assertEqual(author.workspace_read(self.directory), before)
@@ -765,7 +765,7 @@ class Modules(unittest.TestCase):
         (self.directory / "modules/route.lua").unlink()
         with self.assertRaisesRegex(ValueError, "modules/route.lua: missing"):
             author.snapshot(self.directory)
-        (self.directory / "modules/route.lua").write_bytes(b"x" * 200000)
+        (self.directory / "modules/route.lua").write_bytes(b"x" * 265000)
         with self.assertRaisesRegex(ValueError, "modules/route.lua is larger than"):
             author.snapshot(self.directory)
         (self.directory / "modules/route.lua").write_bytes(b"return 1\n")
@@ -778,9 +778,9 @@ class Modules(unittest.TestCase):
     def test_shared_budget_and_limits(self):
         manifest = (self.directory / "plugin.json").read_bytes().decode()
         entry = b"-- entry\n"
-        edge = 196608 - 6 - (1 + 8 + 4 + len(entry)) - (1 + 5 + 4) - (1 + 13 + 4)
+        edge = 262144 - 6 - (1 + 8 + 4 + len(entry)) - (1 + 5 + 4) - (1 + 13 + 4)
         ok = {"route": b"x" * edge, "route.arrival": b""}
-        self.assertEqual(len(author.package_source(manifest, entry, ok)), 196608)
+        self.assertEqual(len(author.package_source(manifest, entry, ok)), 262144)
         ok["route"] += b"x"
         with self.assertRaisesRegex(ValueError, "modules/route/arrival.lua is larger than the 0 bytes"):
             author.package_source(manifest, entry, ok)
@@ -839,9 +839,9 @@ class Modules(unittest.TestCase):
         refuse({**bundle, "modules": {**bundle["modules"], "route": 1}}, "Expected source text")
         refuse({**bundle, "manifest": bundle["manifest"].replace('"modules"', '"modules": [], "x"')},
                "Expected|does not declare")
-        refuse({**bundle, "modules": {**bundle["modules"], "route": "x" * 200000}}, "larger than")
-        with self.assertRaisesRegex(ValueError, "600 KB"):
-            author.bundle_package(" " * 600001)
+        refuse({**bundle, "modules": {**bundle["modules"], "route": "x" * 265000}}, "larger than")
+        with self.assertRaisesRegex(ValueError, "800 KB"):
+            author.bundle_package(" " * 800001)
         # A bundle that lists its modules in another order imports in the manifest's order.
         reordered = {**bundle, "modules": dict(reversed(list(bundle["modules"].items())))}
         _, _, modules = author.bundle_package(json.dumps(reordered))
@@ -872,7 +872,7 @@ class Modules(unittest.TestCase):
         declared = author.workspace_write(self.directory, "plugin.json",
                                           json.dumps(manifest).encode(), after["bundle_id"])
         self.assertIn("modules/extra.lua", declared["files"])
-        for size, message in ((200000, "exceeds"), (196400, "larger than")):
+        for size, message in ((265000, "exceeds"), (261900, "larger than")):
             with self.assertRaisesRegex(ValueError, message):
                 author.workspace_write(self.directory, "modules/extra.lua", b"x" * size,
                                        declared["bundle_id"])
@@ -1161,7 +1161,7 @@ class Worker(unittest.TestCase):
         self.assertEqual(default["scene"]["berths"], 0)
 
     def test_framing(self):
-        for payload in (b"", struct.pack(">II", 4097, 0), struct.pack(">II", 0, 196609),
+        for payload in (b"", struct.pack(">II", 4097, 0), struct.pack(">II", 0, 262145),
                         struct.pack(">II", 1, 1) + b"x", struct.pack(">II", 0, 0) + b"x"):
             self.assertEqual(self.run_worker(payload)[1]["status"], "io")
 
@@ -1265,7 +1265,7 @@ class Worker(unittest.TestCase):
             job.close()
             with self.assertRaises(ValueError):
                 author.ValidationJob(WORKER, after, 0, 0, expected_bundle=pin)
-            (directory / "main.lua").write_bytes(b"a" * 196609)
+            (directory / "main.lua").write_bytes(b"a" * 262145)
             with self.assertRaises(ValueError):
                 author.snapshot(directory)
             if os.name != "nt":

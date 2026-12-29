@@ -1786,6 +1786,29 @@ BoatPluginStatus boat_plugin_take_music(
     return BOAT_PLUGIN_OK;
 }
 
+static unsigned boats_called(const BoatPluginFreeData *data, const char *id)
+{
+    unsigned count = 0;
+    for (unsigned i = 0; i < data->boat_count; ++i)
+        count += !strcmp(data->boats[i].id, id);
+    for (unsigned i = 0; i < data->cast.boat_count; ++i)
+        count += !strcmp(data->cast.boats[i].id, id);
+    return count;
+}
+
+// The id of somebody or something that is not aboard exactly one boat, or NULL.
+static const char *stray_aboard(const BoatPluginFreeData *data)
+{
+    const BoatCast *cast = &data->cast;
+    for (unsigned i = 0; i < cast->person_count; ++i)
+        if (cast->people[i].aboard[0] && boats_called(data, cast->people[i].aboard) != 1)
+            return cast->people[i].id;
+    for (unsigned i = 0; i < cast->thing_count; ++i)
+        if (cast->things[i].aboard[0] && boats_called(data, cast->things[i].aboard) != 1)
+            return cast->things[i].id;
+    return NULL;
+}
+
 BoatPluginStatus boat_plugin_decode_free(const BoatPluginManifest *manifest,
     const BoatPluginFreeData *data, BoatPluginFree *out, BoatPluginDiagnostic *d)
 {
@@ -1851,7 +1874,8 @@ BoatPluginStatus boat_plugin_decode_free(const BoatPluginManifest *manifest,
         candidate.boat_count = data->boat_count;
         memcpy(candidate.boats, data->boats, sizeof(candidate.boats));
     }
-    const bool cast = data->cast.person_count || data->cast.thing_count || data->cast.flag_count;
+    const bool cast = data->cast.person_count || data->cast.thing_count || data->cast.flag_count
+        || data->cast.boat_count;
     if (cast) {
         const char *why = "";
         if (!manifest->places)
@@ -1859,6 +1883,10 @@ BoatPluginStatus boat_plugin_decode_free(const BoatPluginManifest *manifest,
                 "requires the objective.places capability");
         if (!boat_cast_validate(&data->cast, &why))
             return diagnose(d, BOAT_PLUGIN_SCHEMA, manifest->entry, "free.cast", "%s", why);
+        const char *stray = stray_aboard(data);
+        if (stray)
+            return diagnose(d, BOAT_PLUGIN_SCHEMA, manifest->entry, "free.cast",
+                "%s is aboard no boat of free.cast.boats or free.boats, or of both", stray);
         candidate.cast = data->cast;
     }
     candidate.digest = candidate.scene_digest;
