@@ -60,6 +60,11 @@ endif()
 # MSVC gates C11 atomics behind an opt-in even in C17 mode. Music headers expose
 # atomic fields to the game, study and validators; enable support for all project C targets.
 add_compile_options($<$<COMPILE_LANG_AND_ID:C,MSVC>:/experimental:c11atomics>)
+# Package revisions and scene copies of 100 to 450 KB live on the stack. Give every program the
+# 8 MB that macOS and Linux do, instead of MSVC's 1 MB default.
+if(MSVC)
+  add_link_options(/STACK:8388608)
+endif()
 
 # Imported targets are directory-scoped: find them here so the game and its tests see them.
 find_package(CURL REQUIRED)

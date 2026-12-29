@@ -62,11 +62,6 @@ target_sources(wake_velocity PRIVATE wake_velocity_harbour.c wake_velocity_harbo
   wake_velocity_controls.c wake_touch_controls.c wake_touch_controls.h
   wake_window_sdl.c wake_window.h)
 target_link_libraries(wake_velocity PRIVATE proteus_work_session proteus_work_local)
-# Scene copies (128 berths, ~100 KB each) live on the stack in the session code; match the 8 MB
-# Linux/macOS stack instead of MSVC's 1 MB default.
-if(MSVC)
-  target_link_options(wake_velocity PRIVATE /STACK:8388608)
-endif()
 target_compile_options(wake_velocity PRIVATE ${PROTEUS_WARNINGS})
 target_compile_definitions(wake_velocity PRIVATE
   WAKE_PERFORMANCE_REVISION="${PROTEUS_BUILD_REV}"
