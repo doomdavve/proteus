@@ -83,8 +83,8 @@ static void usage(void)
         stdout, "--location basin|outer|archipelago", "Water map (archipelago is solo-only)");
     cli_usage_line(stdout, "--world ID", "A world of the registry (solo free boating only)");
     cli_usage_line(stdout, "--world made/NAME", "A world you have made, e.g. made/stor-vik");
-    cli_usage_line(
-        stdout, "--wave-trial A|B|C", "With --world lofoten, compare storm, swell and wave sets");
+    cli_usage_line(stdout, "--wave-trial A|B|C|D",
+        "With --world lofoten, compare storm, swell, sets and natural swell");
     cli_usage_line(stdout, "--trial-boat dinghy|plan-b", "Handling profile (default dinghy)");
     cli_usage_line(stdout, "--trial-scale N", "Wave amplitude multiplier (0.25..2, default 1)");
     cli_usage_line(stdout, "--trial-capsize", "Test exposed sides on the trial dinghy");
@@ -604,7 +604,7 @@ static WakeLaunchResult validate_launch(WakeLaunchOptions *o, int argc)
             || ((o->trial.turn || o->trial.throttle >= 0)
                 && (o->demo_idle || (!o->demo && !o->screenshot)))) {
             fprintf(stderr,
-                "Use --world lofoten --wave-trial A|B|C alone with its trial settings. "
+                "Use --world lofoten --wave-trial A|B|C|D alone with its trial settings. "
                 "--trial-capsize needs the dinghy. --trial-throttle and --trial-turn require a "
                 "non-idle demo or screenshot.\n");
             return WAKE_LAUNCH_ERROR;
@@ -900,7 +900,7 @@ static bool parse_session_value(WakeLaunchOptions *o, const char *name, const ch
             return false;
         o->skin_set = true;
     } else if (!strcmp(name, "--wave-trial")) {
-        if (!value[0] || value[1] || !strchr("ABC", value[0]))
+        if (!value[0] || value[1] || !strchr("ABCD", value[0]))
             return false;
         o->trial.sea = value[0];
     } else if (!strcmp(name, "--trial-boat")) {

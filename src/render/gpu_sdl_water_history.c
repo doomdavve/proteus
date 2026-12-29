@@ -1,6 +1,7 @@
 #include "render/gpu_sdl_water_history.h"
 
 #include "core/boat_math.h"
+#include "core/boat_water.h"
 #include "render/gpu_sdl_internal.h"
 #include "render/gpu_sdl_math.h"
 #include "render/gpu_sdl_shaders_gen.h"
@@ -24,6 +25,7 @@ typedef struct WaterHistoryFsUniforms {
     float rain[4];
     float sources[GPU_SDL_WATER_HISTORY_SOURCES][4];
     float hulls[GPU_SDL_WATER_HISTORY_HULLS][4];
+    float wave_parameters[BOAT_SWELL_COUNT * 4];
 } WaterHistoryFsUniforms;
 
 struct GpuSdlWaterHistory {
@@ -545,6 +547,9 @@ static bool substep_cmd(GpuSdlWaterHistory *history, SDL_GPUCommandBuffer *cmd,
             gpu_sdl_wake_stamp_rect(input->stamp, fsu.stamp_rect);
         }
     }
+    if (input->swell_scale > 0)
+        boat_water_swell_uniforms(input->swell_scale,
+            (double)history->step / GPU_SDL_WATER_HISTORY_HZ, fsu.wave_parameters);
     fsu.history_origin[0] = (float)history->origin_x * spacing;
     fsu.history_origin[1] = (float)history->origin_z * spacing;
     fsu.history_origin[2] = spacing;

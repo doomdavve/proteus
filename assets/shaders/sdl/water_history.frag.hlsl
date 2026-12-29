@@ -20,7 +20,10 @@ cbuffer WaterHistoryFsUniforms : register(b0, space3)
     float4 rain;               // xy: world XZ, z: radius, w: drop chance per texel per substep
     float4 sources[16];        // xy: world XZ, z: radius, w: height impulse
     float4 hulls[8];           // xy: world XZ, z: radius, w: pad
+    float4 waveParameters[10];
 };
+
+#include "water_swell.hlsli"
 
 struct FsIn
 {
@@ -131,6 +134,9 @@ float4 main(FsIn input) : SV_Target0
     // Foam: drift and decay what was there, then keep the larger of it and this frame's crests.
     float foam = previousFoam(float2(texel) + 0.5 - foamCoefficients.zw, historySize, historySizeF)
         * foamCoefficients.x;
+    if (waveParameters[0].z > 0.0) {
+        foam = max(foam, whitecap(naturalSwell(world), world));
+    }
     float stampCrest = 0.0;
     if (stampRect.z > 0.0) {
         float2 uv = (world - stampRect.xy) * stampRect.z;

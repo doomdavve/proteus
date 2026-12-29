@@ -154,7 +154,7 @@ stops the launch. Omit the patch on the original pack to see the old skyline.
 
 ### HALVFEM wave trials
 
-Use `--world lofoten --wave-trial A|B|C` to drive toward Badehus in a temporary dinghy.
+Use `--world lofoten --wave-trial A|B|C|D` to drive toward Badehus in a temporary dinghy.
 The trial runs the usual solo physics with village calls and chart persistence disabled.
 Hold Backspace for one second to restart the comparison. Omit the trial switches to play
 normally. Other worlds, skins, shore visits, harbour inspection and separate water settings
@@ -163,6 +163,10 @@ cannot be combined with a trial.
 - **A** puts the fully developed Långedrag storm at the launch point. Its 700 m patch
   includes rain and a dark sky. **B** gives the whole world a single 40 m swell with a
   five-second period. **C** adds a second swell and short chop, making groups of larger crests.
+- **D** combines ten components from 5 to 56 m. The long waves overtake the short ones.
+  The fine ripples follow the main swell with a small spread. Whitecaps form high on steep
+  advancing faces. The GPU leaves drifting foam behind them while water history is active.
+  The CPU renderer shows the current crests only. Like B and C, D runs across the entire map.
 - `--trial-boat dinghy|plan-b` switches between a 3.2 m skiff and a 9.4 m workboat. The
   camera moves back for the longer boat. The usual camera overrides still apply.
 - `--trial-scale 0.75` multiplies all component heights without changing timing (0.25–2,
@@ -180,6 +184,7 @@ cannot be combined with a trial.
   steer around land.
 
 ```sh
+./build/wake_velocity --no-audio --world lofoten --wave-trial D --trial-scale 1.25 --trial-capsize
 ./build/wake_velocity --no-audio --world lofoten --wave-trial C --demo --frames 360
 ./build/wake_velocity --no-audio --world lofoten --wave-trial A --trial-boat plan-b --renderer cpu --screenshot build/final-A.png --time 12
 ```

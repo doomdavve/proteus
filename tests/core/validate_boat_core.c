@@ -145,6 +145,38 @@ static int water(void)
         CHECK(still.height == 0 && boat_vec3_equals(still.normal, (BoatVec3) { 0, 1, 0 }));
     }
     CHECK(boat_water_displaced(waves) && !boat_water_displaced(flat));
+    // Deep-water dispersion, with the short components close to the dominant bearing.
+    BoatWater swell = { .swell_scale = 1.25f };
+    float start[4 * BOAT_SWELL_COUNT], later[4 * BOAT_SWELL_COUNT];
+    boat_water_swell_uniforms(swell.swell_scale, 0, start);
+    boat_water_swell_uniforms(swell.swell_scale, .5, later);
+    float longest = 0, shortest = 100;
+    for (int i = 0; i < BOAT_SWELL_COUNT * 4; i += 4) {
+        float k = hypotf(start[i], start[i + 1]);
+        float omega = 2 * (later[i + 3] - start[i + 3]);
+        CHECK(k > 0 && start[i + 2] > 0 && fabsf(omega * omega - 9.81f * k) < .0001f);
+        float alignment
+            = (start[0] * start[i] + start[1] * start[i + 1]) / (hypotf(start[0], start[1]) * k);
+        CHECK(alignment > .97f);
+        longest = fmaxf(longest, 2 * BOAT_PI / k);
+        shortest = fminf(shortest, 2 * BOAT_PI / k);
+    }
+    CHECK(shortest < 6 && longest > 50);
+    // Check the derivatives that drive buoyancy, including the sharper crest term.
+    for (int i = 0; i < 32; ++i) {
+        BoatVec2 p = { 2.5f * i, -i * .5f };
+        double t = i * .79;
+        float d = .005f;
+        BoatWaterSample q = boat_water_query(swell, p, t);
+        float vy
+            = (boat_water_query(swell, p, t + d).height - boat_water_query(swell, p, t - d).height)
+            / (2 * d);
+        CHECK(fabsf(q.velocity.y - vy) < .001f);
+        float dx = (boat_water_query(swell, (BoatVec2) { p.x + d, p.y }, t).height
+                       - boat_water_query(swell, (BoatVec2) { p.x - d, p.y }, t).height)
+            / (2 * d);
+        CHECK(fabsf(q.normal.x / q.normal.y + dx) < .001f);
+    }
     puts("water=ok");
     return 0;
 }

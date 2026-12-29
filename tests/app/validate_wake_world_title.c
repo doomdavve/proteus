@@ -142,6 +142,11 @@ static int launch_options(void)
     for (int i = 0; i < 12; i += 4)
         height += terms[i + 2] * sinf(-crest.x * terms[i] + crest.y * terms[i + 1] - terms[i + 3]);
     CHECK(fabsf(boat_water_query(water, crest, 3.25).height - height) < .001f);
+    trial[4] = "D";
+    CHECK(wake_launch_parse(&options, 5, trial) == WAKE_LAUNCH_SESSION);
+    water = session_water(&options);
+    CHECK(water.swell_scale == 1 && boat_water_displaced(water));
+    trial[4] = "C";
     char *turn[] = { "game", "--world", "lofoten", "--wave-trial", "C", "--trial-capsize",
         "--trial-turn", "starboard", "--demo", "--trial-boat", "plan-b" };
     CHECK(wake_launch_parse(&options, 9, turn) == WAKE_LAUNCH_SESSION);

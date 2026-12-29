@@ -73,9 +73,10 @@ BoatWater boat_water_test(bool waves, bool current, bool wake)
 
 static bool displaced(const BoatWater *water)
 {
-    return water->amplitude != 0 || water->wake_amplitude != 0 || water->player_wake_enabled
-        || water->objects || water->traffic_objects || water->vessel.height > 0
-        || water->radial != NULL || (water->storm.radius > 0 && water->storm.height > 0);
+    return water->swell_scale > 0 || water->amplitude != 0 || water->wake_amplitude != 0
+        || water->player_wake_enabled || water->objects || water->traffic_objects
+        || water->vessel.height > 0 || water->radial != NULL
+        || (water->storm.radius > 0 && water->storm.height > 0);
 }
 
 bool boat_water_displaced(BoatWater water) { return displaced(&water); }
@@ -118,6 +119,46 @@ int boat_water_wake_uniforms(BoatWater water, double time, float *origins, float
         ++count;
     }
     return count;
+}
+
+// A directional spectrum around the trials' 40 m swell. Independent starting phases
+// keep the components from all meeting at the map origin. Amplitudes give roughly the
+// same mean square height as C. Short waves spread a little further around the wind.
+static const struct {
+    float wavelength, amplitude, phase;
+    BoatVec2 direction;
+} swell[BOAT_SWELL_COUNT] = {
+    { 40, 1.00f, 0, { .27f, -.32f } },
+    { 33, .71f, 2.3f, { .56f, -.83f } },
+    { 48, .55f, 4.1f, { .71f, -.70f } },
+    { 27, .44f, 1.2f, { .76f, -.65f } },
+    { 56, .38f, 5.3f, { .60f, -.80f } },
+    { 22, .28f, 3.7f, { .51f, -.86f } },
+    { 17, .20f, .8f, { .68f, -.73f } },
+    { 12, .14f, 4.6f, { .47f, -.88f } },
+    { 8, .09f, 1.9f, { .79f, -.61f } },
+    { 5, .05f, 5.9f, { .59f, -.81f } },
+};
+
+static BoatWave swell_component(int i, float scale)
+{
+    float length = swell[i].wavelength;
+    return (BoatWave) { .wavelength = length,
+        .amplitude = swell[i].amplitude * scale,
+        .direction = boat_vec2_norm(swell[i].direction),
+        .angular_speed = sqrtf(9.81f * (2 * BOAT_PI / length)) };
+}
+
+void boat_water_swell_uniforms(float scale, double time, float parameters[BOAT_SWELL_COUNT * 4])
+{
+    for (int i = 0; i < BOAT_SWELL_COUNT; ++i) {
+        BoatWave w = swell_component(i, scale);
+        float k = 2 * BOAT_PI / w.wavelength;
+        parameters[i * 4] = -k * w.direction.x;
+        parameters[i * 4 + 1] = k * w.direction.y;
+        parameters[i * 4 + 2] = w.amplitude;
+        parameters[i * 4 + 3] = boat_phase(w.angular_speed, time) + swell[i].phase;
+    }
 }
 
 void boat_water_wave_uniforms(BoatWater water, double time, float *parameters)
@@ -416,17 +457,38 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
         = { { water->amplitude, water->wavelength, water->angular_speed, water->direction },
               water->crossing[0], water->crossing[1] };
     BoatVec2 gradient = { 0 };
-    for (int i = 0; i < 3; ++i) {
-        BoatWave w = waves[i];
+    bool natural = water->swell_scale > 0;
+    for (int i = 0; i < (natural ? BOAT_SWELL_COUNT : 3); ++i) {
+        BoatWave w = natural ? swell_component(i, water->swell_scale) : waves[i];
         if (w.amplitude == 0 || w.wavelength <= 0)
             continue;
         float k = 2 * BOAT_PI / w.wavelength;
         // The packed phase is shared with both shader stages; see boat_water_wave_uniforms.
-        float phase = k * boat_vec2_dot(w.direction, position) - boat_phase(w.angular_speed, time);
-        float slope = w.amplitude * k * cosf(phase);
-        sample.height += w.amplitude * sinf(phase);
-        gradient = boat_vec2_add(gradient, boat_vec2_scale(w.direction, slope));
-        sample.velocity.y -= w.amplitude * w.angular_speed * cosf(phase);
+        float phase = boat_phase(w.angular_speed, time);
+        if (natural) {
+            // Second-order deep-water profile, with matching derivatives for hull forces.
+            // Use the packed wave vector before the dot product, as the shaders do.
+            BoatVec2 v = boat_vec2_scale(w.direction, k);
+            phase = boat_vec2_dot(v, position) - (phase + swell[i].phase);
+            float a = w.amplitude, sn = sinf(phase);
+            float derivative = a * cosf(phase) * (1 + 2 * k * a * sn);
+            sample.height += a * (sn + k * a * (sn * sn - .5f));
+            gradient = boat_vec2_add(gradient, boat_vec2_scale(v, derivative));
+            sample.velocity.y -= w.angular_speed * derivative;
+        } else {
+            phase = k * boat_vec2_dot(w.direction, position) - phase;
+            float slope = w.amplitude * k * cosf(phase);
+            sample.height += w.amplitude * sinf(phase);
+            gradient = boat_vec2_add(gradient, boat_vec2_scale(w.direction, slope));
+            sample.velocity.y -= w.amplitude * w.angular_speed * cosf(phase);
+        }
+    }
+    if (natural) {
+        // CPU mesh uses the same high, steep forward faces as the shader. The GPU
+        // additionally breaks up the lip and keeps its foam in the history texture.
+        float face = -boat_vec2_dot(gradient, boat_vec2_norm(swell[0].direction));
+        sample.crest_foam = boat_clamp((face - .17f) / .22f, 0, 1)
+            * boat_clamp((sample.height - .6f) / 1.1f, 0, 1);
     }
     if (water->radial)
         for (unsigned i = 0; i < BOAT_RADIAL_WAVES; ++i) {

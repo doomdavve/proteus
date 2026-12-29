@@ -34,7 +34,7 @@ struct type_WaterFsUniforms
     int4 flagsC;
     int4 flagsD;
     int4 flagsE;
-    float4 waveParameters[3];
+    float4 waveParameters[10];
     float4 radialOrigin[4];
     float4 radialMotion[4];
     float4 stormArea;
@@ -54,7 +54,7 @@ struct type_WaterFsLegacyWakes
     float4 playerWakeParameters[64];
 };
 
-constant float _72 = {};
+constant float _75 = {};
 
 struct main0_out
 {
@@ -69,23 +69,43 @@ struct main0_in
 fragment main0_out main0(main0_in in [[stage_in]], constant type_WaterFsUniforms& WaterFsUniforms [[buffer(0)]])
 {
     main0_out out = {};
-    float3 _79;
-    _79 = float3(0.0);
-    float3 _80;
-    for (int _82 = 0; _82 < 3; _79 = _80, _82++)
+    float3 _148;
+    do
     {
-        float _97;
-        if (WaterFsUniforms.flagsA.z != 0)
+        if (WaterFsUniforms.flagsA.x == 2)
         {
-            _97 = 1.0 - smoothstep(0.64999997615814208984375, 2.5, 0.0);
+            float3 _89;
+            _89 = float3(0.0);
+            for (int _92 = 0; _92 < 10; )
+            {
+                float _101 = dot(WaterFsUniforms.waveParameters[_92].xy, in.in_var_TEXCOORD2.xz) - WaterFsUniforms.waveParameters[_92].w;
+                _89 += float3(_75, WaterFsUniforms.waveParameters[_92].xy * ((WaterFsUniforms.waveParameters[_92].z * cos(_101)) * (1.0 + ((2.0 * (length(WaterFsUniforms.waveParameters[_92].xy) * WaterFsUniforms.waveParameters[_92].z)) * sin(_101)))));
+                _92++;
+                continue;
+            }
+            _148 = _89;
+            break;
         }
-        else
+        float3 _117;
+        _117 = float3(0.0);
+        float3 _118;
+        for (int _120 = 0; _120 < 3; _117 = _118, _120++)
         {
-            _97 = 1.0;
+            float _135;
+            if (WaterFsUniforms.flagsA.z != 0)
+            {
+                _135 = 1.0 - smoothstep(0.64999997615814208984375, 2.5, 0.0);
+            }
+            else
+            {
+                _135 = 1.0;
+            }
+            _118 = _117 + float3(_75, WaterFsUniforms.waveParameters[_120].xy * ((WaterFsUniforms.waveParameters[_120].z * cos(dot(WaterFsUniforms.waveParameters[_120].xy, in.in_var_TEXCOORD2.xz) - WaterFsUniforms.waveParameters[_120].w)) * _135));
         }
-        _80 = _79 + float3(_72, WaterFsUniforms.waveParameters[_82].xy * ((WaterFsUniforms.waveParameters[_82].z * cos(dot(WaterFsUniforms.waveParameters[_82].xy, in.in_var_TEXCOORD2.xz) - WaterFsUniforms.waveParameters[_82].w)) * _97));
-    }
-    out.out_var_SV_Target0 = float4(in.in_var_TEXCOORD2.y, _79.yz, 1.0);
+        _148 = _117;
+        break;
+    } while(false);
+    out.out_var_SV_Target0 = float4(in.in_var_TEXCOORD2.y, _148.yz, 1.0);
     return out;
 }
 

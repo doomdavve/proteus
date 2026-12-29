@@ -4,7 +4,7 @@
 **Open** — Wave feel, hull dimensions, progression timing and how the player opts in.
 **Done when** — Sailing rewards reading the sea, rescue protects every favour, and the player can
 take a battered dinghy through to the night gathering in a fleet they helped equip.
-**Next** — Review the stronger broadside response in C at 1.5 before choosing the DW2 baseline.
+**Next** — Compare C and D at 1.25 across the swell and choose a starting sea for DW2.
 
 ## What makes a good crossing
 
@@ -18,7 +18,7 @@ time to enjoy the scenery. After a wreck they should be able to say what they wo
 
 ## One experiment before building the campaign
 
-Use the same exposed leg, sheltered detour, camera and departure time for three repeatable runs.
+Use the same exposed leg, sheltered detour, camera and departure time for four repeatable runs.
 Start with temporary handling profiles spanning the proposed dinghy and PLAN B. Drive each
 into, across and with the waves at low speed and full throttle. Keep the existing harbour intact.
 
@@ -27,6 +27,7 @@ into, across and with the waves at low speed and full throttle. Keep the existin
 | A · Långedrag reference | 15 m | 2 s | Establish the current response |
 | B · Longer swell | 40 m | 5 s | Hold the main amplitude constant and isolate spacing and timing |
 | C · Wave sets | 40 m | 5 s | Add small chop and occasional groups of two or three larger crests with lulls |
+| D · Natural swell | 40 m | 5.06 s | Vary direction and speed and leave foam behind steep crests |
 
 Then vary amplitude alone in the best candidate. Judge from the helm and chase camera. A steep
 crest should be visible before the player commits. A careful approach should get through where
@@ -142,6 +143,33 @@ On macOS Debug all 727 full-preset tests passed. A muted 1680-frame GPU demo con
 the straight-course capsize and recovery prompt. The 20 s CPU capture at 40% throttle
 confirmed the dinghy stayed upright. A wave again obscured the capsized hull.
 
+### DW1 natural swell · 2026-12-29
+
+The player noticed the short ripples crossing the main swell. In C the two large waves
+both travel at 8 m/s, while the 7 m chop travels about 34° off their bearing. The Nordic
+tile bands and two detail ripples also had their own fixed directions. Keep C for comparison.
+
+[Trial D](COMMAND_LINE.md#halvfem-wave-trials) spreads ten components within about 12° of the
+40 m swell. Each uses its own initial phase and deep-water dispersion (ω² = gk).
+A second harmonic sharpens each crest. The hull uses the matching surface slope and
+vertical velocity. The shader takes its fine ripple directions from the main component,
+including the reflection of simulation X into render space. The capsize response is unchanged.
+
+Whitecaps mark high, steep forward faces. The GPU seeds the existing 60 Hz foam history
+so patches drift and fade as crests pass. These are visual breakers. The waves keep
+their energy, and neither shoaling nor island shelter is simulated yet. The CPU mesh
+shades the active crests without foam history.
+
+On macOS Debug, the CPU and Metal head-on captures at 10 s and 1.25 scale reported
+the same position, 2.4° peak roll and three landings. A muted 1200-frame GPU demo ran
+at scale 1 with the exposed dinghy. The Metal sea probe includes D near the origin and
+off Badehus after a simulated day. Across 110,592 points the largest height error was
+0.287 mm. With the exposed dinghy starting broadside, six seconds at full throttle and
+scale 1.25 gave 13.8° peak roll in C and 56.6° in D. These are individual approaches.
+All 727 full-preset tests passed. The core water test checks directional spread,
+dispersion and the analytic derivatives against samples. Windows, Linux and browser
+playback and player judgement of the new motion remain open.
+
 ## Boats and crew
 
 Build custom story boats. Leave the old competitive speedboat available to its existing modes.
@@ -197,7 +225,7 @@ with [The second party](LOFOTEN_STORY.md) and its owner before integration.
 
 | Step | Deliver and check |
 | --- | --- |
-| DW1 | First capsize drive reviewed. Stronger broadside response awaits a drive. |
+| DW1 | Natural swell in D and the stronger broadside response await player review. |
 | DW2 | Build the dinghy, fishing boat and PLAN B with crew. Check transfers, camera and loaded handling. |
 | DW3 | Add damage, flooding, capsize and rescue together. Replay each failure and reload around it. |
 | DW4 | Add shelter, evolving conditions, forecasts, night and story windows. Replay a wind shift and a morning departure. |

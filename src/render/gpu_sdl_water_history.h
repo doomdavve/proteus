@@ -56,6 +56,7 @@ typedef struct GpuSdlWaterHistoryInput {
     const GpuSdlMesh *map_water; // NULL keeps every texel open (e.g. basin).
     const GpuSdlWakeStamp *stamp; // Optional active wake stamp seeding crest foam.
     float shore_foam;
+    float swell_scale;
 } GpuSdlWaterHistoryInput;
 
 typedef struct GpuSdlWaterHistory GpuSdlWaterHistory;

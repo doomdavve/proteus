@@ -225,6 +225,9 @@ static int run(Probe *p)
         }
     // Far from the origin, where the outer map is played.
     CHECK(compare(p, sea, 12, -1800, -1152, tolerance, "far") == 0);
+    BoatWater swell = { .swell_scale = 1.25f };
+    CHECK(compare(p, swell, 3.25, -24, -24, tolerance, "swell") == 0);
+    CHECK(compare(p, swell, 86400.25, -5170, -1850, .001f, "swell at Badehus") == 0);
     return 0;
 }
 

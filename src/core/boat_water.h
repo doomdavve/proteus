@@ -69,6 +69,7 @@ typedef struct {
     const BoatRadialWave *radial; // Borrowed combat pool, independent of ordinary wakes.
     BoatStorm storm; // Localised physical rough water; no player wake slots.
     BoatVesselWake vessel; // Opt-in race trial; independent bounded source, no player slot.
+    float swell_scale; // Positive replaces the three ambient waves with deep-water swell.
     // A3.5j: the outer map's upstream ferries, schooner and Hisingsbron lift join the traffic
     // (waterfront_upstream.h). Set from the location (boat_world_test_water).
     bool upstream;
@@ -95,6 +96,9 @@ void boat_water_emit_wake(BoatWater *water, BoatVec2 start, BoatVec2 end, double
 // Pack live D3 segments into renderer/world-space vec4 arrays for production and probes.
 // Parameters are support half-length, age at TIME, amplitude and inverse speed.
 int boat_water_wake_uniforms(BoatWater water, double time, float *origins, float *parameters);
+// Same packing for the natural swell in both the surface and foam history passes.
+#define BOAT_SWELL_COUNT 10
+void boat_water_swell_uniforms(float scale, double time, float parameters[BOAT_SWELL_COUNT * 4]);
 // Pack three world-space vec4 ambient components: wave vector X/Z, amplitude and the phase
 // remainder(angular_speed * time, 2*pi). CPU queries subtract the same float phase.
 void boat_water_wave_uniforms(BoatWater water, double time, float *parameters);

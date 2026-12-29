@@ -61,13 +61,13 @@ cbuffer WaterFsUniforms : register(b0, space3)
     float4 nordicPhase;
     float4 nordicOptions;
 
-    int4 flagsA;  // x: physicalWaves, y: waterPatchPass, z: waterfrontWater, w: reflectionsEnabled
+    int4 flagsA;  // x: physicalWaves (2: natural swell), y: waterPatchPass, z: waterfrontWater, w: reflectionsEnabled
     int4 flagsB;  // x: shadowsEnabled, y: farShadowsEnabled, z: atlasEnabled, w: sceneDepthEnabled
     int4 flagsC;  // x: farWaterEnabled, y: nordicEnabled, z: lightClusterMode, w: lightClusterCount
     int4 flagsD;  // x: objectWakeEnabled, y: playerWakeCount, z: objectWakePlayerCount, w: stampEnabled
     int4 flagsE;  // x: stampOutsideCount, y: historyEnabled, z/w: pad
 
-    float4 waveParameters[3];
+    float4 waveParameters[10];
     float4 radialOrigin[4];
     float4 radialMotion[4];
     float4 stormArea;
@@ -86,6 +86,8 @@ cbuffer WaterFsLegacyWakes : register(b1, space3)
     float4 playerWakeOrigins[64];
     float4 playerWakeParameters[64];
 };
+
+#include "water_swell.hlsli"
 
 struct FsIn
 {
@@ -179,6 +181,9 @@ float resolved(float frequency, float footprint)
 
 float3 ambientWaves(float2 world, float footprint)
 {
+    if (flagsA.x == 2) {
+        return naturalSwell(world);
+    }
     float3 result = float3(0.0, 0.0, 0.0);
     for (int i = 0; i < 3; ++i) {
         float4 w = waveParameters[i];
@@ -540,22 +545,6 @@ float waterBehind(float4 fragCoord)
     return behind < 0.0 ? -1.0 : behind;
 }
 
-float shoreHash(float2 cell)
-{
-    return frac(sin(dot(cell, float2(127.1, 311.7))) * 43758.5453);
-}
-
-float shoreNoise(float2 p)
-{
-    float2 i = floor(p);
-    float2 f = frac(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return lerp(
-        lerp(shoreHash(i), shoreHash(i + float2(1.0, 0.0)), f.x),
-        lerp(shoreHash(i + float2(0.0, 1.0)), shoreHash(i + float2(1.0, 1.0)), f.x),
-        f.y);
-}
-
 float2 shoreContact(float3 worldPos, float4 place, float weight)
 {
     if (flagsB.z == 0 || shoreFoam_gustOffset.x <= 0.0 || weight <= 0.0) {
@@ -799,10 +788,21 @@ float2 nordicSlope(float2 p, float span)
     float tileWidth = max((float)nw, 1.0);
     float2 uv = (p * float2(0.28, 0.18) - shoreFoam_gustOffset.zw) / tileWidth;
     float strength = smoothstep(0.20, 0.70, nordicTile.SampleLevel(nordicTileSmp, uv, 0.0).b);
-    float2 swell = nordicBand(p, span, float2(0.28, 0.96), 4.0, nordicPhase.x, tileWidth);
-    float2 chop = nordicBand(p, span, float2(-0.82, 0.572), 10.0, nordicPhase.y, tileWidth)
-        + nordicBand(p, span, float2(0.71, 0.704), 17.0, nordicPhase.z, tileWidth);
-    float2 fine = nordicBand(p, span, float2(0.06, 0.998), 32.0, nordicPhase.w, tileWidth);
+    float2 swellDir = float2(0.28, 0.96);
+    float2 chopDir = float2(-0.82, 0.572);
+    float2 chopDir2 = float2(0.71, 0.704);
+    float2 fineDir = float2(0.06, 0.998);
+    if (flagsA.x == 2) {
+        swellDir = normalize(waveParameters[0].xy);
+        float2 side = float2(-swellDir.y, swellDir.x);
+        chopDir = normalize(swellDir + side * 0.14);
+        chopDir2 = normalize(swellDir - side * 0.18);
+        fineDir = swellDir;
+    }
+    float2 swell = nordicBand(p, span, swellDir, 4.0, nordicPhase.x, tileWidth);
+    float2 chop = nordicBand(p, span, chopDir, 10.0, nordicPhase.y, tileWidth)
+        + nordicBand(p, span, chopDir2, 17.0, nordicPhase.z, tileWidth);
+    float2 fine = nordicBand(p, span, fineDir, 32.0, nordicPhase.w, tileWidth);
     return (0.32 + 0.76 * strength) * (swell + 0.87 * chop + 0.55 * fine);
 }
 
@@ -891,6 +891,7 @@ float4 main(FsIn input) : SV_Target0
     float exposed = exposure(input.worldPosition.xz, place, weight);
     float gust = gustAmount(input.worldPosition.xz, exposed);
 
+    float swellFoam = 0.0;
     float objectCrestFoam = 0.0;
     float3 wake = float3(0.0, 0.0, 0.0);
     float3 vessel = vesselWake(input.worldPosition.xz).xyz;
@@ -901,6 +902,10 @@ float4 main(FsIn input) : SV_Target0
 
     if (physicalWaves != 0) {
         float3 ambient = ambientWaves(input.worldPosition.xz, footprint);
+        if (physicalWaves == 2) {
+            swellFoam = whitecap(ambient, input.worldPosition.xz)
+                * (1.0 - smoothstep(wavePatch.z, wavePatch.w, boatDistance));
+        }
         float2 slope = ambient.yz;
         float surfaceHeight = ambient.x;
         wake = crossingWake(input.worldPosition.xz, cameraPosition_crossingTime.w)
@@ -928,6 +933,10 @@ float4 main(FsIn input) : SV_Target0
     if (waterfrontWater != 0) {
         float2 wind = float2(-0.6, -0.8);
         float2 crossing = float2(0.8, -0.6);
+        if (physicalWaves == 2) {
+            wind = normalize(waveParameters[0].xy);
+            crossing = normalize(wind + 0.16 * float2(wind.y, -wind.x));
+        }
         float longRipple = dot(wind, input.worldPosition.xz) * 1.65 - detailPhase_wakeAmp_surfScale.x;
         float shortRipple = dot(crossing, input.worldPosition.xz) * 3.7 - detailPhase_wakeAmp_surfScale.y;
         float2 detail = wind * cos(longRipple) * resolved(1.65, footprint)
@@ -1080,6 +1089,9 @@ float4 main(FsIn input) : SV_Target0
         color = lerp(color, float3(0.65, 0.78, 0.80) * waterLight, foam);
     }
     color = lerp(color, float3(0.65, 0.78, 0.80) * waterLight, 0.55 * historyFoam);
+    if (physicalWaves == 2) {
+        color = lerp(color, float3(0.90, 0.98, 1.0) * waterLight, swellFoam);
+    }
     color = shoreShade(color, input.worldPosition, input.position);
     color = shoreTone(color, input.worldPosition, place, weight);
     color = lerp(color, glintColor, glint * visible);

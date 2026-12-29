@@ -9,12 +9,12 @@ cbuffer WaterVsUniforms : register(b0, space1)
     float4x4 viewProjection;
     float4x4 matModel;
     float4x4 matNormal;
-    int4 waveFlags;       // x: physicalWaves, y: waterPatchPass (0/1/2), z: playerWakeCount, w: objectWakeEnabled
+    int4 waveFlags;       // x: physicalWaves (2: natural swell), y: waterPatchPass (0/1/2), z: playerWakeCount, w: objectWakeEnabled
     int4 objectFlags;     // x: objectWakePlayerCount, y/z/w: pad
     float4 wakeParams;    // x: wakeAmplitude, y: crossingWakeTime, z: wakeOffset.x, w: wakeOffset.y
     float4 objectLives;   // x: objectWakeLife, y: objectWakeTrafficLife, z/w: pad
     float4 wavePatch;     // xy: boat world XZ, z: full disp radius, w: zero disp radius
-    float4 waveParameters[3];
+    float4 waveParameters[10];
     float4 radialOrigin[4];
     float4 radialMotion[4];
     float4 stormArea;
@@ -30,6 +30,8 @@ cbuffer WaterVsLegacyWakes : register(b1, space1)
     float4 playerWakeOrigins[64];
     float4 playerWakeParameters[64];
 };
+
+#include "water_swell.hlsli"
 
 struct VsIn
 {
@@ -319,10 +321,14 @@ VsOut main(VsIn input)
     int physicalWaves = waveFlags.x;
     int waterPatchPass = waveFlags.y;
     if (physicalWaves != 0 && waterPatchPass != 1) {
-        position.y = 0.0;
-        for (int i = 0; i < 3; ++i) {
-            float4 w = waveParameters[i];
-            position.y += w.z * sin(dot(w.xy, position.xz) - w.w);
+        if (physicalWaves == 2) {
+            position.y = naturalSwell(position.xz).x;
+        } else {
+            position.y = 0.0;
+            for (int i = 0; i < 3; ++i) {
+                float4 w = waveParameters[i];
+                position.y += w.z * sin(dot(w.xy, position.xz) - w.w);
+            }
         }
         position.y += crossingWake(position.xz, wakeParams.y).x + playerWake(position.xz).x
             + vesselWake(position.xz).x + stormWave(position.xz).x + radialWave(position.xz).x;
