@@ -471,12 +471,13 @@ static bool crowds(const Step *s, unsigned i, BoatVec2 p)
             return true;
     }
     // Those that make way for it do not get out of its way at once.
+    const float least = s->c->boats[i].state == ON_ROUTE ? fmaxf(near / 2, .25f) : near / 2;
     for (unsigned k = i + 1; k < BOAT_CAST_BOATS; ++k) {
         if (s->c->boats[k].state == GONE || boat_vec2_dist(p, s->c->boats[k].at) > 30)
             continue;
         other = hull_of(s->c, k);
         const float left = gap(&then, &other, 0);
-        if (left < near / 2 && left < gap(&now, &other, 0) - 1e-4f)
+        if (left < least && left < gap(&now, &other, 0) - 1e-4f)
             return true;
     }
     return false;
@@ -1014,6 +1015,36 @@ static void sail_on(const Step *s, unsigned i)
     }
 }
 
+// To starboard of the line, so that those who come the other way have the other side of it.
+static BoatVec2 keep_right(const Step *s, unsigned i, float along, float then, float length)
+{
+    const BoatCastBoat *cast = &s->cast->cast->boats[i];
+    const float open = ease(fminf(along, length - along), 15, 45);
+    const BoatVec2 at = route_at(cast, along, length);
+    const BoatVec2 way = boat_vec2_sub(route_at(cast, then, length), at);
+    if (!(open > 0) || boat_vec2_len(way) < 1e-4f)
+        return (BoatVec2) { 0, 0 };
+    const BoatVec2 side = boat_vec2_scale(beside(unit(way, way)), 2.6f * open);
+    const float room = cast->look.length * .5f + .5f;
+    return clear(s->water, boat_vec2_add(at, side), room) ? side : (BoatVec2) { 0, 0 };
+}
+
+// Held up for long where nobody sees it: it has got a little farther, if there is room there.
+static void slip_past(const Step *s, unsigned i, float length)
+{
+    enum { AHEAD = 12 }; // Seconds of its route.
+    const BoatConvoyBoat *b = &s->c->boats[i];
+    const BoatCastBoat *cast = &s->cast->cast->boats[i];
+    const double clock = fmod(b->clock + AHEAD, route_round(cast, length));
+    const BoatVec2 p = route_at(cast, route_along(cast, length, clock), length);
+    if (!out_of_sight(s, b->at) || !out_of_sight(s, p))
+        return;
+    for (unsigned k = 0; k < BOAT_CAST_BOATS; ++k)
+        if (k != i && s->c->boats[k].state != GONE && boat_vec2_dist(s->c->boats[k].at, p) < 14)
+            return;
+    begin_route(s, i, clock);
+}
+
 static void sail_route(const Step *s, unsigned i)
 {
     BoatConvoyBoat *b = &s->c->boats[i];
@@ -1034,7 +1065,7 @@ static void sail_route(const Step *s, unsigned i)
     const float then = route_along(cast, length, next);
     float urgent;
     const BoatVec2 aside = give_way(s, i, &urgent);
-    drift(b, aside, urgent);
+    drift(b, boat_vec2_add(aside, keep_right(s, i, along, then, length)), urgent);
     const bool rests = along == then && fminf(along, length - along) < .01f;
     if (rests && boat_vec2_len(b->velocity) < .2f) {
         b->left = 0;
@@ -1043,8 +1074,13 @@ static void sail_route(const Step *s, unsigned i)
     if (advance(s, i, route_at(cast, along, length), route_at(cast, then, length))) {
         b->clock = fmod(next, route_round(cast, length));
         b->speed = fminf(1, b->speed + .5f * DT);
-    } else
+        b->stuck = fmaxf(0, b->stuck - 2 * DT);
+    } else {
         b->speed = fmaxf(0, b->speed - DT);
+        b->stuck = fminf(30, b->stuck + DT);
+        if (b->stuck >= 20)
+            slip_past(s, i, length);
+    }
 }
 
 static void leave_wake(BoatConvoyBoat *b)

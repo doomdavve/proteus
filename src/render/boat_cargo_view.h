@@ -49,6 +49,9 @@ BoatColor boat_cargo_view_lit(
 // The crewed dinghy, with an optional parcel on the forward bench.
 void boat_cargo_view_dinghy(BoatModel *m, const Boat *boat, double time, bool parcel);
 
+// The fishing boat carries its parcel on the aft locker.
+void boat_cargo_view_fishing(BoatModel *m, const Boat *boat, double time, bool parcel);
+
 // The WORKBOAT the player sails in place of their own boat (NULL: none), with a PARCEL tied behind
 // the cabin of either, as the whole mesh M in renderer coordinates.
 void boat_cargo_view_boat(

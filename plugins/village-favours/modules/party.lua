@@ -37,7 +37,7 @@ function party.phase(s)
   if s.done.party then return "over" end
   if not s.done.rung then return "ready" end
   if not s.party or s.party.taking then return "rung" end
-  return s.party.step and "table" or s.boat and "out" or "off"
+  return s.party.step and "table" or s.boat == "plan_b" and "out" or "off"
 end
 
 -- Once it is over: also in a save from when there was nothing after it. What a place had still to

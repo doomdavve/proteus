@@ -223,7 +223,7 @@ static void clock_boundaries(void)
             const BoatRadioMessage *m = boat_radio_update(&r, 0);
             assert(m && strstr(m->text, expected));
             if (tick == step)
-                assert(strstr(m->spoken_text, "twelve oh one p.m."));
+                assert(strstr(m->spoken_text, "nine oh one a.m."));
         }
     }
 }

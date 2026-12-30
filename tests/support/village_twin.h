@@ -15,6 +15,7 @@
 static BoatPluginRevision twin_revision; // The same package, in Swedish.
 static BoatCalls twin;
 static BoatPluginQuay twin_original, twin_quay; // What was said last, in both.
+static char twin_radio[BOAT_PLUGIN_RADIO_TEXT]; // Swedish radio line from the last step.
 // The notebook as it stood after the last step. The twin goes on from it: a row that has to be
 // written anew takes room that other things need.
 static BoatPluginHud twin_rows[BOAT_PLUGIN_HUD][2]; // The original, and the twin's.
@@ -92,6 +93,7 @@ static void twin_after(const BoatCalls *calls, bool opened)
     memcpy(a->commands, b->commands, sizeof(a->commands));
     memcpy(a->standings, b->standings, sizeof(a->standings));
     memcpy(a->hud, b->hud, sizeof(a->hud));
+    memcpy(twin_radio, a->radio, sizeof(twin_radio));
     memcpy(a->radio, b->radio, sizeof(a->radio));
     a->quay = b->quay;
     CHECK(a->command_count == b->command_count);

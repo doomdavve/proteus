@@ -67,6 +67,25 @@ static int reduction_checks(void)
     // An hour that is held, before and after midnight.
     CHECK(boat_hour_later(12, 0) == 12 && boat_hour_later(23, 3) == 2);
     CHECK(boat_hour_later(1, -4) == 21 && boat_hour_later(24, 0) == 0);
+    // LV3: 24-minute archipelago day (60 s/hr) starting at 09:00, and forward-only morning jumps.
+    CHECK(BOAT_DAY_SECONDS == 1440 && BOAT_START_HOUR == 9 && BOAT_HOUR_TICKS == 7200);
+    CHECK(BOAT_DAY_TICKS == 24 * BOAT_HOUR_TICKS);
+    CHECK(boat_local_tick(0) == 9 * BOAT_HOUR_TICKS && fabsf(boat_local_hour(0) - 9.0f) < 1e-5f);
+    // Jumping to 07:30 morning from evening (22:00), midnight (01:00), afternoon (14:00),
+    // and right at morning (07:30 -> next day's 07:30) always moves forward cleanly.
+    const uint64_t evening = 13 * BOAT_HOUR_TICKS; // 09:00 + 13h = 22:00
+    const uint64_t wake_ev = boat_next_hour_tick(evening, BOAT_MORNING_HOUR);
+    CHECK(wake_ev > evening && wake_ev - evening == (uint64_t)(9.5 * BOAT_HOUR_TICKS));
+    CHECK(fabsf(boat_local_hour(wake_ev) - BOAT_MORNING_HOUR) < 1e-4f);
+    const uint64_t midnight = 16 * BOAT_HOUR_TICKS; // 09:00 + 16h = 01:00
+    const uint64_t wake_mid = boat_next_hour_tick(midnight, BOAT_MORNING_HOUR);
+    CHECK(wake_mid > midnight && wake_mid - midnight == (uint64_t)(6.5 * BOAT_HOUR_TICKS));
+    CHECK(fabsf(boat_local_hour(wake_mid) - BOAT_MORNING_HOUR) < 1e-4f);
+    const uint64_t wake_next = boat_next_hour_tick(wake_ev, BOAT_MORNING_HOUR);
+    CHECK(wake_next == wake_ev + BOAT_DAY_TICKS);
+    const uint64_t wake_day = boat_next_hour_tick(5 * BOAT_HOUR_TICKS, BOAT_MORNING_HOUR); // 14:00
+    CHECK(wake_day > 5 * BOAT_HOUR_TICKS
+        && fabsf(boat_local_hour(wake_day) - BOAT_MORNING_HOUR) < 1e-4f);
     printf("clock_reduction=ok samples=200000 worst_phase_error=%.3g\n", worst);
     return 0;
 }

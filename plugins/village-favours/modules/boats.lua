@@ -7,7 +7,11 @@ local lent = {
     trim = { 250, 240, 214 },
     handling = { thrust = 5.5, yaw_inertia = 4, support_fore = 2.6, support_across = .9,
       pitch_inertia = 6.5, roll_inertia = 1.2, engine_arm = 3.9, lateral_grip = .8,
-      max_engine_angle = .62, wake_scale = 1.3, planing = { enter = 7.5, exit = 6 } } }
+      max_engine_angle = .62, wake_scale = 1.3, planing = { enter = 7.5, exit = 6 } } },
+  { id = "fishing", model = "skiff", length = 5.5, beam = 2.1, name = "HALV FEM",
+    hull = { 156, 80, 42 }, deck = { 206, 172, 118 }, trim = { 246, 232, 198 },
+    handling = { thrust = 3.5, support_fore = 1.75, support_across = .75,
+      pitch_inertia = 3, roll_inertia = .75, engine_arm = 2.4, wake_scale = .7, planing = false } }
 }
 
 -- CAST are the villages' own, which are only looked at. modules/guests.lua says when they are where.
@@ -74,7 +78,8 @@ end
 
 -- TRADE are those who have work to do and take no part in anything: they sail from the first day,
 -- each between two villages, and lie to for a while off either. The routes are the planner's, moved a
--- few metres to the side of each other; tests/session/validate_village_party.c looks them over.
+-- few metres to the side of each other; tests/session/validate_village_party.c looks them over. None comes
+-- into the sound between Saltvika and Båtvik, where the opening trip has its own meetings.
 local cargoes = {
   milk = { { -.5, .35, .7, .4, .7, .4, iron }, { .1, .35, .8, .4, .7, .4, iron }, { .5, .35, .3, .4, .7, .4, iron } },
   coal = { { 0, .3, .7, 1.3, .5, 1.6, { 34, 34, 38 } }, { .1, .8, .7, .7, .25, .9, { 34, 34, 38 } } },
@@ -134,12 +139,11 @@ local traders = {
   trade("the bathers' boat", "BADEHUS", 5, 40, { { 4859, -1599 }, { 4843, -1615 }, { 4843, -1647 }, { 4411, -1967 },
     { 3995, -1951 }, { 3851, -2031 }, { 3803, -2079 } },
     { model = "skiff", length = 5.4, hull = { 150, 214, 180 }, deck = pine, trim = white }, { 240, 140, 160 }, nil),
-  trade("the outer fisher", "BÅTVIK", 6, 80, { { -432, 362 }, { -496, 650 }, { -624, 730 }, { -752, 666 },
+  trade("the outer fisher", "BÅTVIK", 6, 80, { { -479, 574 }, { -496, 650 }, { -624, 730 }, { -752, 666 },
     { -784, 554 }, { -784, 234 }, { -720, -1046 }, { -656, -1078 }, { -464, -1062 }, { 1296, -22 }, { 1328, 42 },
     { 1312, 170 } },
     { model = "workboat", length = 7.4, hull = { 255, 203, 40 }, deck = pine, trim = white }, { 62, 116, 168 }, "fish"),
-  trade("the wood boat", "NOTHUS", 4.5, 50, { { 449, 1094 }, { 289, 758 }, { -63, 502 }, { -63, 246 }, { 1, 166 },
-    { 17, 102 } },
+  trade("the wood boat", "NOTHUS", 4.5, 50, { { 449, 1094 }, { 289, 758 }, { -63, 502 } },
     { model = "skiff", length = 5.8, hull = { 130, 94, 62 }, deck = pine, trim = white }, { 96, 140, 70 }, "planks")
 }
 
@@ -152,6 +156,18 @@ local minds = {
   ["the wood boat"] = "manners.wood"
 }
 
+-- Liv brings the bread round the point. Odd hauls a net over the starboard gunwale.
+-- The corks run out to a little red flag. Leave room on either side of his boat.
+local yellow, red, green = { 255, 195, 32 }, { 224, 56, 38 }, { 36, 124, 112 }
+local nets = {
+  { 0, .35, -2.35, .1, 2.8, .1, pine }, { 0, 2.6, -2.68, .06, .48, .72, yellow },
+  { 0, .2, -1.5, 1.4, .58, .92, green }, { 0, .78, -1.5, 1.45, .08, .96, white },
+  { .94, .08, .4, .12, .68, 1.4, green }, { 3.55, .05, .4, 4.8, .07, .08, green },
+  { 5.85, .08, .4, .08, 1.55, .08, iron }, { 5.85, 1, .05, .07, .58, .74, red }
+}
+for i = 0, 4 do
+  nets[#nets + 1] = { 1.45 + 1.1 * i, -.14, .4, .5, .45, .42, i % 2 == 0 and red or yellow }
+end
 return { lent = lent, trade = traders, crew = crew, minds = minds, cast = {
   boat("tore's boat", "tore", 3790.8, -2185.9, 45, "agda", { model = "workboat", length = 6.2, hull = { 255, 203, 40 }, deck = pine, trim = white, boxes = lantern(-2.6) }),
   boat("his brother's boat", "brother", 3773, -2210.5, 105, "church", { model = "skiff", length = 4.6, hull = { 62, 116, 168 }, deck = pine, trim = white, boxes = lantern(-1.9) }),
@@ -166,5 +182,17 @@ return { lent = lent, trade = traders, crew = crew, minds = minds, cast = {
   caller("halvard's boat", "halvard", 3763.7, -2165.1, 135, { { 3676, -2100 }, { 3740, -2142 }, { 3763.7, -2165.1 } },
     { model = "skiff", length = 4.2, engines = 0, hull = black, deck = { 74, 66, 60 }, trim = black }),
   caller("postman's boat", "postman", 3762.4, -2168.5, 105, { { 3664, -2190 }, { 3730, -2178 }, { 3762.4, -2168.5 } },
-    { model = "skiff", length = 4.4, hull = { 200, 48, 38 }, deck = pine, trim = white, boxes = lantern(-1.8) })
+    { model = "skiff", length = 4.4, hull = { 200, 48, 38 }, deck = pine, trim = white, boxes = lantern(-1.8) }),
+  { id = "halv fem", model = "skiff", length = 5.5, beam = 2.1, name = "HALV FEM", engines = 0,
+    hull = { 156, 80, 42 }, deck = pine, trim = { 246, 232, 198 }, hidden = true, berths = { home.tore } },
+  { id = "lark", model = "skiff", name = "LARK", length = 5.6, hull = red, deck = pine, trim = white, hidden = true,
+    berths = { berth("SALTVIKA", 18, -36, 157), berth("BÅTVIK", -500, 273, 245) },
+    route = { speed = 9, points = { { 18, -36 }, { 43, 26 }, { 47, 53 }, { 34, 128 }, { 7, 182 },
+      { -38, 229 }, { -117, 283 }, { -182, 308 }, { -234, 296 }, { -340, 241 }, { -436, 244 }, { -480, 252 }, { -491, 268 }, { -500, 273 } } },
+    boxes = { { 0, .28, -2.3, .09, 2.55, .09, iron }, { 0, 2.21, -2.8, .07, .6, 1, red },
+      { 0, 2.4, -2.81, .08, .18, 1, white }, { 0, .2, 1, 1.12, .58, 1.2, pine },
+      { 0, .78, 1, 1.16, .08, 1.26, white }, { 0, .86, 1, .88, .46, .96, pine } } },
+  { id = "sprat", model = "skiff", name = "SPRAT", length = 6, beam = 2.15, hull = green, deck = pine,
+    trim = yellow, hidden = true, boxes = nets,
+    berths = { berth("BÅTVIK", -286, 264, 90), berth("SALTVIKA", -111, 296, 270) } }
 } }

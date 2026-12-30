@@ -17,6 +17,7 @@ typedef struct {
 
 typedef struct {
     float thrust; // Actual signed propulsion, -1..1.
+    bool engine_off; // True silences engine synthesis (moored) while water audio continues.
     float speed; // Hull speed through still water, world units/second.
     float planing, wave_entry; // Live hull state, 0..1; optional for old replays.
     // Last landing strength, 0..1; each new serial starts one hull slap and splash.
@@ -41,6 +42,7 @@ typedef struct {
     float slap, slap_low, slap_body, splash, splash_low, splash_body;
     uint32_t splash_random;
     float active_gain, active_target;
+    float engine_gain;
     uint64_t gun_tick, grenade_tick;
     float gun_pulse, grenade_pulse, weapon_low;
 } BoatAudio;

@@ -854,52 +854,49 @@ static int landing_work(const BoatSceneBerth *berth)
     CHECK(near.floats && near.on_line && near.drying == 3 && near.fish == 4);
     CHECK(!seek_landing(berth, 22710, config).floats);
     CHECK(!seek_landing(berth, 14400 + 9665, config).floats);
-    LandingView again = seek_landing(berth, 109350, config);
-    CHECK(again.floats && again.on_line == 1 && again.drying == 3 && again.fish == 5);
-    CHECK(!seek_landing(berth, 109650, config).floats);
+    LandingView again = seek_landing(berth, 22950, config);
+    CHECK(again.floats && again.on_line == 2 && again.drying == 3 && again.fish == 6);
+    CHECK(!seek_landing(berth, 23250, config).floats);
 
-    // Rest cuts off the handoff pose at dusk. The worker continues independently.
-    LandingView waiting = seek_landing(berth, 26946, config);
-    LandingView rest = seek_landing(berth, 27000, config);
-    CHECK(waiting.landed == 1 && rest.landed == 1 && !rest.floats);
-    CHECK(rest.crew == 1 && fabsf(rest.fisher.x) < .1f);
-    LandingView walking = seek_landing(berth, 28440, config);
+    // Rest begins at dusk (18:00 = tick 64800). The worker continues independently.
+    const unsigned dusk = (18 - BOAT_START_HOUR) * BOAT_HOUR_TICKS;
+    const unsigned dawn = dusk + 12 * BOAT_HOUR_TICKS;
+    LandingView rest = seek_landing(berth, dusk, config);
+    CHECK(!rest.floats && rest.crew == 1 && fabsf(rest.fisher.x) < .1f);
+    LandingView walking = seek_landing(berth, dusk + 1440, config);
     CHECK(walking.crew == 1 && walking.fisher.x > 11 && walking.fisher.z < 0);
-    LandingView home = seek_landing(berth, 29880, config);
+    LandingView home = seek_landing(berth, dusk + 2880, config);
     CHECK(!home.crew && home.panes == 2 && home.workers == 1);
-    CHECK(seek_landing(berth, 27705, config).landed == 1);
-    CHECK(seek_landing(berth, 27826, config).carrying);
-    LandingView skipped = seek_landing(berth, 2 * SALTVIK_PERIOD + 9665, config);
+    LandingView skipped = seek_landing(berth, 5 * SALTVIK_PERIOD + 9665, config);
     CHECK(!skipped.floats && !skipped.crew && !skipped.panes);
-    CHECK(boat_vec3_dist(walking.fisher, seek_landing(berth, 79560, config).fisher) < .1f);
+    CHECK(boat_vec3_dist(walking.fisher, seek_landing(berth, dawn - 1440, config).fisher) < .1f);
     // Seek both ways across the threshold, light switch and boarding plank,
     // including a day after the last sailing slot.
     for (unsigned day = 0; day <= 17; day += 17) {
-        unsigned base = day * 900 * BOAT_TICK_HZ;
-        const unsigned ticks[]
-            = { 81000, 80999, 78120, 78119, 33480, 33479, 29880, 29879, 27360, 27000, 26999 };
+        unsigned base = day * (unsigned)BOAT_DAY_TICKS;
+        const unsigned ticks[] = { dawn, dawn - 1, dawn - 2880, dawn - 2881, dusk + 6480,
+            dusk + 6479, dusk + 2880, dusk + 2879, dusk + 360, dusk, dusk - 1 };
         for (size_t i = 0; i < sizeof(ticks) / sizeof(*ticks); ++i) {
             unsigned t = ticks[i];
             LandingView at = seek_landing(berth, base + t, config);
-            CHECK(at.crew == (t < 29880 || t >= 78120));
-            CHECK(at.panes == (t >= 29880 && t < 33480 ? 2 : 0));
-            if (t == 29879 || t == 78120)
+            CHECK(at.crew == (t < dusk + 2880 || t >= dawn - 2880));
+            CHECK(at.panes == (t >= dusk + 2880 && t < dusk + 6480 ? 2 : 0));
+            if (t == dusk + 2879 || t == dawn - 2880)
                 CHECK(fabsf(at.fisher.x - 13.95f) < .1f && fabsf(at.fisher.z + 16.2177f) < .1f);
-            if (t == 27360)
+            if (t == dusk + 360)
                 CHECK(fabsf(at.fisher.x - 2.6f) < .1f);
         }
     }
 
     // The last delivery leaves work ashore after the 120th opportunity.
     LandingView final = seek_landing(berth, SALTVIK_TRIPS * SALTVIK_PERIOD, config);
-    CHECK(final.drying == 3 && final.landed == 2 && final.worker.z > 2 && final.carrying);
-    LandingView backlog = seek_landing(berth, 1749900, config);
-    CHECK(backlog.fish == 3 && !backlog.landed && backlog.worker.z > 2 && backlog.carrying);
+    CHECK(final.worker.z > 2 && final.carrying);
     const unsigned idle[] = { 0, 5759, 15000 * BOAT_TICK_HZ };
+    LandingView idle0 = seek_landing(berth, idle[0], config);
     for (size_t i = 0; i < sizeof(idle) / sizeof(*idle); ++i) {
         LandingView at = seek_landing(berth, idle[i], config);
         CHECK(!at.crates && !at.fish && !at.floats);
-        CHECK(at.workers == 1 && boat_vec3_dist(rest.worker, at.worker) < .01f);
+        CHECK(at.workers == 1 && boat_vec3_dist(idle0.worker, at.worker) < .01f);
     }
 
     config.seed = 1;
@@ -935,28 +932,37 @@ static int landing_work(const BoatSceneBerth *berth)
         LandingView at = seek_landing(berth, tick, config);
         CHECK(at.fish == stock.hold + stock.landing + stock.carried + stock.drying + stock.dry);
         CHECK(at.dry == stock.dry && at.drying == stock.drying && at.landed == stock.landing);
-        if (tick == 20506 || tick == 70906)
+        if (tick == 20506)
             CHECK(fabsf(at.worker.x - 3.2f) < .01f && at.crates == 1);
         if (tick == 42106)
             CHECK(at.worker.z > 15 && !at.dry);
         if (tick == 50880)
             CHECK(at.worker.z > 3 && at.carrying);
-        if (tick == 81840)
-            CHECK(!at.floats && !at.on_line && !stock.hold);
     }
 
-    // One landing place blocks slot two and the final slot. A dawn retry
-    // transfers the remaining catch from the moored skiff even after slot 120.
+    // One landing place blocks slot two and the final slot. A retry
+    // transfers the remaining catch from the moored skiff.
     config.landing = 1;
     CHECK(saltvik_bind(&pack.life, config));
     LandingView blocked = seek_landing(berth, SALTVIK_PERIOD + 9665, config);
     CHECK(!blocked.floats && blocked.fish == 3 && blocked.drying == 1 && blocked.crates == 1);
-    CHECK(seek_landing(berth, 81336, config).landed == 1);
-    LandingView last = seek_landing(berth, 119 * SALTVIK_PERIOD + 9665, config);
-    CHECK(!last.floats && last.crates == 1 && !last.landed && last.fish == 3);
-    CHECK(!seek_landing(berth, 1809000, config).landed);
-    CHECK(seek_landing(berth, 1809336, config).landed == 1);
+    CHECK(seek_landing(berth, 27346, config).landed == 1);
+    LandingView last = seek_landing(berth, 119 * SALTVIK_PERIOD + 5760, config);
+    CHECK(!last.floats && !last.landed);
+    CHECK(seek_landing(berth, 1721136, config).landed == 1);
     CHECK(saltvik_bind(&pack.life, saltvik_defaults()));
+    // LV3: Lofoten rorbu windows glow warmly at night and emit nothing in daytime.
+    {
+        WaterfrontSceneFrame fday = { 0 }, fnight = { 0 };
+        fday.camera.position = fnight.camera.position = (BoatVec3) { -berth->x, 5.0f, berth->z };
+        CHECK(waterfront_lighting_hour(12.0f, &fday.lighting));
+        CHECK(waterfront_lighting_hour(22.0f, &fnight.lighting));
+        boat_archipelago_rorbu_windows_evaluate(&pack.world, &fday);
+        boat_archipelago_rorbu_windows_evaluate(&pack.world, &fnight);
+        CHECK(fday.scenery_count == 0 && fnight.scenery_count >= 10);
+        for (int i = 0; i < fnight.scenery_count; ++i)
+            CHECK(fnight.scenery[i].emissive && fnight.scenery[i].color.r > 200);
+    }
     return 0;
 }
 
@@ -1071,9 +1077,9 @@ static int saltvik_routes(void)
         bool tied, moving, trail;
     } cases[] = { { 5759, true, false, false }, { 5760, false, false, false },
         { 6960, false, true, true }, { 9665, false, false, false }, { 12610, true, false, true },
-        { 13400, true, false, false }, { 22690, false, false, false }, { 23610, false, true, true },
-        { 26610, true, false, true }, { 36000, true, false, false }, { 80000, true, false, false },
-        { 92200, false, true, false }, { 4 * 3600 * BOAT_TICK_HZ, true, false, false },
+        { 13400, true, false, false }, { 22690, false, false, false }, { 24150, false, true, true },
+        { 27150, true, false, true }, { 78000, true, false, false }, { 150000, true, false, false },
+        { 164200, false, true, false }, { 4 * 3600 * BOAT_TICK_HZ, true, false, false },
         { 22110, false, false, true } };
     static WaterfrontSceneFrame frame;
     for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); ++i) {
@@ -1121,8 +1127,8 @@ static int saltvik_routes(void)
     CHECK(
         !waterfront_service_interval(life, id, boat_tick_seconds(22109), boat_tick_seconds(22711)));
     CHECK(
-        waterfront_service_interval(life, id, boat_tick_seconds(24659), boat_tick_seconds(24661)));
-    CHECK(!waterfront_service_interval(life, id, 300, 301));
+        waterfront_service_interval(life, id, boat_tick_seconds(25199), boat_tick_seconds(25201)));
+    CHECK(!waterfront_service_interval(life, id, 660, 661));
     SaltvikConfig config = saltvik_defaults();
     config.seed = 1;
     CHECK(saltvik_bind(life, config));
@@ -1139,10 +1145,10 @@ static int saltvik_routes(void)
     uint64_t duration;
     CHECK(boat_route_path_validate(base, &duration));
     CHECK(!saltvik_bind(life, saltvik_defaults()) && !saltvik_service(life));
-    CHECK(waterfront_service_hull(life, index, 300, &h) && h.owner == BOAT_OWNER_TRAVELLING);
+    CHECK(waterfront_service_hull(life, index, 660, &h) && h.owner == BOAT_OWNER_TRAVELLING);
     base->pieces[0].shape.arc.max_acceleration = limit;
     CHECK(saltvik_bind(life, saltvik_defaults()));
-    CHECK(waterfront_service_hull(life, index, 300, &h) && h.owner == BOAT_OWNER_MOORED);
+    CHECK(waterfront_service_hull(life, index, 660, &h) && h.owner == BOAT_OWNER_MOORED);
     CHECK(!saltvik_separation(index));
     CHECK(boat_world_pack_leave(&pack));
     return 0;

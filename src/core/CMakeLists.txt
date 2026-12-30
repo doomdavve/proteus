@@ -16,6 +16,7 @@ set(PROTEUS_BOAT_CORE_SOURCES
   boat_combat.c boat_combat.h boat_fleet.c boat_fleet.h boat_match.c boat_match.h boat_race.c boat_race.h boat_location.c boat_location.h boat_map.c
   boat_map.h boat_map_tiles.c boat_map_tiles.h
   boat_model.c boat_model.h boat_pose.c boat_pose.h
+  boat_quay.c boat_quay.h
   boat_room_definition.c boat_room_definition.h
   boat_route_clearance.c boat_route_clearance.h
   boat_route_leg.c boat_route_leg.h

@@ -68,16 +68,17 @@ static void open_again(void)
 {
     static unsigned char bytes[BOAT_CALLS_BYTES];
     const size_t size = boat_calls_encode(&calls, bytes, sizeof(bytes));
+    const bool story = calls.rescue;
     CHECK(size && boat_calls_start(&calls, &revision, &pack.world, NULL));
+    calls.rescue = story;
     CHECK(boat_calls_decode(&calls, bytes, size));
     boat_calls_begin(&calls);
     CHECK(calls.revision);
 }
 
-static void begin(const char *done, const char *more)
+static void load_state(const char *state)
 {
-    char state[2000], source[3000];
-    snprintf(state, sizeof(state), READY, done, more);
+    char source[3000];
     const int size = snprintf(source, sizeof(source),
         "return { init = function(c) return %s, {} end, update = function(c, s) return s, {} end }",
         state);
@@ -90,6 +91,13 @@ static void begin(const char *done, const char *more)
               BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0, NULL, &d)
         == BOAT_PLUGIN_OK);
     open_again();
+}
+
+static void begin(const char *done, const char *more)
+{
+    char state[2000];
+    snprintf(state, sizeof(state), READY, done, more);
+    load_state(state);
 }
 
 static void go(const char *place)
@@ -129,7 +137,92 @@ static void choose(const char *id)
     CHECK(offered("bye") || offered("enough") || offered("no") || offered("truth"));
 }
 
+static bool sails(const char *id, const char *how, unsigned berth);
 static bool has(const char *text) { return strstr(calls.objective.quay.text, text) != NULL; }
+static int opening(void)
+{
+    CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
+    boat_calls_begin(&calls);
+    // LV2: HALV FEM is visibly tied up at Saltvika before it is earned.
+    CHECK(sails("halv fem", "lies", 1));
+    go("BÅTVIK");
+    choose("help");
+    CHECK(!has("key back"));
+    choose("no");
+    go("SALTVIKA");
+    // Tore takes pity on the dinghy and answers the bucket joke (both EN and SV).
+    CHECK(has("sailed here in that") && strstr(twin_quay.text, "den d\xc3\xa4r"));
+    CHECK(offered("dinghy_joke"));
+    choose("dinghy_joke");
+    CHECK(has("I was hoping it was the bucket.")
+        && strstr(twin_quay.text, "Jag hoppades att det var hinken."));
+    CHECK(!offered("dinghy_joke"));
+    choose("help");
+    CHECK(has("clock") && has("Båtvik"));
+    choose("yes");
+    choose("bye");
+    open_again();
+    CHECK(sails("halv fem", "lies", 1));
+    go("BÅTVIK");
+    choose("business");
+    CHECK(has("trip back") && !offered("fishing"));
+    choose("help");
+    CHECK(has("key back"));
+    choose("yes");
+    choose("bye");
+    go("SALTVIKA");
+    choose("business");
+    CHECK(has("People here know me. They've seen me talking to you.")
+        && strstr(twin_quay.text, "Folk h\xc3\xa4r k\xc3\xa4nner mig.") && has("HALV FEM")
+        && !offered("boat"));
+    // Direct TAKE HALV FEM alongside fond refusal; refusing lets the player change their mind.
+    CHECK(offered("fishing") && offered("keep_dinghy"));
+    choose("keep_dinghy");
+    CHECK(has("HALV FEM") && !boat_calls_boat(&calls) && sails("halv fem", "lies", 1));
+    CHECK(offered("fishing") && !offered("boat"));
+    char radio[BOAT_PLUGIN_RADIO_TEXT];
+    choose("fishing");
+    CHECK(!strcmp(calls.objective.boat, "fishing") && sails("halv fem", "away", 0));
+    CHECK(boat_calls_radio(&calls, radio) && strstr(radio, "wheel") && strstr(twin_radio, "ratt"));
+    open_again();
+    CHECK(boat_calls_boat(&calls) == &revision.free.boats[1] && sails("halv fem", "away", 0));
+    go("SALTVIKA");
+    choose("help");
+    CHECK(has("Grytholmen"));
+    choose("yes");
+    choose("bye");
+    open_again();
+    go("GRYTHOLMEN");
+    CHECK(!offered("fishing"));
+    choose("business");
+    choose("fishing");
+    CHECK(!boat_calls_boat(&calls) && sails("halv fem", "lies", 1));
+    CHECK(
+        boat_calls_radio(&calls, radio) && strstr(radio, "bucket") && strstr(twin_radio, "hinken"));
+
+    // Bucket joke is also available inside the clock offer if skipped on the greeting.
+    CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
+    boat_calls_begin(&calls);
+    go("SALTVIKA");
+    choose("help");
+    CHECK(offered("dinghy_joke"));
+    choose("dinghy_joke");
+    CHECK(has("I was hoping it was the bucket.") && offered("yes") && offered("no"));
+    choose("yes");
+    choose("bye");
+
+    // An earlier save already heading for Grytholmen skips both opening legs.
+    load_state("{ heard = {}, count = 1, regard = {}, done = {}, job = { id = 'lunch', "
+               "from = 'SALTVIKA', to = 'GRYTHOLMEN', since = 0, visited = {}, calls = 0 } }");
+    go("GRYTHOLMEN");
+    choose("business");
+    CHECK(has("cook") && offered("fishing") && offered("keep_dinghy"));
+    go("SALTVIKA");
+    choose("help");
+    CHECK(!has("half past four"));
+    return 0;
+}
+
 static bool said_by(const char *who) { return !strcmp(calls.objective.quay.who, who); }
 
 static bool shown(const char *id)
@@ -186,7 +279,7 @@ static void cast_off(void)
     choose("tale_go4");
     CHECK(said_by("HIS WIFE") && has("...") && !shown("wife aboard"));
     choose("tale_go5");
-    CHECK(shown("wife aboard") && !shown("his wife"));
+    CHECK(shown("wife aboard") && !shown("his wife") && !offered("fishing"));
     CHECK(!strcmp(calls.objective.boat, "plan_b") && !boat_calls_aboard(&calls));
     choose("bye");
 }
@@ -373,7 +466,7 @@ static int little_boat(void)
 static int in_hand(void)
 {
     static const char *const jobs[] = {
-        ", job = { id = 'soup', from = 'GRYTHOLMEN', to = 'SKJÆRVIK', since = 0, "
+        ", boat = 'fishing', job = { id = 'soup', from = 'GRYTHOLMEN', to = 'SKJÆRVIK', since = 0, "
         "visited = {}, calls = 0 }",
         ", boat = 'plan_b', job = { id = 'small', small = 1, bulky = true, from = 'KIRKEVIK', "
         "to = 'HAVNHOLMEN', since = 0, visited = {}, calls = 0 }"
@@ -388,7 +481,9 @@ static int in_hand(void)
         choose("tale_go3");
         CHECK(!boat_calls_aboard(&calls));
         if (!n) {
-            boat_calls_refuse_boat(&calls, "");
+            CHECK(!strcmp(calls.objective.boat, "plan_b"));
+            boat_calls_refuse_boat(&calls, "fishing");
+            CHECK(!strcmp(calls.objective.boat, "fishing"));
             CHECK(has("no room") && offered("remind"));
         }
         go("BÅTVIK");
@@ -480,10 +575,10 @@ static int wander(void)
                 memcpy(id, quay->rows[row].id, sizeof(id));
                 if (!strcmp(id, "bye"))
                     break;
-                const bool big = boat_calls_boat(&calls) != NULL;
+                const BoatSceneWorkBoat *prior = boat_calls_boat(&calls);
                 choose(id);
-                if (!strcmp(id, "boat") && dice(&seed, 5) == 0)
-                    boat_calls_refuse_boat(&calls, big ? "plan_b" : "");
+                if ((!strcmp(id, "boat") || !strcmp(id, "fishing")) && dice(&seed, 5) == 0)
+                    boat_calls_refuse_boat(&calls, prior ? prior->id : "");
             }
             if (dice(&seed, 7) == 0)
                 open_again();
@@ -735,7 +830,7 @@ static const BoatConvoyWater *water(void)
 static bool open_water(BoatVec2 p, float room) { return boat_map_water(water()->map, p, room); }
 
 // The boats of the story come first, then those that have work to do.
-enum { STORY = 12, TRADE = 13 };
+enum { STORY = 15, TRADE = 13 };
 
 static int berths(void)
 {
@@ -744,10 +839,18 @@ static int berths(void)
     CHECK(life && cast->boat_count == STORY + TRADE);
     // Where the player lies to be at the table, and the way in to there.
     const BoatVec2 table = quay_of("GJESTEHAVN");
+    unsigned party_boats = 0;
     for (unsigned i = 0; i < STORY; ++i) {
         const BoatCastBoat *b = &cast->boats[i];
-        CHECK(b->berth_count == 3 && (!b->route.count || boat_convoy_route_clear(b, water())));
-        for (unsigned k = 0; k < 3; ++k) {
+        const bool parked = !strcmp(b->id, "halv fem");
+        const bool trip = !strcmp(b->id, "lark") || !strcmp(b->id, "sprat");
+        CHECK(b->berth_count
+                == (parked     ? 1u
+                        : trip ? 2u
+                               : 3u)
+            && (!b->route.count || boat_convoy_route_clear(b, water())));
+        party_boats += !parked && !trip;
+        for (unsigned k = 0; k < b->berth_count; ++k) {
             const BoatVec2 p = b->berths[k].position;
             const float h = b->berths[k].heading, length = b->look.length, beam = b->look.beam;
             for (float a = -length / 2 + beam / 2; a <= length / 2 - beam / 2; a += .5f)
@@ -760,8 +863,12 @@ static int berths(void)
                           life->berths[m].heading, spec.length, spec.beam)
                     > .3f);
             }
+            if (parked)
+                continue; // Mutually exclusive with party boats at Tore's berth.
             for (unsigned other = 0; other < i; ++other) {
                 const BoatCastBoat *o = &cast->boats[other];
+                if (o->berth_count <= k)
+                    continue;
                 CHECK(boat_convoy_gap(p, h, length, beam, o->berths[k].position,
                           o->berths[k].heading, o->look.length, o->look.beam)
                     > .3f);
@@ -770,6 +877,7 @@ static int berths(void)
                 CHECK(boat_vec2_dist(p, table) > 12);
         }
     }
+    CHECK(party_boats == 12);
     return 0;
 }
 
@@ -812,8 +920,8 @@ static int routes(void)
     for (unsigned i = 0; i < STORY; ++i) {
         const BoatCastBoat *b = &cast->boats[i];
         const unsigned count = b->route.count;
-        if (strstr(b->id, "halvard") || strstr(b->id, "postman"))
-            continue; // They row in to the party by theirs, and stay at home.
+        if (b->berth_count < 3 || strstr(b->id, "halvard") || strstr(b->id, "postman"))
+            continue; // Parked HALV FEM or boats that stay at home.
         ++routed;
         CHECK(count && boat_convoy_route_clear(b, water()));
         if (b->route.hour == 0) // It begins where the boat lies when the party is over.
@@ -839,7 +947,7 @@ static int routes(void)
         }
         for (unsigned other = 0; other < STORY; ++other) {
             const BoatCastBoat *o = &cast->boats[other];
-            if (o == b)
+            if (o == b || o->berth_count < 3)
                 continue;
             CHECK(boat_convoy_gap(ends[1], heading, length, beam, o->berths[2].position,
                       o->berths[2].heading, o->look.length, o->look.beam)
@@ -921,6 +1029,111 @@ static void frame(void)
     for (unsigned i = 0; i < view.cast->boat_count; ++i)
         if (convoy.shown[i].shown)
             CHECK(open_water(convoy.shown[i].position, .2f));
+}
+
+// One quiet, roughly nine-knot line through the sound, from the end of one guest pier
+// to the other. The real convoy can be held up, or pass on either side.
+static int passage(void)
+{
+    CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
+    calls.rescue = true;
+    boat_calls_set_world_tick(&calls, 0, false);
+    boat_calls_begin(&calls);
+    go("SALTVIKA");
+    choose("help");
+    choose("yes");
+    CHECK(sails("lark", "lies", 1) && sails("sprat", "lies", 1));
+    const BoatVec2 track[] = { { 42, 48 }, { 25, 148 }, { -21, 221 }, { -115, 294 }, { -181, 309 },
+        { -250, 299 }, { -349, 248 }, { -443, 232 }, { -475, 262 } };
+    player = (BoatConvoyPlayer) { track[0], BOAT_PI, 4.4f, 1.7f };
+    frame();
+    const BoatCast *cast = calls.cast.cast;
+    unsigned liv = cast->boat_count, odd = cast->boat_count;
+    for (unsigned i = 0; i < cast->boat_count; ++i) {
+        if (!strcmp(cast->boats[i].id, "lark"))
+            liv = i;
+        if (!strcmp(cast->boats[i].id, "sprat"))
+            odd = i;
+    }
+    CHECK(liv < cast->boat_count && odd < cast->boat_count);
+    const BoatCastAfloat *red = &convoy.shown[liv], *green = &convoy.shown[odd];
+    CHECK(red->shown && green->shown);
+    double heard = 0;
+    unsigned lines = 0;
+    for (int leg = 0; leg < 2; ++leg) {
+        if (leg) {
+            go("BÅTVIK");
+            choose("business");
+            choose("help");
+            choose("yes");
+            CHECK(sails("lark", "lies", 2) && sails("sprat", "lies", 2));
+        }
+        boat_calls_update(&calls, (BoatVec2) { 1e6f, 0 }, 5, BOAT_WATERBORNE, NULL, .1);
+        CHECK(!calls.open && sails("lark", "lies", 2));
+        CHECK(twin_before(&calls));
+        const int end = (int)(sizeof(track) / sizeof(*track)) - 1;
+        const int dir = leg ? -1 : 1;
+        for (int i = leg ? end : 0; i != (leg ? 0 : end); i += dir) {
+            const BoatVec2 way = boat_vec2_sub(track[i + dir], track[i]);
+            const float length = boat_vec2_len(way);
+            player.heading = atan2f(way.x, -way.y);
+            for (float a = 0; a < length; a += 4.63f / 30) {
+                player.position = half_way(track[i], track[i + dir], a / length);
+                CHECK(open_water(player.position, 1));
+                frame();
+                boat_calls_set_world_tick(&calls, (uint64_t)(now * BOAT_TICK_HZ), false);
+                const Boat boat = { .position = player.position };
+                const unsigned before = calls.changes;
+                boat_calls_set_world_tick(&twin, calls.world_tick, false);
+                boat_calls_meet(&calls, &boat, convoy.shown);
+                boat_calls_meet(&twin, &boat, convoy.shown);
+                CHECK(calls.changes == twin.changes && !calls.open && !calls.anchored);
+                CHECK(boat_convoy_gap(player.position, player.heading, player.length, player.beam,
+                          red->position, red->heading, cast->boats[liv].look.length,
+                          cast->boats[liv].look.beam)
+                    > 0);
+                if (calls.changes != before) {
+                    twin_after(&calls, false);
+                    const char *en[] = { "Liv", "Odd is", "Odd moved" };
+                    const char *sv[] = { "Liv", "Odd drar", "Odd har" };
+                    char line[BOAT_PLUGIN_RADIO_TEXT];
+                    CHECK(boat_calls_radio(&calls, line));
+                    CHECK(lines < 3 && strstr(line, en[lines]) && strstr(twin_radio, sv[lines]));
+                    CHECK(now - heard > 20);
+                    heard = now;
+                    lines++;
+                }
+            }
+        }
+        CHECK(lines == (leg ? 3 : 2));
+        CHECK(boat_vec2_dist(red->position, cast->boats[liv].berths[1].position) < 2);
+        // FAV3 records the world clock and what Pip has noticed. A reload puts Liv
+        // at the far pier and neither pass can speak again, even right alongside.
+        const uint64_t tick = calls.world_tick;
+        open_again();
+        CHECK(calls.world_tick == tick && sails("lark", "lies", 2));
+        CHECK(sails("sprat", "lies", leg ? 2 : 1));
+        const unsigned saved = calls.changes;
+        boat_calls_meet(&calls, &(Boat) { .position = green->position }, convoy.shown);
+        boat_calls_meet(&calls, &(Boat) { .position = red->position }, convoy.shown);
+        CHECK(calls.changes == saved && !calls.radio[0] && boat_calls_aboard(&calls));
+    }
+    go("SALTVIKA");
+    choose("business");
+    CHECK(offered("fishing") && sails("lark", "away", 0) && sails("sprat", "away", 0));
+
+    // No encounters on a night departure, or in a non-story session.
+    for (int night = 0; night <= 1; night++) {
+        CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
+        calls.rescue = night;
+        boat_calls_set_world_tick(&calls, night ? 13 * BOAT_HOUR_TICKS : 0, false);
+        boat_calls_begin(&calls);
+        go("SALTVIKA");
+        choose("help");
+        choose("yes");
+        CHECK(sails("lark", "away", 0) && sails("sprat", "away", 0));
+    }
+    return 0;
 }
 
 static void sail_to(const char *place)
@@ -1079,16 +1292,23 @@ static void traffic(const char *const tour_of[], int legs, double start)
             frame();
             const bool look = fmod(now, .5) < 1.0 / 30;
             for (unsigned b = 0; look && b < cast->boat_count; ++b) {
+                if (b < STORY && cast->boats[b].berth_count < 3) {
+                    CHECK(!convoy.shown[b].shown); // Hidden during/after party.
+                    continue;
+                }
                 const BoatCastAfloat *a = &convoy.shown[b];
                 const BoatModelSpec *hull = &cast->boats[b].look;
                 CHECK(a->shown);
                 if (boat_vec2_dist(a->position, player.position) < 350)
                     near |= 1u << b;
-                for (unsigned o = 0; o < b; ++o)
+                for (unsigned o = 0; o < b; ++o) {
+                    if (!convoy.shown[o].shown)
+                        continue;
                     closest = fminf(closest,
                         boat_convoy_gap(a->position, a->heading, hull->length, hull->beam,
                             convoy.shown[o].position, convoy.shown[o].heading,
                             cast->boats[o].look.length, cast->boats[o].look.beam));
+                }
                 for (unsigned m = 0; m < life->berth_count; ++m) {
                     const BoatVec2 at = { life->berths[m].x, life->berths[m].z };
                     if (boat_vec2_dist(at, a->position) > 15)
@@ -1168,7 +1388,8 @@ static int trade(void)
     unsigned count = 0;
     for (unsigned b = 0; b < 32; ++b)
         count += raising >> b & 1;
-    CHECK(count == TRADE && felt > .2f && felt < 1.2f);
+    // Where two of them meet, their waves add up.
+    CHECK(count == TRADE && felt > .2f && felt < 1.8f);
     return 0;
 }
 
@@ -1221,8 +1442,9 @@ static int manners(void)
     CHECK(regard_of("SALTVIKA") == before + 1); // Not for sale.
     // Everybody has something to say about it, and it fits.
     const BoatCast *cast = &revision.free.cast;
-    for (unsigned i = 0; i < cast->boat_count; ++i)
+    for (unsigned i = STORY; i < cast->boat_count; ++i)
         CHECK(strlen(hears(cast->boats[i].id, true)) > 10);
+    CHECK(!hears("tore's boat", true)[0] && !hears("halv fem", true)[0]); // Nobody is aboard.
     CHECK(hears("tore", true)[0] && !hears("nobody", true)[0] && !hears("tore aboard", true)[0]);
     // The dinghy raises no waves, so nobody thanks it.
     begin("", "");
@@ -1236,11 +1458,12 @@ static int manners(void)
     return 0;
 }
 
-static const TestCase cases[] = { TEST_CASE(rung), SLOW_CASE(orders), SLOW_CASE(little_boat),
-    SLOW_CASE(in_hand), SLOW_CASE(remembers), SLOW_CASE(wander), SLOW_CASE(invitations),
-    SLOW_CASE(ever_after), SLOW_CASE(ever_after_heavy), TEST_CASE(berths), TEST_CASE(routes),
-    TEST_CASE(trade), TEST_CASE(manners), SLOW_CASE(traffic_all), SLOW_CASE(tour_nordvaag),
-    SLOW_CASE(tour_skjaervik), SLOW_CASE(tour_havnholmen) };
+static const TestCase cases[]
+    = { SLOW_CASE(opening), TEST_CASE(rung), SLOW_CASE(orders), SLOW_CASE(little_boat),
+          SLOW_CASE(in_hand), SLOW_CASE(remembers), SLOW_CASE(wander), SLOW_CASE(invitations),
+          SLOW_CASE(ever_after), SLOW_CASE(ever_after_heavy), TEST_CASE(berths), TEST_CASE(routes),
+          SLOW_CASE(passage), TEST_CASE(trade), TEST_CASE(manners), SLOW_CASE(traffic_all),
+          SLOW_CASE(tour_nordvaag), SLOW_CASE(tour_skjaervik), SLOW_CASE(tour_havnholmen) };
 
 int main(int argc, char **argv)
 {

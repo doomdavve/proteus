@@ -6,7 +6,7 @@
 #include "core/boat_cast.h"
 #include "core/boat_wake_objects.h"
 
-#define BOAT_ROCKED_CREST .35f // Metres of wave that somebody minds.
+#define BOAT_ROCKED_CREST .3f // Metres of wave that somebody minds.
 #define BOAT_ROCKED_REACH                                                                          \
     35.0f // Metres off that the player goes by them; a wave gets about as far.
 #define BOAT_ROCKED_SPEED 1.5f // Metres a second that count as going by.

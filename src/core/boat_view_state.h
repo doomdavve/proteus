@@ -6,6 +6,7 @@
 #include "core/boat_course.h"
 #include "core/boat_generated_world.h"
 #include "core/boat_marks.h"
+#include "core/boat_quay.h"
 #include "core/boat_scene_definition.h"
 #include "core/geometry3d.h"
 #include "core/saltvik.h"
@@ -39,6 +40,7 @@ typedef struct {
     const Saltvik *saltvik; // Frame-borrowed pilot at this view's service tick, or NULL.
     BoatStandings standings; // Frame-borrowed; empty where nobody knows the player.
     BoatCastView cast; // Frame-borrowed; empty where a package has put nobody.
+    BoatMooringView mooring; // Frame-borrowed visitor quays, ropes and greeter; zeroed when none.
     // A room objective's marks (P5d), drawn as rings of buoys; frame-borrowed, NULL draws none.
     const BoatMarkSet *marks;
     // Race rooms: draw the river sprint's start, gates and finish; NEXT_GATE is the viewer's

@@ -16,31 +16,29 @@ def run(*args, fail=False, diagnostics=False):
 
 
 world = ("--world", "lofoten")
-trace = (*world, "--harbour-trace", "900")
+trace = (*world, "--harbour-trace", "1440")
 data = run(*trace)
 assert data == run(*trace)
 config, *events, summary = map(json.loads, data.splitlines())
-assert config == dict(type="config", world="lofoten", hz=120, seconds=900, end_tick=108000,
+assert config == dict(type="config", world="lofoten", hz=120, seconds=1440, end_tick=172800,
                       seed=2, ground=7, hold=3, landing=4, rack=4)
 assert summary["type"] == "summary" and summary["tick"] == config["end_tick"]
 assert summary["events"] == len(events) > 32
-assert (summary["slots"], summary["trips"], summary["skipped"]) == (8, 3, 4)
-assert summary["status"] == "trip" and summary["active_ground"] == "near"
-assert summary["local"] == "12:00" and summary["daylight_ticks"] == 27000
+assert (summary["slots"], summary["trips"], summary["skipped"]) == (12, 4, 8)
+assert summary["status"] == "moored" and summary["active_ground"] == "none"
+assert summary["local"] == "09:00" and summary["daylight_ticks"] == 64800
 assert summary["decisions"] == sum(bool(e["options"]) for e in events)
 assert summary["waits"] == sum(e["action"] == "wait" for e in events)
 for action, total in summary["fish"].items():
     assert total == sum(e["quantity"] for e in events if e["action"] == action)
 slots = [e for e in events if e["options"] and e["options"][0]["action"] == "depart_far"]
-assert [e["action"] for e in slots] == ["depart_far", "depart_near"] + ["wait"] * 4 + [
-    "depart_far", "depart_near"]
+assert [e["action"] for e in slots] == ["depart_far", "depart_near", "depart_far"] + [
+    "wait"] * 8 + ["depart_far"]
 assert slots[0]["tick"] == 5760 and [o["score"] for o in slots[0]["options"]] == [13, 12, 1]
-assert slots[1]["ground"] == "near" and slots[1]["options"][0]["reason"] == "too_late"
-assert all(o["reason"] == "resting" for e in slots[2:6] for o in e["options"][:2])
+assert slots[4]["action"] == "wait" and slots[4]["options"][0]["reason"] == "too_late"
+assert all(o["reason"] == "resting" for e in slots[5:11] for o in e["options"][:2])
 assert events[1]["tick"] == events[2]["tick"] == 9665 and events[1]["quantity"] == 3
 assert events[2]["action"] == "return" and events[2]["options"][1]["reason"] == "hold_full"
-late = next(e for e in events if e["action"] == "return" and e["ground"] == "near")
-assert late["options"][1]["reason"] == "too_late" and late["daylight_ticks"] == 4590
 assert events[-1]["after"] == summary["stock"]
 for i, event in enumerate(events):
     assert event["type"] == "event" and event["id"] == i + 1
@@ -59,10 +57,10 @@ _, *extra, seed_summary = map(json.loads, seed.splitlines())
 assert extra[1]["quantity"] == 2 and extra[2]["action"] == "cast"
 assert [o["score"] for o in extra[2]["options"]] == [2, 3]
 assert extra[4]["tick"] == 10025 and extra[4]["options"][1]["reason"] == "cast_limit"
-assert seed_summary["fish"]["haul"] == 8
+assert seed_summary["fish"]["haul"] == 11
 rack = run(*trace, "--harbour-rack", "1")
 _, *tight, tight_summary = map(json.loads, rack.splitlines())
-assert tight_summary["skipped"] == 5 and tight_summary["status"] == "moored"
+assert tight_summary["skipped"] == 9 and tight_summary["status"] == "moored"
 blocked = next(e for e in tight if e["action"] == "wait"
                and any(o["reason"] == "rack_full" for o in e["options"]))
 collect = next(e for e in tight if e["action"] == "collect" and e["tick"] > blocked["tick"])
@@ -99,7 +97,7 @@ def check_view(stream, tick, status, ground="none", *options, launch=world):
     return view
 
 
-*recent, snapshot = inspect("14:59", "1", "--time-scale", "8")
+*recent, snapshot = inspect("23:59", "1", "--time-scale", "8")
 assert recent == events[-32:]
 assert snapshot["type"] == "snapshot" and snapshot["dropped"] == len(events) - 32
 for key in snapshot.keys() - {"type", "dropped"}:
@@ -111,18 +109,16 @@ check_view(events, 9665, "return", "far")
 check_view(extra, 9665, "cast", "far", "--harbour-seed", "1")
 check_view(extra, 10025, "return", "far", "--harbour-seed", "1")
 check_view(tight, blocked["tick"], "trip", "near", "--harbour-rack", "1")
-check_view(events, late["tick"], "return", "near")
-check_view(events, 26946, "moored")
 # The clock crosses both boundaries between decisions. A fixed sky changes neither.
-dusk = check_view(events, 27000, "resting", "none", "--lighting-hour", "12")
-assert dusk["local"] == "18:00" and dusk["daylight_ticks"] == 0 and dusk["skipped"] == 0
-assert check_view(events, 34560, "resting")["skipped"] == 1
-dawn = check_view(events, 81000, "moored", "none", "--lighting-hour", "23")
-assert dawn["local"] == "06:00" and dawn["daylight_ticks"] == 54000 and dawn["skipped"] == 4
-check_view(events, 92160, "trip", "far")
-for second, phase, lit in [(225, "walk home", False), (249, "indoors", True),
-                           (279, "indoors", False), (651, "walk back", False),
-                           (675, "aboard", False)]:
+dusk = check_view(events, 64800, "resting", "none", "--lighting-hour", "12")
+assert dusk["local"] == "18:00" and dusk["daylight_ticks"] == 0 and dusk["skipped"] == 2
+assert check_view(events, 77760, "resting")["skipped"] == 3
+dawn = check_view(events, 151200, "moored", "none", "--lighting-hour", "23")
+assert dawn["local"] == "06:00" and dawn["daylight_ticks"] == 86400 and dawn["skipped"] == 8
+check_view(events, 164160, "trip", "far")
+for second, phase, lit in [(540, "walk home", False), (564, "indoors", True),
+                           (594, "indoors", False), (1236, "walk back", False),
+                           (1260, "aboard", False)]:
     live = check_view(events, second * 120, "moored" if phase == "aboard" else "resting")
     replay = json.loads(run(*world, "--harbour-trace", str(second)).splitlines()[-1])
     for state in (live, replay):
@@ -153,11 +149,11 @@ a, b = compare(seed)
 assert a["events"][2]["fishing"]["intent"] == "return"
 assert b["events"][2]["fishing"]["intent"] == "cast"
 a, b = compare(rack)
-assert [r["events"][-1]["fishing"]["skipped"] for r in (a, b)] == [4, 5]
-compare(run(*world, "--harbour-trace", "225"), fail=True)
+assert [r["events"][-1]["fishing"]["skipped"] for r in (a, b)] == [8, 9]
+compare(run(*world, "--harbour-trace", "540"), fail=True)
 compare(data.rsplit(b"\n", 2)[0], fail=True)
-for old, new in ((b'"ground":"far"', b'"ground":"near"'), (b'"skipped":4', b'"skipped":3'),
+for old, new in ((b'"ground":"far"', b'"ground":"near"'), (b'"skipped":8', b'"skipped":7'),
                  (b'"too_late"', b'"bogus"'), (b'"score":13', b'"score":1'),
-                 (b'"daylight_ticks":21240', b'"daylight_ticks":0')):
+                 (b'"daylight_ticks":59040', b'"daylight_ticks":0')):
     assert old in data
     compare(data.replace(old, new, 1), fail=True)

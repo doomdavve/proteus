@@ -439,6 +439,7 @@ bool wake_sdl_renderer_draw_scene(WakeSdlRenderer *r, const BoatViewState *view,
     if (generated) {
         boat_archipelago_lanterns_evaluate(generated, view->time, &frame);
         boat_archipelago_windows_evaluate(generated, &frame);
+        boat_archipelago_rorbu_windows_evaluate(generated, &frame);
     }
     boat_cast_glow(&frame);
     boat_scene_rivals(rivals, world, view->time, &frame);

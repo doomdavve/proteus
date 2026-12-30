@@ -271,7 +271,7 @@ static void check_favours(void)
         CHECK(boat_calls_start(&calls, &revision, &all, NULL));
         calls.eager = true;
         take(GRYTHOLMEN);
-        for (int i = 0; late && i < 3010; ++i)
+        for (int i = 0; i < (late ? 4210 : 4100); ++i)
             boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 9, BOAT_WATERBORNE, &explored, .1);
         go(SKJAERVIK);
         choose("business");
@@ -820,10 +820,16 @@ static void tell_story(int late)
     CHECK(has("Gjestehavn") && has("in the cod") && !strcmp(note("seek"), "LOOK FOR GJESTEHAVN"));
     go(GJESTEHAVN);
     CHECK(has("it is not cod"));
+    choose("ask");
+    CHECK(offered("fishing"));
+    choose("enough");
     choose("tale_paper");
     CHECK(has("photograph") && has(late ? "full of" : "corner") && offered("bye"));
     choose("tale_no");
-    CHECK(!offered("tale_paper") && offered("news") && offered("boat") && offered("where"));
+    CHECK(!offered("tale_paper") && offered("fishing") && offered("boat") && offered("where"));
+    choose("ask");
+    CHECK(offered("news"));
+    choose("enough");
     CHECK(shown("newspaper"));
     sleep_on_it();
     go(GJESTEHAVN);
@@ -1385,7 +1391,8 @@ static int letters_wander(void)
 static void check_bigger_boat(void)
 {
     const BoatPluginQuay *quay = &calls.objective.quay;
-    CHECK(revision.free.boat_count == 1 && !strcmp(revision.free.boats[0].id, "plan_b"));
+    CHECK(revision.free.boat_count == 2 && !strcmp(revision.free.boats[0].id, "plan_b"));
+    CHECK(!strcmp(revision.free.boats[1].id, "fishing"));
     CHECK(boat_calls_start(&calls, &revision, &all, NULL));
     calls.eager = true;
     // Four favours are not enough, and the fifth is: the word is waiting at the next place.
@@ -1394,11 +1401,34 @@ static void check_bigger_boat(void)
     for (int n = 0; n < 5; ++n) {
         go(X);
         CHECK(!summoned(quay->text) && !offered("boat"));
+        CHECK(offered("fishing") == (n >= 2));
         go(GJESTEHAVN);
         CHECK(!offered("boat"));
         take(carried[n][0]);
         go(carried[n][1]);
         choose("business");
+        if (n == 1) {
+            // LV2: any two favours offer TAKE HALV FEM directly alongside fond refusal,
+            // refusing a swap clears Pip's radio remark, accepting plays it, and heavy cargo
+            // remains exclusive to PLAN B even while sailing HALV FEM.
+            char pip_line[BOAT_PLUGIN_RADIO_TEXT];
+            CHECK(offered("fishing") && offered("keep_dinghy"));
+            choose("keep_dinghy");
+            CHECK(offered("fishing") && !boat_calls_boat(&calls));
+            choose("fishing");
+            boat_calls_refuse_boat(&calls, "");
+            CHECK(!boat_calls_boat(&calls) && !boat_calls_radio(&calls, pip_line));
+            choose("fishing");
+            CHECK(boat_calls_boat(&calls) == &revision.free.boats[1]);
+            CHECK(boat_calls_radio(&calls, pip_line) && strstr(pip_line, "wheel"));
+            go(GJESTEHAVN);
+            choose("help");
+            CHECK(!strstr(quay->text, "piano"));
+            choose("no");
+            choose("fishing");
+            CHECK(!boat_calls_boat(&calls));
+            CHECK(boat_calls_radio(&calls, pip_line) && strstr(pip_line, "bucket"));
+        }
     }
     go(Y);
     CHECK(summoned(quay->text) && !strcmp(note("seek"), "LOOK FOR GJESTEHAVN") && note("way")[0]);
@@ -1433,6 +1463,27 @@ static void check_bigger_boat(void)
     CHECK(!strcmp(quay->who, "HIS WIFE") && strstr(quay->text, "never for a cow"));
     go(GJESTEHAVN);
     CHECK(!strcmp(quay->who, "THE HARBOUR MASTER"));
+    // A declined piano stays ashore when we switch. Either direct swap can be refused.
+    choose("help");
+    CHECK(strstr(quay->text, "piano"));
+    choose("no");
+    choose("fishing");
+    boat_calls_refuse_boat(&calls, "plan_b");
+    CHECK(boat_calls_boat(&calls) == &revision.free.boats[0]);
+    choose("fishing");
+    choose("help");
+    CHECK(strstr(quay->text, "guest book"));
+    choose("no");
+    choose("boat");
+    boat_calls_refuse_boat(&calls, "fishing");
+    CHECK(boat_calls_boat(&calls) == &revision.free.boats[1]);
+    choose("boat");
+    sleep_on_it();
+    boat_calls_refuse_boat(&calls, ""); // A new launch has no previous loan.
+    go(GJESTEHAVN);
+    choose("fishing");
+    CHECK(boat_calls_boat(&calls) == &revision.free.boats[1]);
+    choose("boat");
     static const int heavy[][2] = { { GJESTEHAVN, KIRKEVIK }, { SALTVIKA, HAVNHOLMEN },
         { KIRKEVIK, GRYTHOLMEN }, { NORDVAAG, GJESTEHAVN } };
     static const char *const loads[] = { "PIANO FOR KIRKEVIK", "COW FOR HAVNHOLMEN",
@@ -1441,7 +1492,7 @@ static void check_bigger_boat(void)
         take(heavy[n][0]);
         CHECK(!strcmp(aboard(), loads[n]));
         press((BoatCallsInput) { .toggle = true });
-        CHECK(!offered("boat"));
+        CHECK(!offered("boat") && !offered("fishing"));
         go(heavy[n][1]);
         choose("business");
         CHECK(!aboard()[0]);
@@ -1514,7 +1565,7 @@ static void check_file(const char *folder)
     snprintf(backup, sizeof(backup), "%s.bak", path);
     snprintf(rejected, sizeof(rejected), "%s.rejected", path);
     boat_file_remove_save(path);
-    CHECK(boat_calls_open(&save, &calls, &revision, &all, path, NULL));
+    CHECK(boat_calls_open(&save, &calls, &revision, &all, path, false, NULL));
     calls.eager = true;
     boat_calls_keep(&save, &calls);
     CHECK(!boat_file_exists(path)); // Nothing has happened yet.
@@ -1523,15 +1574,15 @@ static void check_file(const char *folder)
     CHECK(boat_file_exists(path));
     go(X);
     boat_calls_keep(&save, &calls);
-    CHECK(boat_calls_open(&save, &calls, &revision, &all, path, NULL) && aboard()[0]);
+    CHECK(boat_calls_open(&save, &calls, &revision, &all, path, false, NULL) && aboard()[0]);
     // Damaged: the backup still has the lunch.
     CHECK(boat_file_write_atomic(path, "FAV1 what", 9));
-    CHECK(boat_calls_open(&save, &calls, &revision, &all, path, NULL));
+    CHECK(boat_calls_open(&save, &calls, &revision, &all, path, false, NULL));
     CHECK(boat_file_exists(rejected) && aboard()[0]);
     boat_calls_keep(&save, &calls);
     CHECK(boat_file_exists(path));
     // Without a file they still talk.
-    CHECK(boat_calls_open(&save, &calls, &revision, &all, NULL, NULL) && !aboard()[0]);
+    CHECK(boat_calls_open(&save, &calls, &revision, &all, NULL, false, NULL) && !aboard()[0]);
     boat_calls_keep(&save, &calls);
 }
 
@@ -1573,6 +1624,79 @@ static void check_renamed(void)
     CHECK(offered("business"));
 }
 
+// LV3: STAY THE NIGHT (rorbu, morning greeting, hot soup explicit policy, night quiet menu,
+// authored party light-hold protection, and FAV3 world-clock persistence).
+static void check_night_rhythm(void)
+{
+    const BoatPluginQuay *quay = &calls.objective.quay;
+    CHECK(boat_calls_start(&calls, &revision, &all, NULL));
+    boat_calls_begin(&calls);
+    calls.eager = true;
+    // Evening / night at Saltvika: quiet night greeting, no "news", STAY THE NIGHT offered.
+    const uint64_t night_tick = 13 * BOAT_HOUR_TICKS; // 09:00 + 13h = 22:00
+    boat_calls_set_world_tick(&calls, night_tick, false);
+    go(HAVNHOLMEN);
+    CHECK(offered("stay_night") && offered("help") && !offered("news"));
+    CHECK(strstr(quay->text, "rorbu") || strstr(quay->text, "rorbun"));
+    // Choosing STAY THE NIGHT shows rorbu offer; declining lets player sail on at night.
+    choose("stay_night");
+    CHECK(offered("stay_night_confirm") && offered("no"));
+    choose("no");
+    BoatPluginSleep req = { 0 };
+    CHECK(!boat_calls_take_sleep(&calls, &req));
+    // Confirming STAY THE NIGHT emits day.sleep (07:30 + rorbu caption) and morning greeting.
+    choose("stay_night");
+    choose("stay_night_confirm");
+    CHECK(boat_calls_take_sleep(&calls, &req) && req.requested && req.hour == BOAT_MORNING_HOUR
+        && req.caption[0]);
+    CHECK(!boat_calls_take_sleep(&calls, &req)); // One-shot.
+    CHECK(!calls.open); // Menu closed during transition, ready to reopen with morning greeting.
+    CHECK(strstr(quay->text, "morning") || strstr(quay->text, "morgon"));
+    CHECK(offered("news")); // Daytime menu restored for morning!
+    uint64_t woke = 0;
+    CHECK(boat_calls_advance_morning(&calls, night_tick, req.hour, &woke));
+    CHECK(woke > night_tick && fabsf(boat_local_hour(woke) - BOAT_MORNING_HOUR) < 1e-4f);
+
+    // FAV3 save preserves world_tick across reload; FAV1/FAV2 remain readable.
+    static unsigned char bytes[BOAT_CALLS_BYTES];
+    const size_t sz = boat_calls_encode(&calls, bytes, sizeof(bytes));
+    CHECK(sz > 25 && !memcmp(bytes, "FAV3", 4));
+    CHECK(boat_calls_start(&calls, &revision, &all, NULL));
+    CHECK(boat_calls_decode(&calls, bytes, sz));
+    CHECK(calls.world_tick_set && calls.world_tick == woke);
+    boat_calls_begin(&calls);
+    calls.eager = true;
+
+    // Hot soup policy: explicit warning when sleeping with warm soup; declining keeps it hot,
+    // confirming explicitly cools/spoils it and emits day.sleep + cold-soup morning greeting.
+    go(GRYTHOLMEN);
+    choose("help");
+    choose("yes");
+    CHECK(strstr(aboard(), "SOUP") || strstr(aboard(), "SOPPA"));
+    choose("bye");
+    boat_calls_set_world_tick(&calls, night_tick, false);
+    go(HAVNHOLMEN);
+    choose("stay_night");
+    CHECK(strstr(quay->text, "soup") || strstr(quay->text, "soppan"));
+    choose("no"); // Keep sailing at night; soup stays hot!
+    CHECK(!boat_calls_take_sleep(&calls, &req));
+    choose("stay_night");
+    choose("stay_night_confirm"); // Explicitly let soup go cold overnight.
+    CHECK(boat_calls_take_sleep(&calls, &req) && req.requested);
+    CHECK(strstr(quay->text, "cold") || strstr(quay->text, "kallnade"));
+    go(SKJAERVIK);
+    choose("business");
+    CHECK(strstr(quay->text, "Cold") || strstr(quay->text, "Kall"));
+
+    // Authored light hold (hour.held): advance_morning and take_sleep both refuse time skips!
+    calls.objective.hour = (BoatHourWish) { .held = true, .hour = 21.0f, .over = 6.0f };
+    calls.sleep = (BoatPluginSleep) { .requested = true, .hour = 7.5f };
+    CHECK(!boat_calls_take_sleep(&calls, &req));
+    uint64_t stayed = 0;
+    CHECK(!boat_calls_advance_morning(&calls, night_tick, BOAT_MORNING_HOUR, &stayed)
+        && stayed == night_tick);
+}
+
 static const char *folder;
 #define CASE(name, ...)                                                                            \
     static int name(void)                                                                          \
@@ -1593,15 +1717,17 @@ CASE(favours, check_favours())
 CASE(bigger_boat, check_bigger_boat())
 CASE(crowd, check_crowd())
 CASE(file, check_file(folder))
+CASE(night_rhythm, check_night_rhythm())
 
 // The first argument is a folder to write in; the rest is that of support/boat_test_cases.h.
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = { TEST_CASE(calling), TEST_CASE(talk), TEST_CASE(older_saves),
-        TEST_CASE(file), SLOW_CASE(everyone), SLOW_CASE(questions), SLOW_CASE(postman),
-        SLOW_CASE(carried), SLOW_CASE(story), SLOW_CASE(story_late), SLOW_CASE(letters_cod),
-        SLOW_CASE(letters_lamp), SLOW_CASE(letters_way), SLOW_CASE(letters_since),
-        SLOW_CASE(letters_wander), SLOW_CASE(favours), SLOW_CASE(bigger_boat), SLOW_CASE(crowd) };
+        TEST_CASE(file), TEST_CASE(night_rhythm), SLOW_CASE(everyone), SLOW_CASE(questions),
+        SLOW_CASE(postman), SLOW_CASE(carried), SLOW_CASE(story), SLOW_CASE(story_late),
+        SLOW_CASE(letters_cod), SLOW_CASE(letters_lamp), SLOW_CASE(letters_way),
+        SLOW_CASE(letters_since), SLOW_CASE(letters_wander), SLOW_CASE(favours),
+        SLOW_CASE(bigger_boat), SLOW_CASE(crowd) };
     CHECK(argc >= 2);
     folder = argv[1];
     world = (BoatGeneratedWorld) { .places = places,

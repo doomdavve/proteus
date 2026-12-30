@@ -5,13 +5,22 @@
 #include "core/boat_view_state.h"
 #include "render/waterfront_scene.h"
 
-// Noon at session time zero; one artistic day per 900 simulated seconds.
+// Morning (09:00) at session time zero; one artistic day per BOAT_DAY_SECONDS (1440 s).
 // No retained state: pause and direct/backward seeks follow the displayed simulation time.
 BoatViewProps boat_archipelago_lighting(double time);
+
+// How quiet the archipelago villages are at LIGHTING's time of day: 0 by day, 1 at deep night.
+// Zero when LIGHTING carries no night clock or dusk phase (e.g. zero-initialized test frames).
+float boat_archipelago_night_quiet(const WaterfrontLighting *lighting);
 
 // Append residential panes (WORLD must be non-NULL) with the same glass, occupancy and clock blend
 // as Outer.
 void boat_archipelago_windows_evaluate(
+    const BoatGeneratedWorld *world, WaterfrontSceneFrame *frame);
+
+// Append warm glowing overlays on lit village rorbu/stilt-cabin sashes at dusk and night.
+// Discovers sash panes once per loaded scenery generation; emits nothing in daytime.
+void boat_archipelago_rorbu_windows_evaluate(
     const BoatGeneratedWorld *world, WaterfrontSceneFrame *frame);
 
 // Append dusk-to-dawn lantern panes after the caller selects the frame lighting.
@@ -48,5 +57,10 @@ BoatArchipelagoResidentPose boat_archipelago_resident_pose(
 void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water, double time,
     BoatVec3 player, BoatVec3 velocity, const Saltvik *saltvik, BoatStandings standings,
     const BoatCastView *cast, WaterfrontSceneFrame *frame);
+
+// Append visitors' quay bollards, hanging fenders, readable blue/white sign, active mooring ropes
+// and walking greeter to FRAME (shared by CPU and GPU renderers).
+void boat_archipelago_moorings_evaluate(const BoatMooringView *mooring, const BoatCastView *cast,
+    const Boat *player_boat, double time, WaterfrontSceneFrame *frame);
 
 #endif

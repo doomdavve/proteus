@@ -5,7 +5,7 @@ remembers, is accepted by the user; so are LE2, calling at a village, and LE3, t
 that remember you, LE5, a bigger boat for enough favours, and LS1, the first three people of the story, are implemented
 and merged (#287, 2026-12-29). LS2 to LS6, the rest of the story, are merged too (#288): LS2, a look for everybody and what was carried, LS3, the newspaper and the
 herring, LS4, the seven letters and the confessions, LS5, the second party, and LS6, afterwards. The villagers' words are in files of their own, in English and
-[Swedish](#words-in-files-and-in-swedish-2026-12-30), on `feat/package-texts`, not merged (2026-12-30). CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
+[Swedish](#words-in-files-and-in-swedish-2026-12-30), merged (#290). [DW5](#story-sailing) adds a fishing boat. CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
 **Open** — The user's play of LS1 to LS6 (about half of it so far), their reading of the Swedish, and a verdict on LE4 and LE5, which they have gone on from.
 **Done when** — In Lofoten a player finds villages, does favours, is known there and earns a better boat; all of it
 survives quitting; and the user finds it fun.
@@ -96,7 +96,7 @@ gives a name and a rough direction, never a marker, an arrow or a distance.
 
 ### LE3: the first favours
 
-**CAN I HELP?** gets a favour. Eight are written for Lofoten and told once each:
+Original LE3 list, before the village renaming and [DW5 opening](#story-sailing). **CAN I HELP?** offered these eight favours once each.
 
 | From | To | What |
 | --- | --- | --- |
@@ -438,7 +438,21 @@ On 2026-12-29 the user asked for the pull request. The whole branch, with LS2 to
 The user has by then played about half of the story, by their own estimate, and has not given a verdict; where a step above says that
 the user has not played it, that was so when the step was written. What else each step lists as not checked is still open.
 
+### Story sailing
+
+In HALVFEM solo, the [DW5 opening](DANGEROUS_WATERS_PLAN.md#dw5-crossings) adds a clock
+to Båtvik and a key back to Saltvika before lunch. Soup stays hot for seven minutes.
+Quay rescue preserves the delivery, and waves no longer spoil fragile parcels here.
+
+Across village worlds, any two finished favours let the player borrow HALV FEM at any
+village between jobs. Existing counts qualify. PLAN B remains the five-favour boat in
+Gjestehavn (or at a friendly village if absent), required for heavy work and the party.
+See [Playing](PLAYING.md#explore) for switching and [Dangerous waters](DANGEROUS_WATERS_PLAN.md)
+for the remaining sailing checks.
+
 ### Before merging with dangerous waters
+
+Historical baseline. The rescue, soup and two-boat assumptions below are superseded.
 
 That work is on `plan/halvfem-dangerous-waters`, with its own plan. What the story assumes, checked against the code on 2026-12-29:
 

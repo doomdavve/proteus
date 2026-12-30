@@ -1,6 +1,6 @@
 # Many wakes and working boats
 
-**State:** steps 1–3 implemented on `feat/many-wakes`, local, not yet played by the user.
+**State:** steps 1–4 implemented on `feat/many-wakes`, local, on top of PR #294. The user has seen steps 1–3 ("great"); step 4 is not yet played.
 **Open:** the user's play check in motion; the full suite; Windows, Linux and the browser.
 **Done when:** the user has sailed among the traffic and likes how often a wake comes and how much it rocks.
 **Next:** the play check, then tune the crest, the number of boats and their routes.
@@ -17,7 +17,10 @@ sail between the villages of the bundled world from the first day.
    (`wake_crowd.vert.hlsl`), into the wake field that the water already reads.
 3. **Traffic (done).** `trade` in `plugins/village-favours/modules/boats.lua`: 13 boats, told to sail at the start,
    whatever the story does. A package may now have 32 cast boats. The world's own service vessels also lay wakes.
-4. **Play check and tuning (next).**
+4. **Your wake matters (done).** `src/core/boat_rocked.[ch]` finds whom the player's wake rocks and whom it spares, and tells the
+   package (`wake.rocked`, `wake.spared`). `village-favours` decides the rest: Pip's remark, a grumble at the next call, and thanks
+   with a step of regard, once for each village, after three quiet passings. Skippers are people, who wave and shake a fist.
+5. **Play check and tuning (next).**
 
 ## Decisions
 
@@ -25,6 +28,13 @@ sail between the villages of the bundled world from the first day.
 - A package boat's wake rocks the open-railed dinghy but takes no part in the rule that lets a steep sea roll it
   over (`boat_step_handling`). With it, a boat passing within some 7 m capsized the dinghy in 108 of 864 simulated
   meetings (up to 19% at one crest); without it, in none, with at most 42° of tilt.
+
+- The dinghy raises no wake, so nobody minds or thanks it. HALV FEM (after two favours) disturbs people above about 6 m/s and
+  PLAN B above about 5: 0.3 m is the least wave that anybody minds.
+- A grumble costs no regard, so that nobody can be locked out of the story. During the party nobody minds.
+- No working boat comes into the sound between Saltvika and Båtvik, which the opening trip keeps quiet on purpose.
+- Boats on a route keep to starboard of it where there is room. One held up for 20 seconds out of the player's sight goes on
+  farther along. Without that, the working boats and those of the story jammed at shared corners after the party.
 
 ## Limits
 
