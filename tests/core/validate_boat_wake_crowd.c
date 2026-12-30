@@ -1,8 +1,11 @@
 // The wakes of the boats that nobody steers: the same waves as a player's, for many boats, found
 // again by the renderer, and cheap where there are none.
+#include "core/boat.h"
 #include "core/boat_math.h"
+#include "core/boat_pose.h"
 #include "core/boat_wake_crowd.h"
 #include "core/boat_water.h"
+#include "core/boat_world.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -126,8 +129,48 @@ static float highest(BoatVec2 middle, double time)
     return most;
 }
 
+// The village's dinghy, whose rail is open to the sea, lies in the way of the longest boat of a
+// package at each heading. It is thrown about, and never rolled over.
+static void rocked_not_rolled(void)
+{
+    static BoatWorldResources basin;
+    CHECK(boat_world_resources_init(&basin, boat_location(BOAT_LOCATION_BASIN)));
+    const BoatHandling dinghy = { .thrust = 1.65f,
+        .support_fore = 1,
+        .support_across = .48f,
+        .pitch_inertia = 1.3f,
+        .roll_inertia = .32f,
+        .engine_arm = 1.45f,
+        .displacement = true,
+        .open_rail = true };
+    float most = 0;
+    for (int run = 0; run < 24; ++run) {
+        static BoatWakeCrowd passing;
+        memset(&passing, 0, sizeof(passing));
+        BoatWorld world;
+        boat_world_init(&world, &basin, (BoatWater) { .crowd = &passing });
+        Boat boat;
+        boat_reset(&boat);
+        boat.position = (BoatVec2) { 0, run & 1 ? 6 : 9 };
+        boat.heading = (float)(run / 2) * BOAT_PI / 6;
+        for (uint64_t tick = 1; tick < 120 * 12; ++tick) {
+            if (tick % STEP == 0) {
+                boat_wake_crowd_advance(&passing, tick);
+                boat_wake_crowd_move(&passing, 0, (BoatVec2) { 7 * (float)seconds(tick) - 25, 0 },
+                    boat_wake_crowd_crest(8.2f, 7));
+            }
+            boat_step_handling(&boat, &world, seconds(tick), (BoatInput) { 0 }, &dinghy);
+            CHECK(boat.motion_state != BOAT_CAPSIZED);
+            most = fmaxf(most, acosf(boat_clamp(boat_pose_up(&boat), -1, 1)));
+        }
+    }
+    CHECK(most > 10 * BOAT_DEG2RAD && most < 60 * BOAT_DEG2RAD);
+    boat_world_resources_destroy(&basin);
+}
+
 int main(void)
 {
+    rocked_not_rolled();
     BoatWater water = { .crowd = &crowd };
     CHECK(boat_water_displaced(water));
     CHECK(boat_water_query(water, (BoatVec2) { 3, 4 }, 9).height == 0);

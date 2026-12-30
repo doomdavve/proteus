@@ -1,0 +1,48 @@
+# Many wakes and working boats
+
+**State:** steps 1–3 implemented on `feat/many-wakes`, local, not yet played by the user.
+**Open:** the user's play check in motion; the full suite; Windows, Linux and the browser.
+**Done when:** the user has sailed among the traffic and likes how often a wake comes and how much it rocks.
+**Next:** the play check, then tune the crest, the number of boats and their routes.
+
+Every boat of a package lays a real wake: drawn, and felt by the player's hull. Thirteen boats with work to do
+sail between the villages of the bundled world from the first day.
+
+## Steps
+
+1. **Waves (done).** `src/core/boat_wake_crowd.[ch]` keeps up to 64 boats' wakes, 32 pieces each, in about 85 KB.
+   `boat_convoy` lays them; `BoatWater.crowd` lets every water query feel them. The single-player authority and its
+   client borrow the same crowd. Rooms (`--connect`) have none, and the wire format is unchanged.
+2. **Drawing (done).** One 32-byte record per piece in a storage buffer; the vertex shader builds the piece
+   (`wake_crowd.vert.hlsl`), into the wake field that the water already reads.
+3. **Traffic (done).** `trade` in `plugins/village-favours/modules/boats.lua`: 13 boats, told to sail at the start,
+   whatever the story does. A package may now have 32 cast boats. The world's own service vessels also lay wakes.
+4. **Play check and tuning (next).**
+
+## Decisions
+
+- The crest is `0.11 × length` (2–12 m), growing from 1 to 6 m/s, so 0.5–0.9 m for these boats.
+- A package boat's wake rocks the open-railed dinghy but takes no part in the rule that lets a steep sea roll it
+  over (`boat_step_handling`). With it, a boat passing within some 7 m capsized the dinghy in 108 of 864 simulated
+  meetings (up to 19% at one crest); without it, in none, with at most 42° of tilt.
+
+## Limits
+
+- Waves further than about 128 m from the player are felt but not drawn. Where the GPU lacks RGBA16F targets, the
+  crowd's waves are felt but only flat trails are drawn.
+- The boats still have no contact with the player, and are not moved by wakes other than as the water's surface.
+- `--demo` runs without the villages, so it shows no traffic.
+
+## Evidence, 2026-12-30, macOS Debug, Metal
+
+- Village party cases sail and check every route: clear water, ends more than 12 m apart and more than 40 m from
+  the villages; `village_party.trade` finds all 13 under way and their waves felt beside them.
+- The same windowed scene (960 × 600, uncapped, 5,000 frames), old and new: mean frame 3.34 and 3.33 ms, render
+  submission 1.65 and 1.96 ms. One run each was read from the profiler, with one boat near.
+- A water query costs 36 ns without a crowd, 84 ns far from it, and 4.0 µs in the midst of 32 crossing wakes.
+
+## Defers
+
+The shoreline's looks; the general redo of the wakes ([Open loops](README.md)); Batch C review and the Windows
+report of the [graphics plan](GRAPHICS_OVERHAUL_PLAN.md); wakes in rooms; Gothenburg's fleet, whose trails stay
+visual ([harbor traffic](HARBOR_TRAFFIC.md)).

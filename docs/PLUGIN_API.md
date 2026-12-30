@@ -548,8 +548,9 @@ boats = { {
 | `boxes` | Optional, measured as for what is [aboard](#aboard) |
 | `hidden` | Optional; true until `boat.show`. Otherwise the boat lies in its first berth from the start |
 
-The boats ride the waves and leave wakes. They are to look at: they keep clear of the player, of each other, of land and of
-what is moored, but nothing hits them.
+The boats ride the waves. Each under way leaves a wake that rocks the player's boat in single player, higher for a longer and
+faster boat: up to about 1 m. It cannot capsize the dinghy as a storm's sea can. The boats keep clear of the player, of each
+other, of land and of what is moored, and nothing hits them. There are no such wakes in a room.
 
 - **`lies`**: in the berth. One that is elsewhere within sight sails there; out of sight it is simply there.
   One that lies at one end of its `route`, and is sent to a berth at the other end, goes by the route: so a boat can be seen
