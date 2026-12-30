@@ -6,6 +6,7 @@
 #include "core/boat_helm.h"
 #include "core/boat_hour.h"
 #include "core/boat_math.h"
+#include "core/boat_pose.h"
 #include "core/boat_reset_hold.h"
 #include "core/boat_steering.h"
 #include "core/boat_throttle.h"
@@ -22,6 +23,7 @@
 #include "render/boat_cargo_view.h"
 #include "render/boat_course_hud.h"
 #include "render/boat_course_view.h"
+#include "render/boat_dinghy.h"
 #include "render/boat_hud.h"
 #include "render/boat_hud_layout.h"
 #include "render/boat_minimap.h"
@@ -1729,12 +1731,24 @@ static void show_village_boat(const WakePlay *play, WakeScene *scene)
         return;
     Boat laden = scene->live.boat;
     laden.height -= boat_cast_sink(&scene->live.cast, scene->live.cast.sails);
-    if (wake_village_boat_is_dinghy(play->village_boat))
-        boat_cargo_view_dinghy(&scene->aboard, &laden, scene->live.time, aboard);
-    else if (wake_village_boat_is_fishing(play->village_boat))
-        boat_cargo_view_fishing(&scene->aboard, &laden, scene->live.time, aboard);
-    else
+    bool fishing = wake_village_boat_is_fishing(play->village_boat);
+    if (fishing || wake_village_boat_is_dinghy(play->village_boat)) {
+        if (fishing)
+            boat_cargo_view_fishing(&scene->aboard, &laden, scene->live.time, aboard);
+        else
+            boat_cargo_view_dinghy(&scene->aboard, &laden, scene->live.time, aboard);
+        const BoatFlag *flag = &play->session->presentation.flag;
+        BoatFlag rest;
+        if (!flag->initialized) {
+            rest.breeze = boat_archipelago_breeze(play->session->world.definition);
+            boat_flag_reset(
+                &rest, boat_pose_hull(&laden), boat_pose_velocity(&laden), scene->live.time);
+            flag = &rest;
+        }
+        boat_crew_flag(&scene->aboard, &laden, &flag->surface, fishing);
+    } else {
         boat_cargo_view_boat(&scene->aboard, &laden, boat, aboard);
+    }
     scene->archipelago_light.solids = &scene->aboard.mesh;
     scene->archipelago_light.hide_player = boat;
     scene->live.props = &scene->archipelago_light;

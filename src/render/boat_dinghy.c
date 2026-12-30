@@ -213,27 +213,38 @@ static void pip(BoatModel *m, const Boat *boat, double time)
     pose(m, first, tilt, (BoatVec3) { -.25f, .536f, -.78f });
 }
 
-static void ensign(BoatModel *m, double time, float speed)
+static BoatVec3 hoist(bool fishing)
 {
-    const BoatColor blue = { 21, 97, 178, 255 }, gold = { 255, 214, 44, 255 };
-    box(m, -.49f, .815f, 1.52f, .039f, .81f, .039f, oak);
-    box(m, -.49f, 1.23f, 1.52f, .066f, .064f, .066f, honey);
-    const float x[] = { 0, .15f, .235f, .5f }, y[] = { 0, .12f, .195f, .315f };
-    BoatVec3 cloth[4][4];
-    for (int i = 0; i < 4; i++) {
-        float flutter = sinf(boat_phase(8, time) - 10 * x[i]);
-        for (int j = 0; j < 4; j++) {
-            cloth[i][j] = (BoatVec3) { -.49f - x[i] * (.85f + .09f * flutter),
-                1.18f - y[j] + x[i] * (.12f * flutter - .13f + .10f * speed),
-                1.52f + x[i] * (.43f + .15f * speed) };
-            if (i && j) {
-                BoatColor color = i == 2 || j == 2 ? gold : blue;
-                boat_model_quad(
-                    m, cloth[i - 1][j - 1], cloth[i][j - 1], cloth[i][j], cloth[i - 1][j], color);
-                boat_model_quad(
-                    m, cloth[i - 1][j - 1], cloth[i - 1][j], cloth[i][j], cloth[i][j - 1], color);
-            }
+    return fishing ? (BoatVec3) { -.57f, 1.46f, 2.70f } : (BoatVec3) { -.49f, 1.18f, 1.52f };
+}
+
+static void staff(BoatModel *m, bool fishing)
+{
+    BoatVec3 top = hoist(fishing);
+    box(m, top.x, top.y - .365f, top.z, .039f, .81f, .039f, oak);
+    box(m, top.x, top.y + .05f, top.z, .066f, .064f, .066f, honey);
+}
+
+void boat_crew_flag(BoatModel *m, const Boat *boat, const BoatFlagSurface *cloth, bool fishing)
+{
+    // The presentation already integrates apparent wind and inertia in world space.
+    // Re-pin each row to the smaller, vertical staff without rotating the wind with the hull.
+    BoatFlagSurface small;
+    for (int row = 0; row < BOAT_FLAG_ROWS; ++row) {
+        BoatVec3 pin = hoist(fishing);
+        pin.y -= .315f * row / (BOAT_FLAG_ROWS - 1);
+        pin = boat_pose_attachment(boat, pin);
+        int root = row * BOAT_FLAG_COLS;
+        for (int i = root; i < root + BOAT_FLAG_COLS; ++i) {
+            BoatVec3 offset = boat_vec3_sub(cloth->points[i], cloth->points[root]);
+            small.points[i] = boat_vec3_add(pin, boat_vec3_scale(offset, .5f / BOAT_FLAG_WIDTH));
         }
+    }
+    Mesh3D mesh = boat_flag_mesh(&small);
+    for (size_t i = 0; i < mesh.triangle_count; ++i) {
+        const Triangle3D *t = &mesh.triangles[i];
+        boat_model_triangle(m, mesh.vertices[t->vertices[0]], mesh.vertices[t->vertices[1]],
+            mesh.vertices[t->vertices[2]], t->color);
     }
 }
 
@@ -243,7 +254,7 @@ void boat_dinghy(BoatModel *m, const Boat *boat, double time)
     hull(m);
     skipper(m, boat, outboard(m, boat->engine_angle), (BoatVec3) { .62f, .485f, .60f });
     pip(m, boat, time);
-    ensign(m, time, fabsf(boat->engine_response));
+    staff(m, false);
     pose(m, 0, boat_pose_rotation(boat),
         (BoatVec3) { -boat->position.x, boat->height, boat->position.y });
 }
@@ -322,9 +333,7 @@ void boat_fishing(BoatModel *m, const Boat *boat, double time)
     size_t radio = m->mesh.triangle_count;
     pip(m, boat, time);
     pose(m, radio, boat_mat4_identity(), (BoatVec3) { -.17f, .24f, .71f });
-    size_t flag = m->mesh.triangle_count;
-    ensign(m, time, fabsf(boat->engine_response));
-    pose(m, flag, boat_mat4_identity(), (BoatVec3) { -.08f, .28f, 1.18f });
+    staff(m, true);
     pose(m, 0, boat_pose_rotation(boat),
         (BoatVec3) { -boat->position.x, boat->height, boat->position.y });
 }

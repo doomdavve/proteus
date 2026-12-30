@@ -361,6 +361,16 @@ view kept the skipper and Pip visible with the parcel aft. Metal also showed the
 icon. A separate muted 120-frame windowed demo ran. The saves came from test calls.
 Sailing the routes with cargo and watching the handover in play remain open.
 
+### Stern flags · 2026-12-30
+
+The dinghy and HALV FEM now use the same simulated Swedish cloth as the original boat.
+Each row attaches to its own stern staff. Apparent wind includes the archipelago breeze
+and actual motion, so the flag still responds when coasting. The smaller flags reuse
+the standard cloth simulation and scale its displacement to half a metre.
+On macOS Debug, `boat_flag_cloth`, `boat_skin`, `story_dinghy` and `module_includes`
+passed, including a coasting reversal on both hulls. Inspected muted Metal captures
+on opposite headings and a 200-frame Trial D demo. Player motion review remains open.
+
 ### Further work
 
 Give the skipper a yellow raincoat and Pip a physical place aboard every hull. Pip has no arms.

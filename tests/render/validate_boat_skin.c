@@ -192,8 +192,41 @@ static void fishing(void)
     assert(bow && stern);
 }
 
+// With the engine off, coasting faster than a following breeze reverses the cloth.
+static void crew_flag(void)
+{
+    static BoatModel model;
+    for (int fishing = 0; fishing < 2; ++fishing) {
+        for (int moving = 0; moving < 2; ++moving) {
+            Boat boat = { .velocity = { 0, moving ? -8 : 0 } };
+            BoatFlag flag = { .breeze = { 0, 0, -4 } };
+            for (int i = 0; i < 240; ++i) {
+                boat.position.y += boat.velocity.y * BOAT_FLAG_STEP;
+                boat_flag_step(&flag, boat_pose_hull(&boat), boat_pose_velocity(&boat),
+                    i * BOAT_FLAG_STEP);
+            }
+            if (fishing)
+                boat_cargo_view_fishing(&model, &boat, 2, true);
+            else
+                boat_cargo_view_dinghy(&model, &boat, 2, true);
+            size_t first = model.mesh.triangle_count * 3;
+            boat_crew_flag(&model, &boat, &flag.surface, fishing);
+            assert(!model.overflow && model.mesh.triangle_count * 3 > first);
+            BoatVec3 top = fishing ? (BoatVec3) { -.57f, 1.46f, 2.7f }
+                                   : (BoatVec3) { -.49f, 1.18f, 1.52f };
+            BoatVec3 pin = boat_pose_attachment(&boat, top);
+            assert(boat_vec3_dist(model.vertices[first], pin) < .001f);
+            float reach = 0;
+            for (size_t i = first; i < model.mesh.triangle_count * 3; ++i)
+                reach = fmaxf(reach, (moving ? 1 : -1) * (model.vertices[i].z - pin.z));
+            assert(reach > .1f);
+        }
+    }
+}
+
 int main(void)
 {
+    crew_flag();
     dinghy();
     fishing();
     cabin_waterline();
