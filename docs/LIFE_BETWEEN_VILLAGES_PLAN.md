@@ -1,19 +1,20 @@
 # Life between the villages
 
-**State** — LV1–LV4 implemented locally through the Saltvika–Båtvik encounters, 2026-12-30.
-**Next** — LV5 (Play both legs) remains outstanding.
-**Open** — Hands-on steering, pacing, audio and player feedback, then spec review and closure.
+**State** — LV1–LV4 merged in #294. LV5 now sails both legs automatically in English and Swedish.
+**Next** — Play the opening by hand and ask the player about finding the berth, pacing and Tore's offer.
+**Open** — Review the handover and audio in play, daylight retry and sailing on at night, then review the specs and close LV5.
 **Done when** — The player enjoys a calm out-and-back, understands the boat offer and can retry in daylight without losing progress. Verify the rest of the story remains reachable.
 
 ## Resume here
 
-Continue locally in `/private/tmp/proteus-progression` on `feat/halvfem-progression`.
-The base story sailing PR #291 merged. This worktree also contains the **unmerged** opening,
-HALV FEM, flag and shelter changes through `47ae7912`. Check Git status and history first.
-Follow AGENTS.md and the plan-coordinator skill. LV5 needs an interactive run.
-The scripted LV4 line in `tests/session/validate_village_party.c` gives a possible course.
+For repeatable measurements, run the two slow cases from the worktree root.
 
-From the worktree root, use a fresh, unused data directory for a new playthrough.
+```sh
+cmake --build build --target validate_village_boat
+ctest --test-dir build -j 2 -V -R '^village_boat[.]sailing_(en|sv)$'
+```
+
+For hands-on play use a fresh, unused data directory. Omit `--no-audio` for the audio review.
 
 ```sh
 ./build/wake_velocity --no-audio --world lofoten --data-dir build/life-first-run
@@ -111,24 +112,31 @@ them, weighted toward the latter. Keep the calmer inshore water and offshore dan
     alongside Båtvik using test saves. A muted 120-frame windowed Metal demo ran successfully.
     Demo mode omits the story. These checks leave actual steering and audio to LV5.
 
-## Implementation leads
+- **2026-12-30 — LV5 automated round trip, macOS arm64 Debug**
+  - All 17 targeted CTest cases passed, including `village_boat.sailing_en` and
+    `village_boat.sailing_sv`. These steer the dinghy from the Saltvika launch in the shipped
+    Lofoten pack. They run the local authority and prediction with coastal swell and collisions,
+    check hull clearance, wait for **E MOOR** and the greeting at each quay, and use the menu to
+    pick up and deliver the clock and key. Pip notices Liv and Odd through the live convoy.
+  - Both languages gave the same times. The pilot aims for 9 knots between turns. Each leg
+    runs from cast-off to the moor action, including acceleration, turns and the slow approach,
+    excluding dialogue and the greeting. These measurements describe one route. The
+    [DW5 estimates](DANGEROUS_WATERS_PLAN.md#dw5-crossings) assumed constant speed.
 
-- Start at `src/session/boat_calls.c` (`outside`, `boat_calls_update`), its save companion,
-  `src/render/boat_quay_view.c` (GO ASHORE), and the calls update, input and rescue paths in
-  `apps/wake_velocity/wake_velocity.c`. Check `wake_velocity_local.c` for authority and
-  prediction. Pinning only the rendered boat would leave the simulation moving.
-- Audit the shipped pack's visitor berths against inhabited places. Some named places have
-  no matching visitor berth. The initial pack audit found no empty berth for Nordvåg,
-  Grytholmen or Skjærvik. See `world->life->berths[].empty` and the surveyed wharf
-  origins and headings in `plugins/village-favours/modules/boxes.lua`. Check for scheduled
-  boats sharing berths. Investigate `calls->rescue` as the story gate, `frame_ashore`
-  for E, `active_ticks` for physics and `boat_calls_land` for checkpoints. Verify clearance and actual quay geometry before requiring
-  mooring. Preserve other generated worlds, trials, networking and existing FAV saves.
-- Village logic lives in `plugins/village-favours/main.lua`, `modules/` and `texts/`.
-  Keep physical validation in C and authored choices in Lua. If the boundary needs
-  new data or events, check old packages, event fallthrough, six-row menus, serialization
-  and API docs. The current fishing switch can hide under **I WANTED TO ASK...**.
-- For local checks build affected targets and run focused CTest cases matching
-  `boat_calls|boat_quay_view|village_boat|village_party|story_dinghy` as applicable.
-  Inspect muted CPU and Metal frames and a windowed run for visual or motion changes.
-  Full preset once before an approved PR. Previous passing tests did not sail both legs.
+    | Leg | Distance | Time | Difference from 150 s | Mean speed | Pip after cast-off |
+    | --- | ---: | ---: | ---: | ---: | --- |
+    | Clock to Båtvik | 715.9 m | 161.3 s | +11.3 s | 8.62 kt | Liv 34.3 s, Odd 97.2 s |
+    | Key to Saltvika | 741.6 m | 171.4 s | +21.4 s | 8.41 kt | Odd 77.3 s |
+
+  - After refusing HALV FEM the test reloads the dinghy at Saltvika, asks again, takes HALV FEM,
+    checks the transfer state and Pip's line, then reloads the loan without replaying the transfer.
+    Separate tests cover FAV1/FAV2, overnight choices, rescue with soup, repeat encounters and
+    PLAN B party access.
+  - A temporary Saltvika dinghy save reproduced `Map spawn is not navigable.` through
+    `--title-start lofoten`. A validated visitor berth now resumes without applying the extra
+    open-water launch radius. Existing saves need no migration. `wake_moored_launch` checks
+    all three hulls. Muted Metal runs of 60 frames covered a saved title launch and fresh
+    `--world lofoten` start. CPU screenshots were also checked.
+  - The pilot knows the route and quay positions. Only a player can judge how readily they
+    find the berth, how the crossings feel and whether the offer and transfer read clearly.
+    The automated trip runs in daylight and checks radio text. Live sound remains unreviewed.
