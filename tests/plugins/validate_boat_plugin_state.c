@@ -897,7 +897,7 @@ static int village_fleet(void)
           " if c.tick==24 then add('boat.show',{id='b',how='follows',berth=2}) "
           "add('boat.hide',{id='a'})"
           " add('boat.hide',{id='c'}) add('hour.release',{over=9}) end;"
-          " if c.tick==36 then for i=1,15 do add('boat.show',{id='x'..i,how='sails'}) end end;"
+          " if c.tick==36 then for i=1,31 do add('boat.show',{id='x'..i,how='sails'}) end end;"
           " if c.tick==48 then add('boat.show',{id='a'}) end;"
           " return s,t end}";
     BoatPluginObjective o = fresh();

@@ -528,5 +528,9 @@ local flags = {
   flies(sweden, "GJESTEHAVN", 3772.0, -2167.7, { tall = 6.4, size = 2 })
 }
 
-return { cast = { people = people, things = things, flags = flags, boats = require("boats").cast }, when = when,
+local afloat = {}
+for _, list in ipairs({ require("boats").cast, require("boats").trade }) do
+  for _, boat in ipairs(list) do afloat[#afloat + 1] = boat end
+end
+return { cast = { people = people, things = things, flags = flags, boats = afloat }, when = when,
   sails = evening.sails }

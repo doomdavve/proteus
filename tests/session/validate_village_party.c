@@ -734,14 +734,17 @@ static const BoatConvoyWater *water(void)
 
 static bool open_water(BoatVec2 p, float room) { return boat_map_water(water()->map, p, room); }
 
+// The boats of the story come first, then those that have work to do.
+enum { STORY = 12, TRADE = 13 };
+
 static int berths(void)
 {
     const BoatCast *cast = &revision.free.cast;
     const BoatSceneDefinition *life = pack.world.life;
-    CHECK(life && cast->boat_count == 12);
+    CHECK(life && cast->boat_count == STORY + TRADE);
     // Where the player lies to be at the table, and the way in to there.
     const BoatVec2 table = quay_of("GJESTEHAVN");
-    for (unsigned i = 0; i < cast->boat_count; ++i) {
+    for (unsigned i = 0; i < STORY; ++i) {
         const BoatCastBoat *b = &cast->boats[i];
         CHECK(b->berth_count == 3 && (!b->route.count || boat_convoy_route_clear(b, water())));
         for (unsigned k = 0; k < 3; ++k) {
@@ -784,7 +787,29 @@ static int routes(void)
         &pack.resources.map, (BoatRoutePoint) { pack.definition.spawn.x, pack.definition.spawn.y });
     CHECK(chart);
     unsigned routed = 0;
-    for (unsigned i = 0; i < cast->boat_count; ++i) {
+    for (unsigned i = STORY; i < cast->boat_count; ++i) { // They lie to in open water.
+        const BoatCastBoat *b = &cast->boats[i];
+        const BoatVec2 *p = b->route.points;
+        const unsigned last = b->route.count - 1;
+        CHECK(b->berth_count == 1 && boat_convoy_route_clear(b, water()));
+        CHECK(boat_vec2_dist(p[0], b->berths[0].position) < .1f);
+        for (unsigned k = 1; k <= last; ++k)
+            for (float t = 0; t < 1; t += .02f) {
+                const BoatVec2 q = half_way(p[k - 1], p[k], t);
+                CHECK(boat_route_chart_clear(chart, q.x, q.y) >= 6);
+            }
+        for (int v = 0; v < BOTH; ++v)
+            CHECK(boat_vec2_dist(p[0], quay_of(names[v])) > 40
+                && boat_vec2_dist(p[last], quay_of(names[v])) > 40);
+        for (unsigned o = STORY; o < i; ++o)
+            for (int end = 0; end < 4; ++end) {
+                const BoatCastBoat *other = &cast->boats[o];
+                CHECK(boat_vec2_dist(p[end & 1 ? last : 0],
+                          other->route.points[end & 2 ? other->route.count - 1 : 0])
+                    > 12);
+            }
+    }
+    for (unsigned i = 0; i < STORY; ++i) {
         const BoatCastBoat *b = &cast->boats[i];
         const unsigned count = b->route.count;
         if (strstr(b->id, "halvard") || strstr(b->id, "postman"))
@@ -812,7 +837,7 @@ static int routes(void)
                       spec.length, spec.beam)
                 > .5f);
         }
-        for (unsigned other = 0; other < cast->boat_count; ++other) {
+        for (unsigned other = 0; other < STORY; ++other) {
             const BoatCastBoat *o = &cast->boats[other];
             if (o == b)
                 continue;
@@ -1106,11 +1131,52 @@ static int traffic_all(void)
     return 0;
 }
 
-static const TestCase cases[]
-    = { TEST_CASE(rung), SLOW_CASE(orders), SLOW_CASE(little_boat), SLOW_CASE(in_hand),
-          SLOW_CASE(remembers), SLOW_CASE(wander), SLOW_CASE(invitations), SLOW_CASE(ever_after),
-          SLOW_CASE(ever_after_heavy), TEST_CASE(berths), TEST_CASE(routes), SLOW_CASE(traffic_all),
-          SLOW_CASE(tour_nordvaag), SLOW_CASE(tour_skjaervik), SLOW_CASE(tour_havnholmen) };
+// There are boats under way before anybody has said a word, and their wakes rock the player.
+static int trade(void)
+{
+    CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL)); // A new game.
+    boat_calls_begin(&calls);
+    convoy = (BoatConvoy) { 0 };
+    now = 0;
+    speed = 0;
+    player = (BoatConvoyPlayer) { pack.definition.spawn, 0, 4.2f, 1.6f };
+    const BoatWater sea = { .crowd = &convoy.wakes };
+    float felt = 0;
+    unsigned raising = 0;
+    for (int i = 0; i < 30 * 240; ++i) {
+        if (i < 5)
+            go("SALTVIKA");
+        frame();
+        const BoatCastView view = boat_calls_cast(&calls);
+        for (unsigned b = STORY; i > 60 && b < STORY + TRADE; ++b)
+            CHECK(view.orders[b].errand == BOAT_CAST_SAILS && convoy.shown[b].shown);
+        for (unsigned b = 0; b < STORY + TRADE; ++b)
+            if (convoy.wakes.boats[b].live > 8)
+                raising |= 1u << b;
+        if (i % 15)
+            continue;
+        // Beside the one that passes nearest to the player's own village.
+        for (unsigned b = STORY; b < STORY + TRADE; ++b)
+            if (convoy.shown[b].speed > 3) {
+                const float h = convoy.shown[b].heading;
+                const BoatVec2 at = convoy.shown[b].position;
+                const BoatVec2 beside
+                    = { at.x + 8 * cosf(h) - 14 * sinf(h), at.y + 8 * sinf(h) + 14 * cosf(h) };
+                felt = fmaxf(felt, boat_water_query(sea, beside, now).height);
+            }
+    }
+    unsigned count = 0;
+    for (unsigned b = 0; b < 32; ++b)
+        count += raising >> b & 1;
+    CHECK(count == TRADE && felt > .2f && felt < 1.2f);
+    return 0;
+}
+
+static const TestCase cases[] = { TEST_CASE(rung), SLOW_CASE(orders), SLOW_CASE(little_boat),
+    SLOW_CASE(in_hand), SLOW_CASE(remembers), SLOW_CASE(wander), SLOW_CASE(invitations),
+    SLOW_CASE(ever_after), SLOW_CASE(ever_after_heavy), TEST_CASE(berths), TEST_CASE(routes),
+    TEST_CASE(trade), SLOW_CASE(traffic_all), SLOW_CASE(tour_nordvaag), SLOW_CASE(tour_skjaervik),
+    SLOW_CASE(tour_havnholmen) };
 
 int main(int argc, char **argv)
 {

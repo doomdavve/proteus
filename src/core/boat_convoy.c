@@ -1127,6 +1127,14 @@ static void step(Step *s, BoatVec2 player)
         leave_wake(b);
         raise_wake(c, i);
     }
+    for (unsigned v = 0; v < BOAT_SCENE_VESSELS; ++v) { // The world's own, after the cast's.
+        const Hull *h = &s->vessels[v];
+        const float going = v < s->vessel_count ? boat_vec2_dot(h->velocity, ahead(h->heading)) : 0;
+        boat_wake_crowd_move(&c->wakes, BOAT_CAST_BOATS + v,
+            v < s->vessel_count ? plus(h->at, ahead(h->heading), -.5f * h->length)
+                                : (BoatVec2) { 0, 0 },
+            v < s->vessel_count ? boat_wake_crowd_crest(h->length, going) : 0);
+    }
 }
 
 // A step late, so that there is always one to go to.

@@ -14,7 +14,7 @@
 #define BOAT_CAST_PEOPLE 56 // At most 64: BoatCastView has a bit for each.
 #define BOAT_CAST_THINGS 80
 #define BOAT_CAST_FLAGS 12
-#define BOAT_CAST_BOATS 16
+#define BOAT_CAST_BOATS 32 // At most 32: BoatCastView has a bit for each.
 #define BOAT_CAST_BERTHS 4 // Of one boat.
 #define BOAT_CAST_ROUTE 24 // Points of one boat's route.
 #define BOAT_CAST_BOXES 1536 // Of all of them together.

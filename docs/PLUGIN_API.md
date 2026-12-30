@@ -498,7 +498,7 @@ stays in the boat they had. The change is hull, handling, look and camera distan
 which boat, and when. The bundled package asks for it only at a quay with nothing aboard.
 
 **Cast.** `free = { version = 1, cast = { people = { ... }, things = { ... }, flags = { ... }, boats = { ... } } }` puts up to 56 people, 80 things, 12 flags and
-16 boats into the scene, made of up to 1536 boxes together. They are only drawn in a world where a place called `place` lies within 350 m of
+32 boats into the scene, made of up to 1536 boxes together. They are only drawn in a world where a place called `place` lies within 350 m of
 them. They are to look at: boats do not hit them.
 
 | Field | Of | Meaning |

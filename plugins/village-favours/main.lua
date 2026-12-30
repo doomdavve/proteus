@@ -653,6 +653,13 @@ local function show(t)
       end
     end
   end
+  -- Last, for they can wait: a game that is opened again has much to show at once.
+  for _, boat in ipairs(boats.trade) do
+    if not s.out[boat.id] and #t.out < ROOM then
+      s.out[boat.id] = "sails"
+      t.out[#t.out + 1] = { kind = "boat.show", generation = t.c.generation, id = boat.id, how = "sails" }
+    end
+  end
   s.shown = s.shown or {}
   for _, p in ipairs(t.c.places) do
     local regard = s.regard[p.name] or 0

@@ -7,7 +7,7 @@
 
 #define WATERFRONT_HARBOR_BOATS 7
 #define WATERFRONT_FERRY_LINES 4
-#define WATERFRONT_HARBOR_CAST 16 // Boats that a package may add to a world's own.
+#define WATERFRONT_HARBOR_CAST 32 // Boats that a package may add to a world's own.
 #define WATERFRONT_HARBOR_HULLS (BOAT_SCENE_BERTHS + WATERFRONT_HARBOR_CAST)
 #define WATERFRONT_HARBOR_LINES                                                                    \
     (BOAT_SCENE_BERTHS * 4 + BOAT_SCENE_MODULES * 6 + WATERFRONT_FERRY_LINES * 2)
