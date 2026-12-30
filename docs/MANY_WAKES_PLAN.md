@@ -1,7 +1,7 @@
 # Many wakes and working boats
 
-**State:** steps 1–4 implemented on `feat/many-wakes`, local, on top of PR #294. The user has seen steps 1–3 ("great"); step 4 is not yet played.
-**Open:** the user's play check in motion; the full suite; Windows, Linux and the browser.
+**State:** steps 1–4 implemented on `feat/many-wakes`, local, on top of main with PR #294. The user has seen steps 1–3 ("great"); step 4 is not yet played.
+**Open:** the user's play check of step 4 in motion; Windows, Linux and the browser.
 **Done when:** the user has sailed among the traffic and likes how often a wake comes and how much it rocks.
 **Next:** the play check, then tune the crest, the number of boats and their routes.
 
@@ -47,6 +47,9 @@ sail between the villages of the bundled world from the first day.
 
 - Village party cases sail and check every route: clear water, ends more than 12 m apart and more than 40 m from
   the villages; `village_party.trade` finds all 13 under way and their waves felt beside them.
+- On main with PR #294: `ctest --preset full`, 779 of 779; `validate_gpu_sdl --window` passed.
+- `village_party.no_jams`: in 40 simulated minutes all 13 reach both ends, and none stands still for more than 2 s on
+  the way. `village_party.traffic_all`: at least 0.40 m between any two of the package's boats after the party.
 - The same windowed scene (960 × 600, uncapped, 5,000 frames), old and new: mean frame 3.34 and 3.33 ms, render
   submission 1.65 and 1.96 ms. One run each was read from the profiler, with one boat near.
 - A water query costs 36 ns without a crowd, 84 ns far from it, and 4.0 µs in the midst of 32 crossing wakes.
