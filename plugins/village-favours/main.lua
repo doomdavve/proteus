@@ -245,6 +245,13 @@ local function fishing(s)
   return s.count >= EARLY and not s.job and not s.party
 end
 
+local function saltvika_dinghy(t)
+  local s = t.s
+  return s.at == "SALTVIKA" and lived_in(t.c.places, "BÅTVIK")
+    and not s.done.clock and not s.done.lunch and not s.boat and not s.fleet
+    and s.count < EARLY
+end
+
 -- The word goes round that somebody has a boat to give away: the text, or nil when there is none.
 local function summons(t)
   local s = t.s
@@ -406,6 +413,9 @@ local function say(t, line, rows, who)
   if id and not tale.possible(t.c.places) then id = nil end
   if id then row(id, label) end
   if not job then row("help", "row.help") end
+  if not job and saltvika_dinghy(t) and not s.pity_asked then
+    row("dinghy_joke", "row.mean_boat")
+  end
   -- With two boat choices and questions, move one row under "I wanted to ask".
   local crowded = fishing(s) and (s.fleet or boat_here(t)) and next(s.knows)
   if fishing(s) and not (id and crowded) then
@@ -456,8 +466,17 @@ local function finish(t, line, regard, told)
   s.recall = s.recall or {}
   for name, words in pairs(told or {}) do s.recall[name] = words end
   for name, much in pairs(regard) do please(s, name, much) end
+  local fresh_fishing = s.count == EARLY - 1 and not s.boat and not s.fleet and not s.party
   s.count = s.count + 1
-  say(t, line)
+  if fresh_fishing then
+    say(t, line, {
+      { id = "fishing", label = "row.fishing" },
+      { id = "keep_dinghy", label = "row.keep_dinghy" },
+      { id = "bye", label = "row.bye" }
+    })
+  else
+    say(t, line)
+  end
 end
 
 local function accept(t)
@@ -614,6 +633,9 @@ local function greet(t)
   if scene then return say(t, scene[1], scene[2], scene[3]) end
   local p, recalled = person(t.s, t.c.places, t.s.at), t.s.recalled
   if type(recalled) == "table" then return say(t, recalled[2], nil, recalled[1]) end
+  if not recalled and not t.s.job and saltvika_dinghy(t) then
+    return say(t, "main.tore.dinghy")
+  end
   say(t, recalled or (t.s.regard[t.s.at] or 0) >= FRIEND and p[3] or p[2])
 end
 
@@ -653,7 +675,13 @@ local function show(t)
   end
   for _, boat in ipairs(boats.cast) do
     local how, berth, at_once = nil, nil, nil
-    if t.tale then how, berth, at_once = scene.sails(s, boat.id) end
+    if boat.id == "halv fem" then
+      if s.boat ~= FISHING and not (t.tale and party.phase(s)) then
+        how, berth, at_once = "lies", 1, true
+      end
+    elseif t.tale then
+      how, berth, at_once = scene.sails(s, boat.id)
+    end
     local key = how and how .. " " .. (berth or "") .. (at_once and "!" or "") or nil
     if s.out[boat.id] ~= key and #t.out < ROOM then
       s.out[boat.id] = key
@@ -759,11 +787,35 @@ local function selected(t, id)
       say(t, "main.no_help")
       return
     end
-    say(t, favour(s, s.offer).ask,
-      { { id = "yes", label = "row.yes" }, { id = "no", label = "row.no" } })
+    local rows = { { id = "yes", label = "row.yes" }, { id = "no", label = "row.no" } }
+    if s.offer.id == "clock" and not s.pity_asked and not s.boat then
+      rows = {
+        { id = "yes", label = "row.yes" },
+        { id = "dinghy_joke", label = "row.mean_boat" },
+        { id = "no", label = "row.no" }
+      }
+    end
+    say(t, favour(s, s.offer).ask, rows)
+  elseif id == "dinghy_joke" and saltvika_dinghy(t) and not s.job then
+    s.pity_asked = true
+    if s.offer and s.offer.id == "clock" then
+      say(t, "main.tore.bucket_offer",
+        { { id = "yes", label = "row.yes" }, { id = "no", label = "row.no" } })
+    else
+      say(t, "main.tore.bucket")
+    end
+  elseif id == "keep_dinghy" and fishing(s) then
+    say(t, "main.boat.keep_dinghy")
   elseif id == "fishing" and fishing(s) then
-    if s.boat == FISHING then change_boat(t, nil, "main.boat.little")
-    else change_boat(t, FISHING, "main.boat.fishing") end
+    if s.boat == FISHING then
+      t.out[#t.out + 1] = { kind = "radio.say", generation = c.generation,
+                            text = shown_as(c, "main.boat.little.pip", 64) }
+      change_boat(t, nil, "main.boat.little")
+    else
+      t.out[#t.out + 1] = { kind = "radio.say", generation = c.generation,
+                            text = shown_as(c, "main.boat.fishing.pip", 64) }
+      change_boat(t, FISHING, "main.boat.fishing")
+    end
   elseif id == "boat" then
     about_a_boat(t)
   elseif id == "take" and boat_here(t) then

@@ -385,6 +385,7 @@ void boat_calls_refuse_boat(BoatCalls *calls, const char *id)
 {
     if (!calls->revision)
         return;
+    calls->radio[0] = 0; // A refused swap must not play the new boat's radio remark.
     char wanted[BOAT_PLUGIN_TEXT];
     snprintf(wanted, sizeof(wanted), "%s",
         calls->objective.boat[0] ? calls->objective.boat : BOAT_PLUGIN_OWN_BOAT);

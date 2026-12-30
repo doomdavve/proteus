@@ -202,8 +202,8 @@ static void crew_flag(void)
             BoatFlag flag = { .breeze = { 0, 0, -4 } };
             for (int i = 0; i < 240; ++i) {
                 boat.position.y += boat.velocity.y * BOAT_FLAG_STEP;
-                boat_flag_step(&flag, boat_pose_hull(&boat), boat_pose_velocity(&boat),
-                    i * BOAT_FLAG_STEP);
+                boat_flag_step(
+                    &flag, boat_pose_hull(&boat), boat_pose_velocity(&boat), i * BOAT_FLAG_STEP);
             }
             if (fishing)
                 boat_cargo_view_fishing(&model, &boat, 2, true);
@@ -212,8 +212,8 @@ static void crew_flag(void)
             size_t first = model.mesh.triangle_count * 3;
             boat_crew_flag(&model, &boat, &flag.surface, fishing);
             assert(!model.overflow && model.mesh.triangle_count * 3 > first);
-            BoatVec3 top = fishing ? (BoatVec3) { -.57f, 1.46f, 2.7f }
-                                   : (BoatVec3) { -.49f, 1.18f, 1.52f };
+            BoatVec3 top
+                = fishing ? (BoatVec3) { -.57f, 1.46f, 2.7f } : (BoatVec3) { -.49f, 1.18f, 1.52f };
             BoatVec3 pin = boat_pose_attachment(&boat, top);
             assert(boat_vec3_dist(model.vertices[first], pin) < .001f);
             float reach = 0;
@@ -224,11 +224,76 @@ static void crew_flag(void)
     }
 }
 
+// Uncrewed HALV FEM has no skipper/Pip; moored transfer moves skipper + physical red-radio Pip
+// from the old boat across the quay deck onto the new boat without overflowing BoatModel.
+static void fishing_transfer(void)
+{
+    static BoatModel crewed, uncrewed, xfer_start, xfer_mid, xfer_end;
+    const Boat b = { 0 };
+    boat_fishing(&crewed, &b, 12);
+    boat_fishing_uncrewed(&uncrewed);
+    assert(!uncrewed.overflow && uncrewed.mesh.triangle_count > 100);
+    assert(uncrewed.mesh.triangle_count < crewed.mesh.triangle_count);
+    for (size_t i = 0; i < uncrewed.mesh.triangle_count; ++i) {
+        const BoatVec3 *v = &uncrewed.vertices[3 * i];
+        assert(boat_vec3_len(boat_vec3_cross(boat_vec3_sub(v[1], v[0]), boat_vec3_sub(v[2], v[0])))
+            > .000001f);
+    }
+
+    const BoatColor pip_red = { 176, 60, 50, 255 };
+    const BoatColor oilskin_yellow = { 255, 201, 26, 255 };
+    for (int reverse = 0; reverse < 2; ++reverse) {
+        BoatTransferVisual tv = {
+            .from_hull = reverse ? BOAT_CREW_HULL_FISHING : BOAT_CREW_HULL_DINGHY,
+            .to_hull = reverse ? BOAT_CREW_HULL_DINGHY : BOAT_CREW_HULL_FISHING,
+            .old_boat = { .position = { -16.0f, 54.5f }, .heading = 0.0f },
+            .new_boat = { .position = { -16.0f, 49.5f }, .heading = 0.0f },
+            .quay_wall = { -18.3f, 49.5f },
+            .quay_outward = { 1.0f, 0.0f },
+            .quay_deck_y = 1.6f,
+        };
+        tv.progress = 0.0f;
+        boat_transfer_mesh(&xfer_start, &tv, 4.0, true);
+        tv.progress = 0.5f;
+        boat_transfer_mesh(&xfer_mid, &tv, 5.2, true);
+        tv.progress = 1.0f;
+        boat_transfer_mesh(&xfer_end, &tv, 6.4, true);
+        assert(!xfer_start.overflow && !xfer_mid.overflow && !xfer_end.overflow);
+        assert(xfer_start.mesh.triangle_count == xfer_mid.mesh.triangle_count
+            && xfer_mid.mesh.triangle_count == xfer_end.mesh.triangle_count);
+
+        // At midpoint, skipper (yellow oilskins) + physical red-radio Pip are up on the quay deck!
+        bool skipper_on_quay = false, pip_on_quay = false;
+        float mid_z_sum = 0, start_z_sum = 0, end_z_sum = 0;
+        int yellow_cnt = 0;
+        for (size_t i = 0; i < xfer_mid.mesh.triangle_count; ++i) {
+            const BoatColor c = xfer_mid.triangles[i].color;
+            const BoatVec3 p = xfer_mid.vertices[3 * i];
+            if (!memcmp(&c, &oilskin_yellow, sizeof(c))) {
+                skipper_on_quay |= (p.x > 18.5f && p.y >= 2.0f);
+                start_z_sum += xfer_start.vertices[3 * i].z;
+                mid_z_sum += p.z;
+                end_z_sum += xfer_end.vertices[3 * i].z;
+                ++yellow_cnt;
+            }
+            if (!memcmp(&c, &pip_red, sizeof(c)))
+                pip_on_quay |= (p.x > 18.5f && p.y >= 2.2f);
+        }
+        assert(yellow_cnt > 20 && skipper_on_quay && pip_on_quay);
+        // Skipper moves steadily from old boat Z (54.5) through mid (~52) to new boat Z (49.5).
+        const float z0 = start_z_sum / yellow_cnt;
+        const float z1 = mid_z_sum / yellow_cnt;
+        const float z2 = end_z_sum / yellow_cnt;
+        assert(z0 > z1 + 1.0f && z1 > z2 + 1.0f);
+    }
+}
+
 int main(void)
 {
     crew_flag();
     dinghy();
     fishing();
+    fishing_transfer();
     cabin_waterline();
     twin_outboards();
     flags();

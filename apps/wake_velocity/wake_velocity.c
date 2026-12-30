@@ -1749,6 +1749,15 @@ static void update_audio(
             && (!session->runs.playing || !session->runs.paused));
 }
 
+static BoatCrewHull crew_hull_of(WakeTransferHull h)
+{
+    if (h == WAKE_TRANSFER_HULL_FISHING)
+        return BOAT_CREW_HULL_FISHING;
+    if (h == WAKE_TRANSFER_HULL_DINGHY)
+        return BOAT_CREW_HULL_DINGHY;
+    return BOAT_CREW_HULL_NONE;
+}
+
 static void show_village_boat(const WakePlay *play, WakeScene *scene)
 {
     const BoatCargoWorkboat *boat = wake_village_boat_shown(play->village_boat);
@@ -1760,7 +1769,44 @@ static void show_village_boat(const WakePlay *play, WakeScene *scene)
     Boat laden = scene->live.boat;
     laden.height -= boat_cast_sink(&scene->live.cast, scene->live.cast.sails);
     bool fishing = wake_village_boat_is_fishing(play->village_boat);
-    if (fishing || wake_village_boat_is_dinghy(play->village_boat)) {
+    if (wake_village_boat_transfer_active(play->village_boat)) {
+        const WakeBoatTransfer *tr = &play->village_boat->transfer;
+        Boat old_boat = laden;
+        old_boat.position = tr->old_position;
+        old_boat.heading = tr->old_heading;
+        old_boat.wheel = old_boat.engine_angle = 0.0f;
+        old_boat.height = boat_water_query_borrowed(
+            &play->session->world.water, old_boat.position, scene->live.time)
+                              .height;
+        old_boat.pitch *= 0.5f;
+        old_boat.roll *= 0.5f;
+        const BoatTransferVisual tv = {
+            .from_hull = crew_hull_of(tr->from_hull),
+            .to_hull = crew_hull_of(tr->to_hull),
+            .old_boat = old_boat,
+            .new_boat = laden,
+            .quay_wall = tr->quay_wall,
+            .quay_outward = tr->quay_outward,
+            .quay_deck_y = tr->quay_deck_y,
+            .progress = wake_village_boat_transfer_progress(play->village_boat),
+            .parcel = aboard,
+        };
+        if (fishing || wake_village_boat_is_dinghy(play->village_boat)) {
+            boat_transfer_mesh(&scene->aboard, &tv, scene->live.time, true);
+            const BoatFlag *flag = &play->session->presentation.flag;
+            BoatFlag rest;
+            if (!flag->initialized) {
+                rest.breeze = boat_archipelago_breeze(play->session->world.definition);
+                boat_flag_reset(
+                    &rest, boat_pose_hull(&laden), boat_pose_velocity(&laden), scene->live.time);
+                flag = &rest;
+            }
+            boat_crew_flag(&scene->aboard, &laden, &flag->surface, fishing);
+        } else {
+            boat_cargo_view_boat(&scene->aboard, &laden, boat, aboard);
+            boat_transfer_mesh(&scene->aboard, &tv, scene->live.time, false);
+        }
+    } else if (fishing || wake_village_boat_is_dinghy(play->village_boat)) {
         if (fishing)
             boat_cargo_view_fishing(&scene->aboard, &laden, scene->live.time, aboard);
         else
@@ -1788,6 +1834,12 @@ static void show_calls(WakePlay *play, WakeScene *scene)
     BoatViewState *live = &scene->live;
     live->standings = boat_calls_standings(play->calls);
     live->cast = boat_calls_cast(play->calls);
+    // Avoid showing parked HALV FEM while the moored handover still draws it beside the quay.
+    if (wake_village_boat_transfer_shows_fishing(play->village_boat) && live->cast.cast) {
+        for (unsigned i = 0; i < live->cast.cast->boat_count; ++i)
+            if (!strcmp(live->cast.cast->boats[i].id, "halv fem"))
+                live->cast.orders[i].errand = BOAT_CAST_AWAY;
+    }
     if (scene->archipelago_cycle)
         scene->archipelago_light.lighting_shift = boat_hour_follow(&play->hour,
             boat_calls_hour(play->calls), scene->archipelago_light.lighting_hours, live->time);
@@ -2545,6 +2597,9 @@ static void sync_calls_before_ticks(WakePlay *play, const WakeDisplay *display, 
             &play->session->world, display->minimap.explored, fminf(app_window.frame_time, .1f),
             boat_session_time(play->session));
     follow_village_boat(play);
+    wake_village_boat_step_transfer(play->village_boat,
+        frame->active ? fmin((double)app_window.frame_time, 0.1) : 0.0,
+        boat_calls_moored(play->calls));
     if ((!was_moored && boat_calls_moored(play->calls))
         || (previous_call < 0 && play->calls->at >= 0))
         boat_calls_land(play->calls, &play->session->boat, &play->session->world,

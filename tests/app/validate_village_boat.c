@@ -419,22 +419,39 @@ static int mooring(void)
     boat_calls_land(
         &calls, &session.boat, &session.world, session.handling, boat_session_time(&session));
     boat_calls_sync_handling(&calls, &village.handling);
-    // Swap dinghy -> HALV FEM -> PLAN B -> dinghy while moored: never refused, always clear!
+    // Swap dinghy -> HALV FEM -> PLAN B -> dinghy while moored: never refused, always clear,
+    // and stages a deterministic moored crew+Pip transfer that ends cleanly on time or cast-off!
     const char *swaps[] = { "fishing", "plan_b", "" };
     for (int s = 0; s < 3; ++s) {
         const int64_t before = calls.sequence;
         want(swaps[s]);
         CHECK(wake_village_boat_update(&village, &calls, &session));
         CHECK(calls.sequence == before && session.handling->moored);
+        CHECK(wake_village_boat_transfer_active(&village));
+        CHECK(wake_village_boat_transfer_shows_fishing(&village) == (s != 2));
+        CHECK(wake_village_boat_transfer_progress(&village) < 0.01f);
+        wake_village_boat_step_transfer(&village, 1.2, true);
+        CHECK(wake_village_boat_transfer_active(&village)
+            && fabsf(wake_village_boat_transfer_progress(&village) - 0.5f) < 0.02f);
+        wake_village_boat_step_transfer(&village, 1.3, true);
+        CHECK(!wake_village_boat_transfer_active(&village));
         CHECK(drive(0.8, 0));
         CHECK(boat_handling_clear(
             &session.boat, &session.world, session.handling, boat_session_time(&session)));
         CHECK(boat_vec2_dist(session.boat.position, calls.moor_pos) < 0.35f);
         CHECK(local.local.client.prediction.stats.max_error < 0.05f);
     }
+    // Swapping while moored and casting off early cancels transfer cleanly (no frozen state).
+    want("fishing");
+    CHECK(wake_village_boat_update(&village, &calls, &session));
+    CHECK(wake_village_boat_transfer_active(&village));
+    wake_village_boat_step_transfer(&village, 0.5, true);
+    CHECK(wake_village_boat_transfer_active(&village));
     // Cast off via F key!
     CHECK(boat_calls_input(&calls, (BoatCallsInput) { .cast_off = true }));
     CHECK(!boat_calls_moored(&calls));
+    wake_village_boat_step_transfer(&village, 0.05, boat_calls_moored(&calls));
+    CHECK(!wake_village_boat_transfer_active(&village));
     boat_calls_sync_handling(&calls, &village.handling);
     CHECK(!session.handling->moored);
     // Save FAV2, reload, and verify clean moored return at Båtvik (even for PLAN B!).

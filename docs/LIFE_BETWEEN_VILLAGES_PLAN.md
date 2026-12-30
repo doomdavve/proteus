@@ -1,8 +1,8 @@
 # Life between the villages
 
-**State** — LV1 (arrive and tie up) implemented and verified locally 2026-12-30.
-**Next** — LV2 (Tore and the HALV FEM reward).
-**Open** — LV2–LV5 (reward presentation, overnight stays, passage encounters, full playthrough).
+**State** — LV2 (Tore and the HALV FEM reward) implemented and verified locally 2026-12-30.
+**Next** — LV3 (Give the day a rhythm).
+**Open** — LV3–LV5 (overnight stays, passage encounters, full playthrough).
 **Done when** — The player enjoys a calm out-and-back, understands the boat offer and can retry in daylight without losing progress. Verify the rest of the story remains reachable.
 
 ## Resume here
@@ -77,6 +77,13 @@ them, weighted toward the latter. Keep the calmer inshore water and offshore dan
   - Automated checks: `validate_village_boat` (`change`, `fishing`, `mooring`), `validate_boat_calls`, `validate_boat_quay_view`, `validate_village_cast`, `validate_village_party`, `validate_story_dinghy`, `boat_core_boundary`, `boat_net_boundary`, `module_includes`, `test_time` all passed.
   - Visual checks: inspected CPU frames of Saltvika opening launch, Saltvika close-up sign, Saltvika moored (ropes, bollards, fenders, `GUEST` sign, Tore greeting), Båtvik approach, and Båtvik moored (ropes, bollards, fenders, `GUEST` sign, local greeter).
   - Limits: windowed Metal/GPU run could not open a Metal device inside the sandbox (`SDL_CreateGPUDevice: Failed to create Metal device`); manual hands-on steering and audio playback await LV5 / user playtest.
+- **2026-12-30 — LV2 (Tore and the reward):**
+  - Updated `plugins/village-favours/` (`main.lua`, `modules/boats.lua`, `texts/en.txt`, `texts/sv.txt`): kept `clock` (`SALTVIKA -> BÅTVIK`) and `key` (`BÅTVIK -> SALTVIKA`), added Tore's dinghy pity greeting and `"I was hoping it was the bucket."` joke (from greeting or clock offer, EN/SV), return-with-key line `"People here know me. They've seen me talking to you."` (EN/SV), direct **TAKE HALV FEM** offer alongside fond refusal **I LIKE MY DINGHY** (`keep_dinghy`) on earning HALV FEM (any 2 favours) while preserving later mind-change and PLAN B at 5 favours in Gjestehavn with heavy cargo and party exclusive to PLAN B, plus Pip's dry `radio.say` remarks on boarding HALV FEM and returning to the dinghy (cleared on `boat.refused`).
+  - Added parked `"halv fem"` cast boat tied up at Saltvika's main wharf (`home.tore`, hidden while sailing HALV FEM or during/after the party when party boats use that berth), rendered uncrewed with the recognizable `boat_fishing_uncrewed` wooden hull/canvas hood/net floats mesh in both CPU and GPU (`waterfront_harbor_view.c`) with wharf bollards and taut tie lines (`boat_cast_view.c`).
+  - Implemented deterministic moored crew + physical red-radio Pip transfer (`WakeBoatTransfer` in `wake_village_boat.[ch]`, `boat_transfer_mesh` in `boat_dinghy.[ch]`, wired in `wake_velocity.c`): uncrewed old/new hulls sit alongside the visitor quay while the skipper carries physical red-radio Pip across the timber deck onto the new boat without freezing controls or duplicating boats/crew.
+  - Automated checks: `ctest --output-on-failure --quiet -R "boat_calls|boat_quay_view|boat_plugin_texts|village_boat|village_cast|village_party|story_dinghy|boat_skin|boat_core_boundary|boat_net_boundary|module_includes|test_time"` passed (EN+SV parity via `village_twin.h`).
+  - Visual checks: inspected CPU frames of Saltvika opening approach with HALV FEM tied up alongside the wharf, close-up of parked uncrewed HALV FEM with bollards/ropes, Tore's key-return menu offering `TAKE HALV FEM` beside `I LIKE MY DINGHY`, mid-transfer skipper walking along the wharf carrying physical red-radio Pip between uncrewed dinghy and HALV FEM, gunwale step-in, and completed seated handover.
+  - Limits: sandboxed environment has no Metal/GPU device for a live windowed run; audio voice/music playback and hands-on steering feel await LV5 / user playtest.
 
 ## Implementation leads
 

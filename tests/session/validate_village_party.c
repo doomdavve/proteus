@@ -135,21 +135,32 @@ static void choose(const char *id)
     CHECK(offered("bye") || offered("enough") || offered("no") || offered("truth"));
 }
 
+static bool sails(const char *id, const char *how, unsigned berth);
 static bool has(const char *text) { return strstr(calls.objective.quay.text, text) != NULL; }
 static int opening(void)
 {
     CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
     boat_calls_begin(&calls);
+    // LV2: HALV FEM is visibly tied up at Saltvika before it is earned.
+    CHECK(sails("halv fem", "lies", 1));
     go("BÅTVIK");
     choose("help");
     CHECK(!has("key back"));
     choose("no");
     go("SALTVIKA");
+    // Tore takes pity on the dinghy and answers the bucket joke (both EN and SV).
+    CHECK(has("sailed here in that") && strstr(twin_quay.text, "den d\xc3\xa4r"));
+    CHECK(offered("dinghy_joke"));
+    choose("dinghy_joke");
+    CHECK(has("I was hoping it was the bucket.")
+        && strstr(twin_quay.text, "Jag hoppades att det var hinken."));
+    CHECK(!offered("dinghy_joke"));
     choose("help");
     CHECK(has("clock") && has("Båtvik"));
     choose("yes");
     choose("bye");
     open_again();
+    CHECK(sails("halv fem", "lies", 1));
     go("BÅTVIK");
     choose("business");
     CHECK(has("trip back") && !offered("fishing"));
@@ -159,11 +170,20 @@ static int opening(void)
     choose("bye");
     go("SALTVIKA");
     choose("business");
-    CHECK(has("HALV FEM") && !offered("boat"));
+    CHECK(has("People here know me. They've seen me talking to you.")
+        && strstr(twin_quay.text, "Folk h\xc3\xa4r k\xc3\xa4nner mig.") && has("HALV FEM")
+        && !offered("boat"));
+    // Direct TAKE HALV FEM alongside fond refusal; refusing lets the player change their mind.
+    CHECK(offered("fishing") && offered("keep_dinghy"));
+    choose("keep_dinghy");
+    CHECK(has("HALV FEM") && !boat_calls_boat(&calls) && sails("halv fem", "lies", 1));
+    CHECK(offered("fishing") && !offered("boat"));
+    char radio[BOAT_PLUGIN_RADIO_TEXT];
     choose("fishing");
-    CHECK(!strcmp(calls.objective.boat, "fishing"));
+    CHECK(!strcmp(calls.objective.boat, "fishing") && sails("halv fem", "away", 0));
+    CHECK(boat_calls_radio(&calls, radio) && strstr(radio, "wheel") && strstr(twin_radio, "ratt"));
     open_again();
-    CHECK(boat_calls_boat(&calls) == &revision.free.boats[1]);
+    CHECK(boat_calls_boat(&calls) == &revision.free.boats[1] && sails("halv fem", "away", 0));
     go("SALTVIKA");
     choose("help");
     CHECK(has("Grytholmen"));
@@ -174,14 +194,27 @@ static int opening(void)
     CHECK(!offered("fishing"));
     choose("business");
     choose("fishing");
-    CHECK(!boat_calls_boat(&calls));
+    CHECK(!boat_calls_boat(&calls) && sails("halv fem", "lies", 1));
+    CHECK(
+        boat_calls_radio(&calls, radio) && strstr(radio, "bucket") && strstr(twin_radio, "hinken"));
+
+    // Bucket joke is also available inside the clock offer if skipped on the greeting.
+    CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
+    boat_calls_begin(&calls);
+    go("SALTVIKA");
+    choose("help");
+    CHECK(offered("dinghy_joke"));
+    choose("dinghy_joke");
+    CHECK(has("I was hoping it was the bucket.") && offered("yes") && offered("no"));
+    choose("yes");
+    choose("bye");
 
     // An earlier save already heading for Grytholmen skips both opening legs.
     load_state("{ heard = {}, count = 1, regard = {}, done = {}, job = { id = 'lunch', "
                "from = 'SALTVIKA', to = 'GRYTHOLMEN', since = 0, visited = {}, calls = 0 } }");
     go("GRYTHOLMEN");
     choose("business");
-    CHECK(has("cook") && offered("fishing"));
+    CHECK(has("cook") && offered("fishing") && offered("keep_dinghy"));
     go("SALTVIKA");
     choose("help");
     CHECK(!has("half past four"));
@@ -798,13 +831,17 @@ static int berths(void)
 {
     const BoatCast *cast = &revision.free.cast;
     const BoatSceneDefinition *life = pack.world.life;
-    CHECK(life && cast->boat_count == 12);
+    CHECK(life && cast->boat_count == 13);
     // Where the player lies to be at the table, and the way in to there.
     const BoatVec2 table = quay_of("GJESTEHAVN");
+    unsigned party_boats = 0;
     for (unsigned i = 0; i < cast->boat_count; ++i) {
         const BoatCastBoat *b = &cast->boats[i];
-        CHECK(b->berth_count == 3 && (!b->route.count || boat_convoy_route_clear(b, water())));
-        for (unsigned k = 0; k < 3; ++k) {
+        const bool parked = !strcmp(b->id, "halv fem");
+        CHECK(b->berth_count == (parked ? 1u : 3u)
+            && (!b->route.count || boat_convoy_route_clear(b, water())));
+        party_boats += !parked;
+        for (unsigned k = 0; k < b->berth_count; ++k) {
             const BoatVec2 p = b->berths[k].position;
             const float h = b->berths[k].heading, length = b->look.length, beam = b->look.beam;
             for (float a = -length / 2 + beam / 2; a <= length / 2 - beam / 2; a += .5f)
@@ -817,8 +854,12 @@ static int berths(void)
                           life->berths[m].heading, spec.length, spec.beam)
                     > .3f);
             }
+            if (parked)
+                continue; // Mutually exclusive with party boats at Tore's berth.
             for (unsigned other = 0; other < i; ++other) {
                 const BoatCastBoat *o = &cast->boats[other];
+                if (o->berth_count <= k)
+                    continue;
                 CHECK(boat_convoy_gap(p, h, length, beam, o->berths[k].position,
                           o->berths[k].heading, o->look.length, o->look.beam)
                     > .3f);
@@ -827,6 +868,7 @@ static int berths(void)
                 CHECK(boat_vec2_dist(p, table) > 12);
         }
     }
+    CHECK(party_boats == 12);
     return 0;
 }
 
@@ -847,8 +889,8 @@ static int routes(void)
     for (unsigned i = 0; i < cast->boat_count; ++i) {
         const BoatCastBoat *b = &cast->boats[i];
         const unsigned count = b->route.count;
-        if (strstr(b->id, "halvard") || strstr(b->id, "postman"))
-            continue; // They row in to the party by theirs, and stay at home.
+        if (b->berth_count < 3 || strstr(b->id, "halvard") || strstr(b->id, "postman"))
+            continue; // Parked HALV FEM or boats that stay at home.
         ++routed;
         CHECK(count && boat_convoy_route_clear(b, water()));
         if (b->route.hour == 0) // It begins where the boat lies when the party is over.
@@ -874,7 +916,7 @@ static int routes(void)
         }
         for (unsigned other = 0; other < cast->boat_count; ++other) {
             const BoatCastBoat *o = &cast->boats[other];
-            if (o == b)
+            if (o == b || o->berth_count < 3)
                 continue;
             CHECK(boat_convoy_gap(ends[1], heading, length, beam, o->berths[2].position,
                       o->berths[2].heading, o->look.length, o->look.beam)
@@ -1114,16 +1156,23 @@ static void traffic(const char *const tour_of[], int legs, double start)
             frame();
             const bool look = fmod(now, .5) < 1.0 / 30;
             for (unsigned b = 0; look && b < cast->boat_count; ++b) {
+                if (!strcmp(cast->boats[b].id, "halv fem")) {
+                    CHECK(!convoy.shown[b].shown); // Hidden during/after party.
+                    continue;
+                }
                 const BoatCastAfloat *a = &convoy.shown[b];
                 const BoatModelSpec *hull = &cast->boats[b].look;
                 CHECK(a->shown);
                 if (boat_vec2_dist(a->position, player.position) < 350)
                     near |= 1u << b;
-                for (unsigned o = 0; o < b; ++o)
+                for (unsigned o = 0; o < b; ++o) {
+                    if (!convoy.shown[o].shown)
+                        continue;
                     closest = fminf(closest,
                         boat_convoy_gap(a->position, a->heading, hull->length, hull->beam,
                             convoy.shown[o].position, convoy.shown[o].heading,
                             cast->boats[o].look.length, cast->boats[o].look.beam));
+                }
                 for (unsigned m = 0; m < life->berth_count; ++m) {
                     const BoatVec2 at = { life->berths[m].x, life->berths[m].z };
                     if (boat_vec2_dist(at, a->position) > 15)

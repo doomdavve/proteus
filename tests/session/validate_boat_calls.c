@@ -1407,6 +1407,28 @@ static void check_bigger_boat(void)
         take(carried[n][0]);
         go(carried[n][1]);
         choose("business");
+        if (n == 1) {
+            // LV2: any two favours offer TAKE HALV FEM directly alongside fond refusal,
+            // refusing a swap clears Pip's radio remark, accepting plays it, and heavy cargo
+            // remains exclusive to PLAN B even while sailing HALV FEM.
+            char pip_line[BOAT_PLUGIN_RADIO_TEXT];
+            CHECK(offered("fishing") && offered("keep_dinghy"));
+            choose("keep_dinghy");
+            CHECK(offered("fishing") && !boat_calls_boat(&calls));
+            choose("fishing");
+            boat_calls_refuse_boat(&calls, "");
+            CHECK(!boat_calls_boat(&calls) && !boat_calls_radio(&calls, pip_line));
+            choose("fishing");
+            CHECK(boat_calls_boat(&calls) == &revision.free.boats[1]);
+            CHECK(boat_calls_radio(&calls, pip_line) && strstr(pip_line, "wheel"));
+            go(GJESTEHAVN);
+            choose("help");
+            CHECK(!strstr(quay->text, "piano"));
+            choose("no");
+            choose("fishing");
+            CHECK(!boat_calls_boat(&calls));
+            CHECK(boat_calls_radio(&calls, pip_line) && strstr(pip_line, "bucket"));
+        }
     }
     go(Y);
     CHECK(summoned(quay->text) && !strcmp(note("seek"), "LOOK FOR GJESTEHAVN") && note("way")[0]);

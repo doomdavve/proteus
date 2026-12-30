@@ -11,6 +11,31 @@ void boat_dinghy(BoatModel *model, const Boat *boat, double time);
 // Wooden fishing boat with the same crew at the wheel.
 void boat_fishing(BoatModel *model, const Boat *boat, double time);
 
+// Uncrewed wooden fishing boat (planking, teal canvas hood, net floats, helm, radio bench and
+// stern staff) in local hull space (-Z bow, Y=0 waterline) for moored cast boats in CPU and GPU.
+void boat_fishing_uncrewed(BoatModel *model);
+
+typedef enum {
+    BOAT_CREW_HULL_NONE,
+    BOAT_CREW_HULL_DINGHY,
+    BOAT_CREW_HULL_FISHING,
+} BoatCrewHull;
+
+// Moored handover visual: uncrewed old and new hulls alongside a visitor quay while the skipper
+// visibly carries physical red-radio Pip from the old cockpit across the quay to the new helm.
+typedef struct {
+    BoatCrewHull from_hull, to_hull;
+    Boat old_boat, new_boat;
+    BoatVec2 quay_wall, quay_outward;
+    float quay_deck_y;
+    float progress; // 0..1 across the transfer.
+    bool parcel;
+} BoatTransferVisual;
+
+// Build (when RESET is true) or append the moored handover hulls and walking skipper carrying Pip.
+void boat_transfer_mesh(
+    BoatModel *model, const BoatTransferVisual *transfer, double time, bool reset);
+
 // Append the live Swedish cloth to the posed stern staff.
 void boat_crew_flag(BoatModel *model, const Boat *boat, const BoatFlagSurface *cloth, bool fishing);
 
