@@ -1159,6 +1159,10 @@ static void fill_map(Reader *r, BoatWorldPack *pack, const SceneryCounts *c, con
     pack->definition = *boat_location(BOAT_LOCATION_ARCHIPELAGO);
     pack->definition.map = &pack->map;
     pack->definition.spawn = pack->definition.fleet_spawn = pack->world.spawn;
+    // Its peaks stand over the horizon from anywhere on the map. The far plane is flat, so one near
+    // it would come and go as the boat turns: keep it past the farthest corner.
+    if (pack->map.ocean)
+        pack->definition.far_plane = g->step * hypotf(g->columns, g->rows);
 }
 
 static void fill_identity(const Reader *r, BoatGeneratedIdentity *id)
