@@ -207,6 +207,9 @@ ghosts. `render_frame` calls `render_scene`, `render_hud` and `render_screen` in
   or released, and `GpuSdlMeshStream` ([`gpu_sdl_internal.h`](../src/render/gpu_sdl_internal.h)) fills a mesh of known
   size a slice per frame and hands it over when it is whole. The windows of Gothenburg's buildings use both;
   neither knows about windows, so another map's content can use them too.
+  The [UI](../src/render/gpu_sdl_ui.c) records the HUD and the scene's composition as waiting layers. The end of
+  the window or composite layer uploads all of them in one copy pass and draws them in order, so a texture that a
+  layer uses must stay unchanged until then.
 - **CPU.** [`boat_draw_scene`](../src/render/boat_view.c) draws the background, waves,
   scenery, props, particles, environment, course and boats, then blends overcast.
   `wake_sdl_renderer_cpu_scene` uploads the resulting pixels for windowed play.
