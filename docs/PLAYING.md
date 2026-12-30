@@ -164,10 +164,12 @@ on **DAY** (the default) to watch the sky change from noon onward. Other lightin
 choices fix the sky while the clock and the crew’s schedule keep running.
 Look for the two rows of stilt cabins, drying racks and the lane up to the hillside homes.
 
-**Try the wooden dinghy.** The [wave trials](COMMAND_LINE.md#halvfem-wave-trials) are a
-separate drive off Badehus. The skipper takes the tiller and Pip rides on the front bench.
-Use `--world lofoten --wave-trial D` for natural swell. Village calls and chart saving are off
-during the trial.
+**Read the water.** In HALVFEM's solo story you start in a wooden dinghy with the skipper at
+the tiller and Pip on the bow bench. Look for a long white lip on approaching waves. Ease off
+and turn the bow towards it before it hits your side. Islands shelter the water behind them.
+Press **C** to restore the current boat's chase view. For calm crossings set **WAVES** to **OFF**
+on the single-player screen. The separate [wave trials](COMMAND_LINE.md#halvfem-wave-trials)
+off Badehus disable village calls and chart saving.
 
 **Call on people.** In Halvfem, Skerry Reach and your own worlds, lie still at a village and a sign shows who you can
 visit. Press **E** to go ashore, choose with the arrows and **Enter**, and leave with **Escape** or by sailing off.
@@ -185,12 +187,12 @@ frame show how well a village likes you. Where they know you, people wave from f
 they tell you how your last favour turned out, and friends also know which village is next to the one you seek. Everything is remembered by itself, and there is always another
 favour. Villages need a keyboard, and the browser version does not have them.
 
-**Rescue in HALVFEM.** In local play with village calls, a capsize brings rescue after three
+**Rescue in HALVFEM.** In the solo story, a capsize brings rescue after three
 seconds. You keep your cargo and return to your last safe landing, or to the launch if there
 is none. The game also resumes there unless you choose a start. Press **E** to visit again.
 
 **Get a bigger boat.** After five favours, word goes round that the harbour master in Gjestehavn has a boat for you; in
-worlds without a Gjestehavn, ask where you have friends. PLAN B is slower than the speedboat and carries what it cannot:
+worlds without a Gjestehavn, ask where you have friends. PLAN B carries heavy loads:
 people have been saving things up. In any village, **MY OLD BOAT, PLEASE** and **MY BIG BOAT, PLEASE** change boats, when
 you have nothing aboard and there is room where you lie. The game remembers which one you are in.
 

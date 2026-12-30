@@ -116,6 +116,33 @@ static int launch_options(void)
     char *missing[] = { "game", "--camera-height", "--help" };
     CHECK(wake_launch_parse(&options, 3, missing) == WAKE_LAUNCH_ERROR);
 
+    char *story[] = { "game", "--world", "lofoten", "--start", "5170,-1850,-70" };
+    CHECK(wake_launch_parse(&options, 5, story) == WAKE_LAUNCH_SESSION);
+    BoatCoast coast = { 0 };
+    options.story_coast = &coast;
+    CHECK(!options.trial.sea && session_water(&options).swell_scale == 1
+        && session_water(&options).coast == &coast);
+    WakeVillageBoat hull;
+    static BoatSession session;
+    session.handling = &boat_handling_speedboat;
+    WakePlay play = { .options = &options, .village_boat = &hull };
+    wake_village_boat_open_dinghy(&hull, &session);
+    adjust_boat_camera(&play, (BoatVec2) { 0 });
+    CHECK(options.camera_default.dinghy && options.camera_settings.dinghy
+        && options.camera_settings.distance == BOAT_DINGHY_DISTANCE);
+    hull.lent = true;
+    hull.boat.visual.length = 9.4f;
+    BoatVec2 offset = wake_village_boat_camera(&hull);
+    adjust_boat_camera(&play, (BoatVec2) { 0 });
+    CHECK(!options.camera_settings.dinghy && !options.camera_default.dinghy
+        && options.camera_default.distance == options.location->camera_distance + offset.x);
+    hull.lent = false;
+    options.camera_height_set = true;
+    options.camera_settings.height = 9;
+    adjust_boat_camera(&play, offset);
+    CHECK(options.camera_default.dinghy && options.camera_settings.dinghy
+        && options.camera_default.height == BOAT_DINGHY_HEIGHT && options.camera_settings.height == 9);
+
     char *trial[] = { "game", "--world", "lofoten", "--wave-trial", "A" };
     CHECK(wake_launch_parse(&options, 5, trial) == WAKE_LAUNCH_SESSION);
     CHECK(options.trial.throttle == 1 && !options.trial.plan_b && options.start_set);

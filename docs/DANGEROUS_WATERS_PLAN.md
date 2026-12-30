@@ -1,10 +1,10 @@
 # Dangerous waters in HALVFEM
 
-**State** — Trial D dinghy can capsize on high, foaming crests by default. DW2 in progress. DW3 quay rescue implemented. DW4 coastal Trial D milestones implemented and verified (shore sealing, surf foam, rock splash, weak reflected swell, 360° wind sweeps, paired field crossfading, and wind shifts).
-**Open** — Dinghy review, larger boats/transfers, damage/flooding, beach run-up, overturning breakers, world-clock weather/forecasts/night/story windows, non-trial Lofoten integration, and Windows/Linux/browser playback.
+**State** — HALVFEM solo story uses the DW2 crewed dinghy, DW3 quay rescue and DW4 coastal swell.
+**Open** — Dinghy review, larger boats/transfers, damage/flooding, beach run-up, overturning breakers, world-clock weather/forecasts/night/story windows, and Windows/Linux/browser playback.
 **Done when** — Sailing rewards reading the sea, rescue protects every favour, and the player can
 take a battered dinghy through to the night gathering in a fleet they helped equip.
-**Next** — Connect the story dinghy and coastal swell, then play the [crest encounter](#reading-a-breaking-crest). See [coastal progress](#coastal-handoff).
+**Next** — Review the first loaded crossing and play the [crest encounter](#reading-a-breaking-crest). See [coastal progress](#coastal-handoff).
 
 ## What makes a good crossing
 
@@ -190,7 +190,7 @@ matched. All 727 full-preset tests passed.
 
 Player review remains open. Heavy roll can hide Pip behind the skipper. Pip's dial
 uses the scene lighting. PLAN B still uses the trial workboat mesh. Transferring Pip,
-cargo stowage, the larger crewed boats and story integration remain to do.
+cargo stowage, the larger crewed boats and story integration were still open at this stage.
 
 ## Reading a breaking crest
 
@@ -222,6 +222,17 @@ The host suppresses leap and capsize events here so gentle deliveries stay intac
 On macOS Debug the 19 boat_calls and village_boat cases passed, including a wedding cake
 through a wreck and reload, a corrupt position, launch fallback and both local endpoints.
 Manual playback, damage and flooding remain open.
+
+### Story sailing · 2026-12-30
+
+The [solo story](COMMAND_LINE.md#halvfem-story-sailing) now starts on the coastal D sea at
+scale 1 with the 3.2 m open dinghy. The title can turn waves off. The player's parcel rides
+in the dinghy. PLAN B keeps its own handling and chase distance, and handing it back restores
+the dinghy and close camera. The trial script, start and telemetry stay separate.
+On macOS Debug `wake_launch_options` passed including the camera switch and override.
+Inspected the muted two-second CPU idle capture at `5170,-1850,-70`. Story and trial D
+matched byte for byte. Explicit `--waves` produced a different frame. Manual rescue, loaded
+crossings and player acceptance remain open.
 
 ## Coastal handoff
 
@@ -271,8 +282,7 @@ Weather and story event integration is pending. The original coastal trial left 
   - Beach run-up and true overturning breaking waves.
   - Evolving world-clock weather, local forecasts (Pip, radio, chart), night visibility/rogue
     rules, and authored story weather windows / morning departures.
-  - Non-trial Lofoten campaign integration (plus DW2 larger boats/transfers and DW3
-    damage/flooding/rescue).
+  - DW2 larger crewed boats and DW3 damage and flooding.
   - Windows, Linux and browser playback/qualification.
 - **Verification (2026-12-29, macOS Debug)**:
   - `python3 tools/compile_sdl_shaders.py --check` passed (`sdl_shaders_manifest=ok (23 shaders)`).
@@ -345,8 +355,8 @@ with [The second party](LOFOTEN_STORY.md) and its owner before integration.
 | Step | Deliver and check |
 | --- | --- |
 | DW1 | Natural swell in D selected. Continue to assess broadside risk with the new hulls. |
-| DW2 | Trial dinghy and crew playable. Review framing, add the fishing boat and PLAN B, check transfers and loaded handling. |
-| DW3 | Add damage, flooding, capsize and rescue together. Replay each failure and reload around it. |
+| DW2 | Dinghy and crew playable in trials and story. Review framing, add the fishing boat and PLAN B, check transfers and loaded handling. |
+| DW3 | Capsize and quay rescue playable. Add damage and flooding. Replay each failure and reload around it. |
 | DW4 | Trial D has 360° coastal shelter, surf foam, rock splash, weak reflected swell, shore sealing and scripted wind shifts. Beach run-up, overturning breakers, evolving world-clock conditions, forecasts, night, story windows and morning departure remain. |
 | DW5 | Connect favour rewards and boats. Check existing saves, short first trips and every required destination. |
 | DW6 | Try one pursuit with a physical wake. Demonstrate escape in the least capable eligible hull. |

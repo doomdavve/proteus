@@ -152,6 +152,21 @@ stops the launch. Omit the patch on the original pack to see the old skyline.
 ./build/wake_velocity --no-audio --world-pack build/lofoten-base/world.pack --terrain-patch build/ng8.terrain --demo --frames 120
 ```
 
+### HALVFEM story sailing
+
+Native solo `--world lofoten` with village calls uses the crewed dinghy and coastal swell
+from trial D at scale 1. The title's **WAVES** switch can calm this sea. Explicit command-line
+`--skin`, `--waves`, `--current` or `--crossing-wake` keeps the standard free-boating setup
+without story rescue. Harbour inspection and `--demo` also keep their own setup.
+
+To try rescue in a separate save, launch from exposed water and hold full throttle on course.
+After a capsize wait three seconds for rescue. Before the first landing the crew returns to
+the launch. Land at a village to set a new return point.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --data-dir "$(mktemp -d)" --start 5170,-1850,-70
+```
+
 ### HALVFEM wave trials
 
 Use `--world lofoten --wave-trial A|B|C|D` to drive toward Badehus in a wooden dinghy.

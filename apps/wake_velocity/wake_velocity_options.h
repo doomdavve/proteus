@@ -23,6 +23,7 @@ typedef struct {
 
 typedef struct {
     WakeWaveTrial trial;
+    const BoatCoast *story_coast; // Borrowed for this session, including restarts.
     WakeHarbour harbour;
     const char *screenshot;
     unsigned int skin;

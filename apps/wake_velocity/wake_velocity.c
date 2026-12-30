@@ -22,7 +22,6 @@
 #include "render/boat_cargo_view.h"
 #include "render/boat_course_hud.h"
 #include "render/boat_course_view.h"
-#include "render/boat_dinghy.h"
 #include "render/boat_hud.h"
 #include "render/boat_hud_layout.h"
 #include "render/boat_minimap.h"
@@ -180,6 +179,8 @@ static BoatWater session_water(const WakeLaunchOptions *options)
 {
     if (options->trial.sea)
         return wake_wave_water(options->trial);
+    if (options->story_coast)
+        return (BoatWater) { .swell_scale = 1, .coast = options->story_coast };
     BoatWater water = boat_world_test_water(
         options->location, options->waves, options->current, options->crossing_wake);
     water.player_wake_enabled = options->player_wake;
@@ -777,18 +778,25 @@ static bool local_eligible(const WakePlay *play)
 // Change to the boat a village lets the player have, or back, and step the camera with it.
 static void adjust_boat_camera(WakePlay *play, BoatVec2 before)
 {
-    const BoatVec2 step = boat_vec2_sub(wake_village_boat_camera(play->village_boat), before);
-    if (!step.x && !step.y)
-        return;
     WakeLaunchOptions *options = play->options;
-    options->camera_default.distance += step.x;
-    options->camera_default.height += step.y;
+    const bool dinghy = wake_village_boat_is_dinghy(play->village_boat);
+    const BoatVec2 offset = wake_village_boat_camera(play->village_boat);
+    BoatCamera *base = &options->camera_default, *camera = &options->camera_settings;
+    const float distance = dinghy ? BOAT_DINGHY_DISTANCE
+        : base->dinghy            ? options->location->camera_distance + offset.x
+                                  : base->distance + offset.x - before.x;
+    const float height = dinghy ? BOAT_DINGHY_HEIGHT
+        : base->dinghy          ? BOAT_CAMERA_HEIGHT + offset.y
+                                : base->height + offset.y - before.y;
     if (!options->camera_distance_set)
-        options->camera_settings.distance
-            = fmaxf(8, fminf(48, options->camera_settings.distance + step.x));
+        camera->distance = boat_clamp(
+            camera->distance + (distance - base->distance), dinghy ? BOAT_DINGHY_DISTANCE : 8, 48);
     if (!options->camera_height_set)
-        options->camera_settings.height
-            = fmaxf(4, fminf(36, options->camera_settings.height + step.y));
+        camera->height = boat_clamp(
+            camera->height + (height - base->height), dinghy ? BOAT_DINGHY_HEIGHT : 4, 36);
+    base->distance = distance;
+    base->height = height;
+    base->dinghy = camera->dinghy = dinghy;
 }
 
 static void follow_village_boat(WakePlay *play)
@@ -1297,6 +1305,27 @@ static bool plugin_input(WakePlay *play, WakeControls *controls, WakeFrame *fram
     return true;
 }
 
+// Keep a saved landing or explicit launch only if the active hull fits there. Start on
+// the moving surface so the first tick in an exposed trough cannot count as a leap.
+static bool settle_story_boat(WakePlay *play, double time)
+{
+    BoatSession *s = play->session;
+    Boat *b = &s->boat;
+    if (!boat_handling_clear(b, &s->world, s->handling, time)) {
+        s->launch_set = false;
+        boat_session_respawn(s);
+        if (!boat_handling_clear(b, &s->world, s->handling, time)) {
+            fprintf(stderr, "No clear launch for the HALVFEM boat.\n");
+            return false;
+        }
+    }
+    const BoatWaterSample water = boat_water_query_borrowed(&s->world.water, b->position, time);
+    b->height = water.height;
+    b->vertical_velocity = water.velocity.y;
+    s->presentation.camera_heading = b->heading;
+    return true;
+}
+
 static bool restart_session(WakePlay *play, WakeControls *controls, WakeFrame *frame)
 {
     WakeLaunchOptions *options = play->options;
@@ -1309,7 +1338,8 @@ static bool restart_session(WakePlay *play, WakeControls *controls, WakeFrame *f
     frame->thrust_target = 0;
     if (options->trial.sea)
         wake_wave_report(&play->wave_log, session, options->trial);
-    if (play->calls->rescue && session->boat.motion_state == BOAT_CAPSIZED) {
+    const bool rescue = play->calls->rescue && session->boat.motion_state == BOAT_CAPSIZED;
+    if (rescue) {
         boat_session_respawn(session);
         boat_calls_return(play->calls, &session->boat, &session->world, session->handling,
             boat_session_time(session));
@@ -1318,6 +1348,9 @@ static bool restart_session(WakePlay *play, WakeControls *controls, WakeFrame *f
 #endif
     } else
         boat_session_restart(session, session_water(options));
+    if (play->calls->rescue
+        && !settle_story_boat(play, rescue ? boat_session_time(session) : options->clock_seconds))
+        return false;
     if (options->trial.sea)
         wake_wave_begin(&play->wave_log, play->local, options, session);
     if (options->course && frame->plugin_restart) {
@@ -1696,8 +1729,8 @@ static void show_village_boat(const WakePlay *play, WakeScene *scene)
         return;
     Boat laden = scene->live.boat;
     laden.height -= boat_cast_sink(&scene->live.cast, scene->live.cast.sails);
-    if (play->options->trial.sea && !play->options->trial.plan_b)
-        boat_dinghy(&scene->aboard, &laden, scene->live.time);
+    if (wake_village_boat_is_dinghy(play->village_boat))
+        boat_cargo_view_dinghy(&scene->aboard, &laden, scene->live.time, aboard);
     else
         boat_cargo_view_boat(&scene->aboard, &laden, boat, aboard);
     scene->archipelago_light.solids = &scene->aboard.mesh;
@@ -2043,8 +2076,8 @@ static bool render_hud(
             display->minimap.explored, fminf(app_window.frame_time, .1f));
     follow_village_boat(play);
     if (previous_call < 0 && play->calls->at >= 0)
-        boat_calls_land(play->calls, &view->boat, &play->session->world, play->session->handling,
-            view->time);
+        boat_calls_land(
+            play->calls, &view->boat, &play->session->world, play->session->handling, view->time);
     boat_calls_keep(play->calls_save, play->calls);
     display->minimap.time = view->time;
     display->minimap.clock += frame->active ? fminf(app_window.frame_time, .1f) : 0;
@@ -2616,7 +2649,7 @@ static void world_file(
 // Who lives in a generated world comes from a bundled package. Without it the world is only quiet.
 // Touch has no key to go ashore with yet, and the browser's catalogue leaves the package out: no
 // Lua runs beside the game there.
-static void open_calls(WakePlay *play)
+static void open_calls(WakePlay *play, bool title_defaults)
 {
     static BoatPluginRevision revision;
     static bool decoded;
@@ -2635,8 +2668,10 @@ static void open_calls(WakePlay *play)
     if (!decoded || !boat_calls_open(play->calls_save, play->calls, &revision, world, path, &d))
         fprintf(stderr, "Nobody to call on: %s\n", d.message);
     play->calls->eager = play->options->ashore;
-    play->calls->rescue = play->calls->revision && play->options->world_id
-        && !strcmp(play->options->world_id, "lofoten");
+    const WakeLaunchOptions *o = play->options;
+    play->calls->rescue = play->calls->revision && o->world_id && !strcmp(o->world_id, "lofoten")
+        && !o->harbour.inspect && !o->current && !o->crossing_wake
+        && (title_defaults || (!o->skin_set && !o->waves));
 }
 
 static bool open_scenario(WakePlay *play, WakeProfiling *profile)
@@ -2659,7 +2694,6 @@ static bool open_scenario(WakePlay *play, WakeProfiling *profile)
         }
         play->plugin_active = true;
     }
-    open_calls(play);
     if (options->work_mode
         && !wake_work_open(play->work, session, &play->worlds[options->location->id],
             boat_plugin_host_active(&play->plugin->host), session_failure, sizeof(session_failure)))
@@ -2723,11 +2757,17 @@ static bool configure_play(WakePlay *play)
         wake_wave_boat(play->village_boat, session, options->trial);
         adjust_boat_camera(play, (BoatVec2) { 0 });
     } else if (play->calls->revision) {
-        wake_village_boat_open(play->village_boat, session);
+        if (play->calls->rescue) {
+            wake_village_boat_open_dinghy(play->village_boat, session);
+            adjust_boat_camera(play, (BoatVec2) { 0 });
+        } else
+            wake_village_boat_open(play->village_boat, session);
         if (!options->start_set)
             boat_calls_return(play->calls, &session->boat, &session->world, session->handling,
                 boat_session_time(session));
         follow_village_boat(play); // The one they had the last time.
+        if (play->calls->rescue && !settle_story_boat(play, options->clock_seconds))
+            return false;
     }
     if (play->objects)
         object_study_reset(play->objects, session, options->object_crossing, options->object_life,
@@ -3334,7 +3374,7 @@ static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, Obje
 
 // One session with explicit options. Uses the title's window when one is open and then leaves it
 // open; the Escape menu's last row ends the session.
-static int run_session(int argc, char **argv)
+static int run_session(int argc, char **argv, bool title_defaults)
 {
     session_failure[0] = 0;
     WakeLaunchOptions options;
@@ -3363,8 +3403,10 @@ static int run_session(int argc, char **argv)
 
     if (!prepare_worlds(&play, &display))
         return 1;
+    open_calls(&play, title_defaults);
     BoatCoast coast = { 0 }, coast_next = { 0 };
-    if (options.trial.sea == 'D') {
+    const bool story_swell = play.calls->rescue && (!title_defaults || options.waves);
+    if (story_swell || options.trial.sea == 'D') {
         bool ok = options.trial.wind_set
             ? boat_coast_init_wind(&coast, &wake_world()->resources.map,
                   sinf(options.trial.wind_deg * BOAT_DEG2RAD),
@@ -3381,7 +3423,10 @@ static int run_session(int argc, char **argv)
             release_worlds(&play, &display);
             return 1;
         }
-        options.trial.coast = &coast;
+        if (story_swell)
+            options.story_coast = &coast;
+        else
+            options.trial.coast = &coast;
         if (options.trial.wind_shift_set)
             options.trial.coast_next = &coast_next;
     }
@@ -3553,7 +3598,12 @@ static int title_single(const BoatTitleSettings *settings, int extra_count, char
         arguments[count++] = extra[i];
     arguments[count] = NULL;
     session_mouse_steering = settings->mouse_steering;
-    int result = run_session(count, arguments);
+    // The title supplies its saved skin and WAVES setting even when the story owns the boat.
+    bool defaults = true;
+    for (int i = 0; i < extra_count; ++i)
+        if (!strcmp(extra[i], "--skin") || !strcmp(extra[i], "--waves"))
+            defaults = false;
+    int result = run_session(count, arguments, defaults);
     free(arguments);
     return result;
 }
@@ -3634,7 +3684,7 @@ static int title_join(BoatTitleSettings *settings, bool host)
     count += boat_title_graphics_cli(settings, arguments + count);
     wake_room.failure[0] = 0;
     session_mouse_steering = settings->mouse_steering;
-    int result = run_session(count, arguments);
+    int result = run_session(count, arguments, false);
     if (wake_room.failure[0])
         snprintf(settings->message, sizeof(settings->message), "%s", wake_room.failure);
     else if (result)
@@ -3711,7 +3761,7 @@ int main(int argc, char **argv)
     }
     bool capture = argc >= 4 && !strcmp(argv[1], "--title") && !strcmp(argv[2], "--screenshot");
     if (argc != 1 && !(argc == 2 && !strcmp(argv[1], "--title")) && !capture)
-        return run_session(argc, argv);
+        return run_session(argc, argv, false);
     BoatTitleSettings settings;
     boat_title_load(&settings, registry());
     settings.touch = touch_screen;
