@@ -15,9 +15,9 @@ def integer(value, low=0, high=2**32 - 1):
 
 
 def check_clock(row):
-    hour, rest = divmod((row["tick"] + 54000) % 108000, 4500)
-    light = (18 - hour) * 4500 - rest if 6 <= hour < 18 else 0
-    require(row["local"] == f"{hour:02}:{rest * 60 // 4500:02}" and row["daylight_ticks"] == light)
+    hour, rest = divmod((row["tick"] + 64800) % 172800, 7200)
+    light = (18 - hour) * 7200 - rest if 6 <= hour < 18 else 0
+    require(row["local"] == f"{hour:02}:{rest * 60 // 7200:02}" and row["daylight_ticks"] == light)
 
 
 def read_trace(path):

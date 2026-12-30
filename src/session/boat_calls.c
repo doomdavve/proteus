@@ -1,5 +1,8 @@
 #include "session/boat_calls.h"
 
+#include "core/boat_clock.h"
+#include "core/boat_math.h"
+
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -33,9 +36,26 @@ static int home_of(const BoatCalls *calls, const BoatArchipelagoResident *reside
     return home;
 }
 
+static void sync_clock_hour(BoatCalls *calls)
+{
+    if (!calls || !calls->world_tick_set)
+        return;
+    calls->objective.clock_hour_set = true;
+    if (calls->objective.hour.held) {
+        double h = fmod((double)calls->objective.hour.hour, 24.0);
+        if (h < 0)
+            h += 24.0;
+        calls->objective.clock_hour = (unsigned)floor(h) % 24u;
+    } else {
+        calls->objective.clock_hour = boat_local_tick(calls->world_tick) / BOAT_HOUR_TICKS;
+    }
+}
+
 static bool step(BoatCalls *calls, BoatPluginTransition transition, BoatPluginDiagnostic *d)
 {
     int64_t tick = 0;
+    calls->objective.story = calls->rescue;
+    sync_clock_hour(calls);
     if (transition == BOAT_PLUGIN_OBJECTIVE_UPDATE) {
         tick = (int64_t)(calls->seconds * TICKS) / CADENCE * CADENCE;
         if (tick <= calls->objective.tick)
@@ -49,10 +69,31 @@ static bool step(BoatCalls *calls, BoatPluginTransition transition, BoatPluginDi
         == BOAT_PLUGIN_OK;
 }
 
+static float outside(const BoatCalls *calls, int place, BoatVec2 position);
+
+static int match_anchor_place(const BoatCalls *calls, BoatVec2 p)
+{
+    for (unsigned k = 0; k < calls->quay_count; ++k) {
+        const BoatVisitorQuay *q = &calls->quays[k];
+        if (q->valid && hypotf(p.x - q->wall.x, p.y - q->wall.y) <= 25.0f)
+            return q->place;
+    }
+    for (unsigned i = 0; i < calls->place_count; ++i)
+        if (outside(calls, (int)i, p) <= 0)
+            return (int)i;
+    return -1;
+}
+
 bool boat_calls_start(BoatCalls *calls, const BoatPluginRevision *revision,
     const BoatGeneratedWorld *world, BoatPluginDiagnostic *diagnostic)
 {
-    *calls = (BoatCalls) { .near = -1, .at = -1 };
+    *calls = (BoatCalls) { .near = -1,
+        .at = -1,
+        .anchor_place = -1,
+        .ready_quay = -1,
+        .moored_quay = -1,
+        .greeter_cast = -1,
+        .cast_off_quay = -1 };
     BoatPluginDiagnostic local = { 0 };
     if (!diagnostic)
         diagnostic = &local;
@@ -112,9 +153,38 @@ bool boat_calls_start(BoatCalls *calls, const BoatPluginRevision *revision,
     return true;
 }
 
-static float outside(const BoatCalls *calls, int place, BoatVec2 position);
+unsigned boat_calls_bind_world(BoatCalls *calls, const BoatWorld *world)
+{
+    if (!calls || !calls->revision || !calls->world || !world)
+        return 0;
+    BoatVisitorQuay resolved[BOAT_QUAYS_MAX] = { 0 };
+    const unsigned found = boat_quay_resolve(calls->world, world, &calls->cast, resolved);
+    calls->quay_count = 0;
+    for (unsigned k = 0; k < found; ++k) {
+        const int wi = resolved[k].place;
+        if (wi < 0 || (size_t)wi >= calls->world->place_count)
+            continue;
+        const char *name = calls->world->places[wi].name;
+        int mapped = -1;
+        for (unsigned i = 0; i < calls->place_count; ++i) {
+            if (!strcmp(calls->places[i].name, name)) {
+                mapped = (int)i;
+                break;
+            }
+        }
+        if (mapped < 0)
+            continue;
+        resolved[k].place = mapped;
+        calls->quays[calls->quay_count++] = resolved[k];
+    }
+    if (calls->anchored && calls->anchor_place < 0)
+        calls->anchor_place = match_anchor_place(calls, calls->anchor);
+    return calls->quay_count;
+}
 
 // FAV2 adds three little-endian binary32 values ahead of the same objective as FAV1.
+// FAV3 adds flags (1 byte: bit 0 = anchored, bit 1 = world_tick), three binary32 anchor values
+// (12 bytes) and one little-endian uint64 world_tick (8 bytes) ahead of the objective (25 bytes).
 static void put_float(unsigned char *out, float value)
 {
     uint32_t bits;
@@ -133,18 +203,41 @@ static float get_float(const unsigned char *in)
     return value;
 }
 
+static void put_u64(unsigned char *out, uint64_t value)
+{
+    for (unsigned i = 0; i < 8; ++i)
+        out[i] = (unsigned char)(value >> (8 * i));
+}
+
+static uint64_t get_u64(const unsigned char *in)
+{
+    uint64_t value = 0;
+    for (unsigned i = 0; i < 8; ++i)
+        value |= (uint64_t)in[i] << (8 * i);
+    return value;
+}
+
 size_t boat_calls_encode(const BoatCalls *calls, unsigned char *out, size_t capacity)
 {
-    const size_t header = calls->anchored ? 16 : 4;
+    const size_t header = calls->world_tick_set ? 25 : calls->anchored ? 16 : 4;
     size_t size = 0;
     if (!calls->revision || capacity < header
         || !boat_plugin_objective_encode(&calls->objective, out + header, capacity - header, &size))
         return 0;
-    memcpy(out, calls->anchored ? "FAV2" : "FAV1", 4);
-    if (calls->anchored) {
-        put_float(out + 4, calls->anchor.x);
-        put_float(out + 8, calls->anchor.y);
-        put_float(out + 12, calls->heading);
+    if (calls->world_tick_set) {
+        memcpy(out, "FAV3", 4);
+        out[4] = (unsigned char)((calls->anchored ? 1u : 0u) | 2u);
+        put_float(out + 5, calls->anchored ? calls->anchor.x : 0.0f);
+        put_float(out + 9, calls->anchored ? calls->anchor.y : 0.0f);
+        put_float(out + 13, calls->anchored ? calls->heading : 0.0f);
+        put_u64(out + 17, calls->world_tick);
+    } else {
+        memcpy(out, calls->anchored ? "FAV2" : "FAV1", 4);
+        if (calls->anchored) {
+            put_float(out + 4, calls->anchor.x);
+            put_float(out + 8, calls->anchor.y);
+            put_float(out + 12, calls->heading);
+        }
     }
     return header + size;
 }
@@ -155,8 +248,11 @@ bool boat_calls_decode(BoatCalls *calls, const unsigned char *bytes, size_t size
     const int64_t most = INT64_C(1) << 50;
     if (!calls->revision || size < 4)
         return false;
-    const size_t header = !memcmp(bytes, "FAV2", 4) ? 16 : 4;
-    if (size <= header || (header == 4 && memcmp(bytes, "FAV1", 4))
+    const bool fav3 = !memcmp(bytes, "FAV3", 4);
+    const bool fav2 = !memcmp(bytes, "FAV2", 4);
+    const bool fav1 = !memcmp(bytes, "FAV1", 4);
+    const size_t header = fav3 ? 25 : fav2 ? 16 : 4;
+    if ((!fav1 && !fav2 && !fav3) || size <= header || (fav3 && (bytes[4] & ~3u))
         || !boat_plugin_objective_decode(bytes + header, size - header, &next) || !next.initialized
         || !next.places_enabled || next.timers_enabled || next.work_enabled
         || next.music_control_enabled || next.tick < 0 || next.tick > most || next.acknowledged < 0
@@ -174,20 +270,34 @@ bool boat_calls_decode(BoatCalls *calls, const unsigned char *bytes, size_t size
     next.quarantined = false; // An error lasts for the session that had it.
     // A changed shoreline or a damaged pose must never cost a favour.
     calls->anchored = false;
-    if (header == 16) {
-        const BoatVec2 p = { get_float(bytes + 4), get_float(bytes + 8) };
-        const float heading = get_float(bytes + 12);
+    calls->anchor_place = -1;
+    calls->world_tick = 0;
+    calls->world_tick_set = false;
+    calls->sleep = (BoatPluginSleep) { 0 };
+    if (fav2 || (fav3 && (bytes[4] & 1u))) {
+        const size_t off = fav3 ? 5 : 4;
+        const BoatVec2 p = { get_float(bytes + off), get_float(bytes + off + 4) };
+        const float heading = get_float(bytes + off + 8);
         // Keep the initial local snapshot within the protocol angle limit.
-        if (isfinite(p.x) && isfinite(p.y) && fabsf(heading) <= 1e6f)
-            for (unsigned i = 0; i < calls->place_count; ++i)
-                if (outside(calls, (int)i, p) <= 0) {
-                    calls->anchored = true;
-                    calls->anchor = p;
-                    calls->heading = heading;
-                    break;
-                }
+        if (isfinite(p.x) && isfinite(p.y) && fabsf(heading) <= 1e6f) {
+            const int place = match_anchor_place(calls, p);
+            if (place >= 0) {
+                calls->anchored = true;
+                calls->anchor = p;
+                calls->heading = heading;
+                calls->anchor_place = place;
+            }
+        }
+    }
+    if (fav3 && (bytes[4] & 2u)) {
+        const uint64_t wt = get_u64(bytes + 17);
+        if (wt <= (uint64_t)most) {
+            calls->world_tick = wt;
+            calls->world_tick_set = true;
+        }
     }
     calls->objective = next;
+    sync_clock_hour(calls);
     calls->sequence = next.acknowledged;
     calls->seconds = (double)next.tick / TICKS;
     return true;
@@ -282,6 +392,45 @@ BoatHourWish boat_calls_hour(const BoatCalls *calls)
     return calls->revision ? calls->objective.hour : (BoatHourWish) { 0 };
 }
 
+void boat_calls_set_world_tick(BoatCalls *calls, uint64_t tick, bool mark_changed)
+{
+    if (!calls)
+        return;
+    calls->world_tick = tick;
+    calls->world_tick_set = true;
+    sync_clock_hour(calls);
+    if (mark_changed)
+        ++calls->changes;
+}
+
+bool boat_calls_take_sleep(BoatCalls *calls, BoatPluginSleep *out)
+{
+    if (!calls || !calls->sleep.requested)
+        return false;
+    if (calls->objective.hour.held) {
+        calls->sleep = (BoatPluginSleep) { 0 };
+        return false;
+    }
+    if (out)
+        *out = calls->sleep;
+    calls->sleep = (BoatPluginSleep) { 0 };
+    return true;
+}
+
+bool boat_calls_advance_morning(
+    BoatCalls *calls, uint64_t current_tick, float target_hour, uint64_t *next_tick)
+{
+    if (next_tick)
+        *next_tick = current_tick;
+    if (!calls || boat_calls_hour(calls).held)
+        return false;
+    const uint64_t woke = boat_next_hour_tick(current_tick, target_hour);
+    boat_calls_set_world_tick(calls, woke, true);
+    if (next_tick)
+        *next_tick = woke;
+    return true;
+}
+
 static void dispatch(BoatCalls *calls, const char *kind, const char *id)
 {
     BoatPluginEvent *event = &calls->events[calls->event_count++];
@@ -300,6 +449,35 @@ static void dispatch(BoatCalls *calls, const char *kind, const char *id)
     show_cast(calls);
     if (calls->revision && calls->objective.radio[0])
         memcpy(calls->radio, calls->objective.radio, sizeof(calls->radio));
+    if (calls->revision && calls->objective.sleep.requested) {
+        if (!calls->objective.hour.held) {
+            calls->sleep = calls->objective.sleep;
+            calls->open = false;
+        }
+        calls->objective.sleep = (BoatPluginSleep) { 0 };
+    }
+}
+
+void boat_calls_meet(BoatCalls *calls, const Boat *player, const BoatCastAfloat *afloat)
+{
+    if (!calls->revision || !afloat || calls->moor != BOAT_MOOR_FREE || calls->at >= 0
+        || player->motion_state == BOAT_CAPSIZED)
+        return;
+    const BoatCast *cast = calls->cast.cast;
+    for (unsigned k = 0; k < calls->objective.boat_count; ++k) {
+        BoatPluginBoat *order = &calls->objective.boats[k];
+        if (!order->near)
+            continue;
+        for (unsigned i = 0; i < cast->boat_count; ++i) {
+            if (!afloat[i].shown || strcmp(cast->boats[i].id, order->id))
+                continue;
+            if (boat_vec2_dist(player->position, afloat[i].position) <= (float)order->near) {
+                order->near = 0;
+                dispatch(calls, "boat.near", cast->boats[i].id);
+                return; // A callback can change the entire cast's orders.
+            }
+        }
+    }
 }
 
 bool boat_calls_radio(BoatCalls *calls, char out[BOAT_PLUGIN_RADIO_TEXT])
@@ -333,6 +511,7 @@ void boat_calls_refuse_boat(BoatCalls *calls, const char *id)
 {
     if (!calls->revision)
         return;
+    calls->radio[0] = 0; // A refused swap must not play the new boat's radio remark.
     char wanted[BOAT_PLUGIN_TEXT];
     snprintf(wanted, sizeof(wanted), "%s",
         calls->objective.boat[0] ? calls->objective.boat : BOAT_PLUGIN_OWN_BOAT);
@@ -386,6 +565,94 @@ const BoatPluginHud *boat_calls_aboard(const BoatCalls *calls)
     return NULL;
 }
 
+bool boat_calls_moored(const BoatCalls *calls)
+{
+    return calls && (calls->moor == BOAT_MOOR_GREETING || calls->moor == BOAT_MOOR_TIED)
+        && calls->moored_quay >= 0 && (unsigned)calls->moored_quay < calls->quay_count;
+}
+
+void boat_calls_sync_handling(const BoatCalls *calls, BoatHandling *handling)
+{
+    if (!handling)
+        return;
+    if (boat_calls_moored(calls)) {
+        handling->moored = true;
+        handling->moor_position = calls->moor_pos;
+        handling->moor_heading = calls->moor_heading;
+    } else {
+        handling->moored = false;
+    }
+}
+
+void boat_calls_reseat(BoatCalls *calls, BoatVec2 position, float heading)
+{
+    if (!calls || !boat_calls_moored(calls))
+        return;
+    calls->moor_pos = position;
+    calls->moor_heading = heading;
+    if (calls->rescue) {
+        calls->anchor = position;
+        calls->heading = heading;
+        calls->anchor_place = calls->quays[calls->moored_quay].place;
+        calls->anchored = true;
+        ++calls->changes;
+    }
+}
+
+void boat_calls_note_throttle(BoatCalls *calls)
+{
+    if (calls && boat_calls_moored(calls))
+        calls->throttle_hint = 2.0;
+}
+
+const char *boat_calls_moor_place(const BoatCalls *calls)
+{
+    if (!calls || !calls->revision)
+        return NULL;
+    if (boat_calls_moored(calls)) {
+        const int place = calls->quays[calls->moored_quay].place;
+        return place >= 0 && (unsigned)place < calls->place_count ? calls->places[place].name
+                                                                  : NULL;
+    }
+    if (calls->moor == BOAT_MOOR_READY && calls->ready_quay >= 0
+        && (unsigned)calls->ready_quay < calls->quay_count) {
+        const int place = calls->quays[calls->ready_quay].place;
+        return place >= 0 && (unsigned)place < calls->place_count ? calls->places[place].name
+                                                                  : NULL;
+    }
+    return NULL;
+}
+
+BoatMooringView boat_calls_mooring_view(
+    const BoatCalls *calls, float hull_length, float hull_beam, float hull_freeboard)
+{
+    if (!calls || !calls->quay_count)
+        return (BoatMooringView) { 0 };
+    const bool moored = boat_calls_moored(calls);
+    const BoatVisitorQuay *q = moored ? &calls->quays[calls->moored_quay] : NULL;
+    const bool greeter = moored && !calls->returned;
+    float progress = 1.0f;
+    if (calls->moor == BOAT_MOOR_GREETING && calls->greet_duration > 0)
+        progress = boat_clamp((float)(calls->greet_elapsed / calls->greet_duration), 0.0f, 1.0f);
+    int gcast = -1;
+    if (greeter && calls->greeter_cast >= 0
+        && (calls->cast.people >> (unsigned)calls->greeter_cast & 1))
+        gcast = calls->greeter_cast;
+    return (BoatMooringView) { .quays = calls->quays,
+        .quay_count = calls->quay_count,
+        .moored = moored,
+        .moored_quay = moored ? calls->moored_quay : -1,
+        .pin_position = calls->moor_pos,
+        .pin_heading = calls->moor_heading,
+        .hull_length = hull_length > 0 ? hull_length : 3.6f,
+        .hull_beam = hull_beam > 0 ? hull_beam : 1.5f,
+        .hull_freeboard = hull_freeboard > 0 ? hull_freeboard : 0.42f,
+        .greeter_active = greeter,
+        .greeter_progress = progress,
+        .greeter_cast_index = gcast,
+        .greeter_coat = q ? q->greeter_coat : (BoatColor) { 58, 92, 124, 255 } };
+}
+
 static bool clear_landing(
     const Boat *boat, const BoatWorld *world, const BoatHandling *handling, double time)
 {
@@ -396,11 +663,21 @@ static bool clear_landing(
 void boat_calls_land(BoatCalls *calls, const Boat *boat, const BoatWorld *world,
     const BoatHandling *handling, double time)
 {
-    if (!calls->rescue || calls->at < 0 || boat->motion_state != BOAT_WATERBORNE
-        || !clear_landing(boat, world, handling, time))
+    if (!calls->rescue || boat->motion_state != BOAT_WATERBORNE)
+        return;
+    if (boat_calls_moored(calls)) {
+        calls->anchor = calls->moor_pos;
+        calls->heading = calls->moor_heading;
+        calls->anchor_place = calls->quays[calls->moored_quay].place;
+        calls->anchored = true;
+        ++calls->changes;
+        return;
+    }
+    if (calls->at < 0 || !clear_landing(boat, world, handling, time))
         return;
     calls->anchor = boat->position;
     calls->heading = boat->heading;
+    calls->anchor_place = calls->at;
     calls->anchored = true;
     ++calls->changes;
 }
@@ -416,8 +693,40 @@ void boat_calls_return(
     calls->call_again = false;
     calls->near = calls->at = -1;
     calls->open = calls->returned = false;
+    calls->moor = BOAT_MOOR_FREE;
+    calls->ready_quay = calls->moored_quay = -1;
+    calls->greeter_cast = -1;
+    calls->cast_off_cooldown = 0;
+    calls->cast_off_quay = -1;
+    calls->throttle_hint = 0;
     if (!calls->anchored)
         return;
+    // Prefer seating the boat safely moored at the last visited village's visitor quay.
+    const int place
+        = calls->anchor_place >= 0 ? calls->anchor_place : match_anchor_place(calls, calls->anchor);
+    const BoatVisitorQuay *q
+        = place >= 0 ? boat_quay_for_place(calls->quays, calls->quay_count, place) : NULL;
+    if (q && world) {
+        BoatVec2 pos = { 0 };
+        float hdg = q->heading;
+        if (boat_quay_berth_pose(q, world, handling, calls->heading, time, &pos, &hdg)) {
+            boat->position = pos;
+            boat->heading = hdg;
+            boat->velocity = (BoatVec2) { 0 };
+            boat->yaw_velocity = 0;
+            boat->throttle = boat->engine_response = 0;
+            boat->motion_state = BOAT_WATERBORNE;
+            calls->moor = BOAT_MOOR_TIED;
+            calls->moored_quay = (int)(q - calls->quays);
+            calls->moor_pos = pos;
+            calls->moor_heading = hdg;
+            calls->anchor = pos;
+            calls->heading = hdg;
+            calls->anchor_place = place;
+            calls->returned = true;
+            return;
+        }
+    }
     Boat candidate = *boat;
     candidate.position = calls->anchor;
     candidate.heading = calls->heading;
@@ -440,16 +749,67 @@ static void handle(BoatCalls *calls, BoatMotionState motion, double seconds)
         dispatch(calls, over ? "boat.capsized" : "boat.leapt", BOAT_CALLS_ABOARD);
 }
 
-void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMotionState motion,
-    const BoatExplored *explored, double seconds)
+static void cast_off(BoatCalls *calls)
 {
-    if (!(seconds > 0) || !isfinite(position.x) || !isfinite(position.y))
-        return;
-    if (calls->rescue)
-        calls->wreck = motion == BOAT_CAPSIZED ? calls->wreck + seconds : 0;
-    if (!calls->revision)
-        return;
-    calls->seconds += seconds;
+    const int previous_quay = calls->moored_quay;
+    calls->moor = BOAT_MOOR_FREE;
+    calls->moored_quay = -1;
+    calls->ready_quay = -1;
+    calls->greeter_cast = -1;
+    calls->open = false;
+    calls->returned = false;
+    calls->call_again = false;
+    calls->throttle_hint = 0;
+    calls->cast_off_cooldown = 2.5;
+    calls->cast_off_quay = previous_quay;
+    if (calls->revision && calls->at >= 0) {
+        const char *left = calls->places[calls->at].name;
+        calls->at = -1;
+        dispatch(calls, "place.left", left);
+    }
+}
+
+static void begin_mooring(BoatCalls *calls)
+{
+    const BoatVisitorQuay *q = &calls->quays[calls->ready_quay];
+    calls->moor = BOAT_MOOR_GREETING;
+    calls->moored_quay = calls->ready_quay;
+    calls->moor_pos = calls->ready_pos;
+    calls->moor_heading = calls->ready_heading;
+    calls->greet_elapsed = 0;
+    const float walk
+        = hypotf(q->greet_stand.x - q->greet_start.x, q->greet_stand.z - q->greet_start.z);
+    calls->greet_duration = boat_clamp(0.8f + walk * 0.12f, 0.9f, 1.8f);
+    calls->greeter_cast
+        = q->greeter_cast >= 0 && (calls->cast.people >> (unsigned)q->greeter_cast & 1)
+        ? q->greeter_cast
+        : -1;
+    calls->returned = false;
+    calls->call_again = false;
+    calls->throttle_hint = 0;
+    calls->cast_off_cooldown = 0;
+    calls->cast_off_quay = -1;
+    calls->still = 0;
+    calls->near = -1;
+}
+
+static void finish_greeting(BoatCalls *calls, const BoatExplored *explored)
+{
+    const BoatVisitorQuay *q = &calls->quays[calls->moored_quay];
+    for (unsigned i = 0; i < calls->place_count; ++i)
+        calls->places[i].seen
+            = !explored || boat_explored_seen(explored, calls->circles[i].position);
+    calls->moor = BOAT_MOOR_TIED;
+    calls->at = q->place;
+    calls->selected = 0;
+    calls->returned = false;
+    dispatch(calls, "place.called", calls->places[q->place].name);
+    calls->open = boat_calls_quay(calls) != NULL;
+}
+
+static void update_legacy(BoatCalls *calls, BoatVec2 position, float speed, BoatMotionState motion,
+    const BoatExplored *explored, double seconds, bool skip_quayed)
+{
     const bool again = calls->call_again;
     calls->call_again = false;
     if (calls->rescue) {
@@ -462,10 +822,7 @@ void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMot
             && hypotf(position.x - calls->anchor.x, position.y - calls->anchor.y) < 5)
             return;
         calls->returned = false;
-    } else
-        handle(calls, motion, seconds);
-    if (!calls->revision)
-        return;
+    }
     if (calls->at >= 0) {
         if (outside(calls, calls->at, position) <= BOAT_CALLS_AWAY)
             return;
@@ -478,6 +835,8 @@ void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMot
     int near = -1;
     float least = 0;
     for (unsigned i = 0; i < calls->place_count; ++i) {
+        if (skip_quayed && boat_quay_for_place(calls->quays, calls->quay_count, (int)i))
+            continue;
         const float away = outside(calls, (int)i, position);
         if (away <= least) {
             least = away;
@@ -500,6 +859,115 @@ void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMot
     calls->open = (again || calls->eager) && boat_calls_quay(calls);
 }
 
+void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMotionState motion,
+    const BoatExplored *explored, double seconds)
+{
+    if (!(seconds > 0) || !isfinite(position.x) || !isfinite(position.y))
+        return;
+    if (calls->rescue)
+        calls->wreck = motion == BOAT_CAPSIZED ? calls->wreck + seconds : 0;
+    if (!calls->revision)
+        return;
+    calls->seconds += seconds;
+    if (!calls->rescue)
+        handle(calls, motion, seconds);
+    if (!calls->revision)
+        return;
+    update_legacy(calls, position, speed, motion, explored, seconds, false);
+}
+
+void boat_calls_update_pose(BoatCalls *calls, const Boat *boat, const BoatHandling *handling,
+    const BoatWorld *world, const BoatExplored *explored, double seconds, double world_time)
+{
+    if (!calls || !boat || !(seconds > 0) || !isfinite(boat->position.x)
+        || !isfinite(boat->position.y))
+        return;
+    if (isfinite(world_time) && world_time >= 0)
+        boat_calls_set_world_tick(calls, (uint64_t)llround(world_time * BOAT_TICK_HZ), false);
+    if (!calls->quay_count || !world) {
+        boat_calls_update(calls, boat->position, hypotf(boat->velocity.x, boat->velocity.y),
+            boat->motion_state, explored, seconds);
+        return;
+    }
+    if (calls->rescue)
+        calls->wreck = boat->motion_state == BOAT_CAPSIZED ? calls->wreck + seconds : 0;
+    if (!calls->revision)
+        return;
+    calls->seconds += seconds;
+    if (!calls->rescue)
+        handle(calls, boat->motion_state, seconds);
+    if (!calls->revision)
+        return;
+    if (calls->throttle_hint > 0)
+        calls->throttle_hint = fmax(0.0, calls->throttle_hint - seconds);
+    if (calls->cast_off_cooldown > 0) {
+        calls->cast_off_cooldown = fmax(0.0, calls->cast_off_cooldown - seconds);
+        if (calls->cast_off_cooldown <= 0)
+            calls->cast_off_quay = -1;
+    }
+
+    // Moored state: greeting walk or tied up waiting for talk / explicit cast-off.
+    if (calls->moor == BOAT_MOOR_GREETING) {
+        calls->greet_elapsed += seconds;
+        if (calls->greet_elapsed >= calls->greet_duration)
+            finish_greeting(calls, explored);
+        return;
+    }
+    if (calls->moor == BOAT_MOOR_TIED) {
+        if (calls->call_again) {
+            calls->call_again = false;
+            finish_greeting(calls, explored);
+        }
+        return;
+    }
+
+    // Free or Ready: check physical visitor quays first.
+    int best_q = -1;
+    float best_d = 1e9f;
+    BoatVec2 best_pos = { 0 };
+    float best_hdg = 0;
+    for (unsigned k = 0; k < calls->quay_count; ++k) {
+        const BoatVisitorQuay *q = &calls->quays[k];
+        if (!q->valid)
+            continue;
+        if (calls->cast_off_cooldown > 0 && (int)k == calls->cast_off_quay)
+            continue;
+        const float d = hypotf(boat->position.x - q->wall.x, boat->position.y - q->wall.y);
+        if (d > 24.0f || d >= best_d)
+            continue;
+        BoatVec2 pos = { 0 };
+        float hdg = 0;
+        const bool was_ready = calls->moor == BOAT_MOOR_READY && calls->ready_quay == (int)k;
+        if (boat_quay_approach(q, world, boat, handling, world_time, was_ready, &pos, &hdg)) {
+            best_d = d;
+            best_q = (int)k;
+            best_pos = pos;
+            best_hdg = hdg;
+        }
+    }
+    if (best_q >= 0) {
+        calls->moor = BOAT_MOOR_READY;
+        calls->ready_quay = best_q;
+        calls->ready_pos = best_pos;
+        calls->ready_heading = best_hdg;
+        // Close any non-quayed legacy call if we drifted into a visitor quay.
+        if (calls->at >= 0) {
+            const char *left = calls->places[calls->at].name;
+            calls->at = -1;
+            calls->open = false;
+            dispatch(calls, "place.left", left);
+        }
+        return;
+    }
+    calls->moor = BOAT_MOOR_FREE;
+    calls->ready_quay = -1;
+
+    // Places without a physical visitor quay (e.g. uninhabited notes, or islands without docks)
+    // keep the legacy slow-stop call fallback; places WITH a visitor quay never trigger here.
+    update_legacy(calls, boat->position, hypotf(boat->velocity.x, boat->velocity.y),
+        boat->motion_state, explored, seconds, true);
+}
+
 const BoatPluginQuay *boat_calls_quay(const BoatCalls *calls)
 {
     const BoatPluginQuay *quay = &calls->objective.quay;
@@ -517,9 +985,81 @@ const char *boat_calls_place(const BoatCalls *calls)
     return calls->revision && calls->at >= 0 ? calls->places[calls->at].name : NULL;
 }
 
-// The row called "bye" closes the menu by itself; so does a choice that leaves nothing to say.
+// The row called "bye" closes the menu by itself; when physically moored, closing talk leaves the
+// boat tied up, and an explicit CAST OFF row (or input.cast_off) unmoors and fires place.left.
 bool boat_calls_input(BoatCalls *calls, BoatCallsInput input)
 {
+    if (!calls || !calls->revision)
+        return false;
+    if (calls->moor == BOAT_MOOR_READY) {
+        if (input.toggle && calls->ready_quay >= 0
+            && (unsigned)calls->ready_quay < calls->quay_count) {
+            begin_mooring(calls);
+            return true;
+        }
+        return false;
+    }
+    if (calls->moor == BOAT_MOOR_GREETING) {
+        if (input.cast_off) {
+            cast_off(calls);
+            return true;
+        }
+        if (input.toggle) {
+            calls->greet_elapsed = calls->greet_duration;
+            return true;
+        }
+        return false;
+    }
+    if (boat_calls_moored(calls)) {
+        if (input.cast_off) {
+            cast_off(calls);
+            return true;
+        }
+        if (calls->returned) {
+            if (input.toggle) {
+                calls->call_again = true;
+                return true;
+            }
+            return false;
+        }
+        const BoatPluginQuay *quay = boat_calls_quay(calls);
+        if (!quay) {
+            calls->open = false;
+            return false;
+        }
+        if (!calls->open) {
+            if (!input.toggle)
+                return false;
+            calls->open = true;
+            calls->selected = 0;
+            return true;
+        }
+        if (input.toggle || input.back) {
+            calls->open = false;
+            return true;
+        }
+        // Row indices 0..row_count-1 are Lua's rows; index row_count is the explicit CAST OFF row.
+        const unsigned total_rows = quay->row_count + 1;
+        calls->selected = (calls->selected + total_rows + (unsigned)input.down - (unsigned)input.up)
+            % total_rows;
+        if (!input.confirm)
+            return true;
+        if (calls->selected == quay->row_count) {
+            cast_off(calls);
+            return true;
+        }
+        char id[BOAT_PLUGIN_TEXT];
+        memcpy(id, quay->rows[calls->selected].id, sizeof(id));
+        dispatch(calls, "quay.select", id);
+        quay = boat_calls_quay(calls);
+        if (!quay || !strcmp(id, "bye"))
+            calls->open = false;
+        else if (calls->selected >= quay->row_count || strcmp(id, quay->rows[calls->selected].id))
+            calls->selected = 0;
+        return true;
+    }
+
+    // Legacy non-quayed call input.
     if (calls->returned && input.toggle) {
         calls->call_again = true;
         return true;

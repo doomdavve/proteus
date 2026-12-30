@@ -60,14 +60,14 @@ byId("summary").textContent = `${seconds} seconds · Final catch in fish — A $
 
 // Align by tick and position within that tick. IDs drift after an extra timed effect.
 const ticks = new Set([0, end]);
-// One 900-second day, starting at noon. Dusk and dawn need no event to change the view.
+// One 1440-second day, starting at 09:00. Dusk and dawn need no event to change the view.
 function local(tick) {
-    const minute = Math.floor((tick + 54000) % 108000 / 75);
+    const minute = Math.floor((tick + 64800) % 172800 / 120);
     const two = n => String(n).padStart(2, "0");
     return {time: two(Math.floor(minute / 60)) + ":" + two(minute % 60),
             rest: minute < 360 || minute >= 1080};
 }
-for (let tick = 27000; tick <= end; tick += 54000) ticks.add(tick);
+for (let tick = 64800; tick <= end; tick += 86400) ticks.add(tick);
 for (const run of runs) {
     run.at = new Map();
     for (const e of run.events) {

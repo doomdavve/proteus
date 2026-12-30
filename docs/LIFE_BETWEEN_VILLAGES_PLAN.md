@@ -1,0 +1,134 @@
+# Life between the villages
+
+**State** — LV1–LV4 implemented locally through the Saltvika–Båtvik encounters, 2026-12-30.
+**Next** — LV5 (Play both legs) remains outstanding.
+**Open** — Hands-on steering, pacing, audio and player feedback, then spec review and closure.
+**Done when** — The player enjoys a calm out-and-back, understands the boat offer and can retry in daylight without losing progress. Verify the rest of the story remains reachable.
+
+## Resume here
+
+Continue locally in `/private/tmp/proteus-progression` on `feat/halvfem-progression`.
+The base story sailing PR #291 merged. This worktree also contains the **unmerged** opening,
+HALV FEM, flag and shelter changes through `47ae7912`. Check Git status and history first.
+Follow AGENTS.md and the plan-coordinator skill. LV5 needs an interactive run.
+The scripted LV4 line in `tests/session/validate_village_party.c` gives a possible course.
+
+From the worktree root, use a fresh, unused data directory for a new playthrough.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --data-dir build/life-first-run
+```
+
+Omit `--demo` and `--wave-trial` for actual story play. Preserve the player's saves.
+See [Playing](PLAYING.md), [Dangerous waters](DANGEROUS_WATERS_PLAN.md),
+[Citizen ladder](CITIZEN_LADDER_PLAN.md) and [Plugin API](PLUGIN_API.md).
+From the [open loops](README.md#open-loops), keep damage, flooding, pirates, further hulls
+and broader weather work deferred. The priority is making peaceful crossings enjoyable.
+
+## What the player reported
+
+The opening was boring despite a capsize. Taller waves are explicitly ruled out as a fix.
+They missed how to claim the fishing boat, found talking from anywhere nearby impersonal,
+and had to try again at night. They want a mixture of seamanship and things happening around
+them, weighted toward the latter. Keep the calmer inshore water and offshore danger.
+
+## Agreed sequence
+
+1. **LV1 — Arrive and tie up.** Give each inhabited village a recognisable visitors' quay,
+   bollard, fenders and a readable sign. Approach slowly alongside with generous position
+   and angle tolerances. Show **E MOOR** when ready. Stop the engine, show a rope, have
+   someone approach and greet the player, then allow conversation. Make casting off explicit.
+   Make the initial Saltvika spawn and rescue returns inviting and usable. A nearby passing
+   boat must not trigger talk, deliveries or a new rescue checkpoint. Keep discovery and
+   passing remarks distinct from landing. Check both directions, poor approaches, backing
+   away, save/reload and all three hulls. Never strand a player after a loan swap.
+2. **LV2 — Tore and the reward.** Keep the clock sent to Båtvik and the key returned to
+   Saltvika. Tore takes pity and is almost ashamed to be seen with that dinghy. Suggested
+   joke when asked if he means the boat, “I was hoping it was the bucket.” On return,
+   “People here know me. They've seen me talking to you.” Show HALV FEM tied up before
+   it is earned. Offer **TAKE HALV FEM** directly alongside a fond refusal. Let the player
+   change their mind later. Show the skipper and physical Pip transferring. Give Pip a
+   dry remark. Write both English and Swedish. Keep any two favours eligible, PLAN B
+   after five in Gjestehavn, and heavy cargo and party rights exclusive to PLAN B.
+3. **LV3 — Give the day a rhythm.** Offer **STAY THE NIGHT** at a moored village, with a
+   rorbu, short transition and a morning greeting. Let players sail at night by choice.
+   Make night quieter, with lit windows and fewer activities. After rescue, start next
+   morning at the last safe quay, launch fallback, cargo and progress intact. Today's
+   rescue waits three active seconds and preserves the clock. Check authored light holds,
+   especially the party, before advancing time. Decide how sleep treats hot soup. Avoid
+   silently spoiling cargo on rescue. Tune daylight for several favours, no fixed duration yet.
+4. **LV4 — Bring the passage to life.** Handcraft the Saltvika–Båtvik trip first. A local
+   overtakes and waves, Pip comments, gulls hint at porpoises, a fisherman hauling nets
+   invites a small course change. On return the fisherman has moved, and the overtaker
+   might be tied up. Pick a few, leave quiet stretches, and allow missed encounters.
+   Give recurring boats identities. No steering interruptions or obligatory collectibles.
+   Make hazards avoidable. Let world time and story state prevent repetition after reload.
+5. **LV5 — Play both legs.** Check actual steering, berth discovery, visible handover,
+   daytime retry, voluntary night sailing and repeat encounters. Compare with the prior
+   estimate of about 2½ minutes each way at 9 knots. Test English and Swedish, old saves,
+   refusal and later pickup, and party access. Update the specs and record unverified
+   items before closing. Ask the player to judge the feel after hands-on playback.
+
+## Verification log
+
+- **2026-12-30 — LV1 (Arrive and tie up):**
+  - Implemented `src/core/boat_quay.[ch]` (runtime physical visitor quay resolver for all 12 inhabited Lofoten villages + non-Lofoten generated worlds, validated clear for dinghy 3.2×1.5 m, HALV FEM 5.5×2.1 m, PLAN B 9.4×3.2 m and speedboat in both headings with zero ferry/service/traffic overlap), mooring pin in `BoatHandling` / `boat_step_handling` (shared by local authority and prediction; engine cut + gentle horizontal spring while waves/heave/pitch/roll continue), engine audio fade-out (`BoatAudioInput.engine_off`), physical mooring state machine in `BoatCalls` (`E` to moor/talk, `F` or menu `CAST OFF` row to cast off, throttle hint when tied up, `FAV1`/`FAV2` backward-compatible saves, safe moored rescue returns, inviting initial Saltvika approach launch), shared CPU/GPU 3D bollards/fenders/`GUEST` sign/taut bow+stern ropes/walking greeter, and `BoatQuayView` mooring signs + 7-row talk menu.
+  - Automated checks: `validate_village_boat` (`change`, `fishing`, `mooring`), `validate_boat_calls`, `validate_boat_quay_view`, `validate_village_cast`, `validate_village_party`, `validate_story_dinghy`, `boat_core_boundary`, `boat_net_boundary`, `module_includes`, `test_time` all passed.
+  - Visual checks: inspected CPU frames of Saltvika opening launch, Saltvika close-up sign, Saltvika moored (ropes, bollards, fenders, `GUEST` sign, Tore greeting), Båtvik approach, and Båtvik moored (ropes, bollards, fenders, `GUEST` sign, local greeter).
+  - Limits: windowed Metal/GPU run could not open a Metal device inside the sandbox (`SDL_CreateGPUDevice: Failed to create Metal device`); manual hands-on steering and audio playback await LV5 / user playtest.
+- **2026-12-30 — LV2 (Tore and the reward):**
+  - Updated `plugins/village-favours/` (`main.lua`, `modules/boats.lua`, `texts/en.txt`, `texts/sv.txt`): kept `clock` (`SALTVIKA -> BÅTVIK`) and `key` (`BÅTVIK -> SALTVIKA`), added Tore's dinghy pity greeting and `"I was hoping it was the bucket."` joke (from greeting or clock offer, EN/SV), return-with-key line `"People here know me. They've seen me talking to you."` (EN/SV), direct **TAKE HALV FEM** offer alongside fond refusal **I LIKE MY DINGHY** (`keep_dinghy`) on earning HALV FEM (any 2 favours) while preserving later mind-change and PLAN B at 5 favours in Gjestehavn with heavy cargo and party exclusive to PLAN B, plus Pip's dry `radio.say` remarks on boarding HALV FEM and returning to the dinghy (cleared on `boat.refused`).
+  - Added parked `"halv fem"` cast boat tied up at Saltvika's main wharf (`home.tore`, hidden while sailing HALV FEM or during/after the party when party boats use that berth), rendered uncrewed with the recognizable `boat_fishing_uncrewed` wooden hull/canvas hood/net floats mesh in both CPU and GPU (`waterfront_harbor_view.c`) with wharf bollards and taut tie lines (`boat_cast_view.c`).
+  - Implemented deterministic moored crew + physical red-radio Pip transfer (`WakeBoatTransfer` in `wake_village_boat.[ch]`, `boat_transfer_mesh` in `boat_dinghy.[ch]`, wired in `wake_velocity.c`): uncrewed old/new hulls sit alongside the visitor quay while the skipper carries physical red-radio Pip across the timber deck onto the new boat without freezing controls or duplicating boats/crew.
+  - Automated checks: `ctest --output-on-failure --quiet -R "boat_calls|boat_quay_view|boat_plugin_texts|village_boat|village_cast|village_party|story_dinghy|boat_skin|boat_core_boundary|boat_net_boundary|module_includes|test_time"` passed (EN+SV parity via `village_twin.h`).
+  - Visual checks: inspected CPU frames of Saltvika opening approach with HALV FEM tied up alongside the wharf, close-up of parked uncrewed HALV FEM with bollards/ropes, Tore's key-return menu offering `TAKE HALV FEM` beside `I LIKE MY DINGHY`, mid-transfer skipper walking along the wharf carrying physical red-radio Pip between uncrewed dinghy and HALV FEM, gunwale step-in, and completed seated handover.
+  - Limits: sandboxed environment has no Metal/GPU device for a live windowed run; audio voice/music playback and hands-on steering feel await LV5 / user playtest.
+- **2026-12-30 — LV3 (Give the day a rhythm):**
+  - Tuned archipelago daylight in `src/core/boat_clock.h` to `BOAT_DAY_SECONDS = 1440` (60 s per in-game hour; 12 min daylight, 24 min full day) starting fresh worlds at `BOAT_START_HOUR = 9` (09:00 morning, ~9 min to 18:00 sunset and ~10.5 min to 19:30 dusk), with forward-only `boat_next_hour_tick` targeting `BOAT_MORNING_HOUR = 7.5f` (07:30) and `boat_local_hour`. Updated Saltvik/harbour clock expectations in `validate_saltvik`, `validate_boat_archipelago`, `validate_boat_world_pack`, `harbour_trace.py`, and `tools/compare_harbour.{py,html}`.
+  - Extended the `objective.places` plugin boundary (`src/plugins/boat_plugin_objective.h`, `boat_plugin_state.c`, `boat_plugin_objective_codec.c`, `docs/PLUGIN_API.md`) with host-supplied `context.hour` (0..23) and one-shot `day.sleep { hour, caption? }` (ignored/refused while `hour.held` is active; backward compatible with `FAV1`/`FAV2`), and added `FAV3` world-clock persistence alongside `boat_calls_set_world_tick`, `boat_calls_take_sleep`, and `boat_calls_advance_morning` in `src/session/boat_calls.[ch]`.
+  - Updated `plugins/village-favours/` (`main.lua`, `texts/en.txt`, `texts/sv.txt`): offered **STAY THE NIGHT** (`STANNA ÖVER NATTEN`) at moored inhabited villages (within the 6-row Lua cap, hidden during party light holds) with a rorbu bunk invitation, voluntary night sailing (`SAIL ON TONIGHT`), explicit hot-soup warning and choice (`SLEEP (SOUP GOES COLD)` vs delivering first — never silently spoiling), quieter night greeting/menu (no `ANY NEWS?` at night), and morning greeting (`en`/`sv`).
+  - Wired virtual-dt overnight & rescue fade transition (`WakeNightFade` in `apps/wake_velocity/wake_velocity.c`) with Nordic dark-blue fade, centered rorbu/rescue caption, forward clock advance to 07:30 synced across `BoatSession` and `WakeLocal` (skipped when `hour.held` is active), morning greeting reopen / Pip morning rescue radio line, and rescue returning to the last safe quay (or Saltvika launch fallback) with cargo, hot soup warmth, boat choice, and progress intact.
+  - Added runtime glowing rorbu sash window overlays (`boat_archipelago_rorbu_windows_evaluate` in `src/render/boat_archipelago_view.[ch]`, shared by CPU, GPU and rearview without rebaking `world.pack`), glowing visitor-quay signboard lantern (`boat_archipelago_moorings_evaluate`), and quieter night scene evaluation (`boat_archipelago_night_quiet`: roosting gulls, washing lines brought indoors, and daytime strolling residents retired at night while mooring, greeters, lit windows, lanterns and party cast remain active).
+  - Automated checks: targeted CTest suite (`boat_clock|boat_hour|saltvik|boat_calls|boat_quay_view|boat_plugin_texts|boat_plugin_state|village_boat|village_cast|village_party|story_dinghy|waterfront_lighting|building_windows|boat_archipelago|harbour_trace|boat_convoy|boat_radio|boat_core_boundary|boat_net_boundary|module_includes|test_time`) passed (91/91, including EN+SV `boat_calls.night_rhythm`, `boat_plugin_state.village_sleep`, `village_boat.mooring` rescue/soup/`WakeLocal`, `boat_radio`, `boat_convoy`, and `boat_world_pack.saltvik` rorbu windows).
+  - Visual checks: inspected CPU frames of Saltvika (09:00 opening, 22:00 night with glowing rorbu & house windows, glowing `GUEST` quay lantern and quieter village, 07:30 morning wake-up light) and Båtvik (22:00 night with glowing rorbu & quay lantern, 07:30 morning light).
+  - Limits: sandboxed environment has no Metal/GPU device for a live windowed run; GPU shader inspection of rorbu windows, live fade pacing feel, and audio playback await LV5 / user playtest.
+
+- **2026-12-30 — LV4 (Bring the passage to life), macOS arm64 Debug**
+  - On daytime departures with the clock, Liv waves from Lark as she heads to Båtvik.
+    Odd tends a short flagged net from Sprat and moves closer to Saltvika for the key run.
+    Existing cast boats give way and have no collision or steering effect. These two meetings
+    leave quiet water between them. The optional wildlife idea stays out of this iteration.
+  - The package uses the world hour and story state. A one-shot `boat.show` proximity request
+    produces `boat.near` for Pip's English or Swedish remark. After reopening, Liv has reached
+    the pier and the package remembers which nets Pip noticed. No save format change.
+  - All 72 targeted CTest cases passed across calls, village cast, boats and party, plugin state
+    and texts, quay view, dinghy and boundary checks.
+  - The virtual nine-knot convoy test met Liv at about 45 seconds, Odd at 88 seconds and
+    Odd again at 216 seconds from departure. It checks both languages, daylight gating,
+    reloads on both legs, clearance and completion without automatic landing.
+  - Inspected muted CPU frames of the pass (replaying a recorded test convoy pose), both
+    fishing positions and the approach. Inspected muted Metal captures of Odd and of Lark
+    alongside Båtvik using test saves. A muted 120-frame windowed Metal demo ran successfully.
+    Demo mode omits the story. These checks leave actual steering and audio to LV5.
+
+## Implementation leads
+
+- Start at `src/session/boat_calls.c` (`outside`, `boat_calls_update`), its save companion,
+  `src/render/boat_quay_view.c` (GO ASHORE), and the calls update, input and rescue paths in
+  `apps/wake_velocity/wake_velocity.c`. Check `wake_velocity_local.c` for authority and
+  prediction. Pinning only the rendered boat would leave the simulation moving.
+- Audit the shipped pack's visitor berths against inhabited places. Some named places have
+  no matching visitor berth. The initial pack audit found no empty berth for Nordvåg,
+  Grytholmen or Skjærvik. See `world->life->berths[].empty` and the surveyed wharf
+  origins and headings in `plugins/village-favours/modules/boxes.lua`. Check for scheduled
+  boats sharing berths. Investigate `calls->rescue` as the story gate, `frame_ashore`
+  for E, `active_ticks` for physics and `boat_calls_land` for checkpoints. Verify clearance and actual quay geometry before requiring
+  mooring. Preserve other generated worlds, trials, networking and existing FAV saves.
+- Village logic lives in `plugins/village-favours/main.lua`, `modules/` and `texts/`.
+  Keep physical validation in C and authored choices in Lua. If the boundary needs
+  new data or events, check old packages, event fallthrough, six-row menus, serialization
+  and API docs. The current fishing switch can hide under **I WANTED TO ASK...**.
+- For local checks build affected targets and run focused CTest cases matching
+  `boat_calls|boat_quay_view|village_boat|village_party|story_dinghy` as applicable.
+  Inspect muted CPU and Metal frames and a windowed run for visual or motion changes.
+  Full preset once before an approved PR. Previous passing tests did not sail both legs.

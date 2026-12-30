@@ -91,6 +91,41 @@ static void mark_shores(const BoatCoast *c, const BoatMap *map, float *distance)
     }
 }
 
+// A long line of sight up a narrow sound is enough to rebuild waves in the
+// directional sweep. Limit that swell by the surrounding area of open water.
+// Count land in a sliding square, treating the ocean beyond the grid as water.
+// Both output arrays are available as scratch before the sweep packs each node.
+static void measure_openness(BoatCoast *c, const uint8_t *water)
+{
+    enum { R = 512 / STEP, SIDE = 2 * R + 1 };
+    int w = c->width, h = c->height;
+    for (int z = 0; z < h; ++z) {
+        int land = 0;
+        for (int x = -R; x < w; ++x) {
+            if (x + R < w)
+                land += !water[z * w + x + R];
+            if (x > R)
+                land -= !water[z * w + x - R - 1];
+            if (x >= 0)
+                c->nodes[z * w + x] = (uint16_t)land;
+        }
+    }
+    for (int x = 0; x < w; ++x) {
+        int land = 0;
+        for (int z = -R; z < h; ++z) {
+            if (z + R < h)
+                land += c->nodes[(z + R) * w + x];
+            if (z > R)
+                land -= c->nodes[(z - R - 1) * w + x];
+            if (z >= 0) {
+                float open = 1 - (float)land / (SIDE * SIDE);
+                float scale = .22f + .78f * ramp(open, .45f, .78f);
+                c->exposure[z * w + x] = (uint8_t)lroundf(255 * scale);
+            }
+        }
+    }
+}
+
 static const float DEFAULT_WIND_X = 0.27f;
 static const float DEFAULT_WIND_Z = -0.32f;
 
@@ -119,6 +154,7 @@ bool boat_coast_init_wind(BoatCoast *c, const BoatMap *map, float dir_x, float d
     }
     *c = (BoatCoast) { { g->origin_x, g->origin_z }, w, h, nodes, exposure };
     mark_water(c, map, water);
+    measure_openness(c, water);
     for (size_t i = 0; i < count; i++)
         d[i] = 64.f;
     mark_shores(c, map, d);
@@ -210,10 +246,12 @@ bool boat_coast_init_wind(BoatCoast *c, const BoatMap *map, float dir_x, float d
             // Shorten incident waves approaching land by advancing their phase there.
             // Keep island interiors at zero gain / full advance so GPU upwind probes
             // never read phantom open-water energy through land.
-            float gain = water[i] ? ramp(d[i], 8, 36) * (.06f + .94f * cur_in[t]) : 0.f;
+            float scale = exposure[i] / 255.f;
+            float gain = water[i] ? ramp(d[i], 8, 36) * (.06f + .94f * cur_in[t]) * scale : 0.f;
             float advance = water[i] ? 1 - ramp(d[i], 8, 48) : 1.f;
             nodes[i] = (uint16_t)(lroundf(255 * gain) | (lroundf(255 * advance) << 8));
-            exposure[i] = (uint8_t)lroundf(255 * boat_clamp(land ? exp_energy : cur_exp[t], 0, 1));
+            exposure[i]
+                = (uint8_t)lroundf(255 * scale * boat_clamp(land ? exp_energy : cur_exp[t], 0, 1));
         }
         float *tmp = prev_in;
         prev_in = cur_in;

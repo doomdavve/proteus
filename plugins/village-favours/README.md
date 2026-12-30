@@ -16,16 +16,18 @@ have only the names of the lines, such as `"people.saltvika.hello"`: which line 
 - `modules/favours.lua` has what they ask. `stories` are told once, where their villages exist; `small` ones never end.
   `never` names a village that one of the small ones has nothing to do with. A story's `after` is what each village says of it the next time you call, and `pip` the radio's remark on arrival.
   `since` gives other words, in a small favour too, once some other story has been told. `never_after` names a story that makes the question pointless.
-  `big` stories and `bulky` favours are asked of somebody who comes in the bigger boat.
+  `requires` names a story that must be done first. In Halvfem, taking the clock to Båtvik opens the trip back with the key.
+  Only PLAN B gets `big` stories and `bulky` favours.
   What is asked must say what to do and when it is done. One that makes rounds says so again in `how` when it is accepted,
   because any village will do.
-- `modules/boats.lua` has the bigger boat: her size, colours, name and handling; and the twelve boats of the villages, each with a berth at
+- `modules/boats.lua` describes PLAN B, HALV FEM, Liv's Lark and Odd's Sprat. In the daytime story,
+  `main.lua` sends Liv round the point and moves Odd's nets between the clock and key favours.
+  A `boat.near` event gives Pip a chance to comment. The twelve party boats each have a berth at
   home, one at the party and one at the wrong home afterwards. `routes` has where ten of them sail after the party, how fast, and at what `hour` if it matters.
 - `modules/talk.lua` has what can be asked about once somebody has mentioned it, and everybody's answers. They keep to
   [the story](../../docs/LOFOTEN_STORY.md): nobody gives away too much, and Halvard never says anything untrue.
 - `modules/cast.lua` has the people of Halvfem who have a look of their own, the things on their quays, all made of boxes, and the flags.
-  `when` says which of the hidden things and people are out; they come and go with the state of the story. A person's `name` must be
-  one that speaks in `people.lua`. The cod in Nordvåg is part of the world: `hooks` has `clears`, which hides it while it is away.
+  `when` says which of the hidden things and people are out; they come and go with the state of the story. For speakers, `name` matches the portrait in `people.lua`. The cod in Nordvåg is part of the world: `hooks` has `clears`, which hides it while it is away.
 - `modules/chairs.lua` has the good chairs and what else chapter 7 leaves on the quays, with their `when`, and `modules/boxes.lua` the colours, wharves
   and shapes that both are put together from. Somebody who sits down or falls asleep is a second, hidden person with the same `name`.
 - `modules/tale.lua` has the rules of the long story, link by link, and `modules/chapters.lua` which lines go with it. It goes on beside
@@ -40,7 +42,9 @@ have only the names of the lines, such as `"people.saltvika.hello"`: which line 
 - After the party, `party` entries in `changed.lua` have the news, and `since = { story = "party", ... }` or `never_after` in `favours.lua` what is asked instead. A small favour with
   `after` waits for a story, and `from` and `to` say where it can go. `party.lua` also has next year's letters: when the harbour master asks, and the round.
 - `modules/renamed.lua` gives saves from before the Norwegian names of the villages the new ones. Saves from before `texts/` had sentences where there are names now; `name_lines` in `main.lua` finds the names.
-- `main.lua` has the rules: what a favour needs, what late and broken mean, regard, directions, and who gets the boat (`EARNED`, `GIVER`).
+- `main.lua` has the rules: what a favour needs, what late and broken mean, regard, directions, and who gets each boat.
+  After two favours (`EARLY`), any staffed quay lends HALV FEM between jobs. Five (`EARNED`) unlock PLAN B at
+  Gjestehavn (`GIVER`) or, in worlds without it, at a friendly quay. PLAN B leads the party.
 - A place without residents has a note on its door.
 
 To add a story, copy one that carries, asks or makes rounds, and give it an `id` of its own. A saved game remembers

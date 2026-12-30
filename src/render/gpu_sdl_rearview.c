@@ -248,6 +248,7 @@ bool gpu_sdl_rearview_update(GpuSdlRearview *rearview, GpuSdlScene *scene,
     if (generated) {
         boat_archipelago_lanterns_evaluate(generated, view->time, &rear_frame);
         boat_archipelago_windows_evaluate(generated, &rear_frame);
+        boat_archipelago_rorbu_windows_evaluate(generated, &rear_frame);
     }
     boat_cast_glow(&rear_frame);
     boat_scene_rivals(rivals, world, view->time, &rear_frame);

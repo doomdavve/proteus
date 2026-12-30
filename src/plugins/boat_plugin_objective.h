@@ -74,7 +74,15 @@ typedef struct {
 typedef struct {
     char id[BOAT_PLUGIN_TEXT];
     BoatCastOrder order;
+    unsigned near; // Metres for a one-shot boat.near event. Zero leaves it off.
 } BoatPluginBoat;
+
+// A one-shot overnight sleep request emitted by day.sleep {hour, caption?}.
+typedef struct {
+    bool requested;
+    float hour; // 0 to below 24.
+    char caption[BOAT_PLUGIN_RADIO_TEXT]; // Optional 1..64 char transition caption, or "".
+} BoatPluginSleep;
 
 // A named place of the world, for context.places. EAST and NORTH are whole metres.
 typedef struct {
@@ -119,6 +127,10 @@ typedef struct {
     unsigned boat_count;
     BoatHourWish hour; // By hour.hold {hour, over}, until hour.release {over}. As STANDINGS.
     char radio[BOAT_PLUGIN_RADIO_TEXT]; // What radio.say {text} of the last batch says, or "".
+    BoatPluginSleep sleep; // One-shot day.sleep {hour, caption?} from the last batch.
+    bool story; // Host input: the local story session with rescue.
+    bool clock_hour_set; // Host input: pass context.hour (0..23) when places_enabled.
+    unsigned clock_hour;
     bool music_control_enabled; // Host capability grant (music.control); scripts cannot change it.
     uint32_t rng;
     int64_t acknowledged, tick;

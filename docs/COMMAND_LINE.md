@@ -154,8 +154,9 @@ stops the launch. Omit the patch on the original pack to see the old skyline.
 
 ### HALVFEM story sailing
 
-Native solo `--world lofoten` with village calls uses the crewed dinghy and coastal swell
-from trial D at scale 1. The title's **WAVES** switch can calm this sea. Explicit command-line
+Native solo `--world lofoten` with village calls starts in the crewed dinghy on coastal swell
+from trial D at scale 1. Returning players resume in their saved boat, including HALV FEM
+or PLAN B. The title's **WAVES** switch can calm this sea. Explicit command-line
 `--skin`, `--waves`, `--current` or `--crossing-wake` keeps the standard free-boating setup
 without story rescue. Harbour inspection and `--demo` also keep their own setup.
 
@@ -181,8 +182,9 @@ cannot be combined with a trial.
 - **D** combines ten components from 5 to 56 m. The long waves overtake the short ones.
   The fine ripples follow the main swell with a small spread. Whitecaps form high on steep
   advancing faces. The GPU leaves drifting foam behind them while water history is active.
-  The CPU renderer shows the current crests only. In D, islands shelter the water downwind,
-  exposed rocky banks reflect a weak counter-swell, shoaling crests carry surf foam and
+  The CPU renderer shows the current crests only. In D, islands shelter the water downwind.
+  Enclosed waters have smaller waves even when the wind blows along a channel.
+  Exposed rocky banks reflect a weak counter-swell, shoaling crests carry surf foam and
   windward rock splash, and swells plus local wakes subside to mean water level at the shore.
   B and C retain their open-water settings everywhere.
 - `--trial-boat dinghy|plan-b` switches between the 3.2 m dinghy with the skipper and Pip

@@ -3,7 +3,7 @@
 
 #include "render/boat_figure.h"
 
-enum { BOAT_QUAY_VIEW_ROWS = 6, BOAT_QUAY_VIEW_REGARD = 5, BOAT_QUAY_VIEW_NOTES = 8 };
+enum { BOAT_QUAY_VIEW_ROWS = 7, BOAT_QUAY_VIEW_REGARD = 5, BOAT_QUAY_VIEW_NOTES = 8 };
 
 // Somebody on the quay: the sign that they are there and, once ashore, what they say.
 typedef struct {
@@ -14,6 +14,13 @@ typedef struct {
     unsigned regard; // Filled studs of BOAT_QUAY_VIEW_REGARD.
     bool open;
     const BoatFigure *figure; // Whose portrait hangs beside the talk, where there is room, or NULL.
+    // Optional sign prompts when !open (all NULL keeps the legacy "E GO ASHORE" sign).
+    const char *primary_key; // e.g. "E", or NULL for status text without a key cap.
+    const char *primary_label; // e.g. "MOOR", "TALK", "TYING UP...".
+    const char *secondary_key; // Optional second action key, e.g. "F".
+    const char *secondary_label; // Optional second action label, e.g. "CAST OFF".
+    bool
+        highlight_secondary; // Highlight the secondary action (e.g. throttle pressed while moored).
 } BoatQuayView;
 
 // The room that the sign or the talk needs in a picture WIDTH wide. The portrait needs 268.

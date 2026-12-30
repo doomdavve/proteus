@@ -132,6 +132,28 @@ int main(void)
         usual.text = "Someone has moss on their roof and pride in their heart. I name no names. "
                      "It is Nordvåg.";
         ok = ok && draw(&fonts, sizes[i][0], sizes[i][1], &usual).bottom <= sizes[i][1] - 46;
+        // LV1: 7-row talk (6 Lua rows + CAST OFF) and physical mooring signs fit cleanly.
+        BoatQuayView seven = view;
+        seven.rows[6] = "CAST OFF";
+        seven.row_count = 7;
+        seven.selected = 6;
+        seven.open = true;
+        ok = ok && draw(&fonts, sizes[i][0], sizes[i][1], &seven).bottom <= sizes[i][1];
+        BoatQuayView moor_sign
+            = { .place = "SALTVIKA", .primary_key = "E", .primary_label = "MOOR" };
+        ok = ok && draw(&fonts, sizes[i][0], sizes[i][1], &moor_sign).glyphs > 8;
+        BoatQuayView tied_sign = { .place = "SALTVIKA",
+            .primary_key = "E",
+            .primary_label = "TALK",
+            .secondary_key = "F",
+            .secondary_label = "CAST OFF",
+            .highlight_secondary = true };
+        ok = ok && draw(&fonts, sizes[i][0], sizes[i][1], &tied_sign).glyphs > 12;
+        BoatQuayView greeting_sign = { .place = "BÅTVIK",
+            .primary_label = "TYING UP...",
+            .secondary_key = "F",
+            .secondary_label = "CAST OFF" };
+        ok = ok && draw(&fonts, sizes[i][0], sizes[i][1], &greeting_sign).glyphs > 12;
     }
     boat_image_free(&atlas);
     if (!ok) {

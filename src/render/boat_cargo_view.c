@@ -420,6 +420,13 @@ void boat_cargo_view_dinghy(BoatModel *m, const Boat *boat, double time, bool pa
         tied_parcel(m, boat, (BoatVec3) { .29f, .53f, -.82f }, .56f);
 }
 
+void boat_cargo_view_fishing(BoatModel *m, const Boat *boat, double time, bool parcel)
+{
+    boat_fishing(m, boat, time);
+    if (parcel)
+        tied_parcel(m, boat, (BoatVec3) { .34f, .81f, 2.26f }, 1);
+}
+
 void boat_cargo_view_boat(
     BoatModel *m, const Boat *boat, const BoatCargoWorkboat *workboat, bool parcel)
 {

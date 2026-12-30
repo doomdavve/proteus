@@ -1,5 +1,5 @@
 -- Who you meet when you call at a place in a generated world, what they say and what they ask for.
--- The game reports world.opened, place.called, place.left, quay.select, boat.refused, and boat.leapt
+-- The game reports world.opened, place.called, place.left, quay.select, boat.near, boat.refused, boat.leapt
 -- or boat.capsized with something aboard. modules/people.lua, modules/favours.lua and
 -- modules/talk.lua say who says what, and modules/cast.lua what there is to see. modules/tale.lua is
 -- the long story, which goes on beside the favours, and modules/party.lua how it ends.
@@ -15,6 +15,8 @@ local renamed, tale, party = require("renamed"), require("tale"), require("party
 local shown = renamed.shown
 local SECOND = 120 -- Ticks.
 local FRIEND, MOST = 3, 5 -- Regard.
+local EARLY = 2
+local BIG, FISHING = boats.lent[1].id, boats.lent[2].id
 local EARNED, GIVER = 5, "GJESTEHAVN" -- So many favours, and somebody there has a boat for you.
 
 -- LINE as it reads by READ, which is context.text or context.original. A name that there is no line
@@ -141,15 +143,16 @@ local function wish(c, s, at)
   local function story(big)
     for _, f in ipairs(favours.stories) do
       if f.from == at and not s.done[f.id] and not s.done[f.never_after] and (f.big or false) == big
+        and (not f.requires or s.done[f.requires])
         and (not f.to or lived_in(c.places, f.to)) and #others >= (f.rounds or 1) then
         return { id = f.id, from = at, to = f.to }
       end
     end
   end
-  local told = s.boat and story(true) or story(false)
+  local told = s.boat == BIG and story(true) or story(false)
   if told then return told end
   if #others == 0 then return end
-  local bulky = s.boat and true or nil
+  local bulky = s.boat == BIG and true or nil
   local to, open = others[c.random() % #others + 1], {}
   for i, f in ipairs(bulky and favours.bulky or favours.small) do
     if (not f.after or s.done[f.after]) and (not f.from or f.from == at) and (not f.to or lived_in(c.places, f.to))
@@ -236,6 +239,33 @@ end
 local function boat_here(t)
   local waits, where = earned(t)
   return waits and (where == t.s.at or not where and (t.s.regard[t.s.at] or 0) >= FRIEND)
+end
+
+local function fishing(s)
+  return s.count >= EARLY and not s.job and not s.party
+end
+
+local function saltvika_dinghy(t)
+  local s = t.s
+  return s.at == "SALTVIKA" and lived_in(t.c.places, "BÅTVIK")
+    and not s.done.clock and not s.done.lunch and not s.boat and not s.fleet
+    and s.count < EARLY
+end
+
+local function is_night(c)
+  return c.hour ~= nil and (c.hour >= 21 or c.hour < 5)
+end
+
+local function is_evening(c)
+  return c.hour ~= nil and (c.hour >= 17 or c.hour < 6)
+end
+
+local function can_sleep(t)
+  return t.c.hour ~= nil and not (t.tale and party.hour(t.s))
+end
+
+local function has_hot_soup(s)
+  return s.job ~= nil and favour(s, s.job).warm ~= nil and not s.job.spoiled
 end
 
 -- The word goes round that somebody has a boat to give away: the text, or nil when there is none.
@@ -392,28 +422,51 @@ local function say(t, line, rows, who)
     for _, r in ipairs(rows) do row(r.id, r.label) end
     return
   end
+  local list = {}
+  local function add(rid, rlabel)
+    list[#list + 1] = { id = rid, label = rlabel }
+  end
   local job = s.job
   local here = business(t)
-  if here then row("business", here) end
+  local sleep_ok = can_sleep(t)
+  local night = is_night(t.c) and not t.morning
+  local evening = is_evening(t.c) and not t.morning
+  if here then add("business", here) end
   local id, label = tale.row(s, s.at)
   if id and not tale.possible(t.c.places) then id = nil end
-  if id then row(id, label) end
-  if not job then row("help", "row.help") end
+  if id then add(id, label) end
+  if not job then add("help", "row.help") end
+  if not job and saltvika_dinghy(t) and not s.pity_asked then
+    add("dinghy_joke", "row.mean_boat")
+  end
+  -- With two boat choices and questions, move one row under "I wanted to ask".
+  local crowded = fishing(s) and (s.fleet or boat_here(t)) and next(s.knows)
+  if fishing(s) and not (id and crowded) then
+    add("fishing", s.boat == FISHING and "row.old_boat" or "row.fishing")
+  end
   if boat_here(t) then
-    row("boat", "row.boat")
+    add("boat", "row.boat")
   elseif s.fleet and not job then
-    row("boat", s.boat and "row.old_boat" or "row.big_boat")
+    add("boat", s.boat == BIG and "row.old_boat" or "row.big_boat")
   end
-  -- There is room for six rows. What the story asks is asked once, and the news can wait for it.
-  if job or not id then row("news", "row.news") end
-  if next(s.knows) then row("ask", "row.ask") end
+  -- Count tail rows (ask, where/remind, give_up) so news yields room for STAY THE NIGHT.
+  local tail = (next(s.knows) and 1 or 0) + ((not job or not here) and 1 or 0)
+    + (job and job.from == s.at and not job.back and 1 or 0)
+  if not night and (job or not id and not crowded) and (not sleep_ok or #list + tail < 4) then
+    add("news", "row.news")
+  end
+  if next(s.knows) then add("ask", "row.ask") end
   if not job then
-    row("where", "row.where")
+    if not (sleep_ok and evening and #list >= 4) then add("where", "row.where") end
   elseif not here then
-    row("remind", "row.remind")
+    if not (sleep_ok and evening and #list >= 4) then add("remind", "row.remind") end
   end
-  if job and job.from == s.at and not job.back then row("give_up", "row.give_up") end
-  row("bye", "row.bye")
+  if job and job.from == s.at and not job.back and #list < (sleep_ok and evening and 4 or 5) then
+    add("give_up", "row.give_up")
+  end
+  if sleep_ok and #list < 5 then add("stay_night", "row.stay_night") end
+  add("bye", "row.bye")
+  for _, r in ipairs(list) do row(r.id, r.label) end
 end
 
 local function where_to(t)
@@ -445,8 +498,17 @@ local function finish(t, line, regard, told)
   s.recall = s.recall or {}
   for name, words in pairs(told or {}) do s.recall[name] = words end
   for name, much in pairs(regard) do please(s, name, much) end
+  local fresh_fishing = s.count == EARLY - 1 and not s.boat and not s.fleet and not s.party
   s.count = s.count + 1
-  say(t, line)
+  if fresh_fishing then
+    say(t, line, {
+      { id = "fishing", label = "row.fishing" },
+      { id = "keep_dinghy", label = "row.keep_dinghy" },
+      { id = "bye", label = "row.bye" }
+    })
+  else
+    say(t, line)
+  end
 end
 
 local function accept(t)
@@ -519,6 +581,16 @@ local function questions(t, text)
       rows[#rows + 1] = { id = topic.id, label = topic.label }
     end
   end
+  if fishing(t.s) and (t.s.fleet or boat_here(t)) then
+    if tale.possible(t.c.places) and tale.row(t.s, t.s.at) then
+      rows[#rows + 1] = { id = "fishing", label = t.s.boat == FISHING and "row.old_boat" or "row.fishing" }
+    elseif not is_night(t.c) then
+      rows[#rows + 1] = { id = "news", label = "row.news" }
+    end
+  end
+  if can_sleep(t) and #rows < 5 then
+    rows[#rows + 1] = { id = "stay_night", label = "row.stay_night" }
+  end
   rows[#rows + 1] = { id = "enough", label = "row.enough" }
   say(t, text, rows)
 end
@@ -561,6 +633,7 @@ end
 -- The game may still say no: see boat.refused.
 local function change_boat(t, id, text, rows, who)
   local s = t.s
+  s.offer = nil -- The new boat may not carry what they asked for.
   s.before = s.boat
   s.boat = id
   t.out[#t.out + 1] = { kind = "boat.take", generation = t.c.generation, id = id or "own" }
@@ -578,8 +651,8 @@ local function tell(t, id)
   if scene.take then -- She is cast off in the big boat, with nothing else to do.
     set_aside(t)
     s.fleet = true
-    if not s.boat then
-      change_boat(t, boats.lent[1].id, scene[1], scene[2], scene[3])
+    if s.boat ~= BIG then
+      change_boat(t, BIG, scene[1], scene[2], scene[3])
       return true
     end
   end
@@ -595,6 +668,12 @@ local function greet(t)
   if scene then return say(t, scene[1], scene[2], scene[3]) end
   local p, recalled = person(t.s, t.c.places, t.s.at), t.s.recalled
   if type(recalled) == "table" then return say(t, recalled[2], nil, recalled[1]) end
+  if not recalled and not t.s.job and saltvika_dinghy(t) then
+    return say(t, "main.tore.dinghy")
+  end
+  if not recalled and is_night(t.c) and not t.morning then
+    return say(t, "main.night.greet")
+  end
   say(t, recalled or (t.s.regard[t.s.at] or 0) >= FRIEND and p[3] or p[2])
 end
 
@@ -619,6 +698,37 @@ local function radio(t, name)
   end
 end
 
+-- Liv leaves only once. The convoy takes her from berth 1 to 2 on casting off.
+-- On a restart she has already arrived. Odd sets his net farther up the sound on the return.
+local function passage(t, id)
+  local s, c = t.s, t.c
+  if not c.story or not c.hour or is_night(c) or party.phase(s) then return end
+  local job = s.job and s.job.id
+  if id == "lark" then
+    if s.liv and not s.done.key then
+      return "lies", 2, nil, s.liv == "out" and 16 or nil
+    elseif job == "clock" and s.at == "SALTVIKA" then
+      return "lies", 1
+    end
+  elseif job == "clock" or job == "key" then
+    return "lies", job == "clock" and 1 or 2, true, s.nets ~= job and 85 or nil
+  end
+end
+
+local function passing(t, id)
+  local s, line = t.s
+  if not s.job or is_night(t.c) then return end
+  if id == "lark" and s.liv == "out" and s.job.id == "clock" then
+    s.liv, line = "passed", "passage.wave"
+  elseif id == "sprat" and s.nets ~= s.job.id then
+    line = s.job.id == "key" and s.nets == "clock" and "passage.moved" or "passage.nets"
+    s.nets = s.job.id
+  end
+  if line then
+    t.out[#t.out + 1] = { kind = "radio.say", generation = t.c.generation, text = shown_as(t.c, line, 64) }
+  end
+end
+
 -- Let the scene and the radio know how we stand, where that has changed. SHOWN is what they know. The
 -- menu needs the last places of a batch; what finds no room is told the next time.
 local ROOM = 64 - 8
@@ -633,13 +743,21 @@ local function show(t)
     t.out[#t.out + 1] = { kind = hour and "hour.hold" or "hour.release", generation = t.c.generation, hour = hour, over = over }
   end
   for _, boat in ipairs(boats.cast) do
-    local how, berth, at_once = nil, nil, nil
-    if t.tale then how, berth, at_once = scene.sails(s, boat.id) end
-    local key = how and how .. " " .. (berth or "") .. (at_once and "!" or "") or nil
+    local how, berth, at_once, near
+    if boat.id == "halv fem" then
+      if s.boat ~= FISHING and not (t.tale and party.phase(s)) then
+        how, berth, at_once = "lies", 1, true
+      end
+    elseif boat.id == "lark" or boat.id == "sprat" then
+      how, berth, at_once, near = passage(t, boat.id)
+    elseif t.tale then
+      how, berth, at_once = scene.sails(s, boat.id)
+    end
+    local key = how and how .. " " .. (berth or "") .. (at_once and "!" or "") .. (near and "@" .. near or "") or nil
     if s.out[boat.id] ~= key and #t.out < ROOM then
       s.out[boat.id] = key
       t.out[#t.out + 1] = { kind = how and "boat.show" or "boat.hide", generation = t.c.generation, id = boat.id,
-                            how = how, berth = berth, now = at_once }
+                            how = how, berth = berth, now = at_once, near = near }
     end
   end
   for _, all in ipairs({ scene.cast.people, scene.cast.things }) do
@@ -674,16 +792,17 @@ local function about_a_boat(t)
     return
   elseif t.s.party then -- In the middle of it: see modules/party.lua.
     local out = t.s.boat
-    t.s.boat = not out and boats.lent[1].id or nil
+    local resume = out ~= BIG
+    t.s.boat = resume and BIG or nil
     local scene = party.scene(t.s, t.s.at)
     t.s.boat = out
-    change_boat(t, not out and boats.lent[1].id or nil, feast[out and "waits" or "resumes"],
+    change_boat(t, resume and BIG or nil, feast[resume and "resumes" or "waits"],
       scene and { { id = "where", label = "row.where" }, { id = "bye", label = feast.sail_on } }, feast.wife)
     write_tale(t)
-  elseif t.s.boat then
+  elseif t.s.boat == BIG then
     change_boat(t, nil, "main.boat.little")
   else
-    change_boat(t, boats.lent[1].id, "main.boat.big")
+    change_boat(t, BIG, "main.boat.big")
   end
 end
 
@@ -739,8 +858,35 @@ local function selected(t, id)
       say(t, "main.no_help")
       return
     end
-    say(t, favour(s, s.offer).ask,
-      { { id = "yes", label = "row.yes" }, { id = "no", label = "row.no" } })
+    local rows = { { id = "yes", label = "row.yes" }, { id = "no", label = "row.no" } }
+    if s.offer.id == "clock" and not s.pity_asked and not s.boat then
+      rows = {
+        { id = "yes", label = "row.yes" },
+        { id = "dinghy_joke", label = "row.mean_boat" },
+        { id = "no", label = "row.no" }
+      }
+    end
+    say(t, favour(s, s.offer).ask, rows)
+  elseif id == "dinghy_joke" and saltvika_dinghy(t) and not s.job then
+    s.pity_asked = true
+    if s.offer and s.offer.id == "clock" then
+      say(t, "main.tore.bucket_offer",
+        { { id = "yes", label = "row.yes" }, { id = "no", label = "row.no" } })
+    else
+      say(t, "main.tore.bucket")
+    end
+  elseif id == "keep_dinghy" and fishing(s) then
+    say(t, "main.boat.keep_dinghy")
+  elseif id == "fishing" and fishing(s) then
+    if s.boat == FISHING then
+      t.out[#t.out + 1] = { kind = "radio.say", generation = c.generation,
+                            text = shown_as(c, "main.boat.little.pip", 64) }
+      change_boat(t, nil, "main.boat.little")
+    else
+      t.out[#t.out + 1] = { kind = "radio.say", generation = c.generation,
+                            text = shown_as(c, "main.boat.fishing.pip", 64) }
+      change_boat(t, FISHING, "main.boat.fishing")
+    end
   elseif id == "boat" then
     about_a_boat(t)
   elseif id == "take" and boat_here(t) then
@@ -749,7 +895,22 @@ local function selected(t, id)
       s.recall = s.recall or {}
       s.recall[GIVER] = { "who.wife", "main.boat.wife" }
     end
-    change_boat(t, boats.lent[1].id, "main.boat.yours")
+    change_boat(t, BIG, "main.boat.yours")
+  elseif id == "stay_night" and can_sleep(t) then
+    if has_hot_soup(s) then
+      say(t, "main.sleep.soup",
+        { { id = "stay_night_confirm", label = "row.sleep_cold" }, { id = "no", label = "row.sail_on" } })
+    else
+      say(t, "main.sleep.offer",
+        { { id = "stay_night_confirm", label = "row.sleep_yes" }, { id = "no", label = "row.sail_on" } })
+    end
+  elseif id == "stay_night_confirm" and can_sleep(t) then
+    local cooled = has_hot_soup(s)
+    if cooled then s.job.spoiled = true end
+    t.out[#t.out + 1] = { kind = "day.sleep", generation = c.generation, hour = 7.5,
+                          caption = shown_as(c, "main.sleep.caption", 64) }
+    t.morning = true
+    say(t, cooled and "main.sleep.morning_cold" or "main.sleep.morning")
   elseif id == "yes" and s.offer then
     accept(t)
   elseif id == "no" then
@@ -862,11 +1023,13 @@ return {
     look_after(t)
     for _, e in ipairs(c.events) do
       if e.kind == "place.called" then
+        if s.liv and e.id == "BÅTVIK" then s.liv = "in" end
         called(t, e.id)
       elseif e.kind == "world.opened" then
+        if s.liv then s.liv = "in" end
         s.shown, s.out, s.held = {}, {}, nil -- Nobody has been told yet.
         if s.at then tale.left(s) end
-        s.at = nil
+        s.at, s.before = nil, nil
         remember_broken(s)
         write_tale(t)
         -- The notebook was kept as it read. There is little room for commands now: only if needed.
@@ -880,17 +1043,23 @@ return {
           t.out[#t.out + 1] = { kind = "boat.take", generation = c.generation, id = s.boat }
         end
       elseif e.kind == "boat.refused" then
-        if e.id == "own" then s.boat = s.before else s.boat = nil end
+        s.boat, s.before = s.before, nil
         if s.party and s.party.taking then s.party = nil end
         hand_back(t)
         if s.party then write_tale(t) end
         say(t, "main.boat.no_room")
+      elseif e.kind == "boat.near" then
+        passing(t, e.id)
       elseif e.kind == "place.left" then
+        if s.at == "SALTVIKA" and s.job and s.job.id == "clock" and s.out.lark and not s.liv then
+          s.liv = "out"
+        end
         s.at, s.recalled, closed = nil, nil, true
         tale.left(s)
       elseif e.kind == "quay.select" then
         selected(t, e.id)
-      elseif s.job and favour(s, s.job).gentle and not s.job.spoiled then
+      elseif (e.kind == "boat.leapt" or e.kind == "boat.capsized")
+        and s.job and favour(s, s.job).gentle and not s.job.spoiled then
         s.job.spoiled = true
         hud(t, "aboard", favour(s, s.job).hurt_label)
       end

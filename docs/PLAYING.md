@@ -66,7 +66,8 @@ its own long hull and a camera pulled back to see it); timed courses use the sta
 | Hold Backspace for one second | Reset, restart or recover, depending on mode |
 | P or Escape | Open the menu |
 | ? | Show controls |
-| E | Go ashore, when lying still at a village in a generated world |
+| E | Moor at a village's visitors' quay, or talk while moored |
+| F | Cast off from a visitors' quay (also offered at the bottom of the quay menu) |
 | N | Cycle corner minimap, full chart and off on mapped locations. In generated worlds the [chart is live](BOAT_HUD.md#cartoon-chart), and a close-up round the boat comes after it |
 | J | Open or fold the notebook, where villages have favours |
 | H | Hide or show the instruments and everything else on the picture |
@@ -156,8 +157,8 @@ The native game also lists generated worlds on PLACE, after the built-in ones, f
 [registry](PROCEDURAL_WORLD.md#world-registry). Choose **SINGLE PLAYER → PLACE → HALVFEM → START**
 or run
 `./build/wake_velocity --world lofoten` to explore narrow sounds, fishing villages and
-ferry routes beneath the full granite range. You start facing Saltvik. Five more villages lie along the sounds:
-Hamnholm, Kyrkvik, Nordvag, Grytholm and Skarvik, each with its own colours and something odd on its wharf. People
+ferry routes beneath the full granite range. You start facing Saltvika. Along the sounds lie Båtvik,
+Havnholmen, Kirkevik, Nordvåg, Grytholmen and Skjærvik, each with its own colours and something odd on its wharf. People
 look up and wave when you pass, and hop when you pass at full speed.
 Press **F10** to follow the fishing crew and see the local clock. Leave LIGHTING
 on **DAY** (the default) to watch the sky change from noon onward. Other lighting
@@ -171,9 +172,7 @@ Press **C** to restore the current boat's chase view. For calm crossings set **W
 on the single-player screen. The separate [wave trials](COMMAND_LINE.md#halvfem-wave-trials)
 off Badehus disable village calls and chart saving.
 
-**Call on people.** In Halvfem, Skerry Reach and your own worlds, lie still at a village and a sign shows who you can
-visit. Press **E** to go ashore, choose with the arrows and **Enter**, and leave with **Escape** or by sailing off.
-Any of the village's quays will do.
+**Call on people.** Every inhabited village in Halvfem (and generated worlds with clear quays) has a marked visitors' quay with brass-capped bollards, hanging white-and-blue fenders and a blue **GUEST** sign. Approach slowly alongside in either direction and press **E** when **E MOOR** appears: the engine stops, bow and stern lines tie up, and someone walks out to greet you. Choose with the arrows and **Enter**, and press **Escape** or **E** to close the conversation while staying moored. Casting off is explicit: press **F** (or choose **CAST OFF** at the bottom of the quay menu) to untie and restart the engine. Passing nearby without mooring never triggers talk, deliveries or a new rescue point.
 Ask for news, or where to go: they know which villages are missing from your chart. When somebody mentions something
 curious, **I WANTED TO ASK...** lets you bring it up in every village. Not everybody will tell you, and it is worth asking
 again when something has happened. What you do for people can be seen on their quays.
@@ -188,18 +187,33 @@ they tell you how your last favour turned out, and friends also know which villa
 favour. Villages need a keyboard, and the browser version does not have them.
 
 **Rescue in HALVFEM.** In the solo story, a capsize brings rescue after three
-seconds. You keep your cargo and return to your last safe landing, or to the launch if there
-is none. The game also resumes there unless you choose a start. If your boat cannot fit,
-the game tries the default launch and nearby clear water. Press **E** to visit again.
+seconds. You keep your cargo and return safely moored at your last visited village's visitors'
+quay, or to the Saltvika approach if there is none. The game also resumes there unless you choose
+a start. Press **E** to talk again or **F** to cast off.
 
 **In Swedish.** **SETTINGS → VILLAGERS** chooses what people speak: ENGLISH or SVENSKA. That is the talk, the answers, the
 notebook and what Pip says of the villages; the rest of the game is in English. You can change it at any time and go on where you
 were. Pip's voice only knows English, so in Swedish he is read, not heard, when it is about the villages.
 
-**Get a bigger boat.** After five favours, word goes round that the harbour master in Gjestehavn has a boat for you; in
-worlds without a Gjestehavn, ask where you have friends. PLAN B carries heavy loads:
-people have been saving things up. In any village, **MY OLD BOAT, PLEASE** and **MY BIG BOAT, PLEASE** change boats, when
-you have nothing aboard and there is room where you lie. The game remembers which one you are in.
+**Boat choices.** For two short trips in Halvfem, ask **CAN I HELP?** in Saltvika. Take the clock to Båtvik,
+then ask there for the key to bring back. Before taking lunch aboard in Saltvika, choose
+**TAKE HALV FEM** (**TA HALV FEM** in Swedish). This wooden fishing boat makes about
+16 knots, handy for the longer crossings. The soup from Grytholmen stays hot for seven
+minutes. Skjærvik will still take it cold.
+
+On a daytime clock run, Liv may pass you in her red skiff. Look for Odd's net floats
+near the bend. He shifts his nets for the trip home. Give him room if you like.
+You can miss both boats and still finish the favours.
+
+Any two completed favours unlock HALV FEM at any village. After five, ask the harbour
+master in Gjestehavn for **PLAN B**. In worlds without Gjestehavn, ask where you have
+friends. Only PLAN B can carry heavy loads and lead the party.
+
+To switch, lie still with room for the boat and finish or return your current favour.
+**MY OLD BOAT, PLEASE** brings back your starting boat. **MY BIG BOAT, PLEASE** brings
+back PLAN B once earned. The game remembers your choice. During the party HALV FEM
+stays at the quay. When the menu fills up, look under **I WANTED TO ASK...** for
+news or, when a story choice is showing, the option to switch to or from HALV FEM.
 
 **Follow the story.** In Halvfem one of the heavy things leads to something longer. It has a line of its own in the notebook, goes
 on beside the favours and never runs out. **WHERE SHOULD I GO?** and **WHERE WAS I GOING?** help with both: ask again,

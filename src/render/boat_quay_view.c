@@ -54,20 +54,47 @@ static void frame(BoatUiCanvas *canvas, int x, int y, int width, int height)
 
 static const char ashore[] = "GO ASHORE";
 
-static void key(BoatUiCanvas *canvas, int x, int y, const char *name)
+static void key(BoatUiCanvas *canvas, int x, int y, const char *name, bool highlight)
 {
     const BoatUiThemePalette palette = boat_ui_theme_palette();
-    boat_ui_canvas_fill_rect_i(canvas, x, y, 9, 9, palette.selected);
+    boat_ui_canvas_fill_rect_i(canvas, x, y, 9, 9, highlight ? palette.edge : palette.selected);
     boat_ui_canvas_text(canvas, name, x + 2, y + 1, 10, palette.selected_text);
 }
 
-static void draw_sign(BoatUiCanvas *canvas, int x, int y, int width, const char *place)
+static int sign_action_width(const BoatUiCanvas *canvas, const BoatQuayView *view)
+{
+    const char *pkey = view->primary_label ? view->primary_key : "E";
+    const char *plabel = view->primary_label ? view->primary_label : ashore;
+    int width = (pkey ? 13 : 0) + boat_ui_canvas_text_width(canvas, plabel, 10);
+    if (view->secondary_label) {
+        width += 10 + (view->secondary_key ? 13 : 0)
+            + boat_ui_canvas_text_width(canvas, view->secondary_label, 10);
+    }
+    return width;
+}
+
+static void draw_sign(BoatUiCanvas *canvas, int x, int y, int width, const BoatQuayView *view)
 {
     const BoatUiThemePalette palette = boat_ui_theme_palette();
+    const char *pkey = view->primary_label ? view->primary_key : "E";
+    const char *plabel = view->primary_label ? view->primary_label : ashore;
     frame(canvas, x, y, width, SIGN);
-    boat_ui_canvas_text(canvas, place, x + 5, y + 4, 10, palette.text);
-    key(canvas, x + 5, y + 14, "E");
-    boat_ui_canvas_text(canvas, ashore, x + 18, y + 15, 10, palette.hint);
+    boat_ui_canvas_text(canvas, view->place, x + 5, y + 4, 10, palette.text);
+    int cx = x + 5;
+    if (pkey) {
+        key(canvas, cx, y + 14, pkey, false);
+        cx += 13;
+    }
+    boat_ui_canvas_text(canvas, plabel, cx, y + 15, 10, palette.hint);
+    if (view->secondary_label) {
+        cx += boat_ui_canvas_text_width(canvas, plabel, 10) + 10;
+        if (view->secondary_key) {
+            key(canvas, cx, y + 14, view->secondary_key, view->highlight_secondary);
+            cx += 13;
+        }
+        boat_ui_canvas_text(canvas, view->secondary_label, cx, y + 15, 10,
+            view->highlight_secondary ? palette.edge : palette.hint);
+    }
 }
 
 static bool portrait(const BoatQuayView *view, int width)
@@ -83,15 +110,18 @@ void boat_quay_view_size(
         return;
     if (!view->open) {
         const int name = boat_ui_canvas_text_width(canvas, view->place, 10);
-        const int action = boat_ui_canvas_text_width(canvas, ashore, 10) + 13;
+        const int action = sign_action_width(canvas, view);
         *needs = (name > action ? name : action) + 10;
         *high = SIGN;
         return;
     }
     char lines[LINES][BYTES] = { 0 };
     const int count = wrap(canvas, view->text, PANEL - 2 * MARGIN, lines);
+    const bool compact = view->row_count > 6;
+    const int header = compact ? 19 : 21, gap = compact ? 3 : 4;
+    const int row_step = compact ? 11 : 13, tail = compact ? 3 : 5;
     *needs = PANEL + (portrait(view, width) ? PORTRAIT - 1 : 0); // The frames share an edge.
-    *high = STUDS + 21 + count * LINE + 4 + (int)view->row_count * 13 + 5;
+    *high = STUDS + header + count * LINE + gap + (int)view->row_count * row_step + tail;
 }
 
 void boat_quay_view_draw(BoatUiCanvas *canvas, int x, int y, int width, const BoatQuayView *view)
@@ -101,13 +131,16 @@ void boat_quay_view_draw(BoatUiCanvas *canvas, int x, int y, int width, const Bo
     int needs, high;
     boat_quay_view_size(canvas, view, width, &needs, &high);
     if (!view->open) {
-        draw_sign(canvas, x, y, needs, view->place);
+        draw_sign(canvas, x, y, needs, view);
         return;
     }
     const BoatUiThemePalette palette = boat_ui_theme_palette();
     char lines[LINES][BYTES] = { 0 };
     const int count = wrap(canvas, view->text, PANEL - 2 * MARGIN, lines);
-    const int top = y + STUDS, rows = top + 21 + count * LINE + 4;
+    const bool compact = view->row_count > 6;
+    const int header = compact ? 19 : 21, gap = compact ? 3 : 4;
+    const int row_step = compact ? 11 : 13;
+    const int top = y + STUDS, rows = top + header + count * LINE + gap;
     if (portrait(view, width)) {
         frame(canvas, x, top, PORTRAIT, PORTRAIT + 8);
         boat_ui_canvas_fill_rect_i(
@@ -129,15 +162,17 @@ void boat_quay_view_draw(BoatUiCanvas *canvas, int x, int y, int width, const Bo
         boat_ui_canvas_text(
             canvas, view->place, x + PANEL - MARGIN - place, top + 6, 10, palette.hint);
     for (int i = 0; i < count; ++i)
-        boat_ui_canvas_text(canvas, lines[i], x + MARGIN, top + 21 + i * LINE, 10, palette.text);
+        boat_ui_canvas_text(
+            canvas, lines[i], x + MARGIN, top + header + i * LINE, 10, palette.text);
+    const int row_box = row_step - 1, row_pad = compact ? 2 : 3;
     for (unsigned i = 0; i < view->row_count && i < BOAT_QUAY_VIEW_ROWS; ++i) {
-        const int row = rows + (int)i * 13;
+        const int row = rows + (int)i * row_step;
         const bool active = i == view->selected;
         if (active) {
-            boat_ui_canvas_fill_rect_i(canvas, x + 5, row, PANEL - 10, 12, palette.selected);
-            boat_ui_canvas_stroke_rect_i(canvas, x + 5, row, PANEL - 10, 12, palette.edge);
+            boat_ui_canvas_fill_rect_i(canvas, x + 5, row, PANEL - 10, row_box, palette.selected);
+            boat_ui_canvas_stroke_rect_i(canvas, x + 5, row, PANEL - 10, row_box, palette.edge);
         }
-        boat_ui_canvas_text(canvas, view->rows[i], x + MARGIN + 3, row + 3, 10,
+        boat_ui_canvas_text(canvas, view->rows[i], x + MARGIN + 3, row + row_pad, 10,
             active ? palette.selected_text : palette.text);
     }
 }
@@ -191,7 +226,7 @@ void boat_quay_tab_draw(BoatUiCanvas *canvas, int x, int y, bool aboard, bool ne
 {
     const BoatUiThemePalette palette = boat_ui_theme_palette();
     frame(canvas, x, y, BOAT_QUAY_TAB_WIDTH, BOAT_QUAY_TAB_HEIGHT);
-    key(canvas, x + 3, y + 3, "J");
+    key(canvas, x + 3, y + 3, "J", false);
     if (aboard)
         parcel(canvas, x + 15, y + 4);
     else // A page with writing on it.

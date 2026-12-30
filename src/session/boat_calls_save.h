@@ -14,9 +14,9 @@ typedef struct {
 // PATH may be NULL or "". A file that is damaged, or that the package cannot take over, is set
 // aside.
 bool boat_calls_open(BoatCallsSave *save, BoatCalls *calls, const BoatPluginRevision *revision,
-    const BoatGeneratedWorld *world, const char *path, BoatPluginDiagnostic *diagnostic);
-// Write what is new, if anything. Something is new only when a call begins, a row is chosen or the
-// boat jumps with a parcel, so this may follow every update.
+    const BoatGeneratedWorld *world, const char *path, bool story,
+    BoatPluginDiagnostic *diagnostic);
+// Write only when something changed, including a passing boat's story event.
 void boat_calls_keep(BoatCallsSave *save, const BoatCalls *calls);
 
 #endif

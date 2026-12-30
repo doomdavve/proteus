@@ -388,14 +388,22 @@ uint64_t boat_plugin_objective_digest(const BoatPluginObjective *objective)
             const BoatPluginBoat *b = &objective->boats[i];
             hash_bytes(&hash, b->id, sizeof(b->id));
             hash_integer(&hash,
-                (uint64_t)b->order.into << 24 | (uint64_t)b->order.errand << 16
-                    | (uint64_t)b->order.berth << 8 | b->order.now);
+                (uint64_t)b->near << 32 | (uint64_t)b->order.into << 24
+                    | (uint64_t)b->order.errand << 16 | (uint64_t)b->order.berth << 8
+                    | b->order.now);
         }
         if (objective->hour.held) {
             uint32_t bits;
             hash_bytes(&hash, "hour", 4);
             memcpy(&bits, &objective->hour.hour, sizeof(bits));
             hash_integer(&hash, bits);
+        }
+        if (objective->sleep.requested) {
+            uint32_t bits;
+            hash_bytes(&hash, "sleep", 5);
+            memcpy(&bits, &objective->sleep.hour, sizeof(bits));
+            hash_integer(&hash, bits);
+            hash_bytes(&hash, objective->sleep.caption, sizeof(objective->sleep.caption));
         }
         if (objective->radio[0])
             hash_bytes(&hash, objective->radio, sizeof(objective->radio));
