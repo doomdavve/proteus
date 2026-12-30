@@ -139,6 +139,8 @@ static void choose(const char *id)
 
 static bool sails(const char *id, const char *how, unsigned berth);
 static bool has(const char *text) { return strstr(calls.objective.quay.text, text) != NULL; }
+static bool said_by(const char *who) { return !strcmp(calls.objective.quay.who, who); }
+
 static int opening(void)
 {
     CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
@@ -172,6 +174,7 @@ static int opening(void)
     choose("bye");
     go("SALTVIKA");
     choose("business");
+    CHECK(said_by("TORE, FISHERMAN") && !strcmp(twin_quay.who, "TORE, FISKARE"));
     CHECK(has("People here know me. They've seen me talking to you.")
         && strstr(twin_quay.text, "Folk h\xc3\xa4r k\xc3\xa4nner mig.") && has("HALV FEM")
         && !offered("boat"));
@@ -200,6 +203,42 @@ static int opening(void)
     CHECK(
         boat_calls_radio(&calls, radio) && strstr(radio, "bucket") && strstr(twin_radio, "hinken"));
 
+    // Completing a different second favour at Båtvik keeps the children's dialogue.
+    load_state("{ heard = {}, count = 1, regard = {}, done = {}, job = { id = 'clock', "
+               "from = 'SALTVIKA', to = 'BÅTVIK', since = 0, visited = {}, calls = 0 } }");
+    go("BÅTVIK");
+    choose("business");
+    CHECK(said_by("TWO CHILDREN") && !strcmp(twin_quay.who, "TVÅ BARN") && has("trip back"));
+    CHECK(
+        offered("call_tore") && offered("help") && !offered("fishing") && !offered("keep_dinghy"));
+    choose("call_tore");
+    CHECK(said_by("TORE, FISHERMAN") && has("HALV FEM") && strstr(twin_quay.text, "HALV FEM"));
+    CHECK(!boat_calls_boat(&calls) && offered("fishing") && offered("keep_dinghy"));
+    choose("keep_dinghy");
+    open_again();
+    go("BÅTVIK");
+    CHECK(said_by("TWO CHILDREN") && offered("help") && !offered("fishing"));
+    choose("call_tore");
+    choose("fishing");
+    CHECK(said_by("TORE, FISHERMAN") && boat_calls_boat(&calls) == &revision.free.boats[1]);
+    go("BÅTVIK");
+    choose("call_tore");
+    CHECK(said_by("TORE, FISHERMAN") && has("old boat"));
+    choose("fishing");
+    CHECK(said_by("TORE, FISHERMAN") && !boat_calls_boat(&calls));
+
+    // Both lenders are reachable even after PLAN B has been unlocked.
+    load_state("{ heard = {}, count = 5, regard = {}, done = {}, fleet = true }");
+    go("BÅTVIK");
+    CHECK(said_by("TWO CHILDREN") && offered("call_tore") && offered("call_host"));
+    CHECK(!offered("fishing") && !offered("boat"));
+    choose("call_host");
+    CHECK(said_by("THE HARBOUR MASTER") && !strcmp(twin_quay.who, "HAMNKAPTENEN"));
+    CHECK(has("PLAN B") && offered("boat") && !boat_calls_boat(&calls));
+    choose("boat");
+    CHECK(said_by("THE HARBOUR MASTER") && boat_calls_boat(&calls) == &revision.free.boats[0]);
+    CHECK(!offered("fishing") && offered("call_tore"));
+
     // Bucket joke is also available inside the clock offer if skipped on the greeting.
     CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
     boat_calls_begin(&calls);
@@ -222,8 +261,6 @@ static int opening(void)
     CHECK(!has("half past four"));
     return 0;
 }
-
-static bool said_by(const char *who) { return !strcmp(calls.objective.quay.who, who); }
 
 static bool shown(const char *id)
 {
@@ -421,6 +458,9 @@ static int little_boat(void)
     fetch("NORDVÅG");
     fetch("KIRKEVIK");
     go("BÅTVIK");
+    CHECK(said_by("TWO CHILDREN") && !offered("boat"));
+    choose("call_host");
+    CHECK(said_by("THE HARBOUR MASTER") && has("old boat"));
     choose("boat");
     CHECK(said_by("HIS WIFE") && !boat_calls_boat(&calls));
     CHECK(!strcmp(note("paper"), "PLAN B IS WAITING"));

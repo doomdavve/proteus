@@ -1,8 +1,8 @@
 # Life between the villages
 
-**State** — LV1–LV4 merged in #294. LV5 now sails both legs automatically in English and Swedish.
-**Next** — Play the opening by hand and ask the player about finding the berth, pacing and Tore's offer.
-**Open** — Review the handover and audio in play, daylight retry and sailing on at night, then review the specs and close LV5.
+**State** — LV1–LV4 merged in #294. LV5 sails both legs in both languages. First play exposed a confusing handover. The lender and Pip's caption are addressed locally.
+**Next** — Show both boats and the skipper moving between them clearly enough to follow the switch.
+**Open** — Ask the player to try the revised handover. Review audio, daylight retry and sailing on at night, then review the specs and close LV5.
 **Done when** — The player enjoys a calm out-and-back, understands the boat offer and can retry in daylight without losing progress. Verify the rest of the story remains reachable.
 
 ## Resume here
@@ -140,3 +140,18 @@ them, weighted toward the latter. Keep the calmer inshore water and offshore dan
   - The pilot knows the route and quay positions. Only a player can judge how readily they
     find the berth, how the crossings feel and whether the offer and transfer read clearly.
     The automated trip runs in daylight and checks radio text. Live sound remains unreviewed.
+
+- **2026-12-30 — LV5 player feedback and boat dialogue, macOS arm64 Debug**
+  - The player liked the 06:00 dawn, reached Båtvik in about two in-game hours and
+    switched boats. The change appeared to happen in place. The children seemed to
+    lend boats and the conversation covered Pip's remark. The clock stays unchanged.
+  - The children keep their own favours and chat. At their quay the player can call
+    Tore for HALV FEM or the harbour master for PLAN B. The adult answers before
+    the player chooses. Tore still offers HALV FEM directly on the usual key return.
+  - A successful moored switch closes the panel before the radio update. **E** reopens
+    the reply. A failed switch still shows the explanation.
+  - Targeted CTest covered calls, village party, village boat including both sailing
+    cases, quay and radio views, radio and plugin texts. Inspected 320×200 CPU HUD
+    captures from a temporary moored fixture showing Båtvik's children, Tore's offer
+    and Pip's unobstructed English and Swedish captions. Audio, the physical transfer
+    and player acceptance of the revised exchange remain open.

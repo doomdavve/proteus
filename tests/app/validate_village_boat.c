@@ -7,6 +7,7 @@
 #include "core/boat_quay.h"
 #include "plugins/boat_plugin_catalog.h"
 #include "scenery/boat_world_pack.h"
+#include "session/boat_radio_log.h"
 #include "support/boat_test_cases.h"
 #include "support/boat_test_world.h"
 #include "wake_velocity/wake_velocity_local.h"
@@ -426,9 +427,10 @@ static int mooring(void)
     const char *swaps[] = { "fishing", "plan_b", "" };
     for (int s = 0; s < 3; ++s) {
         const int64_t before = calls.sequence;
+        calls.open = true;
         want(swaps[s]);
         CHECK(wake_village_boat_update(&village, &calls, &session));
-        CHECK(calls.sequence == before && session.handling->moored);
+        CHECK(!calls.open && calls.sequence == before && session.handling->moored);
         CHECK(wake_village_boat_transfer_active(&village));
         CHECK(wake_village_boat_transfer_shows_fishing(&village) == (s != 2));
         CHECK(wake_village_boat_transfer_progress(&village) < 0.01f);
@@ -805,12 +807,19 @@ static int round_trip(const char *language)
     CHECK(start_story(&coast, true) == 0 && wake_village_boat_is_dinghy(&village));
     CHECK(boat_calls_input(&calls, (BoatCallsInput) { .toggle = true }) && story_frame(0, 0) == 0);
     CHECK(choose("fishing") == 0 && wake_village_boat_is_fishing(&village));
-    CHECK(wake_village_boat_transfer_shows_fishing(&village));
+    // The HUD reads Pip after the physical swap. The panel must be gone for the whole walk.
+    CHECK(!calls.open && wake_village_boat_transfer_shows_fishing(&village));
     char line[BOAT_PLUGIN_RADIO_TEXT];
-    CHECK(boat_calls_radio(&calls, line) && strstr(line, sv ? "ratt" : "wheel"));
-    for (int i = 0; i < 180; ++i)
+    BoatRadio radio = { .foreign = sv };
+    CHECK(boat_calls_radio(&calls, line) && boat_radio_say(&radio, line, now));
+    for (int i = 0; i < 180; ++i) {
+        const BoatRadioMessage *message = boat_radio_update(&radio, now);
+        CHECK(!calls.open && message && strstr(message->text, sv ? "ratt" : "wheel"));
         CHECK(story_frame(0, 0) == 0);
+    }
     CHECK(!wake_village_boat_transfer_active(&village) && session.handling->moored);
+    CHECK(boat_calls_input(&calls, (BoatCallsInput) { .toggle = true }) && calls.open);
+    CHECK(strstr(boat_calls_quay(&calls)->text, "HALV FEM"));
     CHECK(start_story(&coast, true) == 0 && wake_village_boat_is_fishing(&village));
     CHECK(story_frame(0, 0) == 0 && !wake_village_boat_transfer_active(&village));
     wake_local_close(&local);

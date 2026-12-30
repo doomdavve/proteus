@@ -45,6 +45,8 @@ have only the names of the lines, such as `"people.saltvika.hello"`: which line 
 - `main.lua` has the rules: what a favour needs, what late and broken mean, regard, directions, and who gets each boat.
   After two favours (`EARLY`), any staffed quay lends HALV FEM between jobs. Five (`EARNED`) unlock PLAN B at
   Gjestehavn (`GIVER`) or, in worlds without it, at a friendly quay. PLAN B leads the party.
+  Where the children answer, `call_tore` and `call_host` put the player through to the lender
+  before the usual boat choices appear.
 - A place without residents has a note on its door.
 
 To add a story, copy one that carries, asks or makes rounds, and give it an `id` of its own. A saved game remembers

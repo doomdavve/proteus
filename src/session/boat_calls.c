@@ -588,6 +588,8 @@ void boat_calls_reseat(BoatCalls *calls, BoatVec2 position, float heading)
 {
     if (!calls || !boat_calls_moored(calls))
         return;
+    // The swap succeeded. Clear the panel before Pip speaks and keep the reply for E.
+    calls->open = false;
     calls->moor_pos = position;
     calls->moor_heading = heading;
     if (calls->rescue) {
