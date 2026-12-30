@@ -211,7 +211,7 @@ static void draw_help(BoatUiCanvas *canvas, int width, int height, bool course, 
             : race ? "Hold Tab: race standings"
                    : "",
         deathmatch ? "V: toggle rearview mirror (starts hidden)" : "",
-        minimap ? "N: map in corner / large chart / off" : "",
+        minimap ? "N: map in corner / large / closer / off" : "",
         villages ? "J: open / fold the notebook" : "",
         "H: hide / show the instruments and everything else",
         "+/-: zoom | PgUp/PgDn: height",
@@ -1187,8 +1187,9 @@ static bool frame_input(WakePlay *play, WakeControls *controls, WakeDisplay *dis
         = frame->active && host_input_key_pressed(&app_window.input, HOST_KEY_F4);
     if (frame->active && boat_minimap_ready(&display->minimap)
         && host_input_key_pressed(&app_window.input, HOST_KEY_N))
-        display->minimap_mode = display->hud_hidden ? display->minimap_mode
-                                                    : boat_minimap_next(display->minimap_mode);
+        display->minimap_mode = display->hud_hidden
+            ? display->minimap_mode
+            : boat_minimap_next(&display->minimap, display->minimap_mode);
     if (frame->active && play->calls->revision && !options->harbour.inspect
         && host_input_key_pressed(&app_window.input, HOST_KEY_J))
         display->notes_folded = !display->hud_hidden && !display->notes_folded;
@@ -1758,7 +1759,7 @@ static void prepare_view(WakePlay *play, const WakeControls *controls, const Wak
         wake_room_rivals(net, scene->live.time, &scene->rivals);
         // The large chart takes the mirror's place while it is open.
         scene->mirror_visible = display->mirror_enabled && wake_room_deathmatch(net)
-            && net->own_visible && display->minimap_mode != BOAT_MINIMAP_CHART;
+            && net->own_visible && display->minimap_mode < BOAT_MINIMAP_CHART;
     }
 #endif
     if (options->course && !session->runs.playing && session->runs.ghost_visible

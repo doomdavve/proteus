@@ -67,7 +67,7 @@ its own long hull and a camera pulled back to see it); timed courses use the sta
 | P or Escape | Open the menu |
 | ? | Show controls |
 | E | Go ashore, when lying still at a village in a generated world |
-| N | Cycle corner minimap, full chart and off on mapped locations. In generated worlds the [chart is live](BOAT_HUD.md#cartoon-chart) |
+| N | Cycle corner minimap, full chart and off on mapped locations. In generated worlds the [chart is live](BOAT_HUD.md#cartoon-chart), and a close-up round the boat comes after it |
 | J | Open or fold the notebook, where villages have favours |
 | H | Hide or show the instruments and everything else on the picture |
 | + / − | Move camera closer / farther |
