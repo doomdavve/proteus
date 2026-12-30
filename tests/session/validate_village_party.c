@@ -74,10 +74,9 @@ static void open_again(void)
     CHECK(calls.revision);
 }
 
-static void begin(const char *done, const char *more)
+static void load_state(const char *state)
 {
-    char state[2000], source[3000];
-    snprintf(state, sizeof(state), READY, done, more);
+    char source[3000];
     const int size = snprintf(source, sizeof(source),
         "return { init = function(c) return %s, {} end, update = function(c, s) return s, {} end }",
         state);
@@ -90,6 +89,13 @@ static void begin(const char *done, const char *more)
               BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0, NULL, &d)
         == BOAT_PLUGIN_OK);
     open_again();
+}
+
+static void begin(const char *done, const char *more)
+{
+    char state[2000];
+    snprintf(state, sizeof(state), READY, done, more);
+    load_state(state);
 }
 
 static void go(const char *place)
@@ -130,6 +136,58 @@ static void choose(const char *id)
 }
 
 static bool has(const char *text) { return strstr(calls.objective.quay.text, text) != NULL; }
+static int opening(void)
+{
+    CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
+    boat_calls_begin(&calls);
+    go("BÅTVIK");
+    choose("help");
+    CHECK(!has("key back"));
+    choose("no");
+    go("SALTVIKA");
+    choose("help");
+    CHECK(has("clock") && has("Båtvik"));
+    choose("yes");
+    choose("bye");
+    open_again();
+    go("BÅTVIK");
+    choose("business");
+    CHECK(has("trip back") && !offered("fishing"));
+    choose("help");
+    CHECK(has("key back"));
+    choose("yes");
+    choose("bye");
+    go("SALTVIKA");
+    choose("business");
+    CHECK(has("HALV FEM") && !offered("boat"));
+    choose("fishing");
+    CHECK(!strcmp(calls.objective.boat, "fishing"));
+    open_again();
+    CHECK(boat_calls_boat(&calls) == &revision.free.boats[1]);
+    go("SALTVIKA");
+    choose("help");
+    CHECK(has("Grytholmen"));
+    choose("yes");
+    choose("bye");
+    open_again();
+    go("GRYTHOLMEN");
+    CHECK(!offered("fishing"));
+    choose("business");
+    choose("fishing");
+    CHECK(!boat_calls_boat(&calls));
+
+    // An earlier save already heading for Grytholmen skips both opening legs.
+    load_state("{ heard = {}, count = 1, regard = {}, done = {}, job = { id = 'lunch', "
+               "from = 'SALTVIKA', to = 'GRYTHOLMEN', since = 0, visited = {}, calls = 0 } }");
+    go("GRYTHOLMEN");
+    choose("business");
+    CHECK(has("cook") && offered("fishing"));
+    go("SALTVIKA");
+    choose("help");
+    CHECK(!has("half past four"));
+    return 0;
+}
+
 static bool said_by(const char *who) { return !strcmp(calls.objective.quay.who, who); }
 
 static bool shown(const char *id)
@@ -186,7 +244,7 @@ static void cast_off(void)
     choose("tale_go4");
     CHECK(said_by("HIS WIFE") && has("...") && !shown("wife aboard"));
     choose("tale_go5");
-    CHECK(shown("wife aboard") && !shown("his wife"));
+    CHECK(shown("wife aboard") && !shown("his wife") && !offered("fishing"));
     CHECK(!strcmp(calls.objective.boat, "plan_b") && !boat_calls_aboard(&calls));
     choose("bye");
 }
@@ -373,7 +431,7 @@ static int little_boat(void)
 static int in_hand(void)
 {
     static const char *const jobs[] = {
-        ", job = { id = 'soup', from = 'GRYTHOLMEN', to = 'SKJÆRVIK', since = 0, "
+        ", boat = 'fishing', job = { id = 'soup', from = 'GRYTHOLMEN', to = 'SKJÆRVIK', since = 0, "
         "visited = {}, calls = 0 }",
         ", boat = 'plan_b', job = { id = 'small', small = 1, bulky = true, from = 'KIRKEVIK', "
         "to = 'HAVNHOLMEN', since = 0, visited = {}, calls = 0 }"
@@ -388,7 +446,9 @@ static int in_hand(void)
         choose("tale_go3");
         CHECK(!boat_calls_aboard(&calls));
         if (!n) {
-            boat_calls_refuse_boat(&calls, "");
+            CHECK(!strcmp(calls.objective.boat, "plan_b"));
+            boat_calls_refuse_boat(&calls, "fishing");
+            CHECK(!strcmp(calls.objective.boat, "fishing"));
             CHECK(has("no room") && offered("remind"));
         }
         go("BÅTVIK");
@@ -480,10 +540,10 @@ static int wander(void)
                 memcpy(id, quay->rows[row].id, sizeof(id));
                 if (!strcmp(id, "bye"))
                     break;
-                const bool big = boat_calls_boat(&calls) != NULL;
+                const BoatSceneWorkBoat *prior = boat_calls_boat(&calls);
                 choose(id);
-                if (!strcmp(id, "boat") && dice(&seed, 5) == 0)
-                    boat_calls_refuse_boat(&calls, big ? "plan_b" : "");
+                if ((!strcmp(id, "boat") || !strcmp(id, "fishing")) && dice(&seed, 5) == 0)
+                    boat_calls_refuse_boat(&calls, prior ? prior->id : "");
             }
             if (dice(&seed, 7) == 0)
                 open_again();
@@ -1106,11 +1166,11 @@ static int traffic_all(void)
     return 0;
 }
 
-static const TestCase cases[]
-    = { TEST_CASE(rung), SLOW_CASE(orders), SLOW_CASE(little_boat), SLOW_CASE(in_hand),
-          SLOW_CASE(remembers), SLOW_CASE(wander), SLOW_CASE(invitations), SLOW_CASE(ever_after),
-          SLOW_CASE(ever_after_heavy), TEST_CASE(berths), TEST_CASE(routes), SLOW_CASE(traffic_all),
-          SLOW_CASE(tour_nordvaag), SLOW_CASE(tour_skjaervik), SLOW_CASE(tour_havnholmen) };
+static const TestCase cases[] = { SLOW_CASE(opening), TEST_CASE(rung), SLOW_CASE(orders),
+    SLOW_CASE(little_boat), SLOW_CASE(in_hand), SLOW_CASE(remembers), SLOW_CASE(wander),
+    SLOW_CASE(invitations), SLOW_CASE(ever_after), SLOW_CASE(ever_after_heavy), TEST_CASE(berths),
+    TEST_CASE(routes), SLOW_CASE(traffic_all), SLOW_CASE(tour_nordvaag), SLOW_CASE(tour_skjaervik),
+    SLOW_CASE(tour_havnholmen) };
 
 int main(int argc, char **argv)
 {

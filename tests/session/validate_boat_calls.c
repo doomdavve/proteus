@@ -271,7 +271,7 @@ static void check_favours(void)
         CHECK(boat_calls_start(&calls, &revision, &all, NULL));
         calls.eager = true;
         take(GRYTHOLMEN);
-        for (int i = 0; late && i < 3010; ++i)
+        for (int i = 0; i < (late ? 4210 : 4100); ++i)
             boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 9, BOAT_WATERBORNE, &explored, .1);
         go(SKJAERVIK);
         choose("business");
@@ -820,10 +820,16 @@ static void tell_story(int late)
     CHECK(has("Gjestehavn") && has("in the cod") && !strcmp(note("seek"), "LOOK FOR GJESTEHAVN"));
     go(GJESTEHAVN);
     CHECK(has("it is not cod"));
+    choose("ask");
+    CHECK(offered("fishing"));
+    choose("enough");
     choose("tale_paper");
     CHECK(has("photograph") && has(late ? "full of" : "corner") && offered("bye"));
     choose("tale_no");
-    CHECK(!offered("tale_paper") && offered("news") && offered("boat") && offered("where"));
+    CHECK(!offered("tale_paper") && offered("fishing") && offered("boat") && offered("where"));
+    choose("ask");
+    CHECK(offered("news"));
+    choose("enough");
     CHECK(shown("newspaper"));
     sleep_on_it();
     go(GJESTEHAVN);
@@ -1385,7 +1391,8 @@ static int letters_wander(void)
 static void check_bigger_boat(void)
 {
     const BoatPluginQuay *quay = &calls.objective.quay;
-    CHECK(revision.free.boat_count == 1 && !strcmp(revision.free.boats[0].id, "plan_b"));
+    CHECK(revision.free.boat_count == 2 && !strcmp(revision.free.boats[0].id, "plan_b"));
+    CHECK(!strcmp(revision.free.boats[1].id, "fishing"));
     CHECK(boat_calls_start(&calls, &revision, &all, NULL));
     calls.eager = true;
     // Four favours are not enough, and the fifth is: the word is waiting at the next place.
@@ -1394,6 +1401,7 @@ static void check_bigger_boat(void)
     for (int n = 0; n < 5; ++n) {
         go(X);
         CHECK(!summoned(quay->text) && !offered("boat"));
+        CHECK(offered("fishing") == (n >= 2));
         go(GJESTEHAVN);
         CHECK(!offered("boat"));
         take(carried[n][0]);
@@ -1433,6 +1441,27 @@ static void check_bigger_boat(void)
     CHECK(!strcmp(quay->who, "HIS WIFE") && strstr(quay->text, "never for a cow"));
     go(GJESTEHAVN);
     CHECK(!strcmp(quay->who, "THE HARBOUR MASTER"));
+    // A declined piano stays ashore when we switch. Either direct swap can be refused.
+    choose("help");
+    CHECK(strstr(quay->text, "piano"));
+    choose("no");
+    choose("fishing");
+    boat_calls_refuse_boat(&calls, "plan_b");
+    CHECK(boat_calls_boat(&calls) == &revision.free.boats[0]);
+    choose("fishing");
+    choose("help");
+    CHECK(strstr(quay->text, "guest book"));
+    choose("no");
+    choose("boat");
+    boat_calls_refuse_boat(&calls, "fishing");
+    CHECK(boat_calls_boat(&calls) == &revision.free.boats[1]);
+    choose("boat");
+    sleep_on_it();
+    boat_calls_refuse_boat(&calls, ""); // A new launch has no previous loan.
+    go(GJESTEHAVN);
+    choose("fishing");
+    CHECK(boat_calls_boat(&calls) == &revision.free.boats[1]);
+    choose("boat");
     static const int heavy[][2] = { { GJESTEHAVN, KIRKEVIK }, { SALTVIKA, HAVNHOLMEN },
         { KIRKEVIK, GRYTHOLMEN }, { NORDVAAG, GJESTEHAVN } };
     static const char *const loads[] = { "PIANO FOR KIRKEVIK", "COW FOR HAVNHOLMEN",
@@ -1441,7 +1470,7 @@ static void check_bigger_boat(void)
         take(heavy[n][0]);
         CHECK(!strcmp(aboard(), loads[n]));
         press((BoatCallsInput) { .toggle = true });
-        CHECK(!offered("boat"));
+        CHECK(!offered("boat") && !offered("fishing"));
         go(heavy[n][1]);
         choose("business");
         CHECK(!aboard()[0]);

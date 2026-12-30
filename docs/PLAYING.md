@@ -209,7 +209,8 @@ friends. Only PLAN B can carry heavy loads and lead the party.
 To switch, lie still with room for the boat and finish or return your current favour.
 **MY OLD BOAT, PLEASE** brings back your starting boat. **MY BIG BOAT, PLEASE** brings
 back PLAN B once earned. The game remembers your choice. During the party HALV FEM
-stays at the quay. When the menu fills up, look under **I WANTED TO ASK...** for news.
+stays at the quay. When the menu fills up, look under **I WANTED TO ASK...** for
+news or, when a story choice is showing, the option to switch to or from HALV FEM.
 
 **Follow the story.** In Halvfem one of the heavy things leads to something longer. It has a line of its own in the notebook, goes
 on beside the favours and never runs out. **WHERE SHOULD I GO?** and **WHERE WAS I GOING?** help with both: ask again,

@@ -13,6 +13,15 @@
 -- Labels have at most 23 characters, and texts 160.
 return {
   stories = {
+    -- REQUIRES links the return trip. A sailor already past lunch keeps the old opening.
+    { id = "clock", from = "SALTVIKA", to = "BÅTVIK", never_after = "lunch",
+      aboard = "favour.clock.aboard", ask = "favour.clock.ask", row = "favour.clock.row",
+      done = "favour.clock.done", pip = "favour.clock.pip" },
+
+    { id = "key", from = "BÅTVIK", to = "SALTVIKA", requires = "clock",
+      aboard = "favour.key.aboard", ask = "favour.key.ask", row = "favour.key.row",
+      done = "favour.key.done", pip = "favour.key.pip" },
+
     { id = "lunch", from = "SALTVIKA", to = "GRYTHOLMEN", aboard = "favour.lunch.aboard",
       ask = "favour.lunch.ask",
       row = "favour.lunch.row",
@@ -26,7 +35,7 @@ return {
         after = { SALTVIKA = "favour.lunch.since.after.saltvika",
           GRYTHOLMEN = "favour.lunch.since.after.grytholmen" } } },
 
-    { id = "soup", from = "GRYTHOLMEN", to = "SKJÆRVIK", aboard = "favour.soup.aboard", warm = 300,
+    { id = "soup", from = "GRYTHOLMEN", to = "SKJÆRVIK", aboard = "favour.soup.aboard", warm = 420,
       ask = "favour.soup.ask",
       row = "favour.soup.row",
       done = "favour.soup.done",
