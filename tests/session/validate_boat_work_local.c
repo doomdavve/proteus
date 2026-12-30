@@ -62,7 +62,7 @@ static void observe(void *context, const BoatWorkSession *view)
     (void)context;
     ++observed;
     boat_presentation_step(
-        &local_presentation, &view->boat, &view->world, boat_tick_seconds(view->tick));
+        &local_presentation, &view->boat, NULL, &view->world, boat_tick_seconds(view->tick));
 }
 
 static const BoatWorkObserver observer = { NULL, observe };
@@ -152,8 +152,8 @@ static void frame(BoatWorkFrame f, unsigned grant)
     boat_work_apply_frame(&direct, &f, &slew, &reach, &hoist);
     for (unsigned i = 0; i < grant; ++i) {
         boat_work_session_tick(&direct, slew, reach, hoist, boat_work_helm(&direct, &f));
-        boat_presentation_step(
-            &direct_presentation, &direct.boat, &direct.world, boat_tick_seconds(direct.tick));
+        boat_presentation_step(&direct_presentation, &direct.boat, NULL, &direct.world,
+            boat_tick_seconds(direct.tick));
     }
     uint64_t before = observed;
     now += 1.0 / 60;

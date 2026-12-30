@@ -174,3 +174,12 @@ them, weighted toward the latter. Keep the calmer inshore water and offshore dan
   - Limits: stills only, so the player judges the motion. The open conversation covers most of
     the boat on offer. The moored boats do not collide, are not saved, and only appear once the
     talk offers them.
+
+- **2026-12-30 — LV5 spray through HALV FEM's side, macOS arm64 Debug**
+  - The player saw bow spray come up through the boat in turns. It started 1.05 m from the
+    centreline of every boat: clear of the dinghy, on HALV FEM's side and inside PLAN B's. It
+    now starts at each hull's own side, as the sheets of a hard landing do. The dinghy's and
+    the speedboat's are unchanged.
+  - `village_boat.spray` turns all three boats hard both ways and finds no spray inside a hull.
+    Compared Metal stills of HALV FEM in a scripted turn, before and after.
+  - Limits: stills only, so the player judges the motion.

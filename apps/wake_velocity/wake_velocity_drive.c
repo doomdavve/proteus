@@ -95,8 +95,9 @@ static void crossing_step(BoatSession *session, BoatInput input, ObjectStudy *st
         return;
     double now = boat_fleet_time(fleet);
     BoatWorld world = boat_fleet_world(fleet);
-    boat_presentation_step(&session->presentation, &session->boat, &world, now);
-    boat_presentation_step(&study->other_presentation, &fleet->state.slots[1].boat, &world, now);
+    boat_presentation_step(&session->presentation, &session->boat, NULL, &world, now);
+    boat_presentation_step(
+        &study->other_presentation, &fleet->state.slots[1].boat, NULL, &world, now);
 }
 
 void timed_boat_step(

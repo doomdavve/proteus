@@ -187,7 +187,8 @@ static int launch_options(void)
     options.camera_settings.height = 9;
     adjust_boat_camera(&play, offset);
     CHECK(options.camera_default.dinghy && options.camera_settings.dinghy
-        && options.camera_default.height == BOAT_DINGHY_HEIGHT && options.camera_settings.height == 9);
+        && options.camera_default.height == BOAT_DINGHY_HEIGHT
+        && options.camera_settings.height == 9);
 
     char *trial[] = { "game", "--world", "lofoten", "--wave-trial", "A" };
     CHECK(wake_launch_parse(&options, 5, trial) == WAKE_LAUNCH_SESSION);
@@ -456,8 +457,8 @@ static int wave_turns(void)
     float max_splash_h = 0;
     for (int tick = 1; tick <= 600; ++tick) {
         double now = boat_tick_seconds((uint64_t)tick);
-        boat_presentation_step(&pres_a, &probe_boat, &worldD, now);
-        boat_presentation_step(&pres_b, &probe_boat, &worldD, now);
+        boat_presentation_step(&pres_a, &probe_boat, NULL, &worldD, now);
+        boat_presentation_step(&pres_b, &probe_boat, NULL, &worldD, now);
         int live = 0;
         for (int i = 0; i < BOAT_COAST_SPLASH_PARTICLES; ++i)
             if (pres_a.coast_splash[i].lifetime > 0) {
@@ -484,7 +485,7 @@ static int wave_turns(void)
         boat_presentation_reset(&dry_pres);
         for (int tick = 1; tick <= 600; ++tick) {
             boat_presentation_step(
-                &dry_pres, &dry_boat, &worldD, boat_tick_seconds((uint64_t)tick));
+                &dry_pres, &dry_boat, NULL, &worldD, boat_tick_seconds((uint64_t)tick));
             for (int i = 0; i < BOAT_COAST_SPLASH_PARTICLES; ++i)
                 CHECK(dry_pres.coast_splash[i].lifetime <= 0);
         }
@@ -499,7 +500,7 @@ static int wave_turns(void)
         boat_presentation_reset(&off_pres);
         for (int tick = 1; tick <= 360; ++tick) {
             boat_presentation_step(
-                &off_pres, &probe_boat, off_worlds[w_i], boat_tick_seconds((uint64_t)tick));
+                &off_pres, &probe_boat, NULL, off_worlds[w_i], boat_tick_seconds((uint64_t)tick));
             for (int i = 0; i < BOAT_COAST_SPLASH_PARTICLES; ++i)
                 CHECK(off_pres.coast_splash[i].lifetime <= 0);
         }
@@ -567,7 +568,7 @@ static int wave_turns(void)
     int pre_near = 0, post_near = 0;
     for (int tick = 1; tick <= 1200; ++tick) {
         double now = boat_tick_seconds((uint64_t)tick);
-        boat_presentation_step(&shift_pres, &probe_boat, &world_shift, now);
+        boat_presentation_step(&shift_pres, &probe_boat, NULL, &world_shift, now);
         int near_live = 0;
         for (int i = 0; i < BOAT_COAST_SPLASH_PARTICLES; ++i)
             if (shift_pres.coast_splash[i].lifetime > 0

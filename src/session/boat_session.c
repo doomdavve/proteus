@@ -164,15 +164,17 @@ bool boat_session_step(BoatSession *session, BoatInput input)
     BoatVec2 previous = session->boat.position;
     ++session->tick;
     double now = boat_session_time(session);
-    boat_step_handling(&session->boat, &session->world, now, input,
-        session->course.enabled ? &boat_handling_speedboat : session->handling);
+    const BoatHandling *handling
+        = session->course.enabled ? &boat_handling_speedboat : session->handling;
+    boat_step_handling(&session->boat, &session->world, now, input, handling);
     boat_course_step(&session->course, previous, session->boat.position, BOAT_TICK_SECONDS);
     boat_voyage_step_events(&session->voyage, session->boat.position, session->boat.velocity, now,
         &session->voyage_events);
     if (session->voyage.route)
         session->world.water.storm = boat_voyage_weather(&session->voyage);
     if (session->presentation_enabled)
-        boat_presentation_step(&session->presentation, &session->boat, &session->world, now);
+        boat_presentation_step(
+            &session->presentation, &session->boat, handling, &session->world, now);
     if (record)
         boat_replay_runs_step(&session->runs, before,
             boat_replay_pose(&session->boat, &session->presentation, now), &session->course,

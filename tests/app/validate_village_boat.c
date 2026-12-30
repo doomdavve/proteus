@@ -682,6 +682,60 @@ static int mooring(void)
 
 // LV5: run the opening through the local authority. Only the launch and a saved
 // landing supply a pose. Every metre between them comes from the helm and throttle.
+// Airborne spray stays outside the hull it comes from, for every boat, running straight and
+// turning.
+// The swinging stern of a long hull may graze the edge of a block, by less than can be seen.
+static int spray(void)
+{
+    const BoatWorldResources *resources = test_world(BOAT_LOCATION_ARCHIPELAGO);
+    CHECK(prepare(resources) == 0);
+    const Boat start = session.boat;
+    wake_village_boat_open_dinghy(&village, &session);
+    BoatHandling hulls[3] = { village.own };
+    BoatCargoWorkboat lent[2];
+    for (int i = 0; i < 2; ++i) {
+        lent[i] = boat_cargo_workboat_from(&revision.free.boats[i]);
+        hulls[i + 1] = boat_cargo_handling(&lent[i]);
+    }
+    for (int h = 0; h < 3; ++h) {
+        const BoatHull *hull = hulls[h].hull;
+        session.handling = &hulls[h];
+        for (int way = -1; way <= 1; ++way) {
+            session.boat = start;
+            session.boat.throttle = 1;
+            boat_presentation_reset(&session.presentation);
+            int seen = 0, inside = 0;
+            float deepest = 0;
+            for (int tick = 0; tick < 12 * BOAT_TICK_HZ; ++tick) {
+                const float wheel = tick < 5 * BOAT_TICK_HZ ? 0 : (float)way;
+                boat_session_step(&session, (BoatInput) { .steering_rate = wheel });
+                const Boat *b = &session.boat;
+                const BoatVec2 right = { cosf(b->heading), sinf(b->heading) };
+                const BoatVec2 forward = { sinf(b->heading), -cosf(b->heading) };
+                for (int i = 0; i < BOAT_WATER_PARTICLES; ++i) {
+                    const BoatWaterParticle *p = &session.presentation.water[i];
+                    if (p->lifetime <= 0 || !p->spray)
+                        continue;
+                    ++seen;
+                    const BoatVec2 d = boat_vec2_sub(p->position, b->position);
+                    const float along = boat_vec2_dot(d, forward);
+                    const float in = hull->half_beam + p->size / 2 - fabsf(boat_vec2_dot(d, right));
+                    if (along < hull->bow && along > -hull->stern && in > .05f) {
+                        ++inside;
+                        deepest = fmaxf(deepest, in);
+                    }
+                }
+            }
+            printf("beam %.2f turn %+d: %d of %d inside, up to %.2f m\n", 2 * hull->half_beam, way,
+                inside, seen, deepest);
+            CHECK(!inside && (!way || seen > 1000));
+        }
+    }
+    boat_session_destroy(&session);
+    boat_plugin_revision_release(&revision);
+    return 0;
+}
+
 static BoatWorldPack lofoten;
 static BoatConvoy convoy;
 static unsigned meetings;
@@ -919,7 +973,8 @@ static int sailing_sv(void) { return round_trip("sv"); }
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = { { "change", change, false }, { "fishing", fishing, false },
-        { "mooring", mooring, false }, SLOW_CASE(sailing_en), SLOW_CASE(sailing_sv) };
+        { "mooring", mooring, false }, { "spray", spray, false }, SLOW_CASE(sailing_en),
+        SLOW_CASE(sailing_sv) };
     int result = test_cases_main(cases, sizeof(cases) / sizeof(cases[0]), argc, argv);
     test_worlds_close();
     return result;

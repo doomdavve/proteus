@@ -111,8 +111,8 @@ static void present(void *context, const BoatFleet *view, unsigned slot, uint64_
     if (session->presentation_enabled) {
         BoatWorld world = session->world;
         world.water.objects = water;
-        boat_presentation_step(
-            &session->presentation, &session->boat, &world, boat_tick_seconds(tick));
+        boat_presentation_step(&session->presentation, &session->boat, session->handling, &world,
+            boat_tick_seconds(tick));
     }
     if (p->local->traced)
         p->local->traced(p->local->traced_context, session, view);

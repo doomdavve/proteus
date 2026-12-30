@@ -275,10 +275,10 @@ bool wake_room_frame(WakeRoom *net, BoatSession *session, const WakeWindow *wind
         ++net->presented_tick;
         double time = boat_tick_seconds(net->presented_tick);
         if (net->own_visible)
-            boat_presentation_step(&session->presentation, &session->boat, &world, time);
+            boat_presentation_step(&session->presentation, &session->boat, NULL, &world, time);
         for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i)
             if (net->visible[i])
-                boat_presentation_step(&net->presentations[i], &net->shown[i], &world, time);
+                boat_presentation_step(&net->presentations[i], &net->shown[i], NULL, &world, time);
     }
     net->presented_tick = tick;
     return true;

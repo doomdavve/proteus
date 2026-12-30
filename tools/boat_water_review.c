@@ -187,7 +187,7 @@ static bool stress_step(StressFixture *fixture)
     BoatWorld world = boat_fleet_world(&fixture->fleet);
     for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i)
         boat_presentation_step(
-            &fixture->presentations[i], &fixture->fleet.state.slots[i].boat, &world, now);
+            &fixture->presentations[i], &fixture->fleet.state.slots[i].boat, NULL, &world, now);
     ++fixture->ticks;
     return true;
 }
