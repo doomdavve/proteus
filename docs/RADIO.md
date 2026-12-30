@@ -6,8 +6,8 @@ It leaves queued calls and arrival cooldowns alone. Before the first call it doe
 
 ## Arrivals and readings
 
-Pip welcomes you on entering a named approach in a generated world, including when you
-start there. Villages, marinas and landmarks share the same map records. Maps without
+Pip welcomes you on entering a named approach in a generated world. Where a trip begins he says
+nothing until you have been away. Villages, marinas and landmarks share the same map records. Maps without
 those records still support manual reports.
 
 - The session checks the first 32 place slots with the boat’s position against each named
@@ -18,7 +18,8 @@ those records still support manual reports.
   Entering too soon uses up that entry, so waiting inside does not trigger a late welcome.
 - Readings capture the moment of entry or request. Speed is ground speed rounded to whole
   knots, including sideways and reverse travel. Time follows the F10 clock
-  (`waterfront_service_tick` then `boat_local_tick`) even under fixed lighting.
+  (`waterfront_service_tick` then `boat_local_tick`) even under fixed lighting;
+  while a package [holds the hour](PLUGIN_API.md#the-hour), it follows that hour.
   Working harbour uses the saved `lighting_hours` clock. Captions show 24-hour time
   and map spelling. Speech uses a.m./p.m. and writes Norwegian as it
   sounds for the US voice (`boat_radio_speak`), which spells out words such as Gjestehavn: Pip says "Yestehown".
@@ -31,6 +32,7 @@ those records still support manual reports.
   most every 90 seconds. These work on every map.
 - Where the people of a generated world know the player, or a favour is due, the arrival ends with the
   [package's words](PLUGIN_API.md#places-and-the-quay-menu) instead.
+- The package may also have Pip say something during a talk on the quay (`radio.say`), at most every ten seconds.
 - The words change from call to call in a fixed order, so a replayed trip says the same things. They are in
   [`boat_radio_quips.c`](../src/session/boat_radio_quips.c): plain ASCII sentences of at most 64
   characters, dry, and never about anyone.
@@ -42,7 +44,7 @@ and ambient (arrival) calls in priority order, oldest first within each priority
 Only urgent traffic can interrupt an ambient call. At capacity, higher priority can
 displace the newest ambient call. Other arrivals to a full queue are rejected.
 A nonzero key suppresses duplicates while active, queued or cooling down. Place keys
-are 1–32. Manual reports share key 33, capsizes 34 and landings 35.
+are 1–32. Manual reports share key 33, capsizes 34, landings 35 and what a package says 36.
 
 A 14-pixel strip slides up from the instrument case over 0.24 seconds and retracts
 at the same speed. The gauges stay fixed. A five-bar volume meter sits beside the

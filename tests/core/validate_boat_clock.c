@@ -64,6 +64,9 @@ static int reduction_checks(void)
             || fabsf(fabsf(cycle) - (float)length / 2) < 1e-3f);
     }
     CHECK(worst <= 4e-7f);
+    // An hour that is held, before and after midnight.
+    CHECK(boat_hour_later(12, 0) == 12 && boat_hour_later(23, 3) == 2);
+    CHECK(boat_hour_later(1, -4) == 21 && boat_hour_later(24, 0) == 0);
     printf("clock_reduction=ok samples=200000 worst_phase_error=%.3g\n", worst);
     return 0;
 }

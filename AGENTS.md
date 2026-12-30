@@ -67,6 +67,9 @@ playground for iterating on effects, timing, audio, and presentation.
 - `src/session/boat_calls.[ch]` (`proteus_calls`): calling at the places of a generated world; runs the bundled
   `plugins/village-favours`, whose Lua owns who lives there, what they say and the favours they ask.
   `src/session/boat_calls_save.[ch]` keeps it in a file per world. `src/render/boat_quay_view.[ch]` draws it.
+- `src/core/boat_cast.[ch]`, `src/core/boat_convoy.[ch]`, `src/core/boat_hour.[ch]`: the people, things and boats that
+  such a package puts into the world, how the boats move, and the hour it wants the light to have.
+  `src/render/boat_cast_view.[ch]` draws them.
 - `src/plugins/boat_plugin*.[ch]`, `plugins/`: Lua plugin host (bounded, data-only voyage descriptors
   over a pinned Lua 5.4.9 in `proteus_lua`; P1 revisions, reload policies and Undo in
   `boat_plugin_host`) and reference packages; core and net never link it. The game's native

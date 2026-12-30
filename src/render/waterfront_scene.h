@@ -10,6 +10,7 @@
 #include "render/boat_flag.h"
 #include "render/boat_skin.h"
 #include "render/renderer3d.h"
+#include "render/waterfront_corner.h"
 #include "render/waterfront_lighting.h"
 
 // Renderer-independent authored data and time evaluation for the waterfront.
@@ -91,7 +92,10 @@ typedef struct {
         Transform3D transform;
         BoatColor color;
         bool emissive;
+        bool glows; // Becomes emissive when it is dark (boat_cast_glow).
     } scenery[3072];
+    WaterfrontClearing clearings[WATERFRONT_CLEARINGS];
+    int clearing_count;
     BoatWater player_water; // Shared analytic boating parameters.
     WaterfrontPlayerState player;
     int rival_count;

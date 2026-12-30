@@ -713,7 +713,7 @@ void gpu_sdl_scene_destroy(GpuSdlScene *scene)
     for (unsigned int r = 0; r < BOAT_SCENE_BERTH_RECIPES; ++r) {
         gpu_sdl_mesh_destroy(dev, scene->harbor_recipe[r]);
     }
-    for (unsigned int b = 0; b < BOAT_SCENE_BERTHS; ++b) {
+    for (unsigned int b = 0; b < WATERFRONT_HARBOR_HULLS; ++b) {
         gpu_sdl_mesh_destroy(dev, scene->harbor_custom[b]);
     }
     for (int i = 0; i < WATERFRONT_TRAFFIC_MESH_SLOTS; ++i) {

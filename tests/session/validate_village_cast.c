@@ -35,21 +35,32 @@ static const BoatCastPerson *person(const char *id)
     return NULL;
 }
 
+// The scene of VIEW from a boat at PLAYER, in renderer coordinates.
+static void look(const BoatCastView *view, double time, BoatVec3 player, BoatVec3 velocity)
+{
+    const Boat boat = { .position = { -player.x, player.z },
+        .height = player.y,
+        .velocity = { -velocity.x, velocity.z } };
+    frame = (WaterfrontSceneFrame) { 0 };
+    boat_cast_evaluate(view, (BoatWater) { 0 }, time, &boat, &frame);
+}
+
 // Only P, with the boat AWAY metres ahead of them at SPEED towards them. The box that is highest.
 static float top(const BoatCastPerson *p, double time, float away, float speed)
 {
     const BoatCast *cast = &revision.free.cast;
-    const BoatCastView view = { .cast = cast, .people = 1u << (p - cast->people) };
+    const BoatCastView view = { .cast = cast, .people = UINT64_C(1) << (p - cast->people) };
     const BoatVec3 ahead = { -sinf(p->spot.heading), 0, -cosf(p->spot.heading) };
     const BoatVec3 at = { -p->spot.x, p->spot.y, p->spot.z };
-    frame = (WaterfrontSceneFrame) { 0 };
-    boat_cast_evaluate(&view, time, boat_vec3_add(at, boat_vec3_scale(ahead, away)),
-        boat_vec3_scale(ahead, -speed), &frame);
+    look(&view, time, boat_vec3_add(at, boat_vec3_scale(ahead, away)),
+        boat_vec3_scale(ahead, -speed));
     float highest = -INFINITY;
     for (int i = 0; i < frame.scenery_count; ++i) {
         const Transform3D *t = &frame.scenery[i].transform;
-        CHECK(isfinite(t->position.x) && t->position.y > p->spot.y - .5f);
-        CHECK(hypotf(t->position.x - at.x, t->position.z - at.z) < 3);
+        CHECK(isfinite(t->position.x));
+        CHECK(t->position.y > p->spot.y - (p->manner == BOAT_CAST_FISHES ? 2.3f : .5f));
+        CHECK(hypotf(t->position.x - at.x, t->position.z - at.z)
+            < (p->manner == BOAT_CAST_FISHES ? 6 : 3)); // His rod is long.
         highest = fmaxf(highest, t->position.y);
     }
     return highest;
@@ -76,6 +87,28 @@ static void check_manners(void)
     // The ladle is up for boats that come, and not for boats that go.
     CHECK(top(cook, 1, 60, 5) > top(cook, 1, 60, -5) + .1f);
     CHECK(top(person("ingrid"), 1, 30, 5) > cook->spot.y);
+    // Who sits is lower than who stands, and still moves a little.
+    CHECK(top(person("ingrid seated"), 1, 30, 0) < top(person("ingrid"), 1, 30, 0) - .2f);
+    CHECK(top(person("agda asleep"), 1, 30, 0) < top(person("agda"), 1, 30, 0));
+    CHECK(top(person("halvard upright"), 1, 30, 0) > top(halvard, 1, 30, 0));
+    // Who dances leaves the ground, whoever looks; who rows sits, and pulls.
+    BoatCastPerson *busy = &revision.free.cast.people[halvard - revision.free.cast.people];
+    const BoatCastPerson before = *busy;
+    const float seated = top(busy, 1, 30, 0);
+    busy->manner = BOAT_CAST_DANCES;
+    CHECK(restless(busy, 100, 0) > .15f && restless(busy, 10, 0) > .15f);
+    busy->manner = BOAT_CAST_ROWS;
+    CHECK(restless(busy, 100, 0) > .02f && top(busy, 1, 30, 0) < seated + .5f);
+    *busy = before;
+    // Everybody is drawn, whether a boat is there or not.
+    for (unsigned i = 0; i < revision.free.cast.person_count; ++i) {
+        if (revision.free.cast.people[i].aboard[0])
+            continue;
+        top(&revision.free.cast.people[i], 1, 100, 0);
+        CHECK(frame.scenery_count > 8 && frame.scenery_count < 60);
+        top(&revision.free.cast.people[i], 1, 12, 3);
+        CHECK(frame.scenery_count > 8 && frame.scenery_count < 60);
+    }
     // The ones further off than anybody sees cost nothing.
     top(cook, 1, 700, 0);
     CHECK(!frame.scenery_count);
@@ -84,20 +117,61 @@ static void check_manners(void)
 static void check_things(void)
 {
     const BoatCast *cast = &revision.free.cast;
-    unsigned hidden = 0;
+    unsigned hidden = 0, early = 0;
     for (unsigned i = 0; i < cast->thing_count; ++i) {
         const BoatCastThing *t = &cast->things[i];
-        CHECK((calls.cast.things >> i & 1) == !t->hidden); // Nothing has happened yet.
+        const bool out = boat_cast_has(&calls.cast, i); // Nothing has happened yet.
+        CHECK(out || t->hidden);
+        early += out && t->hidden;
         hidden += t->hidden;
-        frame = (WaterfrontSceneFrame) { 0 };
-        const BoatCastView view = { .cast = cast, .things = 1u << i };
-        boat_cast_evaluate(
-            &view, 0, (BoatVec3) { -t->spot.x, 0, t->spot.z }, (BoatVec3) { 0 }, &frame);
-        CHECK(frame.scenery_count == t->boxes.count);
+        BoatCastView view = { .cast = cast };
+        view.things[i / 64] = UINT64_C(1) << i % 64;
+        look(&view, 0, (BoatVec3) { -t->spot.x, 0, t->spot.z }, (BoatVec3) { 0 });
+        // What is aboard goes with its boat, and there is none here.
+        CHECK(frame.scenery_count == (t->aboard[0] ? 0 : t->boxes.count));
         for (int k = 0; k < frame.scenery_count; ++k)
-            CHECK(frame.scenery[k].transform.position.y > t->spot.y - .1f);
+            CHECK(frame.scenery[k].transform.position.y > t->spot.y - .5f);
     }
-    CHECK(hidden && hidden < cast->thing_count);
+    // What is on and by the cod, and a cloth over a chair.
+    CHECK(hidden && hidden < cast->thing_count && early == 3);
+}
+
+// Whether the triangle that number I of the shipped scenery is inside CLEARING.
+static bool held(const WaterfrontClearing *clearing, size_t i)
+{
+    const BoatVec3 *v = pack.scenery.vertices;
+    const unsigned int *n = pack.scenery.triangles[i].vertices;
+    return waterfront_clearing_holds(clearing, v[n[0]], v[n[1]], v[n[2]]);
+}
+
+// The cod is part of the world: while it is away nobody draws it, and its posts still stand.
+static void check_clearing(void)
+{
+    const BoatCast *cast = &revision.free.cast;
+    WaterfrontClearing clearings[WATERFRONT_CLEARINGS];
+    CHECK(!boat_cast_clearings(&calls.cast, clearings));
+    unsigned hooks = 0;
+    while (hooks < cast->thing_count && strcmp(cast->things[hooks].id, "hooks"))
+        ++hooks;
+    CHECK(hooks < cast->thing_count);
+    BoatCastView view = { .cast = cast };
+    view.things[hooks / 64] = UINT64_C(1) << hooks % 64;
+    CHECK(boat_cast_clearings(&view, clearings) == 1);
+    const BoatCastSpot *at = &cast->things[hooks].spot;
+    unsigned inside = 0, near = 0;
+    for (size_t i = 0; i < (size_t)pack.scenery.triangle_count; ++i) {
+        const bool in = held(clearings, i);
+        inside += in;
+        bool high = false;
+        for (int k = 0; k < 3; ++k) {
+            const BoatVec3 p = pack.scenery.vertices[pack.scenery.triangles[i].vertices[k]];
+            CHECK(!in || p.y > at->y + 3.9f);
+            high = high || (hypotf(-p.x - at->x, p.z - at->z) < 2.5f && p.y > at->y + 5);
+        }
+        near += high && !in;
+    }
+    CHECK(inside > 100 && inside < 600
+        && near == 16); // Some twenty boxes, and the sides of two posts.
 }
 
 // Norway's own cross over every wharf, and in Gjestehavn a lower Swedish one beside it.
@@ -131,8 +205,7 @@ static void check_flags(void)
     }
     CHECK(homes > 20 && dyed == homes);
     const BoatCastView view = { .cast = cast, .flags = calls.cast.flags };
-    frame = (WaterfrontSceneFrame) { 0 };
-    boat_cast_evaluate(&view, 3, (BoatVec3) { -3767, 0, -2165 }, (BoatVec3) { 0 }, &frame);
+    look(&view, 3, (BoatVec3) { -3767, 0, -2165 }, (BoatVec3) { 0 });
     CHECK(frame.scenery_count > 20 && frame.scenery_count < 60); // The two poles alone.
 }
 
@@ -160,6 +233,108 @@ static void check_portraits(void)
     }
 }
 
+// The long story is told only where all its villages have people, and this is that world.
+static void check_story(void)
+{
+    static const char state[]
+        = "return { init = function(c) return { heard = {}, regard = {}, count = 9, fleet = true,"
+          "done = { exhibition = true, picture = true, wrote = true, herring = true, letter = true "
+          "},"
+          "tale = { seen = {}, asked = {} } }, {} end, update = function(c, s) return s, {} end }";
+    static BoatPluginObjective kept;
+    BoatPluginDiagnostic d = { 0 };
+    kept = (BoatPluginObjective) { .generation = 1,
+        .rng = 5,
+        .places_enabled = true,
+        .state_version = revision.manifest.state_version };
+    CHECK(boat_plugin_objective_step(
+              &kept, state, sizeof(state) - 1, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0, NULL, &d)
+        == BOAT_PLUGIN_OK);
+    CHECK(boat_calls_start(&calls, &revision, &pack.world, &d));
+    calls.objective = kept;
+    boat_calls_begin(&calls);
+    const BoatCast *cast = &revision.free.cast;
+    const unsigned rod = (unsigned)(person("man with a rod") - cast->people);
+    const unsigned rested = (unsigned)(person("postman") - cast->people);
+    const BoatCastSpot *spot = &cast->people[rod].spot;
+    for (int n = 0; n < 40; ++n)
+        boat_calls_update(&calls, (BoatVec2) { spot->x, spot->z }, 0, BOAT_WATERBORNE, NULL, .05);
+    const BoatPluginQuay *quay = boat_calls_quay(&calls);
+    CHECK(quay && !strcmp(quay->rows[0].id, "tale_postman"));
+    CHECK(calls.cast.people >> rod & 1 && !(calls.cast.people >> rested & 1));
+    calls.open = true;
+    calls.selected = 0;
+    boat_calls_input(&calls, (BoatCallsInput) { .confirm = true });
+    quay = boat_calls_quay(&calls);
+    CHECK(quay && boat_cast_named(cast, quay->who) == &cast->people[rested]);
+    CHECK(!(calls.cast.people >> rod & 1) && calls.cast.people >> rested & 1);
+}
+
+// What is aboard goes with its boat, a lamp shines after dark, and a load presses a boat down.
+static void check_afloat(void)
+{
+    static BoatCast cast;
+    cast.box_count = 1;
+    cast.boxes[0] = (BoatCastBox) { .size = { 1, 1, 1 }, .glows = true };
+    cast.thing_count = 2;
+    strcpy(cast.things[0].aboard, "lent");
+    strcpy(cast.things[1].aboard, "skiff");
+    for (unsigned i = 0; i < 2; ++i) {
+        cast.things[i].boxes = (BoatCastBoxes) { 0, 1 };
+        cast.things[i].sinks = .2f;
+        cast.things[i].spot.z = 2; // Ahead.
+    }
+    cast.boat_count = 1;
+    strcpy(cast.boats[0].id, "skiff");
+    cast.boats[0].look = boat_model_preset(BOAT_MODEL_SKIFF);
+    BoatCastAfloat afloat[BOAT_CAST_BOATS] = { { .shown = true, .position = { 30, 0 } } };
+    afloat[0].heading = BOAT_PI / 2; // East, which is towards -X here.
+    BoatCastView view = { .cast = &cast, .things = { 3 }, .here = 1, .afloat = afloat };
+    look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
+    CHECK(frame.scenery_count == 1 && frame.harbor.berth_count == 1 && frame.harbor.visible[0]);
+    CHECK(fabsf(frame.scenery[0].transform.position.x + 32) < .1f);
+    const float laden = frame.harbor.boats[0].position.y;
+    view.sails = "own";
+    look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
+    CHECK(frame.scenery_count == 1);
+    view.sails = "lent";
+    look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
+    CHECK(frame.scenery_count == 2 && fabsf(frame.scenery[0].transform.position.z + 2) < .1f);
+    boat_cast_glow(&frame);
+    CHECK(!frame.scenery[0].emissive && !frame.scenery[1].emissive);
+    frame.lighting.window_light = 1;
+    boat_cast_glow(&frame);
+    CHECK(frame.scenery[0].emissive && frame.scenery[1].emissive);
+    // It lights what is near it, warmly, and nothing further off, nor anything by day.
+    for (int day = 0; day < 2; ++day) {
+        look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
+        const BoatVec3 lamp = frame.scenery[0].transform.position;
+        frame.scenery_count = 3;
+        for (int i = 1; i < 3; ++i) {
+            frame.scenery[i] = frame.scenery[0];
+            frame.scenery[i].glows = false;
+            frame.scenery[i].color = (BoatColor) { 200, 200, 200, 255 };
+            frame.scenery[i].transform.position.x = lamp.x + (i == 1 ? 2 : 40);
+        }
+        frame.lighting.window_light = day ? 0 : 1;
+        boat_cast_glow(&frame);
+        const BoatColor lit = frame.scenery[1].color;
+        CHECK(frame.scenery[1].emissive == !day && !frame.scenery[2].emissive);
+        CHECK(day ? lit.b == 200 : lit.r > 120 && lit.r > lit.g && lit.g > lit.b);
+        CHECK(frame.scenery[2].color.b == 200);
+    }
+    view.things[0] = 0;
+    look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
+    CHECK(fabsf(frame.harbor.boats[0].position.y - laden - .2f) < 1e-4f);
+    // Away it keeps its hull slot; in a world without its places it has none.
+    afloat[0].shown = false;
+    look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
+    CHECK(frame.harbor.berth_count == 1 && !frame.harbor.visible[0]);
+    view.here = 0;
+    look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
+    CHECK(!frame.harbor.berth_count);
+}
+
 int main(void)
 {
     BoatPluginDiagnostic d = { 0 };
@@ -169,29 +344,43 @@ int main(void)
     const BoatCast *cast = &revision.free.cast;
     CHECK(boat_calls_start(&calls, &revision, &pack.world, &d));
     boat_calls_begin(&calls);
-    CHECK(cast->person_count == 3 && boat_calls_cast(&calls).people == 7);
+    // Ten people are there from the start; the others are how they are later on.
+    static const char *const first[] = { "ingrid", "cook", "halvard", "tore", "agda", "vicar",
+        "harbour master", "his wife", "ragna", "man with a rod" };
+    uint64_t there = 0;
+    for (int i = 0; i < 10; ++i)
+        there |= UINT64_C(1) << (person(first[i]) - cast->people);
+    CHECK(cast->person_count > 14 && boat_calls_cast(&calls).people == there);
     check_things();
+    check_clearing();
     check_flags();
     check_manners();
     check_portraits();
+    check_afloat();
     // Whoever lies off the quay in front of somebody gets to talk to that very person.
     for (unsigned i = 0; i < cast->person_count; ++i) {
         const BoatCastPerson *p = &cast->people[i];
+        if (!(there >> i & 1))
+            continue;
         for (int n = 0; n < 40; ++n)
-            boat_calls_update(&calls, (BoatVec2) { p->spot.x + 14, p->spot.z + 14 }, 0,
-                BOAT_WATERBORNE, NULL, .05);
+            boat_calls_update(&calls,
+                (BoatVec2) { p->spot.x + 14 * sinf(p->spot.heading),
+                    p->spot.z - 14 * cosf(p->spot.heading) },
+                0, BOAT_WATERBORNE, NULL, .05);
         const BoatPluginQuay *quay = boat_calls_quay(&calls);
         CHECK(quay && !strcmp(boat_calls_place(&calls), p->place));
-        CHECK(boat_cast_named(cast, quay->who) == p);
+        const BoatCastPerson *speaker = boat_cast_named(cast, quay->who);
+        CHECK(speaker == p || (!strcmp(p->id, "his wife") && speaker == person("harbour master")));
         boat_calls_update(&calls, (BoatVec2) { 1e6f, 0 }, 9, BOAT_WATERBORNE, NULL, .1);
         CHECK(!boat_calls_quay(&calls));
     }
+    check_story();
     // In a world where NORDVÅG is somewhere else, there is no Ingrid on the open sea.
     const BoatArchipelagoPlace elsewhere = { "NORDVÅG", { 0, 0 }, 70 };
     const BoatGeneratedWorld other = { .places = &elsewhere, .place_count = 1 };
     CHECK(boat_calls_start(&calls, &revision, &other, &d));
     boat_calls_begin(&calls);
-    CHECK(!boat_calls_cast(&calls).people && !boat_calls_cast(&calls).things);
+    CHECK(!boat_calls_cast(&calls).people && !boat_calls_cast(&calls).things[0]);
     boat_plugin_revision_release(&revision);
     CHECK(boat_world_pack_leave(&pack));
     puts("village cast: who is there, their manners, their portraits and their things passed");

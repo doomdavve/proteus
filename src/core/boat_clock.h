@@ -19,6 +19,13 @@ static inline unsigned boat_local_tick(uint64_t tick)
     return (unsigned)(tick % day + BOAT_START_HOUR * BOAT_HOUR_TICKS) % day;
 }
 
+// The hour of the day LATER hours after HOUR, or before it when that is negative: 0 to 24.
+static inline float boat_hour_later(double hour, double later)
+{
+    const float h = (float)(hour + later - 24 * floor((hour + later) / 24));
+    return h < 24 ? h : 0;
+}
+
 #define BOAT_TWO_PI 6.283185307179586476925
 
 static inline double boat_tick_seconds(uint64_t tick) { return (double)tick / BOAT_TICK_HZ; }

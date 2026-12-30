@@ -1,11 +1,13 @@
 #include "core/boat_cast.h"
 
+#include "core/boat_math.h"
 #include "core/boat_text.h"
 
 #include <math.h>
 #include <string.h>
 
-static const char *const manners[BOAT_CAST_MANNERS] = { "waits", "stirs", "polishes", "practises" };
+static const char *const manners[BOAT_CAST_MANNERS] = { "waits", "stirs", "polishes", "practises",
+    "fishes", "conducts", "chats", "stands", "sits", "sleeps", "rows", "dances" };
 
 const char *boat_cast_manner_name(BoatCastManner manner)
 {
@@ -37,11 +39,69 @@ static bool fail(const char **why, const char *text)
     return false;
 }
 
+const char *boat_cast_errand_name(BoatCastErrand errand)
+{
+    static const char *const names[BOAT_CAST_ERRANDS] = { "away", "lies", "follows", "sails" };
+    return (unsigned)errand < BOAT_CAST_ERRANDS ? names[errand] : NULL;
+}
+
+// Somebody or something is at a place, or aboard a boat.
+static bool somewhere(const char *place, const char *aboard, const BoatCastSpot *at, float sinks)
+{
+    if (!aboard[0])
+        return text(place) && spot(at) && sinks == 0;
+    return !place[0] && text(aboard) && within(at->x, -5, 5) && within(at->y, -2, 12)
+        && within(at->z, -10, 10) && within(at->heading, -7, 7) && within(sinks, 0, BOAT_CAST_SINK);
+}
+
+static bool boats(const BoatCast *cast, const char **why)
+{
+    for (unsigned i = 0; i < cast->boat_count; ++i) {
+        const BoatCastBoat *b = &cast->boats[i];
+        if (!text(b->id) || !boxes(cast, b->boxes))
+            return fail(why, "boats need an id of 1 to 23 characters");
+        for (unsigned k = 0; k < i; ++k)
+            if (!strcmp(b->id, cast->boats[k].id))
+                return fail(why, "boats have ids of their own");
+        if (!boat_model_spec_valid(b->look) || b->look.length > 10)
+            return fail(why, "a boat is out of proportion, or longer than 10 m");
+        if (b->berth_count < 1 || b->berth_count > BOAT_CAST_BERTHS)
+            return fail(why, "a boat has 1 to 4 berths");
+        for (unsigned k = 0; k < b->berth_count; ++k) {
+            const BoatCastBerth *berth = &b->berths[k];
+            const BoatCastSpot at = { berth->position.x, 0, berth->position.y, berth->heading };
+            if (!text(berth->place) || !spot(&at))
+                return fail(why, "berths need a place of 1 to 23 characters, inside the world");
+            if (berth->round
+                && (!within(berth->by.x, -20000, 20000) || !within(berth->by.y, -20000, 20000)
+                    || boat_vec2_dist(berth->by, berth->position) > 200))
+                return fail(why, "the way in to a berth is at most 200 m long");
+        }
+        if (!b->route.count)
+            continue;
+        if (b->route.count < 2 || b->route.count > BOAT_CAST_ROUTE
+            || !within(b->route.speed, .5f, 10) || !within(b->route.rest, 0, 3600)
+            || !(b->route.hour >= 0 && b->route.hour < 24))
+            return fail(why,
+                "a route has 2 to 24 points, a speed of .5 to 10 m/s, a rest of 0 to 3600 s and an "
+                "hour below 24");
+        for (unsigned k = 0; k < b->route.count; ++k) {
+            const BoatVec2 p = b->route.points[k];
+            if (!within(p.x, -20000, 20000) || !within(p.y, -20000, 20000)
+                || (k
+                    && hypotf(p.x - b->route.points[k - 1].x, p.y - b->route.points[k - 1].y) < 5))
+                return fail(why, "the points of a route are in the world, at least 5 m apart");
+        }
+    }
+    return true;
+}
+
 bool boat_cast_validate(const BoatCast *cast, const char **why)
 {
     if (cast->person_count > BOAT_CAST_PEOPLE || cast->thing_count > BOAT_CAST_THINGS
-        || cast->flag_count > BOAT_CAST_FLAGS || cast->box_count > BOAT_CAST_BOXES)
-        return fail(why, "has too many people, things, flags or boxes");
+        || cast->flag_count > BOAT_CAST_FLAGS || cast->boat_count > BOAT_CAST_BOATS
+        || cast->box_count > BOAT_CAST_BOXES)
+        return fail(why, "has too many people, things, flags, boats or boxes");
     for (unsigned i = 0; i < cast->box_count; ++i) {
         const BoatCastBox *b = &cast->boxes[i];
         if (!within(b->base.x, -20, 20) || !within(b->base.y, -20, 20)
@@ -52,24 +112,41 @@ bool boat_cast_validate(const BoatCast *cast, const char **why)
     }
     for (unsigned i = 0; i < cast->person_count; ++i) {
         const BoatCastPerson *p = &cast->people[i];
-        if (!text(p->id) || !text(p->name) || !text(p->place))
+        if (!text(p->id) || !text(p->name) || (!p->aboard[0] && !text(p->place)))
             return fail(why, "people need an id, a name and a place of 1 to 23 characters");
-        if (!spot(&p->spot) || !within(p->wide, .5f, 2) || !within(p->tall, .5f, 2)
-            || !within(p->size, .5f, 2))
+        if (!somewhere(p->place, p->aboard, &p->spot, p->sinks) || !within(p->wide, .5f, 2)
+            || !within(p->tall, .5f, 2) || !within(p->size, .5f, 2))
             return fail(why, "somebody stands outside the world, or is not .5 to 2 of a size");
         if ((unsigned)p->manner >= BOAT_CAST_MANNERS || !boxes(cast, p->head)
             || !boxes(cast, p->body) || !boxes(cast, p->hand))
             return fail(why, "somebody has no manner, or somebody else's boxes");
-        for (unsigned k = 0; k < i; ++k)
-            if (!strcmp(p->id, cast->people[k].id) || !strcmp(p->name, cast->people[k].name))
-                return fail(why, "people have ids and names of their own");
+        for (unsigned k = 0; k < i; ++k) {
+            const BoatCastPerson *other = &cast->people[k];
+            // The same person at different times.
+            const bool changed = p->hidden && other->hidden;
+            if (!strcmp(p->id, other->id) || (!strcmp(p->name, other->name) && !changed))
+                return fail(why, "people have ids of their own, and names unless they are hidden");
+        }
     }
+    unsigned clearings = 0;
     for (unsigned i = 0; i < cast->thing_count; ++i) {
         const BoatCastThing *t = &cast->things[i];
-        if (!text(t->id) || !text(t->place))
+        if (!text(t->id) || (!t->aboard[0] && !text(t->place)))
             return fail(why, "things need an id and a place of 1 to 23 characters");
-        if (!spot(&t->spot) || !t->boxes.count || !boxes(cast, t->boxes))
+        if (!somewhere(t->place, t->aboard, &t->spot, t->sinks) || !t->boxes.count
+            || !boxes(cast, t->boxes))
             return fail(why, "a thing is outside the world, or made of nothing");
+        const BoatVec3 base = t->clears.base, size = t->clears.size;
+        if (size.x || size.y || size.z) {
+            if (t->aboard[0])
+                return fail(why, "a thing aboard clears nothing");
+            if (!within(base.x, -20, 20) || !within(base.y, -20, 20) || !within(base.z, -20, 20)
+                || !within(size.x, .01f, 20) || !within(size.y, .01f, 20)
+                || !within(size.z, .01f, 20))
+                return fail(why, "a thing clears .01 to 20 m, within 20 m");
+            if (++clearings > BOAT_CAST_CLEARINGS)
+                return fail(why, "at most 8 things clear a space");
+        }
         for (unsigned k = 0; k < i; ++k)
             if (!strcmp(t->id, cast->things[k].id))
                 return fail(why, "things have ids of their own");
@@ -84,7 +161,7 @@ bool boat_cast_validate(const BoatCast *cast, const char **why)
             return fail(why,
                 "a flag has a pole, tall 1 to 20 m with size .5 to 6 m, or a reach of 1 to 500 m");
     }
-    return true;
+    return boats(cast, why);
 }
 
 static void add(uint64_t *hash, uint64_t value)
@@ -125,6 +202,48 @@ static void add_boxes(uint64_t *hash, BoatCastBoxes b)
     add(hash, (uint64_t)b.first << 16 | b.count);
 }
 
+static void add_aboard(uint64_t *hash, const char *aboard, float sinks)
+{
+    if (!aboard[0])
+        return;
+    add_text(hash, aboard);
+    add_floats(hash, &sinks, 1);
+}
+
+static void add_boat(uint64_t *hash, const BoatCastBoat *b)
+{
+    const BoatModelSpec *s = &b->look;
+    add_text(hash, b->id);
+    add_floats(hash,
+        (const float[]) { s->length, s->beam, s->draft, s->freeboard, s->bow_width, s->stern_width,
+            s->cabin_length, s->cabin_height, s->cabin_offset, s->windshield_rake, s->mast_height },
+        11);
+    add(hash, (uint64_t)s->engines << 3 | s->work_deck << 2 | s->fenders << 1 | s->passenger_deck);
+    add_color(hash, s->hull);
+    add_color(hash, s->deck);
+    add_color(hash, s->trim);
+    add_text(hash, s->name);
+    add_boxes(hash, b->boxes);
+    add(hash, b->hidden);
+    add(hash, b->berth_count);
+    for (unsigned i = 0; i < b->berth_count; ++i) {
+        const BoatCastBerth *berth = &b->berths[i];
+        add_text(hash, berth->place);
+        add_floats(
+            hash, (const float[]) { berth->position.x, berth->position.y, berth->heading }, 3);
+        if (berth->round)
+            add_floats(hash, (const float[]) { berth->by.x, berth->by.y }, 2);
+    }
+    add(hash, b->route.count);
+    for (unsigned i = 0; i < b->route.count; ++i)
+        add_floats(hash, (const float[]) { b->route.points[i].x, b->route.points[i].y }, 2);
+    if (b->route.count)
+        add_floats(hash, (const float[]) { b->route.speed, b->route.rest }, 2);
+    if (b->route.count && b->route.hour > 0)
+        add_floats(hash, &b->route.hour, 1);
+}
+
+// What a cast without boats does not have leaves its digest as it was.
 uint64_t boat_cast_digest(const BoatCast *cast)
 {
     uint64_t hash = UINT64_C(14695981039346656037);
@@ -133,9 +252,11 @@ uint64_t boat_cast_digest(const BoatCast *cast)
         const BoatCastPerson *p = &cast->people[i];
         add_text(&hash, p->id);
         add_text(&hash, p->place);
+        add_aboard(&hash, p->aboard, p->sinks);
         add_text(&hash, p->name);
         add_spot(&hash, &p->spot);
         add(&hash, (uint64_t)p->manner);
+        add(&hash, p->hidden);
         add_color(&hash, p->coat);
         add_color(&hash, p->trousers);
         add_color(&hash, p->skin);
@@ -149,9 +270,14 @@ uint64_t boat_cast_digest(const BoatCast *cast)
         const BoatCastThing *t = &cast->things[i];
         add_text(&hash, t->id);
         add_text(&hash, t->place);
+        add_aboard(&hash, t->aboard, t->sinks);
         add_spot(&hash, &t->spot);
         add(&hash, t->hidden);
         add_boxes(&hash, t->boxes);
+        add_floats(&hash,
+            (const float[]) { t->clears.base.x, t->clears.base.y, t->clears.base.z,
+                t->clears.size.x, t->clears.size.y, t->clears.size.z },
+            6);
     }
     add(&hash, cast->flag_count);
     for (unsigned i = 0; i < cast->flag_count; ++i) {
@@ -162,6 +288,8 @@ uint64_t boat_cast_digest(const BoatCast *cast)
         for (int k = 0; k < BOAT_CAST_FLAG_COLORS; ++k)
             add_color(&hash, f->colors[k]);
     }
+    for (unsigned i = 0; i < cast->boat_count; ++i)
+        add_boat(&hash, &cast->boats[i]);
     add(&hash, cast->box_count);
     for (unsigned i = 0; i < cast->box_count; ++i) {
         const BoatCastBox *b = &cast->boxes[i];
@@ -170,6 +298,8 @@ uint64_t boat_cast_digest(const BoatCast *cast)
                 b->base.x, b->base.y, b->base.z, b->size.x, b->size.y, b->size.z, b->lean },
             7);
         add_color(&hash, b->color);
+        if (b->glows)
+            add_text(&hash, "glows");
     }
     return hash;
 }
@@ -180,4 +310,37 @@ const BoatCastPerson *boat_cast_named(const BoatCast *cast, const char *name)
         if (!strcmp(cast->people[i].name, name))
             return &cast->people[i];
     return NULL;
+}
+
+float boat_cast_sink(const BoatCastView *view, const char *id)
+{
+    const BoatCast *cast = view->cast;
+    float sink = 0;
+    for (unsigned i = 0; cast && id && i < cast->person_count; ++i)
+        if (view->people >> i & 1 && !strcmp(cast->people[i].aboard, id))
+            sink += cast->people[i].sinks;
+    for (unsigned i = 0; cast && id && i < cast->thing_count; ++i)
+        if (boat_cast_has(view, i) && !strcmp(cast->things[i].aboard, id))
+            sink += cast->things[i].sinks;
+    return sink < BOAT_CAST_SINK ? sink : BOAT_CAST_SINK;
+}
+
+BoatModelSpec boat_cast_look(const BoatSceneWorkBoat *changes)
+{
+    const BoatSceneWorkBoat plain = { .model = changes->model, .engines = -1 };
+    const BoatModelSpec made = boat_scene_work_boat_spec(&plain);
+    BoatModelSpec look = boat_scene_work_boat_spec(changes);
+    if (!(changes->length > 0) || !(made.length > 0))
+        return look;
+    // Somebody still has to stand in it: heights change less than lengths.
+    const float along = look.length / made.length, up = sqrtf(along);
+    if (!(changes->beam > 0))
+        look.beam = made.beam * up;
+    look.cabin_length *= along;
+    look.cabin_offset *= along;
+    look.cabin_height *= up;
+    look.mast_height *= up;
+    look.freeboard = fmaxf(.35f, look.freeboard * up);
+    look.draft = fmaxf(.15f, look.draft * up);
+    return look;
 }

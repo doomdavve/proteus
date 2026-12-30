@@ -16,6 +16,20 @@ typedef struct {
     bool waterline; // Wall fittings also drawn by the software reference.
 } WaterfrontCornerBox;
 
+// A space, as a box at ORIGIN turned by HEADING, where nothing of the map's static scenery is drawn
+// that lies wholly inside.
+#define WATERFRONT_CLEARINGS 8
+
+typedef struct {
+    BoatVec3 origin;
+    float heading;
+    BoatVec3 low, high; // Before it is turned.
+} WaterfrontClearing;
+
+// Whether CLEARING holds the whole of the triangle A, B, C.
+bool waterfront_clearing_holds(
+    const WaterfrontClearing *clearing, BoatVec3 a, BoatVec3 b, BoatVec3 c);
+
 // One scene's map-bound scenery, built for the description it borrows (NULL: the basin, which
 // has none). MAP is the location's compiled description; FULL is what is drawn for it
 // (boat_scenery_drawn: its loaded scenery pack), and every mesh read uses FULL. Frontages, quays
@@ -37,6 +51,10 @@ typedef struct {
     size_t count;
     float tile_size;
     BoatMapTiles tiles;
+    // What the CPU renderer leaves out of FULL; the caller sets it for each frame. The GPU's is in
+    // the scene frame.
+    const WaterfrontClearing *clearings;
+    int clearing_count;
 } WaterfrontScenery;
 
 // Default render tile edge, in metres: 1024 m in the A2.3 matrix, 2048 m since the outer
@@ -83,6 +101,7 @@ bool waterfront_window_occupied(unsigned int seed);
 // triangle (0 for a pack without records or an unmigrated building, which keeps the legacy
 // classification); a migrated building never gets generic windows: its facade records do.
 // A facade triangle: a WALL-role wall that is upright, or by the legacy rule for ROLE 0.
-bool waterfront_facade_role(unsigned char role, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatColor color);
+bool waterfront_facade_role(
+    unsigned char role, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatColor color);
 
 #endif

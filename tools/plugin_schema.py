@@ -94,7 +94,7 @@ def schema():
                             ["match.define"], ["match.define", "scene.define"]]},
                        "state_version": number(1, 65535, integer=True)})
     # M5 W1: optional list of package-local module names (modules/a/b.lua for "a.b").
-    manifest["properties"]["modules"] = {"type": "array", "maxItems": 8, "uniqueItems": True,
+    manifest["properties"]["modules"] = {"type": "array", "maxItems": 16, "uniqueItems": True,
                                          "items": module_name}
     manifest["allOf"] = [
         {"if": {"properties": {"location": {"const": "archipelago"}}},
@@ -268,8 +268,8 @@ def schema():
     commands = sequence({"oneOf": command_variants}, 0, 32)
     bundle = record({"format": {"const": "wake-velocity-plugin"}, "version": {"const": 1},
                      "manifest": {"type": "string", "maxLength": 4096},
-                     "source": {"type": "string", "maxLength": 65536}})
-    bundle["description"] = "UTF-8 source bundle, at most 200000 bytes; manifest/source byte caps apply after encoding"
+                     "source": {"type": "string", "maxLength": 262144}})
+    bundle["description"] = "UTF-8 source bundle, at most 800000 bytes; manifest/source byte caps apply after encoding"
     # A race, free or match definition may carry the same authored scene envelope.
     race = object_schema({**race["properties"], "scene": scene}, required=race["required"])
     free = object_schema({**free["properties"], "scene": scene}, required=("version",))
@@ -280,12 +280,18 @@ def schema():
     free["properties"]["cast"] = {
         "type": "object", "additionalProperties": False,
         "properties": {
-            "people": {"type": "array", "maxItems": 8, "items": {
+            "people": {"type": "array", "maxItems": 48, "items": {
                 "type": "object",
-                "required": ["id", "place", "name", "x", "y", "z", "heading", "manner"]}},
-            "things": {"type": "array", "maxItems": 24, "items": {
-                "type": "object", "required": ["id", "place", "x", "y", "z", "heading", "boxes"]}}},
-        "description": "People and things made of at most 384 boxes; needs objective.places"}
+                "required": ["id", "name", "x", "y", "z", "heading", "manner"],
+                "oneOf": [{"required": ["place"]}, {"required": ["aboard"]}]}},
+            "things": {"type": "array", "maxItems": 64, "items": {
+                "type": "object", "required": ["id", "x", "y", "z", "heading", "boxes"],
+                "oneOf": [{"required": ["place"]}, {"required": ["aboard"]}]}},
+            "flags": {"type": "array", "maxItems": 12, "items": {
+                "type": "object", "required": ["place", "x", "y", "z", "field", "edge", "cross"]}},
+            "boats": {"type": "array", "maxItems": 16, "items": {
+                "type": "object", "required": ["id", "model", "berths"]}}},
+        "description": "People, things, flags and boats made of at most 1536 boxes; needs objective.places"}
     free["properties"]["marks"]["description"] = "P5a room objective marks; needs objective.hud"
     match = object_schema({"version": {"const": 1}, "rules": match_rules, "combat": combat,
                            "scene": scene}, required=("version", "rules", "combat"))
@@ -359,16 +365,25 @@ def schema():
                     "max_bytes": 16384, "max_depth": 16, "max_tables": 256,
                     "max_entries_per_table": 256, "record_keys": "1..63 bytes without NUL",
                     "tables": "dense arrays or records; no mixed keys, cycles or shared tables"},
-                "commands": {"max_count": 32, "required": ["kind", "generation", "id"],
+                "commands": {"max_count": 64, "required": ["kind", "generation", "id"],
                     "kinds": {"hud.set": ["label", "value"], "hud.remove": [],
                               "timer.set": ["tick"], "timer.cancel": [],
                               "quay.say": ["who", "text"], "quay.row": ["label"], "quay.close": [],
                               "place.set": [], "boat.take": [],
-                              "thing.show": [], "thing.hide": []}},
+                              "thing.show": [], "thing.hide": [],
+                              "boat.show": [], "boat.hide": [],
+                              "hour.hold": ["hour"], "hour.release": [],
+                              "radio.say": ["text"]}},
                 "command_constraints": ["Generation must equal context.generation",
                     "Quay commands require objective.places; quay.say and quay.close take no id",
+                    "radio.say requires objective.places; text 1..64 characters, once per batch, no id",
                     "boat.take requires objective.places; id is one of free.boats, or own",
-                    "thing.show and thing.hide require objective.places; id is one of free.cast.things",
+                    "thing.show and thing.hide require objective.places; id is one of free.cast.things,",
+                    "or of free.cast.people",
+                    "boat.show and boat.hide require objective.places; id is one of free.cast.boats;",
+                    "how is lies, follows or sails; berth 1..4 only with lies; now is a boolean",
+                    "hour.hold and hour.release require objective.places, take no id, and come once per",
+                    "batch; hour is 0..24, over 0..60 seconds",
                     "place.set requires objective.places; id is one of context.places; optional "
                     "regard 0..5 and radio 1..64 characters",
                     "Timer commands require objective.timers; tick > context.tick",

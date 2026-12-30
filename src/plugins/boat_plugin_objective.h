@@ -2,6 +2,7 @@
 #define PROTEUS_BOAT_PLUGIN_OBJECTIVE_H
 
 // Plugin data: the objective checkpoint values and their byte codec.
+#include "core/boat_hour.h"
 #include "plugins/boat_plugin.h"
 
 // P3.1 transactions, P3.2 native objective.hud adapter, P3.3a optional objective.timers.
@@ -11,7 +12,7 @@
 #define BOAT_PLUGIN_EVENTS 64
 #define BOAT_PLUGIN_HUD 8
 #define BOAT_PLUGIN_TIMERS 16
-#define BOAT_PLUGIN_COMMANDS 32
+#define BOAT_PLUGIN_COMMANDS 64
 
 typedef struct {
     unsigned size;
@@ -47,7 +48,9 @@ typedef struct {
 #define BOAT_PLUGIN_REGARD 5
 #define BOAT_PLUGIN_STANDINGS 32
 #define BOAT_PLUGIN_RADIO_TEXT 65
-#define BOAT_PLUGIN_THINGS 24
+#define BOAT_PLUGIN_THINGS 64
+#define BOAT_PLUGIN_BOATS BOAT_CAST_BOATS
+#define BOAT_PLUGIN_HOUR_OVER 60 // Seconds that the light may take to change.
 
 // What is said on a quay and what can be answered. Empty TEXT and no rows: nothing.
 typedef struct {
@@ -65,6 +68,12 @@ typedef struct {
     unsigned regard; // 0..BOAT_PLUGIN_REGARD.
     char radio[BOAT_PLUGIN_RADIO_TEXT]; // What Pip says on the way in, or "".
 } BoatPluginStanding;
+
+// What boat.show told one of free.cast.boats to do.
+typedef struct {
+    char id[BOAT_PLUGIN_TEXT];
+    BoatCastOrder order;
+} BoatPluginBoat;
 
 // A named place of the world, for context.places. EAST and NORTH are whole metres.
 typedef struct {
@@ -104,6 +113,11 @@ typedef struct {
     // What thing.show {id} brought out and thing.hide {id} has not put away again. As STANDINGS.
     char things[BOAT_PLUGIN_THINGS][BOAT_PLUGIN_TEXT];
     unsigned thing_count;
+    // What boat.show has told, until boat.hide {id}. As STANDINGS.
+    BoatPluginBoat boats[BOAT_PLUGIN_BOATS];
+    unsigned boat_count;
+    BoatHourWish hour; // By hour.hold {hour, over}, until hour.release {over}. As STANDINGS.
+    char radio[BOAT_PLUGIN_RADIO_TEXT]; // What radio.say {text} of the last batch says, or "".
     bool music_control_enabled; // Host capability grant (music.control); scripts cannot change it.
     uint32_t rng;
     int64_t acknowledged, tick;

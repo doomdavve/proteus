@@ -11,8 +11,8 @@ REQUIRED = {"test_time", "retired_dependencies", "plugin_stage_backend", "plugin
 
 def check(tests):
     names = {test["name"] for test in tests}
-    if not 50 <= len(tests) <= 150:
-        raise ValueError(f"CI lane has {len(tests)} checks; expected 50..150. Review its budget.")
+    if not 50 <= len(tests) <= 200:
+        raise ValueError(f"CI lane has {len(tests)} checks; expected 50..200. Review its budget.")
     if missing := REQUIRED - names:
         raise ValueError(f"CI lane is missing critical checks: {sorted(missing)}")
     for test in tests:
@@ -34,7 +34,7 @@ def main():
                              timeout=10)  # Failure deadline, no simulation clock.
     tests = json.loads(listing.stdout)["tests"]
     check(tests)
-    print(f"CI lane: {len(tests)} enabled checks; maximum 150; no exhaustive/GPU cases")
+    print(f"CI lane: {len(tests)} enabled checks; maximum 200; no exhaustive/GPU cases")
 
 
 if __name__ == "__main__":

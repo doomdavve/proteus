@@ -73,8 +73,10 @@ typedef struct {
 // BOAT_ROUTE_PATH_PIECES (48) pieces for the archipelago voyages, 88 bytes in each of the eight
 // route actors of those ten copies (the plugin wire still carries four). G4a raised it to 2 MiB:
 // 128 berths (88 bytes each) and 72 pieces for a multi-stop ferry run (1.56 MiB in all); G4b: 96
-// pieces and 6 vessels, still within it.
-_Static_assert(sizeof(WakePlugin) <= (1u << 21), "plugin native owner exceeds 2 MiB");
+// pieces and 6 vessels, still within it. LS2 raised it to 4.5 MiB: three times the source, and a
+// cast of up to 1,536 boxes (49 KB), in each of the ten. LS5a raised it to 5.5 MiB: a third more
+// source, and a cast with boats and more people.
+_Static_assert(sizeof(WakePlugin) <= (11u << 19), "plugin native owner exceeds 5.5 MiB");
 
 // The location DIRECTORY's manifest names, or NULL with the reason printed.
 const BoatWorldDefinition *wake_plugin_location(const char *directory);

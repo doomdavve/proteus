@@ -84,9 +84,16 @@ bool boat_calls_start(BoatCalls *calls, const BoatPluginRevision *revision,
     calls->cast.cast = cast;
     for (unsigned i = 0; i < cast->person_count; ++i) {
         const BoatCastPerson *p = &cast->people[i];
-        calls->homes[i] = home_at(calls, p->place, p->spot.x, p->spot.z);
-        if (calls->homes[i] >= 0)
-            calls->cast.people |= 1u << i;
+        calls->homes[i] = p->aboard[0] ? -1 : home_at(calls, p->place, p->spot.x, p->spot.z);
+    }
+    for (unsigned i = 0; i < cast->boat_count; ++i) {
+        bool here = true;
+        for (unsigned k = 0; k < cast->boats[i].berth_count; ++k) {
+            const BoatCastBerth *b = &cast->boats[i].berths[k];
+            here = here && home_at(calls, b->place, b->position.x, b->position.y) >= 0;
+        }
+        if (here)
+            calls->cast.here |= 1u << i;
     }
     for (unsigned i = 0; i < cast->flag_count; ++i) {
         const BoatCastFlag *f = &cast->flags[i];
@@ -143,19 +150,57 @@ bool boat_calls_decode(BoatCalls *calls, const unsigned char *bytes, size_t size
     return true;
 }
 
-static void show_things(BoatCalls *calls)
+static bool brought_out(const BoatPluginObjective *o, const char *id)
+{
+    for (unsigned k = 0; k < o->thing_count; ++k)
+        if (!strcmp(o->things[k], id))
+            return true;
+    return false;
+}
+
+// Whether this world has the boat ID. One that the player is lent goes anywhere.
+static bool afloat(const BoatCalls *calls, const char *id)
+{
+    const BoatCast *cast = calls->cast.cast;
+    for (unsigned i = 0; i < cast->boat_count; ++i)
+        if (!strcmp(cast->boats[i].id, id))
+            return calls->cast.here >> i & 1;
+    return true;
+}
+
+static void send_boats(BoatCalls *calls)
 {
     const BoatPluginObjective *o = &calls->objective;
     const BoatCast *cast = calls->cast.cast;
-    calls->cast.things = 0;
+    for (unsigned i = 0; i < cast->boat_count; ++i) {
+        BoatCastOrder order = { .errand = cast->boats[i].hidden ? BOAT_CAST_AWAY : BOAT_CAST_LIES };
+        for (unsigned k = 0; k < o->boat_count; ++k)
+            if (!strcmp(o->boats[k].id, cast->boats[i].id))
+                order = o->boats[k].order;
+        calls->cast.orders[i] = order;
+    }
+}
+
+static void show_cast(BoatCalls *calls)
+{
+    const BoatPluginObjective *o = &calls->objective;
+    const BoatCast *cast = calls->cast.cast;
+    calls->cast.people = 0;
+    memset(calls->cast.things, 0, sizeof(calls->cast.things));
+    for (unsigned i = 0; i < cast->person_count; ++i) {
+        const BoatCastPerson *p = &cast->people[i];
+        if ((p->aboard[0] ? afloat(calls, p->aboard) : calls->homes[i] >= 0)
+            && (!p->hidden || brought_out(o, p->id)))
+            calls->cast.people |= UINT64_C(1) << i;
+    }
     for (unsigned i = 0; i < cast->thing_count; ++i) {
         const BoatCastThing *t = &cast->things[i];
-        bool there = !t->hidden;
-        for (unsigned k = 0; k < o->thing_count; ++k)
-            there = there || !strcmp(o->things[k], t->id);
-        if (there && home_at(calls, t->place, t->spot.x, t->spot.z) >= 0)
-            calls->cast.things |= 1u << i;
+        if ((!t->hidden || brought_out(o, t->id))
+            && (t->aboard[0] ? afloat(calls, t->aboard)
+                             : home_at(calls, t->place, t->spot.x, t->spot.z) >= 0))
+            calls->cast.things[i / 64] |= UINT64_C(1) << i % 64;
     }
+    send_boats(calls);
 }
 
 static void show_standings(BoatCalls *calls)
@@ -181,7 +226,17 @@ BoatStandings boat_calls_standings(const BoatCalls *calls)
 
 BoatCastView boat_calls_cast(const BoatCalls *calls)
 {
-    return calls->revision ? calls->cast : (BoatCastView) { 0 };
+    if (!calls->revision)
+        return (BoatCastView) { 0 };
+    BoatCastView view = calls->cast;
+    const BoatSceneWorkBoat *boat = boat_calls_boat(calls);
+    view.sails = boat ? boat->id : NULL;
+    return view;
+}
+
+BoatHourWish boat_calls_hour(const BoatCalls *calls)
+{
+    return calls->revision ? calls->objective.hour : (BoatHourWish) { 0 };
 }
 
 static void dispatch(BoatCalls *calls, const char *kind, const char *id)
@@ -199,7 +254,18 @@ static void dispatch(BoatCalls *calls, const char *kind, const char *id)
         ++calls->changes;
     calls->event_count = 0;
     show_standings(calls);
-    show_things(calls);
+    show_cast(calls);
+    if (calls->revision && calls->objective.radio[0])
+        memcpy(calls->radio, calls->objective.radio, sizeof(calls->radio));
+}
+
+bool boat_calls_radio(BoatCalls *calls, char out[BOAT_PLUGIN_RADIO_TEXT])
+{
+    if (!calls->radio[0])
+        return false;
+    memcpy(out, calls->radio, sizeof(calls->radio));
+    calls->radio[0] = 0;
+    return true;
 }
 
 void boat_calls_begin(BoatCalls *calls)

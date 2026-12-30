@@ -6,7 +6,7 @@
 set(PROTEUS_BOAT_CORE_SOURCES
   boat_archipelago.c boat_archipelago.h
   boat_cargo.c boat_cargo.h
-  boat_cast.c boat_cast.h
+  boat_cast.c boat_cast.h boat_convoy.c boat_convoy.h boat_hour.c boat_hour.h
   boat_explored.c boat_explored.h
   boat_radio.c boat_radio.h
   boat_generated_world.c boat_generated_world.h

@@ -6,7 +6,7 @@
 void waterfront_harbor_models_discard(
     WaterfrontHarborModels *candidate, const WaterfrontHarborModels *active)
 {
-    for (unsigned i = 0; i < BOAT_SCENE_BERTHS; ++i)
+    for (unsigned i = 0; i < WATERFRONT_HARBOR_HULLS; ++i)
         if (candidate->boats[i] != active->boats[i])
             free(candidate->boats[i]);
     memset(candidate, 0, sizeof(*candidate));
@@ -16,7 +16,7 @@ bool waterfront_harbor_models_prepare(WaterfrontHarborModels *candidate,
     const WaterfrontHarborModels *active, const WaterfrontHarborFrame *frame)
 {
     memset(candidate, 0, sizeof(*candidate));
-    if (frame->berth_count < 0 || frame->berth_count > BOAT_SCENE_BERTHS)
+    if (frame->berth_count < 0 || frame->berth_count > WATERFRONT_HARBOR_HULLS)
         return false;
     candidate->count = (unsigned)frame->berth_count;
     candidate->mirror_lettering = active->mirror_lettering;
@@ -49,7 +49,7 @@ failed:
 void waterfront_harbor_models_commit(
     WaterfrontHarborModels *active, WaterfrontHarborModels *candidate)
 {
-    for (unsigned i = 0; i < BOAT_SCENE_BERTHS; ++i)
+    for (unsigned i = 0; i < WATERFRONT_HARBOR_HULLS; ++i)
         if (active->boats[i] != candidate->boats[i])
             free(active->boats[i]);
     *active = *candidate; // Only owned pointers and copied specs, never BoatModel's mesh view.
@@ -58,7 +58,7 @@ void waterfront_harbor_models_commit(
 
 void waterfront_harbor_models_destroy(WaterfrontHarborModels *models)
 {
-    for (unsigned i = 0; i < BOAT_SCENE_BERTHS; ++i)
+    for (unsigned i = 0; i < WATERFRONT_HARBOR_HULLS; ++i)
         free(models->boats[i]);
     memset(models, 0, sizeof(*models));
 }

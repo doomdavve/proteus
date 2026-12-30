@@ -29,18 +29,22 @@ show and how big it is, the layout decides, and only then is anything drawn. A n
 | Instruments, with the radio's strip on them | Bottom, middle; the strip's row is kept free while it is silent | Always |
 | Talk | Top, middle | While ashore. Only the instruments stay with it |
 | Mirror | Top, middle | Deathmatch, `V` |
-| Notice, one line at a time: capsized, paused or a place reached | Left, second row | When there is one. It may lie over the chart, so nothing moves for it |
+| Notice, one line at a time: capsized, paused or a place reached when the radio is off | Top left | When there is one. It may lie over the chart, so nothing moves for it |
 | Map, small or large | Top right | `N` |
 | Sign, **E GO ASHORE** | Bottom left | When somebody is there |
-| Menu hint | Top left | When the menu is closed |
+| Mouse hint | Top left | While the mouse steers and has to be clicked to be caught |
 | Notebook | Left, below the notice | When something is written in it; `J` folds it |
 | Time and review labels | Bottom left | When time is altered; `F8` and `F9` |
 
 - They have the right of way in that order. A window that meets one above it moves straight down or up its own side. If
   there is still no room, it folds or is not shown. What the player opened is always shown.
 - The map and the notebook are on different sides because one reads them together.
-- **`J`** folds the notebook to a small tab with its key, a parcel if one is aboard, and a dot when something new is
-  written in it. It never unfolds by itself.
+- **A trip begins quietly**, after the user's "information overload when you load the game" (2026-12-29): the notebook
+  is folded, Pip says nothing of the place where one already is, and no line repeats what Pip says. `P: MENU` is gone; `?` and
+  [Playing](PLAYING.md) have the keys.
+- **`J`** opens the notebook, and folds it to a small tab with its key, a parcel if one is aboard, and a dot when something new is
+  written in it. It never unfolds by itself. While the F10 panel of the
+  working village is open, `J` and `K` browse that instead.
 - **`H`** hides everything but a talk and an urgent notice. `H`, `N` or `J` brings it back. Holding Backspace shows
   the instruments, with the reset. Like the map, neither choice is kept for the next trip.
 - Touch buttons, the working harbour's rows and the panels in window pixels are drawn elsewhere, and are avoided.
@@ -78,7 +82,7 @@ While a boat [calls](PLUGIN_API.md#places-and-the-quay-menu) at a place in a gen
 who speaks, the place, what they say and the answers. Up and down choose, **Enter** answers, **E** or **Escape** closes
 it. Meanwhile the helm is released and the world keeps moving. Five studs on the frame show the village's regard.
 The **notebook** on the left has a line for each promise and, with a small parcel, for what lies in the
-boat, in the order of the rows' IDs: the parcel, the promise, the village looked for, and the way there as it was told; it steps aside while the talk is open, and **J** folds it. The pause menu and the help hide all of it. The view is
+boat, in the order of the rows' IDs: the parcel, the promise, the village looked for, and the way there as it was told; it steps aside while the talk is open, and **J** opens and folds it. The pause menu and the help hide all of it. The view is
 [`boat_quay_view.c`](../src/render/boat_quay_view.c) and draws with the menus' colours.
 
 ### Cartoon chart
@@ -234,11 +238,9 @@ no numeric readouts or units:
   Help/focus loss releases capture; returning resumes it with capture-frame motion discarded.
   Solo pause retains the target; multiplayer inactivity neutralizes it. A deliberate reset/new life centres
   the target. Keyboard mode retains spring return. Demo/replay release capture and
-  retain their existing controls. Keyboard steering shows `P: MENU`; captured mouse steering
-  shows `MOUSE / P: MENU`
-  (hidden while the menu is open). A browser unlock the game did not request (Escape,
+  retain their existing controls. The picture does not say which key opens the menu. A browser unlock the game did not request (Escape,
   focus loss) opens the menu instead of switching to keyboard; denied capture still
-  falls back to keyboard with `MOUSE UNAVAILABLE / A/D / P: MENU`.
+  falls back to keyboard with A/D.
   In object-wake flight steering retains yaw and automatic upright assistance, but cannot
   command a roll. Stopping the mouse still holds the wheel; it does not suppress recovery.
   Impacts and bad/inverted landings can still capsize the boat. See [stability](ARCADE_STABILITY.md).
@@ -485,8 +487,8 @@ distinguishes automated review from human playtesting.
 
 ## Working-harbour rows, 2026-11-07 (SV1g)
 
-a working-harbour package in `wake_velocity` draws the package's job rows (`LABEL: value`, yellow) at the top left
-under the P: MENU hint, then `JOB SUSPENDED` or the waiting reason in red, and one status line
+a working-harbour package in `wake_velocity` draws the package's job rows (`LABEL: value`, yellow) at the top left,
+then `JOB SUSPENDED` or the waiting reason in red, and one status line
 (`CRANE` or `HELM`, mooring state, crate state). There are no control or help lines: the full
 key list is the pause menu's CONTROLS page (also `?`). At the helm a yellow marker (site and
 distance, pinned to the view's edge; J cycles the target) shows the way until the berth is within 12 m.

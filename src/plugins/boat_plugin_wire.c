@@ -494,10 +494,67 @@ static void spot_wire(Wire *w, BoatCastSpot *s)
     real_wire(w, &s->heading);
 }
 
+static void vec3_wire(Wire *w, BoatVec3 *v)
+{
+    real_wire(w, &v->x);
+    real_wire(w, &v->y);
+    real_wire(w, &v->z);
+}
+
 static void boxes_wire(Wire *w, BoatCastBoxes *b)
 {
     b->first = (unsigned short)integer(w, b->first, 2);
     b->count = (unsigned short)integer(w, b->count, 2);
+}
+
+static void look_wire(Wire *w, BoatModelSpec *s)
+{
+    float *const sizes[] = { &s->length, &s->beam, &s->draft, &s->freeboard, &s->bow_width,
+        &s->stern_width, &s->cabin_length, &s->cabin_height, &s->cabin_offset, &s->windshield_rake,
+        &s->mast_height };
+    for (unsigned i = 0; i < sizeof(sizes) / sizeof(sizes[0]); ++i)
+        real_wire(w, sizes[i]);
+    s->engines = (int)integer(w, (uint64_t)s->engines, 1);
+    s->work_deck = integer(w, s->work_deck, 1) != 0;
+    s->fenders = integer(w, s->fenders, 1) != 0;
+    s->passenger_deck = integer(w, s->passenger_deck, 1) != 0;
+    rgb_wire(w, &s->hull);
+    rgb_wire(w, &s->deck);
+    rgb_wire(w, &s->trim);
+    string(w, s->name, sizeof(s->name));
+}
+
+static void cast_boat_wire(Wire *w, BoatCastBoat *b)
+{
+    string(w, b->id, sizeof(b->id));
+    look_wire(w, &b->look);
+    boxes_wire(w, &b->boxes);
+    b->hidden = integer(w, b->hidden, 1) != 0;
+    b->berth_count = (unsigned)integer(w, b->berth_count, 1);
+    b->route.count = (unsigned)integer(w, b->route.count, 1);
+    if (b->berth_count > BOAT_CAST_BERTHS || b->route.count > BOAT_CAST_ROUTE) {
+        w->ok = false;
+        b->berth_count = b->route.count = 0;
+        return;
+    }
+    for (unsigned i = 0; i < b->berth_count; ++i) {
+        string(w, b->berths[i].place, sizeof(b->berths[i].place));
+        real_wire(w, &b->berths[i].position.x);
+        real_wire(w, &b->berths[i].position.y);
+        real_wire(w, &b->berths[i].heading);
+        b->berths[i].round = integer(w, b->berths[i].round, 1) != 0;
+        if (b->berths[i].round) {
+            real_wire(w, &b->berths[i].by.x);
+            real_wire(w, &b->berths[i].by.y);
+        }
+    }
+    for (unsigned i = 0; i < b->route.count; ++i) {
+        real_wire(w, &b->route.points[i].x);
+        real_wire(w, &b->route.points[i].y);
+    }
+    real_wire(w, &b->route.speed);
+    real_wire(w, &b->route.rest);
+    real_wire(w, &b->route.hour);
 }
 
 // boat_plugin_decode_free validates what comes out.
@@ -506,17 +563,21 @@ static void cast_wire(Wire *w, BoatCast *c)
     c->person_count = (unsigned)integer(w, c->person_count, 1);
     c->thing_count = (unsigned)integer(w, c->thing_count, 1);
     c->flag_count = (unsigned)integer(w, c->flag_count, 1);
+    c->boat_count = (unsigned)integer(w, c->boat_count, 1);
     c->box_count = (unsigned)integer(w, c->box_count, 2);
     if (c->person_count > BOAT_CAST_PEOPLE || c->thing_count > BOAT_CAST_THINGS
-        || c->flag_count > BOAT_CAST_FLAGS || c->box_count > BOAT_CAST_BOXES) {
+        || c->flag_count > BOAT_CAST_FLAGS || c->boat_count > BOAT_CAST_BOATS
+        || c->box_count > BOAT_CAST_BOXES) {
         w->ok = false;
-        c->person_count = c->thing_count = c->flag_count = c->box_count = 0;
+        c->person_count = c->thing_count = c->flag_count = c->boat_count = c->box_count = 0;
         return;
     }
     for (unsigned i = 0; i < c->person_count; ++i) {
         BoatCastPerson *p = &c->people[i];
         string(w, p->id, sizeof(p->id));
         string(w, p->place, sizeof(p->place));
+        string(w, p->aboard, sizeof(p->aboard));
+        real_wire(w, &p->sinks);
         string(w, p->name, sizeof(p->name));
         spot_wire(w, &p->spot);
         const unsigned manner = (unsigned)integer(w, (unsigned)p->manner, 1);
@@ -524,6 +585,7 @@ static void cast_wire(Wire *w, BoatCast *c)
             w->ok = false;
         else
             p->manner = (BoatCastManner)manner;
+        p->hidden = integer(w, p->hidden, 1) != 0;
         rgb_wire(w, &p->coat);
         rgb_wire(w, &p->trousers);
         rgb_wire(w, &p->skin);
@@ -538,9 +600,13 @@ static void cast_wire(Wire *w, BoatCast *c)
         BoatCastThing *t = &c->things[i];
         string(w, t->id, sizeof(t->id));
         string(w, t->place, sizeof(t->place));
+        string(w, t->aboard, sizeof(t->aboard));
+        real_wire(w, &t->sinks);
         spot_wire(w, &t->spot);
         t->hidden = integer(w, t->hidden, 1) != 0;
         boxes_wire(w, &t->boxes);
+        vec3_wire(w, &t->clears.base);
+        vec3_wire(w, &t->clears.size);
     }
     for (unsigned i = 0; i < c->flag_count; ++i) {
         BoatCastFlag *f = &c->flags[i];
@@ -552,16 +618,15 @@ static void cast_wire(Wire *w, BoatCast *c)
         for (int k = 0; k < BOAT_CAST_FLAG_COLORS; ++k)
             rgb_wire(w, &f->colors[k]);
     }
+    for (unsigned i = 0; i < c->boat_count; ++i)
+        cast_boat_wire(w, &c->boats[i]);
     for (unsigned i = 0; i < c->box_count; ++i) {
         BoatCastBox *b = &c->boxes[i];
-        real_wire(w, &b->base.x);
-        real_wire(w, &b->base.y);
-        real_wire(w, &b->base.z);
-        real_wire(w, &b->size.x);
-        real_wire(w, &b->size.y);
-        real_wire(w, &b->size.z);
+        vec3_wire(w, &b->base);
+        vec3_wire(w, &b->size);
         real_wire(w, &b->lean);
         rgb_wire(w, &b->color);
+        b->glows = integer(w, b->glows, 1) != 0;
     }
 }
 
@@ -687,6 +752,7 @@ static void payload(Wire *w, BoatPluginDecoded *d)
                 | (d->free.migrates ? 4u : 0u) | (d->free.mark_count ? 8u : 0u)
                 | (d->free.boat_count ? 16u : 0u)
                 | (d->free.cast.person_count || d->free.cast.thing_count || d->free.cast.flag_count
+                            || d->free.cast.boat_count
                         ? 32u
                         : 0u),
             1);

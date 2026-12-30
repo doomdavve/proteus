@@ -68,7 +68,7 @@ its own long hull and a camera pulled back to see it); timed courses use the sta
 | ? | Show controls |
 | E | Go ashore, when lying still at a village in a generated world |
 | N | Cycle corner minimap, full chart and off on mapped locations. In generated worlds the [chart is live](BOAT_HUD.md#cartoon-chart) |
-| J | Fold or open the notebook, where villages have favours |
+| J | Open or fold the notebook, where villages have favours |
 | H | Hide or show the instruments and everything else on the picture |
 | + / − | Move camera closer / farther |
 | PageUp / PageDown | Raise / lower camera |
@@ -177,18 +177,23 @@ curious, **I WANTED TO ASK...** lets you bring it up in every village. Not every
 again when something has happened. What you do for people can be seen on their quays.
 
 **Do a favour.** Ask **CAN I HELP?** and somebody has something to be fetched, carried or found out. They tell you the
-village and roughly which way it lies; finding it is up to you. The notebook on the left, beside the chart (**N**), has what you carry or
+village and roughly which way it lies; finding it is up to you. The notebook (**J**), on the left beside the chart (**N**), has what you carry or
 promised, and a parcel lies in the boat. Some things go cold and some must not jump the waves. **WHERE WAS I GOING?**, in any village,
 points the way from there and tells you what to look for. The notebook keeps the latest directions, such as NORTH-EAST
-OF SALTVIK, so ask in a second village and you have two bearings on the same place. You have one favour at a time, and whoever asked can take it back. The studs on the talk's
+OF SALTVIKA, so ask in a second village and you have two bearings on the same place. You have one favour at a time, and whoever asked can take it back. The studs on the talk's
 frame show how well a village likes you. Where they know you, people wave from farther off, Pip says so on the way in,
 they tell you how your last favour turned out, and friends also know which village is next to the one you seek. Everything is remembered by itself, and there is always another
 favour. Villages need a keyboard, and the browser version does not have them.
 
-**Get a bigger boat.** After five favours, word goes round that the harbour master in Gasthamn has a boat for you; in
-worlds without a Gasthamn, ask where you have friends. PLAN B is slower than the speedboat and carries what it cannot:
+**Get a bigger boat.** After five favours, word goes round that the harbour master in Gjestehavn has a boat for you; in
+worlds without a Gjestehavn, ask where you have friends. PLAN B is slower than the speedboat and carries what it cannot:
 people have been saving things up. In any village, **MY OLD BOAT, PLEASE** and **MY BIG BOAT, PLEASE** change boats, when
 you have nothing aboard and there is room where you lie. The game remembers which one you are in.
+
+**Follow the story.** In Halvfem one of the heavy things leads to something longer. It has a line of its own in the notebook, goes
+on beside the favours and never runs out. **WHERE SHOULD I GO?** and **WHERE WAS I GOING?** help with both: ask again,
+and each thing that is still to be done gets its turn. Later on the notebook has up to three lines about the story: how many letters are left,
+and whom to tell what.
 
 **Your own worlds.** Choose **SINGLE PLAYER → NEW WORLD** to pull a new archipelago out of the sea. Pick
 its name, seed, mountains and villages, then **MAKE IT**. The chart shows the real work while you wait:

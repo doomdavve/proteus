@@ -4,8 +4,8 @@ The story behind Lofoten's villages. It is what the game's favours, texts and vi
 prose comes first; [what the game takes from it](#what-the-game-takes-from-it) follows. It gives everything away.
 
 **State** — Fourth draft, 2026-12-29, after three reviews that the user passed on, with the user's Halvard. The
-favours, and the first look and questions of Halvard, the cook and Ingrid, are in the game: see
-[the citizen ladder](CITIZEN_LADDER_PLAN.md#ls1-halvard-the-cook-and-ingrid). The user asked for it:
+favours, a look for everybody, the first questions, what the player has carried, and chapters 6 to 9 are in the game: see
+[the citizen ladder](CITIZEN_LADDER_PLAN.md#ls6-afterwards). The user asked for it:
 "please flesh out the story in prose so that we can then base the game on it".
 
 **The world** — The story belongs to the shipped Lofoten: seed 22 with
@@ -405,7 +405,7 @@ and Gjestehavn's many jetties. All the favours of LE3 and LE5 fit into chapters 
 | 6. The newspaper | Shows the picture round, asks after the letters, opens the herring, sails to Sildvik | Flags are taken out again | Things to find out, remembered in the notebook |
 | 7. The letters | Takes seven letters round, and carries the confessions | Chairs appear on the quays | Favours that depend on several others |
 | 8. The party | Leads the way in PLAN B, with the heavy things aboard, and sits down | Gjestehavn at night, every jetty taken | Boats that follow the player, and one staged evening |
-| 9. Afterwards | Goes on as before, for ever | Boats go between the villages by themselves | Traffic that depends on the story |
+| 9. Afterwards | Goes on as before, for ever, and takes next year's letters round now and then | Boats go between the villages by themselves; chairs stay in the wrong places | Traffic that depends on the story |
 
 ### Rules for the texts
 

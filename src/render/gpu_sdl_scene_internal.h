@@ -139,7 +139,7 @@ enum {
     MESH_GULL_BASE = MESH_PLAYER_ENGINE_BASE + BOAT_SKIN_COUNT,
     MESH_HARBOR_RECIPE_BASE = MESH_GULL_BASE + WATERFRONT_GULL_PARTS,
     MESH_HARBOR_CUSTOM_BASE = MESH_HARBOR_RECIPE_BASE + BOAT_SCENE_BERTH_RECIPES,
-    MESH_TRAFFIC_BASE = MESH_HARBOR_CUSTOM_BASE + BOAT_SCENE_BERTHS,
+    MESH_TRAFFIC_BASE = MESH_HARBOR_CUSTOM_BASE + WATERFRONT_HARBOR_HULLS,
     MESH_RIVAL_FLAG_BASE = MESH_TRAFFIC_BASE + WATERFRONT_TRAFFIC_MESH_SLOTS,
     MESH_DYNAMIC_TILE_BASE = MESH_RIVAL_FLAG_BASE + WATERFRONT_RIVALS,
 };
@@ -231,7 +231,7 @@ struct GpuSdlScene {
     GpuSdlMesh *harbor_pontoon;
     GpuSdlMesh *harbor_ferry;
     GpuSdlMesh *harbor_recipe[BOAT_SCENE_BERTH_RECIPES];
-    GpuSdlMesh *harbor_custom[BOAT_SCENE_BERTHS];
+    GpuSdlMesh *harbor_custom[WATERFRONT_HARBOR_HULLS];
     WaterfrontHarborModels harbor_models;
     GpuSdlMesh *traffic[WATERFRONT_TRAFFIC_MESH_SLOTS];
     GpuSdlMesh *lift_span;
@@ -243,6 +243,14 @@ struct GpuSdlScene {
     GpuSdlMesh *props_mesh;
 
     GpuSdlMesh **map_meshes; // By MapTileClass and tile, then MapCellClass and detail cell.
+    // Where each triangle of SCENERY's mesh went: its map mesh and first index, so that clearings
+    // can leave it out. A MESH of UINT32_MAX is one that they cannot, such as water.
+    struct GpuSdlMapFace {
+        uint32_t mesh, first;
+    } *map_faces;
+    const WaterfrontScenery *scenery; // Borrowed while it is bound.
+    WaterfrontClearing clearings[WATERFRONT_CLEARINGS]; // What the meshes leave out now.
+    int clearing_count;
     size_t tile_count;
     size_t detail_cells;
     unsigned char *detail_far[GPU_SDL_DETAIL_VIEWS]; // Per cell: this view draws the far level.
