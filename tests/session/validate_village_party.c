@@ -1393,6 +1393,45 @@ static int trade(void)
     return 0;
 }
 
+// Forty minutes with the player asleep in Saltvika: whoever has work to do gets there and back, and
+// nobody stands still for long out on the way.
+static int no_jams(void)
+{
+    CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
+    boat_calls_begin(&calls);
+    convoy = (BoatConvoy) { 0 };
+    now = 0;
+    speed = 0;
+    player = (BoatConvoyPlayer) { pack.definition.spawn, 0, 4.2f, 1.6f };
+    BoatVec2 stood[BOAT_CAST_BOATS] = { 0 };
+    double since[BOAT_CAST_BOATS] = { 0 }, longest = 0;
+    unsigned ends[BOAT_CAST_BOATS] = { 0 }, there = 0;
+    for (int i = 0; i < 5; ++i)
+        go("SALTVIKA");
+    for (int i = 0; i < 30 * 60 * 40; ++i) {
+        frame();
+        for (unsigned b = STORY; b < STORY + TRADE; ++b) {
+            const BoatCastBoat *boat = &revision.free.cast.boats[b];
+            const BoatVec2 at = convoy.shown[b].position;
+            const BoatVec2 *p = boat->route.points;
+            const bool first = boat_vec2_dist(at, p[0]) < 12;
+            const bool last = boat_vec2_dist(at, p[boat->route.count - 1]) < 12;
+            ends[b] |= (first ? 1u : 0) | (last ? 2u : 0);
+            if (first || last || boat_vec2_dist(at, stood[b]) > 3) {
+                stood[b] = at;
+                since[b] = now;
+            }
+            longest = fmax(longest, now - since[b]);
+        }
+    }
+    for (unsigned b = STORY; b < STORY + TRADE; ++b)
+        there += ends[b] == 3;
+    if (getenv("PARTY_REPORT"))
+        fprintf(stderr, "%u of %d got there, longest standstill %.0f s\n", there, TRADE, longest);
+    CHECK(there == TRADE && longest < 45);
+    return 0;
+}
+
 static const char *hears(const char *id, bool wet)
 {
     static char words[BOAT_PLUGIN_RADIO_TEXT];
@@ -1458,12 +1497,12 @@ static int manners(void)
     return 0;
 }
 
-static const TestCase cases[]
-    = { SLOW_CASE(opening), TEST_CASE(rung), SLOW_CASE(orders), SLOW_CASE(little_boat),
-          SLOW_CASE(in_hand), SLOW_CASE(remembers), SLOW_CASE(wander), SLOW_CASE(invitations),
-          SLOW_CASE(ever_after), SLOW_CASE(ever_after_heavy), TEST_CASE(berths), TEST_CASE(routes),
-          SLOW_CASE(passage), TEST_CASE(trade), TEST_CASE(manners), SLOW_CASE(traffic_all),
-          SLOW_CASE(tour_nordvaag), SLOW_CASE(tour_skjaervik), SLOW_CASE(tour_havnholmen) };
+static const TestCase cases[] = { SLOW_CASE(opening), TEST_CASE(rung), SLOW_CASE(orders),
+    SLOW_CASE(little_boat), SLOW_CASE(in_hand), SLOW_CASE(remembers), SLOW_CASE(wander),
+    SLOW_CASE(invitations), SLOW_CASE(ever_after), SLOW_CASE(ever_after_heavy), TEST_CASE(berths),
+    TEST_CASE(routes), SLOW_CASE(passage), TEST_CASE(trade), SLOW_CASE(no_jams), TEST_CASE(manners),
+    SLOW_CASE(traffic_all), SLOW_CASE(tour_nordvaag), SLOW_CASE(tour_skjaervik),
+    SLOW_CASE(tour_havnholmen) };
 
 int main(int argc, char **argv)
 {
