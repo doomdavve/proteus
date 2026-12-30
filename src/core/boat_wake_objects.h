@@ -44,6 +44,9 @@ bool boat_wake_objects_init(BoatWakeObjects *world, unsigned life_ticks, float c
 void boat_wake_objects_advance(BoatWakeObjects *world);
 bool boat_wake_objects_track(
     BoatWakeObjects *world, unsigned boat, BoatVec2 stern, float speed, float wet);
+// Add to SAMPLE what one piece raises at POSITION, CLOCK seconds after it was born, of LIFE.
+void boat_wake_object_add(const BoatWakeObject *piece, float life, float clock, BoatVec2 position,
+    BoatWakeObjectSample *sample);
 BoatWakeObjectSample boat_wake_objects_query(const BoatWakeObjects *world, BoatVec2 position);
 /* The same records evaluated TICK >= world->tick, before any later births: records that would
  * expire by then have already faded to zero. Earlier ticks return a flat sample. */

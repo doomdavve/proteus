@@ -760,6 +760,17 @@ typedef struct {
     bool work_was_active, plugin_reset_pending;
 } WakePlay;
 
+// No wakes yet. The boats of a package leave theirs in the same water, but in a room they are
+// not there: everybody has to feel the same waves.
+static void still_water(WakePlay *play)
+{
+    const WakeLaunchOptions *options = play->options;
+    if (play->objects)
+        object_study_reset(play->objects, play->session, options->object_crossing,
+            options->object_life, options->object_height);
+    play->session->world.water.crowd = options->connect_to ? NULL : &play->convoy->wakes;
+}
+
 #ifdef PROTEUS_BOAT_NET
 static bool local_eligible(const WakePlay *play)
 {
@@ -1368,9 +1379,7 @@ static bool restart_session(WakePlay *play, WakeControls *controls, WakeFrame *f
         // D10: back to the title; the leave-time save below still runs.
         return authority_error("Working harbour stopped", play->work->local.failure);
     }
-    if (play->objects)
-        object_study_reset(play->objects, session, options->object_crossing, options->object_life,
-            options->object_height);
+    still_water(play);
     play->accumulator = 0;
 #ifdef PROTEUS_BOAT_NET
     // A revision that no longer runs on the local authority continues on the direct path
@@ -2771,9 +2780,7 @@ static bool configure_play(WakePlay *play)
         if (play->calls->rescue && !settle_story_boat(play, options->clock_seconds))
             return false;
     }
-    if (play->objects)
-        object_study_reset(play->objects, session, options->object_crossing, options->object_life,
-            options->object_height);
+    still_water(play);
     // A replay or ghost is recorded against one exact course; only the standard course
     // may be replayed while other course packages remain playable.
     if ((options->replay_path || options->ghost_path)

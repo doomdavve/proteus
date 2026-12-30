@@ -97,6 +97,54 @@ static float bump(float q, float width, float *slope)
  * Age is relative integer ticks. The crest moves at 2.4 m/s, with a steeper outer
  * launch face and a broad inner landing slope followed by a smaller signed trough.
  * Pieces are independent: there is no connected ribbon inversion at tight turns. */
+void boat_wake_object_add(
+    const BoatWakeObject *o, float life, float clock, BoatVec2 p, BoatWakeObjectSample *s)
+{
+    BoatVec2 delta = boat_vec2_sub(p, o->position);
+    float u = boat_vec2_dot(delta, o->direction);
+    if (fabsf(u) >= o->length)
+        return;
+    BoatVec2 normal = { -o->direction.y, o->direction.x };
+    float v = boat_vec2_dot(delta, normal), radius = sqrtf(v * v + .25f);
+    float age = clock - u * o->inverse_speed;
+    float q = radius - .9f - 2.4f * age;
+    if (q <= -7 || q >= 2)
+        return;
+    float ds, dt;
+    float shape = bump(q, q < 0 ? 4 : 2, &ds) - .28f * bump(q + 4.5f, 2.5f, &dt);
+    ds -= .28f * dt;
+    float dr, df, db;
+    // Local age agrees across adjoining straight-running pieces. Finish fading
+    // even the youngest supported point before the object's hard expiry tick.
+    float rise = smooth(age / .65f, &dr);
+    float fade_start = .75f * life - o->length * o->inverse_speed;
+    float fall = 1 - smooth((age - fade_start) / (.25f * life), &df);
+    float birth = smooth(clock / .3f, &db);
+    float envelope = birth * rise * fall;
+    float envelope_age = birth * (dr / .65f * fall - rise * df / (.25f * life));
+    float envelope_t = db / .3f * rise * fall + envelope_age;
+    float angle = BOAT_PI * u / (2 * o->length), c = cosf(angle);
+    float window = c * c, window_u = -BOAT_PI / o->length * c * sinf(angle);
+    BoatVec2 qg = boat_vec2_add(boat_vec2_scale(normal, v / radius),
+        boat_vec2_scale(o->direction, 2.4f * o->inverse_speed));
+    float a = o->amplitude;
+    s->height += a * window * envelope * shape;
+    float narrow = fmaxf(0, 1 - q * q / (.45f * .45f));
+    float breakup = .55f + .225f * sinf(2.3f * u + 3 * age) + .225f * sinf(5.1f * u - 4.2f * age);
+    s->crest_foam
+        += fminf(1, fmaxf(0, a / 1.8f)) * window * envelope * narrow * narrow * narrow * breakup;
+    BoatVec2 geometry
+        = boat_vec2_scale(boat_vec2_add(boat_vec2_scale(o->direction, window_u * shape),
+                              boat_vec2_scale(qg, window * ds)),
+            envelope);
+    BoatVec2 age_gradient = boat_vec2_scale(o->direction, -o->inverse_speed);
+    s->gradient = boat_vec2_add(s->gradient,
+        boat_vec2_scale(
+            boat_vec2_add(geometry, boat_vec2_scale(age_gradient, window * shape * envelope_age)),
+            a));
+    s->vertical_velocity += a * window * (envelope_t * shape - envelope * ds * 2.4f);
+}
+
 BoatWakeObjectSample boat_wake_objects_query(const BoatWakeObjects *w, BoatVec2 p)
 {
     return boat_wake_objects_query_at(w, p, w ? w->tick : 0);
@@ -113,51 +161,7 @@ static BoatWakeObjectSample query_range(
         const BoatWakeObject *o = &w->objects[i];
         if (!o->amplitude)
             continue;
-        BoatVec2 delta = boat_vec2_sub(p, o->position);
-        float u = boat_vec2_dot(delta, o->direction);
-        if (fabsf(u) >= o->length)
-            continue;
-        BoatVec2 normal = { -o->direction.y, o->direction.x };
-        float v = boat_vec2_dot(delta, normal), radius = sqrtf(v * v + .25f);
-        float clock = (float)(tick - o->born) / 120;
-        float age = clock - u * o->inverse_speed;
-        float q = radius - .9f - 2.4f * age;
-        if (q <= -7 || q >= 2)
-            continue;
-        float ds, dt;
-        float shape = bump(q, q < 0 ? 4 : 2, &ds) - .28f * bump(q + 4.5f, 2.5f, &dt);
-        ds -= .28f * dt;
-        float dr, df, db;
-        // Local age agrees across adjoining straight-running pieces. Finish fading
-        // even the youngest supported point before the object's hard expiry tick.
-        float rise = smooth(age / .65f, &dr);
-        float fade_start = .75f * life - o->length * o->inverse_speed;
-        float fall = 1 - smooth((age - fade_start) / (.25f * life), &df);
-        float birth = smooth(clock / .3f, &db);
-        float envelope = birth * rise * fall;
-        float envelope_age = birth * (dr / .65f * fall - rise * df / (.25f * life));
-        float envelope_t = db / .3f * rise * fall + envelope_age;
-        float angle = BOAT_PI * u / (2 * o->length), c = cosf(angle);
-        float window = c * c, window_u = -BOAT_PI / o->length * c * sinf(angle);
-        BoatVec2 qg = boat_vec2_add(boat_vec2_scale(normal, v / radius),
-            boat_vec2_scale(o->direction, 2.4f * o->inverse_speed));
-        float a = o->amplitude;
-        s.height += a * window * envelope * shape;
-        float narrow = fmaxf(0, 1 - q * q / (.45f * .45f));
-        float breakup
-            = .55f + .225f * sinf(2.3f * u + 3 * age) + .225f * sinf(5.1f * u - 4.2f * age);
-        s.crest_foam += fminf(1, fmaxf(0, a / 1.8f)) * window * envelope * narrow * narrow * narrow
-            * breakup;
-        BoatVec2 geometry
-            = boat_vec2_scale(boat_vec2_add(boat_vec2_scale(o->direction, window_u * shape),
-                                  boat_vec2_scale(qg, window * ds)),
-                envelope);
-        BoatVec2 age_gradient = boat_vec2_scale(o->direction, -o->inverse_speed);
-        s.gradient = boat_vec2_add(s.gradient,
-            boat_vec2_scale(boat_vec2_add(geometry,
-                                boat_vec2_scale(age_gradient, window * shape * envelope_age)),
-                a));
-        s.vertical_velocity += a * window * (envelope_t * shape - envelope * ds * 2.4f);
+        boat_wake_object_add(o, life, (float)(tick - o->born) / 120, p, &s);
     }
     return s;
 }

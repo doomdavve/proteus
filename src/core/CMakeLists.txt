@@ -31,7 +31,7 @@ set(PROTEUS_BOAT_CORE_SOURCES
   boat_marks.c boat_marks.h
   waterfront_flock.c waterfront_flock.h
   boat_input.h boat_helm.h boat_reset_hold.h boat_throttle.h boat_steering.h boat_view_state.h boat_wake_objects.c
-  boat_wake_objects.h boat_water.c boat_coast.c boat_coast.h
+  boat_wake_objects.h boat_wake_crowd.c boat_wake_crowd.h boat_water.c boat_coast.c boat_coast.h
   boat_voyage.c boat_voyage.h boat_water.h boat_work.h boat_world.c boat_world.h
   boat_math.h boat_types.h geometry3d.h
   saltvik.c saltvik.h

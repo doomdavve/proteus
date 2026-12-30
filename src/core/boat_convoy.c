@@ -1060,6 +1060,16 @@ static void leave_wake(BoatConvoyBoat *b)
     w->wake[0].speed = boat_vec2_dot(b->velocity, w->wake[0].forward);
 }
 
+// The waves it makes, which rock whoever is near.
+static void raise_wake(BoatConvoy *c, unsigned i)
+{
+    const BoatConvoyBoat *b = &c->boats[i];
+    const BoatVec2 way = ahead(b->heading);
+    const float length = c->cast->boats[i].look.length;
+    boat_wake_crowd_move(&c->wakes, i, plus(b->at, way, -.5f * length),
+        boat_wake_crowd_crest(length, boat_vec2_dot(b->velocity, way)));
+}
+
 static BoatCastOrder order_of(const BoatCastView *cast, unsigned i)
 {
     return i < cast->cast->boat_count && cast->here >> i & 1 ? cast->orders[i]
@@ -1081,6 +1091,7 @@ static void step(Step *s, BoatVec2 player)
     c->player.position = player;
     c->time += BOAT_CONVOY_STEP;
     ++c->steps;
+    boat_wake_crowd_advance(&c->wakes, (uint64_t)llround(fmax(0, c->time) * 120));
     const long tail = c->tail;
     lay_trail(c, s->water, player);
     find_vessels(s);
@@ -1095,8 +1106,10 @@ static void step(Step *s, BoatVec2 player)
         b->was = b->at;
         b->heading_was = b->heading;
         take_order(s, i, order);
-        if (b->state == GONE)
+        if (b->state == GONE) {
+            boat_wake_crowd_move(&c->wakes, i, b->at, 0);
             continue;
+        }
         const BoatVec2 from = b->at;
         if (b->state == UNDER_WAY)
             sail_on(s, i);
@@ -1112,6 +1125,7 @@ static void step(Step *s, BoatVec2 player)
         shove(s, i);
         steer(b, &c->cast->boats[i], from);
         leave_wake(b);
+        raise_wake(c, i);
     }
 }
 
