@@ -11,7 +11,7 @@
 #define WATERFRONT_TRAFFIC_TRIAL WATERFRONT_TRAFFIC_ALL // Contact index of the race trial ferry.
 #define WATERFRONT_TRAFFIC_WAKE_SEGMENTS 8
 #define WATERFRONT_TRAFFIC_WAKES (WATERFRONT_TRAFFIC_VESSELS * WATERFRONT_TRAFFIC_WAKE_SEGMENTS * 2)
-#define WATERFRONT_CAST_WAKES (16 * 8 * 2) // Behind the boats of a package's cast.
+#define WATERFRONT_CAST_WAKES (32 * 8 * 2) // Behind the boats of a package's cast.
 #define WATERFRONT_TRAFFIC_WAKE_CAPACITY                                                           \
     (WATERFRONT_TRAFFIC_ALL * 16 * 2 + 32 + WATERFRONT_CAST_WAKES)
 #define WATERFRONT_SERVICE_WAKE_VESSELS 6

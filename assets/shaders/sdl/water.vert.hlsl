@@ -3,6 +3,8 @@
 
 Texture2D<float4> objectWakeData : register(t0, space0);
 SamplerState objectWakeSmp : register(s0, space0);
+Texture2D<float4> stampField : register(t1, space0);
+SamplerState stampFieldSmp : register(s1, space0);
 
 cbuffer WaterVsUniforms : register(b0, space1)
 {
@@ -10,9 +12,10 @@ cbuffer WaterVsUniforms : register(b0, space1)
     float4x4 matModel;
     float4x4 matNormal;
     int4 waveFlags;       // x: physicalWaves (2: natural swell), y: waterPatchPass (0/1/2), z: playerWakeCount, w: objectWakeEnabled
-    int4 objectFlags;     // x: objectWakePlayerCount, y/z/w: pad
+    int4 objectFlags;     // x: objectWakePlayerCount, y: read stampField, z/w: pad
     float4 wakeParams;    // x: wakeAmplitude, y: crossingWakeTime, z: wakeOffset.x, w: wakeOffset.y
     float4 objectLives;   // x: objectWakeLife, y: objectWakeTrafficLife, z/w: pad
+    float4 stampRect;     // As water.frag's.
     float4 wavePatch;     // xy: boat world XZ, z: full disp radius, w: zero disp radius
     float4 waveParameters[10];
     float4 radialOrigin[4];
@@ -234,6 +237,13 @@ float3 objectWakePiece(float2 p, float4 a, float4 b, float life)
 
 float3 objectWake(float2 p)
 {
+    // Every wake there is, in one read. Beyond the field are only the players'.
+    if (objectFlags.y != 0) {
+        float2 uv = (p - stampRect.xy) * stampRect.z;
+        if (all(uv >= stampRect.w) && all(uv <= 1.0 - stampRect.w)) {
+            return stampField.SampleLevel(stampFieldSmp, uv, 0.0).xyz;
+        }
+    }
     uint ow, oh;
     objectWakeData.GetDimensions(ow, oh);
     float2 oSize = float2((float)ow, (float)oh);

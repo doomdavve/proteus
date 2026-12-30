@@ -1,6 +1,7 @@
 #include "render/gpu_sdl_wake_stamp.h"
 
 #include "core/boat_math.h"
+#include "core/boat_wake_crowd.h"
 #include "core/boat_wake_objects.h"
 #include "render/gpu_sdl_internal.h"
 #include "render/gpu_sdl_math.h"
@@ -34,7 +35,19 @@ typedef struct WakeStampQuad {
     int piece;
 } WakeStampQuad;
 
+// The wakes of many boats need no vertices: assets/shaders/sdl/wake_crowd.vert.hlsl builds each
+// piece from its record.
+typedef struct WakeCrowdPiece {
+    float place[4], shape[4];
+} WakeCrowdPiece;
+
+typedef struct WakeCrowdUniforms {
+    float field[4]; // xy: world X/Z of the corner, z: side in metres, w: life in seconds.
+} WakeCrowdUniforms;
+
 enum {
+    WAKE_CROWD_MAX_PIECES = BOAT_CROWD_BOATS * BOAT_CROWD_PIECES,
+    WAKE_CROWD_VERTICES = 12, // A band on each side of the boat's line.
     WAKE_STAMP_MAX_QUADS = 2 * GPU_SDL_WAKE_STAMP_PIECES,
     WAKE_STAMP_MAX_VERTS = WAKE_STAMP_MAX_QUADS * 6,
 };
@@ -45,6 +58,7 @@ struct GpuSdlWakeStamp {
     SDL_GPUGraphicsPipeline *pipe_rgba16f_add;
     SDL_GPUGraphicsPipeline *pipe_rgba8_add;
     SDL_GPUGraphicsPipeline *pipe_rgba8_replace;
+    SDL_GPUGraphicsPipeline *pipe_crowd; // RGBA16F only.
 
     SDL_GPUTexture *target;
     SDL_GPUTextureFormat target_format;
@@ -53,6 +67,10 @@ struct GpuSdlWakeStamp {
 
     SDL_GPUBuffer *quad_vb;
     WakeStampVertex *quad_verts;
+    SDL_GPUBuffer *crowd_buffer;
+    float crowd_places[WAKE_CROWD_MAX_PIECES * 4];
+    float crowd_shapes[WAKE_CROWD_MAX_PIECES * 4];
+    int crowd;
 
     int size;
     float spacing;
@@ -83,7 +101,7 @@ struct GpuSdlWakeStamp {
 };
 
 static SDL_GPUGraphicsPipeline *create_stamp_pipeline(GpuSdlDevice *dev, SDL_GPUShader *vs,
-    SDL_GPUShader *fs, SDL_GPUTextureFormat format, bool additive)
+    SDL_GPUShader *fs, SDL_GPUTextureFormat format, bool additive, bool vertices)
 {
     static const SDL_GPUVertexBufferDescription vb = {
         .slot = 0,
@@ -121,9 +139,9 @@ static SDL_GPUGraphicsPipeline *create_stamp_pipeline(GpuSdlDevice *dev, SDL_GPU
         .fragment_shader = fs,
         .vertex_input_state = {
             .vertex_buffer_descriptions = &vb,
-            .num_vertex_buffers = 1,
+            .num_vertex_buffers = vertices ? 1u : 0u,
             .vertex_attributes = attrs,
-            .num_vertex_attributes = 3,
+            .num_vertex_attributes = vertices ? 3u : 0u,
         },
         .primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
         .rasterizer_state = {
@@ -362,6 +380,31 @@ static bool allocate_stamp_target(GpuSdlWakeStamp *stamp)
     return true;
 }
 
+static bool create_crowd(GpuSdlWakeStamp *stamp)
+{
+    GpuSdlDevice *dev = stamp->device;
+    SDL_GPUShader *vs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_WAKE_CROWD_VERT);
+    SDL_GPUShader *fs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_WAKE_CROWD_FRAG);
+    if (vs && fs) {
+        stamp->pipe_crowd = create_stamp_pipeline(
+            dev, vs, fs, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, true, false);
+    }
+    if (vs) {
+        SDL_ReleaseGPUShader(dev->gpu, vs);
+    }
+    if (fs) {
+        SDL_ReleaseGPUShader(dev->gpu, fs);
+    }
+    stamp->crowd_buffer = SDL_CreateGPUBuffer(dev->gpu,
+        &(SDL_GPUBufferCreateInfo) { .usage = SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ,
+            .size = WAKE_CROWD_MAX_PIECES * sizeof(WakeCrowdPiece) });
+    if (!stamp->pipe_crowd || !stamp->crowd_buffer) {
+        gpu_sdl_device_set_error(dev, "create the wakes of many boats");
+        return false;
+    }
+    return true;
+}
+
 GpuSdlWakeStamp *gpu_sdl_wake_stamp_create(
     GpuSdlDevice *device, int size, float spacing, bool force_rgba8_fallback)
 {
@@ -429,13 +472,13 @@ GpuSdlWakeStamp *gpu_sdl_wake_stamp_create(
     }
 
     if (device->info.rgba16f_supported) {
-        stamp->pipe_rgba16f_add
-            = create_stamp_pipeline(device, vs, fs, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, true);
+        stamp->pipe_rgba16f_add = create_stamp_pipeline(
+            device, vs, fs, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, true, true);
     }
     stamp->pipe_rgba8_add
-        = create_stamp_pipeline(device, vs, fs, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, true);
+        = create_stamp_pipeline(device, vs, fs, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, true, true);
     stamp->pipe_rgba8_replace
-        = create_stamp_pipeline(device, vs, fs, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, false);
+        = create_stamp_pipeline(device, vs, fs, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, false, true);
     SDL_ReleaseGPUShader(device->gpu, vs);
     SDL_ReleaseGPUShader(device->gpu, fs);
 
@@ -446,6 +489,10 @@ GpuSdlWakeStamp *gpu_sdl_wake_stamp_create(
     }
 
     stamp->float_blending_ok = run_float_blend_probe(stamp);
+    if (stamp->float_blending_ok && !create_crowd(stamp)) {
+        gpu_sdl_wake_stamp_destroy(stamp);
+        return NULL;
+    }
     stamp->float_blending_probed = true;
 
     if (!allocate_stamp_target(stamp)) {
@@ -467,6 +514,12 @@ void gpu_sdl_wake_stamp_destroy(GpuSdlWakeStamp *stamp)
         }
         if (stamp->quad_vb) {
             SDL_ReleaseGPUBuffer(dev->gpu, stamp->quad_vb);
+        }
+        if (stamp->crowd_buffer) {
+            SDL_ReleaseGPUBuffer(dev->gpu, stamp->crowd_buffer);
+        }
+        if (stamp->pipe_crowd) {
+            SDL_ReleaseGPUGraphicsPipeline(dev->gpu, stamp->pipe_crowd);
         }
         if (stamp->pipe_rgba16f_add) {
             SDL_ReleaseGPUGraphicsPipeline(dev->gpu, stamp->pipe_rgba16f_add);
@@ -536,6 +589,7 @@ void gpu_sdl_wake_stamp_rect(const GpuSdlWakeStamp *stamp, float rect[4])
 }
 
 int gpu_sdl_wake_stamp_pieces(const GpuSdlWakeStamp *stamp) { return stamp ? stamp->pieces : 0; }
+int gpu_sdl_wake_stamp_crowd(const GpuSdlWakeStamp *stamp) { return stamp ? stamp->crowd : 0; }
 int gpu_sdl_wake_stamp_outside(const GpuSdlWakeStamp *stamp) { return stamp ? stamp->outside : 0; }
 int gpu_sdl_wake_stamp_count(const GpuSdlWakeStamp *stamp) { return stamp ? stamp->count : 0; }
 int gpu_sdl_wake_stamp_players(const GpuSdlWakeStamp *stamp) { return stamp ? stamp->players : 0; }
@@ -580,7 +634,7 @@ static uint64_t hash_records_key(const float *origins, const float *parameters, 
 
 bool gpu_sdl_wake_stamp_prepare(GpuSdlWakeStamp *stamp, BoatVec2 centre,
     const BoatWakeObjects *player_objects, const BoatWakeObjects *traffic_objects,
-    bool stamping_enabled)
+    const BoatWakeCrowd *crowd, double time, bool stamping_enabled)
 {
     if (!stamp) {
         return false;
@@ -590,12 +644,13 @@ bool gpu_sdl_wake_stamp_prepare(GpuSdlWakeStamp *stamp, BoatVec2 centre,
     stamp->pieces = 0;
     stamp->outside = 0;
     stamp->quad_count = 0;
+    stamp->crowd = 0;
     stamp->has_records = false;
     stamp->dirty_build = false;
     stamp->life = player_objects ? (float)player_objects->life_ticks / 120.0f : 16.0f;
     stamp->traffic_life = traffic_objects ? (float)traffic_objects->life_ticks / 120.0f : 0.0f;
 
-    if (!player_objects && !traffic_objects) {
+    if (!player_objects && !traffic_objects && !crowd) {
         return true;
     }
 
@@ -635,6 +690,20 @@ bool gpu_sdl_wake_stamp_prepare(GpuSdlWakeStamp *stamp, BoatVec2 centre,
     stamp->origin_z = origin_z;
     stamp->placed_key = hash_records_key(origins, parameters, count, players, stamp->life,
         stamp->traffic_life, origin_x, origin_z, gpu_sdl_wake_stamp_is_rgba16f(stamp));
+    if (crowd && gpu_sdl_wake_stamp_is_rgba16f(stamp)) {
+        // The middle of the field, in simulation X/Z.
+        const float half = .5f * (float)stamp->size * stamp->spacing;
+        const BoatVec2 middle = { -((float)origin_x * stamp->spacing + half),
+            (float)origin_z * stamp->spacing + half };
+        stamp->crowd = boat_wake_crowd_pack(crowd, middle, half, time, stamp->crowd_places,
+            stamp->crowd_shapes, WAKE_CROWD_MAX_PIECES);
+        if (stamp->crowd > 0) { // They move with the clock alone.
+            uint64_t clock;
+            memcpy(&clock, &time, sizeof(clock));
+            stamp->placed_key = (stamp->placed_key ^ clock ^ (uint64_t)stamp->crowd ^ crowd->tick)
+                * UINT64_C(1099511628211);
+        }
+    }
 
     float lo_x = ((float)origin_x + 0.5f) * stamp->spacing;
     float hi_x = lo_x + (float)(stamp->size - 1) * stamp->spacing;
@@ -718,6 +787,17 @@ bool gpu_sdl_wake_stamp_upload(GpuSdlWakeStamp *stamp, GpuSdlUploads *uploads)
         }
         memcpy(room, stamp->quad_verts, bytes);
     }
+    if (stamp->dirty_build && stamp->crowd > 0) {
+        WakeCrowdPiece *room = gpu_sdl_uploads_to_buffer(stamp->device, uploads,
+            stamp->crowd_buffer, (size_t)stamp->crowd * sizeof(WakeCrowdPiece));
+        if (!room) {
+            return false;
+        }
+        for (int i = 0; i < stamp->crowd; ++i) {
+            memcpy(room[i].place, stamp->crowd_places + 4 * i, sizeof(room[i].place));
+            memcpy(room[i].shape, stamp->crowd_shapes + 4 * i, sizeof(room[i].shape));
+        }
+    }
     return true;
 }
 
@@ -770,6 +850,16 @@ bool gpu_sdl_wake_stamp_record_pass(
         SDL_PushGPUVertexUniformData(cmd, 0, &vsu, sizeof(vsu));
         SDL_PushGPUFragmentUniformData(cmd, 0, &fsu, sizeof(fsu));
         SDL_DrawGPUPrimitives(pass, (Uint32)(stamp->quad_count * 6), 1, 0, 0);
+    }
+    if (stamp->crowd > 0) {
+        const WakeCrowdUniforms uniforms
+            = { { (float)stamp->origin_x * stamp->spacing, (float)stamp->origin_z * stamp->spacing,
+                (float)stamp->size * stamp->spacing, BOAT_OBJECT_LIFE_TICKS / 120.0f } };
+        SDL_BindGPUGraphicsPipeline(pass, stamp->pipe_crowd);
+        SDL_BindGPUVertexStorageBuffers(pass, 0, &stamp->crowd_buffer, 1);
+        SDL_PushGPUVertexUniformData(cmd, 0, &uniforms, sizeof(uniforms));
+        SDL_PushGPUFragmentUniformData(cmd, 0, &uniforms, sizeof(uniforms));
+        SDL_DrawGPUPrimitives(pass, WAKE_CROWD_VERTICES, (Uint32)stamp->crowd, 0, 0);
     }
 
     SDL_EndGPURenderPass(pass);

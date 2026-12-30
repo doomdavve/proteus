@@ -872,12 +872,13 @@ static bool upload_scene(GpuSdlScene *scene, GpuSdlScenePasses *passes, const Me
 
     BoatWater water = frame->player_water;
     passes->has_object_wakes
-        = frame->player_active && (water.objects != NULL || water.traffic_objects != NULL);
+        = frame->player_active && (water.objects || water.traffic_objects || water.crowd);
     if (scene->wake_stamp) {
         BoatVec2 centre = { frame->player.hull.position.x, frame->player.hull.position.z };
         gpu_sdl_wake_stamp_prepare(scene->wake_stamp, centre,
             passes->has_object_wakes ? water.objects : NULL,
-            passes->has_object_wakes ? water.traffic_objects : NULL, scene->wake_stamp_enabled);
+            passes->has_object_wakes ? water.traffic_objects : NULL,
+            passes->has_object_wakes ? water.crowd : NULL, frame->time, scene->wake_stamp_enabled);
     }
 
     return gpu_sdl_scene_prepare_and_upload_frame(scene, passes->cmd, frame, water_mesh, passes->vp,

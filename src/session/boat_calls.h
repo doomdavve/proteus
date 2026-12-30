@@ -8,6 +8,7 @@
 #include "core/boat_explored.h"
 #include "core/boat_generated_world.h"
 #include "core/boat_quay.h"
+#include "core/boat_rocked.h"
 #include "plugins/boat_plugin_revision.h"
 #include "plugins/boat_plugin_state.h"
 
@@ -127,6 +128,8 @@ const BoatSceneWorkBoat *boat_calls_boat(const BoatCalls *calls);
 // It cannot be had here: the player stays in the boat ID (NULL or "": the own one), and the
 // package hears boat.refused.
 void boat_calls_refuse_boat(BoatCalls *calls, const char *id);
+// Whom the player's wake has rocked or spared, all in one batch.
+void boat_calls_rocked(BoatCalls *calls, const BoatRockedNews *news, unsigned count);
 // What each place makes of the player. Borrowed from CALLS, until its next update or input.
 BoatStandings boat_calls_standings(const BoatCalls *calls);
 // Who and what the package has put into the world. Borrowed as the standings.

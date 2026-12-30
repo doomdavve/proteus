@@ -1,0 +1,109 @@
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+#pragma clang diagnostic ignored "-Wmissing-braces"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+template<typename T, size_t Num>
+struct spvUnsafeArray
+{
+    T elements[Num ? Num : 1];
+    
+    thread T& operator [] (size_t pos) thread
+    {
+        return elements[pos];
+    }
+    constexpr const thread T& operator [] (size_t pos) const thread
+    {
+        return elements[pos];
+    }
+    
+    device T& operator [] (size_t pos) device
+    {
+        return elements[pos];
+    }
+    constexpr const device T& operator [] (size_t pos) const device
+    {
+        return elements[pos];
+    }
+    
+    constexpr const constant T& operator [] (size_t pos) const constant
+    {
+        return elements[pos];
+    }
+    
+    threadgroup T& operator [] (size_t pos) threadgroup
+    {
+        return elements[pos];
+    }
+    constexpr const threadgroup T& operator [] (size_t pos) const threadgroup
+    {
+        return elements[pos];
+    }
+};
+
+struct WakePiece
+{
+    float4 place;
+    float4 shape;
+};
+
+struct type_StructuredBuffer_WakePiece
+{
+    WakePiece _m0[1];
+};
+
+struct type_WakeCrowdVsUniforms
+{
+    float4 field;
+};
+
+constant spvUnsafeArray<float2, 6> _52 = spvUnsafeArray<float2, 6>({ float2(-1.0, 0.0), float2(-1.0, 1.0), float2(1.0), float2(-1.0, 0.0), float2(1.0), float2(1.0, 0.0) });
+
+struct main0_out
+{
+    float2 out_var_TEXCOORD0 [[user(locn0)]];
+    float4 out_var_TEXCOORD1 [[user(locn1)]];
+    float4 out_var_TEXCOORD2 [[user(locn2)]];
+    float2 out_var_TEXCOORD3 [[user(locn3)]];
+    float4 gl_Position [[position]];
+};
+
+vertex main0_out main0(constant type_WakeCrowdVsUniforms& WakeCrowdVsUniforms [[buffer(0)]], const device type_StructuredBuffer_WakePiece& pieces [[buffer(1)]], uint gl_VertexIndex [[vertex_id]], uint gl_InstanceIndex [[instance_id]])
+{
+    main0_out out = {};
+    float _64 = pieces._m0[gl_InstanceIndex].shape.x * pieces._m0[gl_InstanceIndex].shape.w;
+    float _67 = precise::max(pieces._m0[gl_InstanceIndex].shape.y - _64, 0.0);
+    float _72 = precise::min(pieces._m0[gl_InstanceIndex].shape.y + _64, WakeCrowdVsUniforms.field.w - _64);
+    float _74 = (2.400000095367431640625 * _67) - 6.099999904632568359375;
+    float _84;
+    if (_74 > 0.5)
+    {
+        _84 = sqrt((_74 * _74) - 0.25);
+    }
+    else
+    {
+        _84 = 0.0;
+    }
+    uint _85 = gl_VertexIndex % 6u;
+    float _99;
+    if (_67 < _72)
+    {
+        _99 = _52[_85].x * pieces._m0[gl_InstanceIndex].shape.x;
+    }
+    else
+    {
+        _99 = 0.0;
+    }
+    float2 _109 = (pieces._m0[gl_InstanceIndex].place.xy + (pieces._m0[gl_InstanceIndex].place.zw * _99)) + (float2(-pieces._m0[gl_InstanceIndex].place.w, pieces._m0[gl_InstanceIndex].place.z) * (mix(_84, (2.400000095367431640625 * _72) + 2.900000095367431640625, _52[_85].y) * ((gl_VertexIndex < 6u) ? 1.0 : (-1.0))));
+    float2 _117 = (_109 - WakeCrowdVsUniforms.field.xy) / float2(WakeCrowdVsUniforms.field.z);
+    out.gl_Position = float4((2.0 * _117.x) - 1.0, 1.0 - (2.0 * _117.y), 0.5, 1.0);
+    out.out_var_TEXCOORD0 = _109;
+    out.out_var_TEXCOORD1 = pieces._m0[gl_InstanceIndex].place;
+    out.out_var_TEXCOORD2 = pieces._m0[gl_InstanceIndex].shape;
+    out.out_var_TEXCOORD3 = _117;
+    return out;
+}
+

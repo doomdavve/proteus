@@ -602,7 +602,10 @@ static void buoyancy_step(Boat *boat, const BoatHull *hull, const BoatHandling *
     if (handling && handling->open_rail && wet > 0 && boat->motion_state != BOAT_CAPSIZED) {
         // A rising face lifts the exposed side. Project the surface gradient onto the
         // hull's local +X (opposite simulation right). A head sea contributes no heel.
-        BoatWaterSample face = boat_water_query_borrowed(&world->water, boat->position, time);
+        // It is for the sea: a small boat that passes may rock this one but not roll it over.
+        BoatWater sea = world->water;
+        sea.crowd = NULL;
+        BoatWaterSample face = boat_water_query_borrowed(&sea, boat->position, time);
         float slope = (face.normal.x * cosf(boat->heading) + face.normal.z * sinf(boat->heading))
             / face.normal.y;
         float steepness = boat_clamp((fabsf(slope) - .25f) / .35f, 0, 1);

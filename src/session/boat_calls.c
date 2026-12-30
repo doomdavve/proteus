@@ -338,13 +338,13 @@ static void show_cast(BoatCalls *calls)
 {
     const BoatPluginObjective *o = &calls->objective;
     const BoatCast *cast = calls->cast.cast;
-    calls->cast.people = 0;
+    memset(calls->cast.people, 0, sizeof(calls->cast.people));
     memset(calls->cast.things, 0, sizeof(calls->cast.things));
     for (unsigned i = 0; i < cast->person_count; ++i) {
         const BoatCastPerson *p = &cast->people[i];
         if ((p->aboard[0] ? afloat(calls, p->aboard) : calls->homes[i] >= 0)
             && (!p->hidden || brought_out(o, p->id)))
-            calls->cast.people |= UINT64_C(1) << i;
+            calls->cast.people[i / 64] |= UINT64_C(1) << i % 64;
     }
     for (unsigned i = 0; i < cast->thing_count; ++i) {
         const BoatCastThing *t = &cast->things[i];
@@ -431,12 +431,16 @@ bool boat_calls_advance_morning(
     return true;
 }
 
-static void dispatch(BoatCalls *calls, const char *kind, const char *id)
+static void add_event(BoatCalls *calls, const char *kind, const char *id)
 {
     BoatPluginEvent *event = &calls->events[calls->event_count++];
     *event = (BoatPluginEvent) { .sequence = ++calls->sequence };
     snprintf(event->kind, sizeof(event->kind), "%s", kind);
     snprintf(event->id, sizeof(event->id), "%s", id);
+}
+
+static void tell(BoatCalls *calls)
+{
     BoatPluginDiagnostic d = { 0 };
     if (!step(calls, BOAT_PLUGIN_OBJECTIVE_UPDATE, &d)) {
         fprintf(stderr, "Package %s stopped: %s\n", calls->revision->manifest.id, d.message);
@@ -456,6 +460,12 @@ static void dispatch(BoatCalls *calls, const char *kind, const char *id)
         }
         calls->objective.sleep = (BoatPluginSleep) { 0 };
     }
+}
+
+static void dispatch(BoatCalls *calls, const char *kind, const char *id)
+{
+    add_event(calls, kind, id);
+    tell(calls);
 }
 
 void boat_calls_meet(BoatCalls *calls, const Boat *player, const BoatCastAfloat *afloat)
@@ -478,6 +488,19 @@ void boat_calls_meet(BoatCalls *calls, const Boat *player, const BoatCastAfloat 
             }
         }
     }
+}
+
+void boat_calls_rocked(BoatCalls *calls, const BoatRockedNews *news, unsigned count)
+{
+    if (!calls->revision || !count)
+        return;
+    for (unsigned i = 0; i < count && calls->event_count < BOAT_PLUGIN_EVENTS; ++i)
+        add_event(calls, news[i].rocked ? "wake.rocked" : "wake.spared", news[i].id);
+    char before[BOAT_PLUGIN_RADIO_TEXT]; // What the story had to say this very moment goes first.
+    memcpy(before, calls->radio, sizeof(before));
+    tell(calls);
+    if (before[0])
+        memcpy(calls->radio, before, sizeof(before));
 }
 
 bool boat_calls_radio(BoatCalls *calls, char out[BOAT_PLUGIN_RADIO_TEXT])
@@ -636,7 +659,7 @@ BoatMooringView boat_calls_mooring_view(
         progress = boat_clamp((float)(calls->greet_elapsed / calls->greet_duration), 0.0f, 1.0f);
     int gcast = -1;
     if (greeter && calls->greeter_cast >= 0
-        && (calls->cast.people >> (unsigned)calls->greeter_cast & 1))
+        && boat_cast_here(&calls->cast, (unsigned)calls->greeter_cast))
         gcast = calls->greeter_cast;
     return (BoatMooringView) { .quays = calls->quays,
         .quay_count = calls->quay_count,
@@ -781,7 +804,7 @@ static void begin_mooring(BoatCalls *calls)
         = hypotf(q->greet_stand.x - q->greet_start.x, q->greet_stand.z - q->greet_start.z);
     calls->greet_duration = boat_clamp(0.8f + walk * 0.12f, 0.9f, 1.8f);
     calls->greeter_cast
-        = q->greeter_cast >= 0 && (calls->cast.people >> (unsigned)q->greeter_cast & 1)
+        = q->greeter_cast >= 0 && boat_cast_here(&calls->cast, (unsigned)q->greeter_cast)
         ? q->greeter_cast
         : -1;
     calls->returned = false;

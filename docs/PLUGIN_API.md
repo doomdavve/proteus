@@ -461,12 +461,18 @@ farther out.
 | `place.left` | The place's name |
 | `quay.select` | The chosen row's `id` |
 | `boat.near` | The ID of a cast boat whose `boat.show` requested a proximity event |
+| `wake.rocked` | Somebody of `cast.people` ashore, or one of `cast.boats`, whom the player's own wake has reached with 0.3 m or more; once each time the player comes by |
+| `wake.spared` | As above: the player went by within 35 m at more than 1.5 m/s, and no such wave came in the 18 seconds after |
 | `boat.leapt` | `aboard`: the boat was clear of the water for 0.4 s, once per leap |
 | `boat.capsized` | `aboard`: the boat went over |
 | `boat.refused` | The `id` of the `boat.take` that was not possible |
 
 `boat.leapt` and `boat.capsized` only come while something lies aboard. Local HALVFEM rescue suppresses both events. Unlike a job or a voyage, the package is only called when
 one of these happens, on the next multiple of 12 ticks. `context.tick` counts play in this world, over all sessions.
+
+Those whom one wave reaches at once are in one batch. Whoever is rocked, ashore or aboard a rocked cast boat, shakes a fist for six
+seconds, unless asleep; what they say and remember is up to the package. Those aboard the player's own boat never mind. What the story
+says on the radio at that very moment goes before what a wake leads to. There are no wake events in a room.
 
 `context.places` lists up to 32 places as `{ name, east, north, people, seen }`: whole metres, how many residents live
 nearest to it within 350 m, and whether it is on the player's [chart](BOAT_HUD.md#cartoon-chart). `seen` is as of the
@@ -501,8 +507,8 @@ the boat makes more than 1.5 m/s, is not afloat, or when the new hull would touc
 stays in the boat they had. The change is hull, handling, look and camera distance; the package decides who may have
 which boat, and when. The bundled package asks for it only at a quay with nothing aboard.
 
-**Cast.** `free = { version = 1, cast = { people = { ... }, things = { ... }, flags = { ... }, boats = { ... } } }` puts up to 56 people, 80 things, 12 flags and
-16 boats into the scene, made of up to 1536 boxes together. They are only drawn in a world where a place called `place` lies within 350 m of
+**Cast.** `free = { version = 1, cast = { people = { ... }, things = { ... }, flags = { ... }, boats = { ... } } }` puts up to 80 people, 80 things, 12 flags and
+32 boats into the scene, made of up to 1536 boxes together. They are only drawn in a world where a place called `place` lies within 350 m of
 them. They are to look at: boats do not hit them.
 
 | Field | Of | Meaning |
@@ -558,8 +564,9 @@ The player must be free of the quay, outside a call and upright. The game sends 
 event per active frame. A new order replaces the request and `boat.hide` cancels it. Like other cast
 orders it lasts only for this session. Keep any memory of the meeting in the package state.
 
-The boats ride the waves and leave wakes. They are to look at: they keep clear of the player, of each other, of land and of
-what is moored, but nothing hits them.
+The boats ride the waves. Each under way leaves a wake that rocks the player's boat in single player, higher for a longer and
+faster boat: up to about 1 m. It cannot capsize the dinghy as a storm's sea can. The boats keep clear of the player, of each
+other, of land and of what is moored, and nothing hits them. There are no such wakes in a room.
 
 - **`lies`**: in the berth. One that is elsewhere within sight sails there; out of sight it is simply there.
   One that lies at one end of its `route`, and is sent to a berth at the other end, goes by the route: so a boat can be seen

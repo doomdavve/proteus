@@ -1,6 +1,6 @@
 -- Who you meet when you call at a place in a generated world, what they say and what they ask for.
--- The game reports world.opened, place.called, place.left, quay.select, boat.near, boat.refused, boat.leapt
--- or boat.capsized with something aboard. modules/people.lua, modules/favours.lua and
+-- The game reports world.opened, place.called, place.left, quay.select, boat.near, boat.refused, wake.rocked,
+-- wake.spared, and boat.leapt or boat.capsized with something aboard. modules/people.lua, modules/favours.lua and
 -- modules/talk.lua say who says what, and modules/cast.lua what there is to see. modules/tale.lua is
 -- the long story, which goes on beside the favours, and modules/party.lua how it ends.
 --
@@ -771,6 +771,13 @@ local function show(t)
       end
     end
   end
+  -- Last, for they can wait: a game that is opened again has much to show at once.
+  for _, boat in ipairs(boats.trade) do
+    if not s.out[boat.id] and #t.out < ROOM then
+      s.out[boat.id] = "sails"
+      t.out[#t.out + 1] = { kind = "boat.show", generation = t.c.generation, id = boat.id, how = "sails" }
+    end
+  end
   s.shown = s.shown or {}
   for _, p in ipairs(t.c.places) do
     local regard = s.regard[p.name] or 0
@@ -781,6 +788,52 @@ local function show(t)
       t.out[#t.out + 1] = { kind = "place.set", generation = t.c.generation, id = p.name,
                             regard = regard, radio = words and shown_as(t.c, words, 64) }
     end
+  end
+end
+
+-- MANNERS: what a village makes of the wakes that the player's boat raises by its people and boats.
+-- The dinghy raises none, so all this begins with the big boat. So many times without rocking anybody
+-- there are thanked for, once; -1 is somebody who is still wet, and -2 one who had thanked them. During the party all of them follow the
+-- player, and nobody minds anything.
+local THANKS = 3
+local homes = {} -- Whose village it is, by the ID of a boat or of somebody ashore.
+for _, list in ipairs({ boats.cast, boats.trade }) do
+  for _, boat in ipairs(list) do homes[boat.id] = boat.berths[1].place end
+end
+local works = { lark = true, sprat = true } -- The others of boats.cast have somebody aboard after the party.
+for _, boat in ipairs(boats.trade) do works[boat.id] = true end
+local ashore = {}
+for _, one in ipairs(scene.cast.people) do homes[one.id], ashore[one.id] = one.place, true end
+
+local function rocked(t, id, wet)
+  local s, home = t.s, homes[id]
+  if not home or s.party or not find(t.c.places, home) then return end
+  if not works[id] and not ashore[id] and (s.out[id] or ""):sub(1, 5) ~= "sails" then return end -- An empty boat.
+  local village = lived_in(t.c.places, home) -- Else there is nobody to call on afterwards.
+  s.manners, t.met = s.manners or {}, t.met or {}
+  local so_far = s.manners[home] or 0
+  if wet then
+    if village then s.manners[home] = so_far > THANKS and -2 or -1 end
+    s.rude = (s.rude or 0) + 1
+    t.met[home] = true
+    t.radio = boats.minds[id] or (ashore[id] and "manners.quay." or "manners.boat.") .. s.rude % 3 + 1
+  elseif village and s.boat and so_far >= 0 and so_far < THANKS and not t.met[home] then
+    t.met[home] = true -- However many of them there are.
+    s.manners[home] = so_far + 1
+    t.radio = t.radio or "manners.spared." .. so_far + 1
+  end
+end
+
+-- What is said about it at the next call, or nil. Beyond THANKS they have been thanked.
+local function opinion(s, name)
+  local so_far = s.manners and s.manners[name] or 0
+  if so_far < 0 then
+    s.manners[name] = so_far == -2 and THANKS + 1 or nil
+    return "manners.sore." .. (s.rude or 0) % 3 + 1
+  elseif so_far == THANKS then
+    s.manners[name] = THANKS + 1
+    please(s, name, 1)
+    return "manners.thanks." .. (s.calls[name] or 0) % 3 + 1
   end
 end
 
@@ -816,6 +869,7 @@ local function called(t, name)
   s.recalled = not (t.tale and party.scene(s, name)) and s.recall and s.recall[name] or nil
   if s.recalled then s.recall[name] = nil end
   if tale.possible(places) then s.recalled = tale.called(s, name, s.recalled) end
+  if not s.recalled and not s.party and lived_in(places, name) then s.recalled = opinion(s, name) end
   if s.offer and s.offer.from ~= name then s.offer = nil end
   if not lived_in(places, name) then
     t.menu = {
@@ -998,6 +1052,7 @@ return {
   -- GREETED with; TURN: whether they were last asked the way in it, and POINTED: how often.
   -- PARTY, WAITING, DAWN and AFTER are in modules/party.lua, and HELD is the hour that the light is
   -- kept at, in hundredths.
+  -- MANNERS and RUDE are what the wakes of the player's boat have led to: see rocked.
   -- All of these may be missing: they are younger than some saves.
   init = function(c)
     return { heard = {}, regard = {}, done = {}, count = 0 }, {}
@@ -1058,6 +1113,8 @@ return {
         tale.left(s)
       elseif e.kind == "quay.select" then
         selected(t, e.id)
+      elseif e.kind == "wake.rocked" or e.kind == "wake.spared" then
+        rocked(t, e.id, e.kind == "wake.rocked")
       elseif (e.kind == "boat.leapt" or e.kind == "boat.capsized")
         and s.job and favour(s, s.job).gentle and not s.job.spoiled then
         s.job.spoiled = true
@@ -1065,6 +1122,12 @@ return {
       end
     end
     hand_back(t)
+    for _, o in ipairs(t.out) do
+      if o.kind == "radio.say" then t.radio = nil end -- The story goes first.
+    end
+    if t.radio then
+      t.out[#t.out + 1] = { kind = "radio.say", generation = c.generation, text = shown_as(c, t.radio, 64) }
+    end
     show(t)
     if closed and not s.at then
       t.out[#t.out + 1] = { kind = "quay.close", generation = c.generation }

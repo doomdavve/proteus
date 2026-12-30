@@ -83,7 +83,7 @@ SDL_GPUShader *gpu_sdl_create_shader_bundle(GpuSdlDevice *device, GpuSdlShaderId
 // writes it there; END records the copies. The memory is write-combined: never read it back.
 enum {
     // A mesh is two pieces: every hull and flag, then the water, props, lights, wakes, instances.
-    GPU_SDL_UPLOADS_MAX = 2 * (WATERFRONT_HARBOR_HULLS + WATERFRONT_RIVALS + 2) + 12,
+    GPU_SDL_UPLOADS_MAX = 2 * (WATERFRONT_HARBOR_HULLS + WATERFRONT_RIVALS + 2) + 13,
 };
 typedef struct GpuSdlPendingUpload {
     SDL_GPUBuffer *buffer; // Or TEXTURE.
@@ -146,7 +146,7 @@ bool gpu_sdl_texture_upload_rgba32f_rows(GpuSdlDevice *device, GpuSdlUploads *up
 // Internal wake-stamp frame pass hooks (shared with gpu_sdl_scene.c).
 bool gpu_sdl_wake_stamp_prepare(GpuSdlWakeStamp *stamp, BoatVec2 centre,
     const BoatWakeObjects *player_objects, const BoatWakeObjects *traffic_objects,
-    bool stamping_enabled);
+    const BoatWakeCrowd *crowd, double time, bool stamping_enabled);
 bool gpu_sdl_wake_stamp_upload(GpuSdlWakeStamp *stamp, GpuSdlUploads *uploads);
 bool gpu_sdl_wake_stamp_record_pass(
     GpuSdlWakeStamp *stamp, SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *fallback_tex);

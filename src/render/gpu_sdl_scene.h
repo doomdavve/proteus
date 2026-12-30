@@ -68,6 +68,7 @@ typedef struct GpuSdlSceneStats {
     uint32_t facade_records;
     uint32_t wake_pieces;
     uint32_t wake_outside;
+    uint32_t wake_crowd;
     uint32_t history_substeps;
     bool light_clusters_active;
     bool far_shadows_active;

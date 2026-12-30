@@ -317,7 +317,7 @@ float boat_cast_sink(const BoatCastView *view, const char *id)
     const BoatCast *cast = view->cast;
     float sink = 0;
     for (unsigned i = 0; cast && id && i < cast->person_count; ++i)
-        if (view->people >> i & 1 && !strcmp(cast->people[i].aboard, id))
+        if (boat_cast_here(view, i) && !strcmp(cast->people[i].aboard, id))
             sink += cast->people[i].sinks;
     for (unsigned i = 0; cast && id && i < cast->thing_count; ++i)
         if (boat_cast_has(view, i) && !strcmp(cast->things[i].aboard, id))

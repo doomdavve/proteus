@@ -88,7 +88,7 @@ static int check_shader_file_bytes(
 
 static int test_shader_bundle_metadata(void)
 {
-    CHECK(GPU_SDL_SHADER_COUNT == 23);
+    CHECK(GPU_SDL_SHADER_COUNT == 25);
     CHECK(gpu_sdl_shader_bundle_meta(GPU_SDL_SHADER_COUNT) == NULL);
 
     static const struct {
@@ -106,10 +106,12 @@ static int test_shader_bundle_metadata(void)
         { GPU_SDL_SHADER_SHADOW_FRAG, "shadow.frag", GPU_SDL_STAGE_FRAGMENT, 0u, 0u },
         { GPU_SDL_SHADER_CITY_VERT, "city.vert", GPU_SDL_STAGE_VERTEX, 0u, 1u },
         { GPU_SDL_SHADER_CITY_FRAG, "city.frag", GPU_SDL_STAGE_FRAGMENT, 5u, 2u },
-        { GPU_SDL_SHADER_WATER_VERT, "water.vert", GPU_SDL_STAGE_VERTEX, 1u, 2u },
+        { GPU_SDL_SHADER_WATER_VERT, "water.vert", GPU_SDL_STAGE_VERTEX, 2u, 2u },
         { GPU_SDL_SHADER_WATER_FRAG, "water.frag", GPU_SDL_STAGE_FRAGMENT, 11u, 2u },
         { GPU_SDL_SHADER_WAKE_STAMP_VERT, "wake_stamp.vert", GPU_SDL_STAGE_VERTEX, 0u, 1u },
         { GPU_SDL_SHADER_WAKE_STAMP_FRAG, "wake_stamp.frag", GPU_SDL_STAGE_FRAGMENT, 2u, 1u },
+        { GPU_SDL_SHADER_WAKE_CROWD_VERT, "wake_crowd.vert", GPU_SDL_STAGE_VERTEX, 0u, 1u },
+        { GPU_SDL_SHADER_WAKE_CROWD_FRAG, "wake_crowd.frag", GPU_SDL_STAGE_FRAGMENT, 0u, 1u },
         { GPU_SDL_SHADER_WATER_HISTORY_VERT, "water_history.vert", GPU_SDL_STAGE_VERTEX, 0u, 1u },
         { GPU_SDL_SHADER_WATER_HISTORY_FRAG, "water_history.frag", GPU_SDL_STAGE_FRAGMENT, 3u, 1u },
         { GPU_SDL_SHADER_POST_VERT, "post.vert", GPU_SDL_STAGE_VERTEX, 0u, 0u },
@@ -138,7 +140,8 @@ static int test_shader_bundle_metadata(void)
         CHECK(meta->num_samplers == expected[i].samplers);
         CHECK(meta->num_uniform_buffers == expected[i].uniforms);
         CHECK(meta->num_storage_textures == 0u);
-        CHECK(meta->num_storage_buffers == 0u);
+        CHECK(meta->num_storage_buffers
+            == (expected[i].id == GPU_SDL_SHADER_WAKE_CROWD_VERT ? 1u : 0u));
         CHECK(meta->msl_file != NULL && meta->msl_size > 16u);
         CHECK(meta->spirv_file != NULL && meta->spirv_size >= 20u);
         CHECK(meta->dxil_file != NULL && meta->dxil_size >= 32u);
@@ -1560,6 +1563,41 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
     CHECK(gpu_sdl_device_end_frame_readback(device, &img_hdr_nobloom));
     CHECK(memcmp(img_hdr.pixels, img_hdr_nobloom.pixels, byte_count) != 0);
     gpu_sdl_scene_set_grade(scene, sunset_grade);
+
+    // The same wake as that of a boat nobody steers: another way to the same picture.
+    if (gpu_sdl_scene_hdr_active(scene) && st_hdr.wake_stamp_rgba16f) {
+        static BoatWakeCrowd crowd;
+        crowd = (BoatWakeCrowd) { .tick = wake_objects.tick };
+        BoatWakeCrowdBoat *b = &crowd.boats[7];
+        memcpy(b->pieces, wake_objects.objects, sizeof(b->pieces));
+        b->live = wake_objects.live;
+        b->low = (BoatVec2) { -200, -200 };
+        b->high = (BoatVec2) { 200, 200 };
+        const BoatWater as_it_was = frame.player_water;
+        BoatImage calm = { 0 }, crowded = { 0 };
+        GpuSdlSceneStats st = { 0 };
+        for (int k = 0; k < 2; ++k) {
+            frame.player_water.objects = NULL;
+            frame.player_water.crowd = k ? &crowd : NULL;
+            (void)proteus_sdl_shell_poll_events(&shell, NULL, &ev);
+            CHECK(gpu_sdl_device_begin_frame(device));
+            CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st));
+            CHECK(gpu_sdl_device_present(device, true));
+            CHECK(gpu_sdl_device_end_frame_readback(device, k ? &crowded : &calm));
+            CHECK(k ? st.wake_crowd > 0 : st.wake_crowd == 0);
+        }
+        frame.player_water = as_it_was;
+        double from_calm = 0, from_player = 0;
+        for (size_t i = 0; i < byte_count; ++i) {
+            from_calm += abs((int)crowded.pixels[i] - (int)calm.pixels[i]);
+            from_player += abs((int)crowded.pixels[i] - (int)img_hdr.pixels[i]);
+        }
+        printf("GPU crowd wake: %.4f from calm, %.4f from the player's (mean levels)\n",
+            from_calm / (double)byte_count, from_player / (double)byte_count);
+        CHECK(from_calm > 0 && from_player < .1 * from_calm);
+        boat_image_free(&calm);
+        boat_image_free(&crowded);
+    }
 
     // 2. Forced RGBA8 fallback (hdr_requested=1, force_rgba8_fallback=1 -> hdr_active=0).
     CHECK(gpu_sdl_scene_set_force_rgba8_fallback(scene, true));
