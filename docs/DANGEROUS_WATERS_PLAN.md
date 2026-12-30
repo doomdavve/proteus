@@ -1,14 +1,14 @@
 # Dangerous waters in HALVFEM
 
-**State** — HALVFEM solo story uses the DW2 crewed dinghy, DW3 quay rescue and DW4 coastal swell.
-**Open** — Dinghy review, larger boats/transfers, damage/flooding, beach run-up, overturning breakers, world-clock weather/forecasts/night/story windows, and Windows/Linux/browser playback.
+**State** — HALVFEM solo has coastal swell, quay rescue and [three story boats](#boats-and-crew). DW5 adds two short opening favours and HALV FEM.
+**Open** — Loaded sailing and transfer review, deferred damage and flooding, beach run-up, overturning breakers, world-clock weather/forecasts/night/story windows, and Windows/Linux/browser playback.
 **Done when** — Sailing rewards reading the sea, rescue protects every favour, and the player can
 take a battered dinghy through to the night gathering in a fleet they helped equip.
-**Next** — Review the first loaded crossing and play the [crest encounter](#reading-a-breaking-crest). See [coastal progress](#coastal-handoff).
+**Next** — Sail the [opening pair and soup run](#dw5-crossings) with cargo, then play the [crest encounter](#reading-a-breaking-crest). See [coastal progress](#coastal-handoff).
 
 ## What makes a good crossing
 
-The player leaves in daylight with a sandwich. A headland offers a choice. Follow the shore
+The player leaves in daylight with a clock. A headland offers a choice. Follow the shore
 home or cut across the sound before dark. Out in the sound, a line of white water gives them
 time to lift off and turn the bow. They land hard, ship water and spot two yellow coats in a
 fast boat. They can still duck behind the next island. The last stretch to the quay is quiet.
@@ -317,19 +317,44 @@ Weather and story event integration is pending. The original coastal trial left 
 
 ## Boats and crew
 
-Build custom story boats. Leave the old competitive speedboat available to its existing modes.
-The first two hulls and their speeds are proposals to try on the real map.
+In a fresh solo story, start in the dinghy. The competitive speedboat remains in its existing modes.
 
 | Boat | What it feels like | What it opens up |
 | --- | --- | --- |
 | Patched 3.2 m open dinghy, old 9-knot outboard | Low seat, lively roll, quick turns, bucket and oars | Short sheltered errands and shallow shortcuts |
-| 5.5 m wooden fishing boat, 16 knots | Higher bow, steady diesel, canvas hood | Longer island hops and room for provisions |
+| HALV FEM, 5.5 m wooden fishing boat, about 16 knots | Swept bow and canvas hood | Longer island hops after any two favours |
 | PLAN B, 9.4 m workboat, about 24 knots | Heavy, slower to turn, high sides and a wheelhouse | Heavy cargo and exposed passages |
 
-Keep each boat worth revisiting. Time the first sandwich run at dinghy speed before committing
-to distances. The [citizen ladder](CITIZEN_LADDER_PLAN.md) currently awards PLAN B after five
-favours. Preserve that entitlement in existing saves. Try the fishing boat as an early loan if
-there is too little space for two permanent rewards. A fast vintage cruiser can wait.
+[Change boats](PLAYING.md#explore) at a village with no favour in hand and room to float.
+HALV FEM is optional and available across village worlds. Only PLAN B takes heavy jobs
+and leads the party. Favours from existing saves count towards both boats. The harbour
+master in Gjestehavn offers PLAN B after five. The fast vintage cruiser can wait.
+
+### DW5 crossings
+
+The English and Swedish openings send a clock from Saltvika to Båtvik and bring its key
+back before lunch. Saves past lunch skip the new opening. Seven minutes for soup gives
+HALV FEM time for the crossing on a direct run. Cold soup still counts.
+
+On 2026-12-30 on macOS, the native route search on the shipped mesh used coordinates
+scaled by three for a finer grid, with about 5 m of shore clearance. Distances run
+centre to centre using the Saltvika launch. Times assume constant speed and exclude
+docking, dialogue and time lost to waves. These are estimates, pending a playthrough.
+
+| Leg | Distance | Estimate |
+| --- | ---: | ---: |
+| Saltvika → Båtvik, clock | 665 m | 2.4 min at 9 knots |
+| Båtvik → Saltvika, key | 668 m | 2.4 min at 9 knots |
+| Saltvika → Grytholmen, lunch | 2,050 m | 4.2 min at 16 knots |
+| Grytholmen → Skjærvik, soup | 2,529 m | 5.1 min at 16 knots |
+| Skjærvik → Kirkevik, tar | 1,682 m | 3.4 min at 16 knots |
+| Kirkevik → Gjestehavn, narrow pass | 3,204 m | 6.5 min at 16 knots |
+
+Wider routes can take much longer. Check loaded approaches and the remaining story
+destinations by hand. The boat skin checks passed. In `village_boat.fishing`, HALV FEM
+reached 15.98 knots after 15 seconds at full throttle.
+
+### Further work
 
 Give the skipper a yellow raincoat and Pip a physical place aboard every hull. Pip has no arms.
 The skipper lifts Pip from the dinghy bench to a bracket beside the wheel when changing boats.
@@ -371,15 +396,15 @@ with [The second party](LOFOTEN_STORY.md) and its owner before integration.
 | Step | Deliver and check |
 | --- | --- |
 | DW1 | Natural swell in D selected. Continue to assess broadside risk with the new hulls. |
-| DW2 | Dinghy and crew playable in trials and story. Review framing, add the fishing boat and PLAN B, check transfers and loaded handling. |
-| DW3 | Capsize and quay rescue playable. Add damage and flooding. Replay each failure and reload around it. |
+| DW2 | Three boats playable in the story. Review framing, crew transfers and loaded handling. |
+| DW3 | Capsize and quay rescue playable. Damage and flooding deferred. Replay each failure and reload around it. |
 | DW4 | Trial D has 360° coastal shelter, surf foam, rock splash, weak reflected swell, shore sealing and scripted wind shifts. Beach run-up, overturning breakers, evolving world-clock conditions, forecasts, night, story windows and morning departure remain. |
-| DW5 | Connect favour rewards and boats. Check existing saves, short first trips and every required destination. |
+| DW5 | Opening favours and fishing boat implemented. Check existing saves and play the measured routes and remaining destinations. |
 | DW6 | Try one pursuit with a physical wake. Demonstrate escape in the least capable eligible hull. |
 | DW7 | Play the arc through the seven letters in any order. Give the final convoy a safe approach into a calm, lit Gjestehavn. Protect followers and allow retries. |
 | DW8 | Verify opt-in isolation, run full qualification, document controls and behaviour in [Playing](PLAYING.md), resolve leftovers and close. |
 
-Proposed scope is story sailing in the shipped HALVFEM world. Offer peaceful exploration
+Story sailing targets the shipped HALVFEM world. Offer peaceful exploration
 alongside it. Defer the wider [open loops](README.md#open-loops) including the general wake
-redesign and offshore fishing. Leave generated worlds, multiplayer, existing races and
-Gothenburg weather unchanged. No story chapter changes belong to this draft.
+redesign and offshore fishing. Keep the coastal sea and rescue local to HALVFEM.
+Leave multiplayer, existing races and Gothenburg weather unchanged. No story chapter changes belong to this draft.

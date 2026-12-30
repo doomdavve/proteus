@@ -156,8 +156,8 @@ The native game also lists generated worlds on PLACE, after the built-in ones, f
 [registry](PROCEDURAL_WORLD.md#world-registry). Choose **SINGLE PLAYER → PLACE → HALVFEM → START**
 or run
 `./build/wake_velocity --world lofoten` to explore narrow sounds, fishing villages and
-ferry routes beneath the full granite range. You start facing Saltvik. Five more villages lie along the sounds:
-Hamnholm, Kyrkvik, Nordvag, Grytholm and Skarvik, each with its own colours and something odd on its wharf. People
+ferry routes beneath the full granite range. You start facing Saltvika. Along the sounds lie Båtvik,
+Havnholmen, Kirkevik, Nordvåg, Grytholmen and Skjærvik, each with its own colours and something odd on its wharf. People
 look up and wave when you pass, and hop when you pass at full speed.
 Press **F10** to follow the fishing crew and see the local clock. Leave LIGHTING
 on **DAY** (the default) to watch the sky change from noon onward. Other lighting
@@ -196,10 +196,20 @@ the game tries the default launch and nearby clear water. Press **E** to visit a
 notebook and what Pip says of the villages; the rest of the game is in English. You can change it at any time and go on where you
 were. Pip's voice only knows English, so in Swedish he is read, not heard, when it is about the villages.
 
-**Get a bigger boat.** After five favours, word goes round that the harbour master in Gjestehavn has a boat for you; in
-worlds without a Gjestehavn, ask where you have friends. PLAN B carries heavy loads:
-people have been saving things up. In any village, **MY OLD BOAT, PLEASE** and **MY BIG BOAT, PLEASE** change boats, when
-you have nothing aboard and there is room where you lie. The game remembers which one you are in.
+**Boat choices.** For two short trips in Halvfem, ask **CAN I HELP?** in Saltvika. Take the clock to Båtvik,
+then ask there for the key to bring back. Before taking lunch aboard in Saltvika, choose
+**TAKE HALV FEM** (**TA HALV FEM** in Swedish). This wooden fishing boat makes about
+16 knots, handy for the longer crossings. The soup from Grytholmen stays hot for seven
+minutes. Skjærvik will still take it cold.
+
+Any two completed favours unlock HALV FEM at any village. After five, ask the harbour
+master in Gjestehavn for **PLAN B**. In worlds without Gjestehavn, ask where you have
+friends. Only PLAN B can carry heavy loads and lead the party.
+
+To switch, lie still with room for the boat and finish or return your current favour.
+**MY OLD BOAT, PLEASE** brings back your starting boat. **MY BIG BOAT, PLEASE** brings
+back PLAN B once earned. The game remembers your choice. During the party HALV FEM
+stays at the quay. When the menu fills up, look under **I WANTED TO ASK...** for news.
 
 **Follow the story.** In Halvfem one of the heavy things leads to something longer. It has a line of its own in the notebook, goes
 on beside the favours and never runs out. **WHERE SHOULD I GO?** and **WHERE WAS I GOING?** help with both: ask again,
