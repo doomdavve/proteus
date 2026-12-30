@@ -4,7 +4,9 @@ from pathlib import Path
 
 from PIL import Image, ImageFont
 
-NORDIC = "ÅÆØåæø"  # After ASCII: the places of the generated worlds have them.
+# After ASCII: the places of the generated worlds have the first six, and the texts of
+# plugins/village-favours in Swedish the others.
+NORDIC = "ÅÆØåæøÄÖÉäöé"
 # m3x6 has none, so they are drawn here from its own letters: rows from the top one, which is that
 # many pixels above the baseline.
 DRAWN = {"m3x6": {
@@ -15,7 +17,18 @@ DRAWN = {"m3x6": {
     "æ": (5, (".#.#.", "#.#.#", "#.###", "#.#..", ".#.##")),
     "ø": (5, (".##.#", "#..#.", "#.##.", "##.#.", "#.##.")),
 }}
+# And these are one of its letters with something above.
+DOTS, ACUTE = ("#.#", "..."), ("..#", ".#.", "...")
+MARKED = {"m3x6": {"Ä": ("A", DOTS), "Ö": ("O", DOTS), "É": ("E", ACUTE),
+                   "ä": ("a", DOTS), "ö": ("o", DOTS), "é": ("e", ACUTE)}}
 
+
+def marked(font, letter, mark):
+    mask, origin = font.getmask2(letter, mode="L", anchor="ls")
+    pixels, (width, height) = bytes(mask), mask.size
+    rows = ["".join("#" if a >= 128 else "." for a in pixels[y * width:y * width + 3])
+            for y in range(height)]
+    return len(mark) - origin[1], (*mark, *rows)
 
 
 def generate(directory, name):
@@ -34,6 +47,8 @@ def generate(directory, name):
     for index, codepoint in enumerate([*range(32, 127), *map(ord, NORDIC)]):
         character = chr(codepoint)
         drawn = DRAWN.get(name, {}).get(character)
+        if character in MARKED.get(name, {}):
+            drawn = marked(font, *MARKED[name][character])
         if drawn:
             top, rows = drawn
             glyph, origin = Image.new("L", (len(rows[0]), len(rows))), (0, -top)

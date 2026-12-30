@@ -26,8 +26,8 @@ const char *boat_hud_glyph(char character)
 
 bool boat_hud_letter(const char **text, BoatHudLetter *out)
 {
-    static const BoatHudLetter ae = { { 15, 20, 30, 20, 23 }, 5, false },
-                               oe = { { 13, 18, 21, 9, 22 }, 5, false };
+    static const BoatHudLetter ae = { { 15, 20, 30, 20, 23 }, 5, 0 },
+                               oe = { { 13, 18, 21, 9, 22 }, 5, 0 };
     const char *at = *text;
     *out = (BoatHudLetter) { .width = 3 };
     if (!*at)
@@ -38,8 +38,15 @@ bool boat_hud_letter(const char **text, BoatHudLetter *out)
         *out = small == 0xe6 ? ae : oe;
         return true;
     }
-    out->ring = bytes == 2 && small == 0xe5;
-    const char *rows = boat_hud_glyph(out->ring ? 'A' : *at);
+    char letter = *at;
+    if (bytes == 2) {
+        letter = small == 0xe4 || small == 0xe5 ? 'A'
+            : small == 0xe9                     ? 'E'
+            : small == 0xf6                     ? 'O'
+                                                : 0;
+        out->above = small == 0xe5 ? 2 : small == 0xe4 || small == 0xf6 ? 5 : 0;
+    }
+    const char *rows = boat_hud_glyph(letter);
     for (int row = 0; rows && row < 5; ++row)
         out->rows[row] = (unsigned char)(rows[row] - '0');
     return true;

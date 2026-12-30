@@ -21,6 +21,6 @@ pixel grid at that size; raylib's runtime TTF loader instead sizes ascent-to-des
 which stretches the glyphs. The game loads the baked BMFont assets and draws them 1:1
 with point filtering. Visible capitals are 5×7 (m5x7) or 3×6 (m3x6), not 16 px tall;
 menu placement aligns their capital tops. Do not shrink the atlas to a nominal 6 or 7 px.
-Beside ASCII they have Å, Æ and Ø, for the names of places. m3x6 lacks those, so the generator
-draws them. The title wordmark is separately authored bitmap lettering. Native and browser packages
+Beside ASCII they have Å, Æ and Ø, for the names of places, and Ä, Ö and É, for what the villagers
+say in Swedish. m3x6 lacks those, so the generator draws them. The title wordmark is separately authored bitmap lettering. Native and browser packages
 include this directory, its attribution and the original TTFs.
