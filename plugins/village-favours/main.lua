@@ -1,8 +1,13 @@
 -- Who you meet when you call at a place in a generated world, what they say and what they ask for.
 -- The game reports world.opened, place.called, place.left, quay.select, boat.refused, and boat.leapt
 -- or boat.capsized with something aboard. modules/people.lua, modules/favours.lua and
--- modules/talk.lua hold the words, and modules/cast.lua what there is to see. modules/tale.lua is
+-- modules/talk.lua say who says what, and modules/cast.lua what there is to see. modules/tale.lua is
 -- the long story, which goes on beside the favours, and modules/party.lua how it ends.
+--
+-- The words themselves are in texts/en.txt, and their translations beside it. The code has only the
+-- NAME of each line, or { NAME, ... } with what goes into its {1}, {2} and so on: another name, such
+-- a list, or a word as it is. The state keeps names too, so a kept world can change language. Nothing
+-- that happens may go by what a line says in the player's language: see hear.
 local people, favours = require("people"), require("favours")
 local feast = require("feast")
 local boats, talk, scene = require("boats"), require("talk"), require("cast")
@@ -11,9 +16,22 @@ local shown = renamed.shown
 local SECOND = 120 -- Ticks.
 local FRIEND, MOST = 3, 5 -- Regard.
 local EARNED, GIVER = 5, "GJESTEHAVN" -- So many favours, and somebody there has a boat for you.
-local WINDS = { "north", "north-east", "east", "south-east", "south", "south-west", "west",
-                "north-west" }
-local SHORT = { "N", "N-E", "E", "S-E", "S", "S-W", "W", "N-W" }
+
+-- LINE as it reads by READ, which is context.text or context.original. A name that there is no line
+-- for is said as it is: a place, or a sentence that an older version kept.
+local function read(by, line)
+  if type(line) ~= "table" then return by(line) or line end
+  local given = {}
+  for i = 2, #line do given[i - 1] = read(by, line[i]) end
+  return by(line[1], table.unpack(given))
+end
+
+-- LINE in the player's language, or the original where that takes more than MOST bytes. What stands
+-- in the blanks can make it so; without any, the build has seen to it.
+local function shown_as(c, line, most)
+  local text = read(c.text, line)
+  return #text <= most and text or read(c.original, line)
+end
 
 local function find(places, name)
   for i, p in ipairs(places) do
@@ -47,10 +65,10 @@ local function away(from, to)
   return math.sqrt((to.east - from.east) ^ 2 + (to.north - from.north) ^ 2)
 end
 
+-- 1 is north, 2 north-east, and so on round: the number of a line "wind".
 local function wind(from, to)
   local turn = math.atan(to.east - from.east, to.north - from.north) / (2 * math.pi)
-  local i = math.floor(turn * 8 + .5) % 8 + 1
-  return WINDS[i], SHORT[i]
+  return math.floor(turn * 8 + .5) % 8 + 1
 end
 
 -- The place with people that is next to TO, other than FROM.
@@ -67,21 +85,16 @@ end
 
 local function go(from, to)
   local far = away(from, to)
-  return "Go " .. wind(from, to) .. ". "
-    .. (far < 900 and "Just round the corner." or far < 2200 and "Not far." or "A proper trip.")
+  return { far < 900 and "way.near" or far < 2200 and "way.medium" or "way.far", "wind." .. wind(from, to) }
 end
 
 -- "Nordvåg? Go north-east. Not far. Look for red houses with grass on top.": all that a stranger is
 -- told of the way. A FRIEND also hears what lies next to it.
-local function way(s, places, from, to, friend)
-  local text = shown(to.name) .. "? " .. go(from, to)
-  local look, near = of(s, "looks", to.name), friend and neighbour(places, from, to)
-  if look then text = text .. " Look for " .. look .. "." end
-  if near then
-    local more = " If you see " .. shown(near.name) .. ", you are close."
-    if #text + #more <= 160 then text = text .. more end
-  end
-  return text
+local function way(c, s, from, to, friend)
+  local look, near = of(s, "looks", to.name), friend and neighbour(c.places, from, to)
+  local line = { look and "way.look" or "way.plain", shown(to.name), go(from, to), look }
+  local more = near and { "way.close", line, shown(near.name) }
+  return more and #read(c.text, more) <= 160 and #read(c.original, more) <= 160 and more or line
 end
 
 -- The nearest place with people that is not on the player's chart yet, or nothing.
@@ -114,10 +127,9 @@ local function favour(s, job)
   end
   local kind = job.bulky and favours.bulky or favours.small
   local small = now(s, kind[job.small or 1] or kind[1])
-  local label = small[1] .. " FOR " .. job.to
   return { id = job.id, from = job.from, to = job.to, small = true, once = small.from and small[1],
-           aboard = #label <= 23 and label or small[1], ask = small[2](shown(job.to)),
-           row = "THIS IS FOR YOU", done = small[3]() }
+           aboard = { "note.aboard", small[1], job.to }, aboard_short = small[1],
+           ask = { small[2], shown(job.to) }, row = "row.deliver", done = small[3] }
 end
 
 -- What the people of a place want next, as { id, from, to, small }.
@@ -156,8 +168,11 @@ local function please(s, name, much)
 end
 
 -- T is one callback: its context C, the state S, commands OUT, and the MENU, sent last.
-local function hud(t, id, label, value)
+-- SHORT is what the row says when LABEL finds no room there.
+local function hud(t, id, label, value, short)
   local old = t.rows[id]
+  if short and #read(t.c.text, label) > 23 then label = short end
+  label = shown_as(t.c, label, 23)
   if old then
     old.label, old.value = label, value or 0
     return
@@ -182,21 +197,31 @@ local function forget(t, id)
   t.out[#t.out + 1] = { kind = "hud.remove", generation = t.c.generation, id = id }
 end
 
+-- The notebook's two lines of where they are looking for the place s.seek. BEARING is from where they
+-- asked, as { WIND, PLACE }; a world that was kept before there was one has only the row.
+local function write_way(t)
+  local s = t.s
+  if s.look then hud(t, "seek", { "note.seek", s.seek:sub(1, 14) }) end
+  local from = s.bearing
+  if from then
+    hud(t, "way", { "note.way", "wind.caps." .. from[1], from[2] }, 0,
+      { "note.way", "wind.short." .. from[1], from[2]:sub(1, 16) })
+  end
+end
+
 -- Tell the way to TO, and write it in the notebook as it was said: "NORTH-EAST OF SALTVIKA".
 -- Asking again somewhere else gives another bearing on the same place.
 local function direct(t, to, look)
   local s = t.s
   local here = find(t.c.places, s.at)
-  local bearing, short = wind(here, to)
-  bearing = #bearing + 4 + #here.name <= 23 and bearing:upper() or short
-  if look then hud(t, "seek", "LOOK FOR " .. to.name:sub(1, 14)) else forget(t, "seek") end
-  hud(t, "way", (bearing .. " OF " .. here.name):sub(1, 23))
-  s.seek = to.name
-  return way(s, t.c.places, here, to, (s.regard[s.at] or 0) >= FRIEND)
+  s.seek, s.look, s.bearing = to.name, look or nil, { wind(here, to), here.name }
+  if not look then forget(t, "seek") end
+  write_way(t)
+  return way(t.c, s, here, to, (s.regard[s.at] or 0) >= FRIEND)
 end
 
 local function lost_interest(t)
-  t.s.seek = nil
+  t.s.seek, t.s.look, t.s.bearing = nil, nil, nil
   forget(t, "seek")
   forget(t, "way")
 end
@@ -220,8 +245,7 @@ local function summons(t)
   if not waits or not giver or giver == s.at or s.summoned then return end
   s.summoned = true
   direct(t, find(t.c.places, giver), true)
-  return "There is a message for you! From " .. shown(giver)
-    .. ". The harbour master has a boat, and nobody to blame for it. Go and see him."
+  return { "main.summons", shown(giver) }
 end
 
 -- The lines of the long story in the notebook, one for each thing that is going on in it. Only in
@@ -254,10 +278,10 @@ local function tale_goal(t)
   local goal = goals[(s.pointed or 0) % math.max(1, #goals) + 1]
   if not goal then return #all > 0 and tale.here or nil end
   s.pointed = (s.pointed or 0) + 1
-  if not goal.to then return goal.hint() end
-  local text = way(s, places, here, goal.to, (s.regard[s.at] or 0) >= FRIEND)
+  if not goal.to then return goal.hint end
+  local line = way(t.c, s, here, goal.to, (s.regard[s.at] or 0) >= FRIEND)
   if not s.job and not goal.hushed then direct(t, goal.to, true) end
-  return goal.hint and goal.hint(go(here, goal.to), (wind(here, goal.to))) or text
+  return goal.hint and { goal.hint, go(here, goal.to), "wind." .. wind(here, goal.to) } or line
 end
 
 -- Every other time they are asked the way it is about the long story, if there is one. FIRST: it is
@@ -278,7 +302,7 @@ local function directions(t)
     local story = tale_goal(t)
     if story then return story end
     lost_interest(t)
-    return "You have seen every place there is. I would sit down for a while."
+    return "main.seen_all"
   end
   return direct(t, to, true)
 end
@@ -303,7 +327,8 @@ local function mentions(text, word)
   end
 end
 
--- Whatever somebody mentions can be asked about from then on.
+-- Whatever somebody mentions can be asked about from then on. TEXT is the original, so that this
+-- does not hang on how a translation puts it.
 local function hear(s, text)
   text = text:lower()
   s.knows = s.knows or {}
@@ -320,8 +345,8 @@ local function carry(t)
   local f = favour(s, job)
   local aboard = job.back and f.found or f.aboard
   if job.spoiled then aboard = f.hurt_label or aboard end
-  if aboard then hud(t, "aboard", aboard, f.counted and job.calls or 0) end
-  local note = job.back and "BACK TO " .. job.from or f.note
+  if aboard then hud(t, "aboard", aboard, f.counted and job.calls or 0, f.aboard_short) end
+  local note = job.back and { "note.back", job.from } or f.note
   if note then hud(t, "note", note) end
 end
 
@@ -351,16 +376,17 @@ local function hand_back(t)
 end
 
 -- WHO is somebody else there than the one who usually answers.
-local function say(t, text, rows, who)
+local function say(t, line, rows, who)
   local s, g = t.s, t.c.generation
   if not s.at then return end
   who = who or person(s, t.c.places, s.at)[1]
-  hear(s, who .. " " .. text)
+  local face = read(t.c.original, who) -- As in the cast: the portrait goes by it.
+  hear(s, face .. " " .. read(t.c.original, line))
   -- The last thing said wins: the menu goes out once, at the end.
-  t.menu = { { kind = "quay.say", generation = g, who = who, text = text,
-               regard = s.regard[s.at] or 0 } }
+  t.menu = { { kind = "quay.say", generation = g, who = shown_as(t.c, who, 23), face = face,
+               text = shown_as(t.c, line, 160), regard = s.regard[s.at] or 0 } }
   local function row(id, label)
-    t.menu[#t.menu + 1] = { kind = "quay.row", generation = g, id = id, label = label }
+    t.menu[#t.menu + 1] = { kind = "quay.row", generation = g, id = id, label = shown_as(t.c, label, 23) }
   end
   if rows then
     for _, r in ipairs(rows) do row(r.id, r.label) end
@@ -372,22 +398,22 @@ local function say(t, text, rows, who)
   local id, label = tale.row(s, s.at)
   if id and not tale.possible(t.c.places) then id = nil end
   if id then row(id, label) end
-  if not job then row("help", "CAN I HELP?") end
+  if not job then row("help", "row.help") end
   if boat_here(t) then
-    row("boat", "ABOUT A BOAT...")
+    row("boat", "row.boat")
   elseif s.fleet and not job then
-    row("boat", s.boat and "MY OLD BOAT, PLEASE" or "MY BIG BOAT, PLEASE")
+    row("boat", s.boat and "row.old_boat" or "row.big_boat")
   end
   -- There is room for six rows. What the story asks is asked once, and the news can wait for it.
-  if job or not id then row("news", "ANY NEWS?") end
-  if next(s.knows) then row("ask", "I WANTED TO ASK...") end
+  if job or not id then row("news", "row.news") end
+  if next(s.knows) then row("ask", "row.ask") end
   if not job then
-    row("where", "WHERE SHOULD I GO?")
+    row("where", "row.where")
   elseif not here then
-    row("remind", "WHERE WAS I GOING?")
+    row("remind", "row.remind")
   end
-  if job and job.from == s.at and not job.back then row("give_up", "I CANNOT DO IT") end
-  row("bye", "GOODBYE")
+  if job and job.from == s.at and not job.back then row("give_up", "row.give_up") end
+  row("bye", "row.bye")
 end
 
 local function where_to(t)
@@ -404,12 +430,12 @@ local function where_to(t)
     return best and direct(t, best, true) or f.how
   end
   local to = find(places, job.back and job.from or job.to)
-  if to.name == here.name then return "Here! You are here. It is a good start." end
+  if to.name == here.name then return "main.here_already" end
   return direct(t, to, false)
 end
 
 -- TOLD is what each place says of it the next time.
-local function finish(t, text, regard, told)
+local function finish(t, line, regard, told)
   local s = t.s
   if s.job.spoiled and not s.job.small then
     s.broke = s.broke or {}
@@ -420,7 +446,7 @@ local function finish(t, text, regard, told)
   for name, words in pairs(told or {}) do s.recall[name] = words end
   for name, much in pairs(regard) do please(s, name, much) end
   s.count = s.count + 1
-  say(t, text)
+  say(t, line)
 end
 
 local function accept(t)
@@ -431,9 +457,9 @@ local function accept(t)
   s.job = { id = offer.id, from = offer.from, to = offer.to, small = offer.small, bulky = offer.bulky,
             since = t.c.tick, visited = {}, calls = 0 }
   if f.once then s.after[f.once] = true end
-  if f.aboard then hud(t, "aboard", f.aboard) end
+  if f.aboard then hud(t, "aboard", f.aboard, 0, f.aboard_short) end
   if f.note then hud(t, "note", f.note) end
-  say(t, f.how or where_to(t), { { id = "bye", label = "I AM ON MY WAY" } })
+  say(t, f.how or where_to(t), { { id = "bye", label = "row.on_my_way" } })
 end
 
 local function do_business(t)
@@ -453,14 +479,14 @@ local function do_business(t)
     if f.counted then hud(t, "aboard", f.aboard, job.calls) end
     lost_interest(t)
     if job.back then
-      hud(t, "note", "BACK TO " .. job.from)
+      hud(t, "note", { "note.back", job.from })
       if f.found then hud(t, "aboard", f.found) end
     end
     say(t, f.says[(job.calls - 1) % #f.says + 1])
   elseif f.answers then
     job.back = true
     lost_interest(t)
-    hud(t, "note", "BACK TO " .. job.from)
+    hud(t, "note", { "note.back", job.from })
     say(t, f.question)
   else
     local from, to = job.from, job.to
@@ -493,7 +519,7 @@ local function questions(t, text)
       rows[#rows + 1] = { id = topic.id, label = topic.label }
     end
   end
-  rows[#rows + 1] = { id = "enough", label = "THAT WAS ALL" }
+  rows[#rows + 1] = { id = "enough", label = "row.enough" }
   say(t, text, rows)
 end
 
@@ -558,7 +584,7 @@ local function tell(t, id)
     end
   end
   if scene[4] then
-    t.out[#t.out + 1] = { kind = "radio.say", generation = t.c.generation, text = scene[4] }
+    t.out[#t.out + 1] = { kind = "radio.say", generation = t.c.generation, text = shown_as(t.c, scene[4], 64) }
   end
   say(t, scene[1], scene[2], scene[3])
   return true
@@ -578,9 +604,9 @@ local function radio(t, name)
   local job, regard = s.job, s.regard[name] or 0
   local told = t.tale and tale.pip(s, name)
   if job and not job.back and job.to == name then
-    return favour(s, job).pip or "This is the place. Look like a delivery."
+    return favour(s, job).pip or "main.pip.deliver"
   elseif job and job.back and job.from == name then
-    return "Back where we started, and this time with news."
+    return "main.pip.back"
   elseif told then
     return told
   elseif regard >= FRIEND then
@@ -635,7 +661,7 @@ local function show(t)
     if s.shown[p.name] ~= key and #t.out < ROOM then
       s.shown[p.name] = key
       t.out[#t.out + 1] = { kind = "place.set", generation = t.c.generation, id = p.name,
-                            regard = regard, radio = words }
+                            regard = regard, radio = words and shown_as(t.c, words, 64) }
     end
   end
 end
@@ -643,8 +669,7 @@ end
 local function about_a_boat(t)
   if not t.s.fleet then
     if not boat_here(t) then return end
-    say(t, "Everybody talks about you. So: a boat! PLAN B. Room for a cow. Do not ask about plan A. Fetch and change her in any village.",
-      { { id = "take", label = "I WILL TAKE HER" }, { id = "no", label = "NOT TODAY" } })
+    say(t, "main.boat.offer", { { id = "take", label = "row.take_boat" }, { id = "no", label = "row.no" } })
   elseif t.s.job then
     return
   elseif t.s.party then -- In the middle of it: see modules/party.lua.
@@ -653,12 +678,12 @@ local function about_a_boat(t)
     local scene = party.scene(t.s, t.s.at)
     t.s.boat = out
     change_boat(t, not out and boats.lent[1].id or nil, feast[out and "waits" or "resumes"],
-      scene and { { id = "where", label = "WHERE SHOULD I GO?" }, { id = "bye", label = feast.sail_on } }, feast.wife)
+      scene and { { id = "where", label = "row.where" }, { id = "bye", label = feast.sail_on } }, feast.wife)
     write_tale(t)
   elseif t.s.boat then
-    change_boat(t, nil, "Your little boat! We kept it dry. On the inside. Mostly.")
+    change_boat(t, nil, "main.boat.little")
   else
-    change_boat(t, boats.lent[1].id, "Here she comes. Mind the wheelhouse, it was on sale.")
+    change_boat(t, boats.lent[1].id, "main.boat.big")
   end
 end
 
@@ -675,9 +700,9 @@ local function called(t, name)
   if s.offer and s.offer.from ~= name then s.offer = nil end
   if not lived_in(places, name) then
     t.menu = {
-      { kind = "quay.say", generation = t.c.generation, who = "A NOTE ON THE DOOR",
-        text = s.after and feast.gone or "Gone fishing. If you are the postman, so are you." },
-      { kind = "quay.row", generation = t.c.generation, id = "bye", label = "LEAVE IT THERE" }
+      { kind = "quay.say", generation = t.c.generation, who = shown_as(t.c, "who.note", 23), face = t.c.original("who.note"),
+        text = shown_as(t.c, s.after and feast.gone or "main.gone_fishing", 160) },
+      { kind = "quay.row", generation = t.c.generation, id = "bye", label = shown_as(t.c, "row.leave_note", 23) }
     }
     return
   end
@@ -707,34 +732,33 @@ local function selected(t, id)
     end
   elseif id == "help" and s.after and not s.after.asked then
     s.after.asked = true
-    say(t, feast.rather, { { id = "help", label = feast.what }, { id = "bye", label = "GOODBYE" } })
+    say(t, feast.rather, { { id = "help", label = feast.what }, { id = "bye", label = "row.bye" } })
   elseif id == "help" and not s.job then
     s.offer = s.offer or wish(c, s, s.at)
     if not s.offer then
-      say(t, "Help? With what? There is only us here.")
+      say(t, "main.no_help")
       return
     end
     say(t, favour(s, s.offer).ask,
-      { { id = "yes", label = "I WILL DO IT" }, { id = "no", label = "NOT TODAY" } })
+      { { id = "yes", label = "row.yes" }, { id = "no", label = "row.no" } })
   elseif id == "boat" then
     about_a_boat(t)
   elseif id == "take" and boat_here(t) then
     s.fleet = true
     if s.at == GIVER then -- He goes in to look for the key, and she has a word with you the next time.
       s.recall = s.recall or {}
-      s.recall[GIVER] = { "HIS WIFE", "PLAN B? He told you that she has room for a cow. It was never for a cow." }
+      s.recall[GIVER] = { "who.wife", "main.boat.wife" }
     end
-    change_boat(t, boats.lent[1].id,
-      "She is yours! Heavy things go behind the wheelhouse. Heavy people too. Ask around, they have been saving things up.")
+    change_boat(t, boats.lent[1].id, "main.boat.yours")
   elseif id == "yes" and s.offer then
     accept(t)
   elseif id == "no" then
-    say(t, "No hurry. It has waited since before you were born.")
+    say(t, "main.no_hurry")
   elseif id == "remind" and s.job then
     say(t, in_turn(t, false, where_to))
   elseif id == "give_up" and s.job then
     put_down(t)
-    say(t, "Never mind. I shall ask again when you have forgotten that you said no.")
+    say(t, "main.give_up")
   elseif id == "business" then
     do_business(t)
   elseif id == "bye" then
@@ -768,12 +792,44 @@ local function remember_broken(s)
   end
 end
 
+-- Where a state of version 2 has what somebody said, put the name of that line. A sentence that is
+-- not in the package any more stays as it is, and is said once.
+local function name_lines(c, s)
+  local names = {}
+  local function learn(value)
+    if type(value) == "table" then
+      for _, v in pairs(value) do learn(v) end
+    elseif type(value) == "string" then
+      local text = c.original(value, "", "", "") -- One with blanks was never kept.
+      if text then names[text] = value end
+    end
+  end
+  for _, words in ipairs({ favours, require("chapters"), require("letters") }) do learn(words) end
+  learn({ "who.wife", "main.boat.wife" })
+  for place, said in pairs(s.recall or {}) do
+    if type(said) == "table" then
+      s.recall[place] = { names[said[1]] or said[1], names[said[2]] or said[2] }
+    else
+      s.recall[place] = names[said] or said
+    end
+  end
+  for _, f in ipairs(favours.small) do
+    local label = c.original(f[1])
+    if s.after and s.after[label] then s.after[label], s.after[f[1]] = nil, true end
+  end
+  for _, f in ipairs(favours.bulky) do
+    local label = c.original(f[1])
+    if s.after and s.after[label] then s.after[label], s.after[f[1]] = nil, true end
+  end
+end
+
 return {
   free = { version = 1, boats = boats.lent, cast = scene.cast },
   -- HEARD news and REGARD by place, stories DONE, favours COUNTed, the JOB in hand, what is on
   -- OFFER, and the place the boat is AT. CALLS counts visits, RECALL holds what a place will say of
-  -- the last favour (RECALLED while it does), SEEK is the place in the notebook, and SHOWN what
-  -- place.set has told. SUMMONED: they know of the bigger boat; FLEET: they have her; BOAT: the
+  -- the last favour (RECALLED while it does), SEEK is the place in the notebook, LOOK whether they
+  -- have never seen it, BEARING how it lay from where, and SHOWN what place.set has told.
+  -- LANGUAGE is what the notebook is written in. SUMMONED: they know of the bigger boat; FLEET: they have her; BOAT: the
   -- one they are in, nil for their own, and BEFORE the one before that. KNOWS: the topics heard of;
   -- ASKED: how often each was asked about, by village; TOLD: which answer a story got; BROKE: the
   -- stories whose parcel arrived cold or in pieces; OUT: what thing.show has brought out. TALE and
@@ -785,13 +841,17 @@ return {
   init = function(c)
     return { heard = {}, regard = {}, done = {}, count = 0 }, {}
   end,
-  -- Version 1 had the Swedish names of the villages.
+  -- Version 1 had the Swedish names of the villages, and version 2 sentences where there are the names
+  -- of lines now.
   migrate = function(c, old)
-    local t = { c = c, s = renamed.state(old), out = {}, rows = {} }
+    local first = c.previous_state_version == 1
+    local t = { c = c, s = first and renamed.state(old) or old, out = {}, rows = {} }
     local s, job = t.s, t.s.job
-    forget(t, "way") -- It was a bearing from somewhere: they will gladly say it again.
-    if s.seek then hud(t, "seek", "LOOK FOR " .. s.seek) end
-    if job then carry(t) end
+    name_lines(c, s)
+    if first then forget(t, "way") end -- It was a bearing from somewhere: they will gladly say it again.
+    s.look = s.seek and not job or nil
+    if first and s.seek then hud(t, "seek", { "note.seek", s.seek:sub(1, 14) }) end
+    if first and job then carry(t) end
     return s, t.out
   end,
   update = function(c, s)
@@ -809,6 +869,13 @@ return {
         s.at = nil
         remember_broken(s)
         write_tale(t)
+        -- The notebook was kept as it read. There is little room for commands now: only if needed.
+        local language = c.text("language")
+        if (s.language or c.original("language")) ~= language then
+          if s.job then carry(t) end
+          if s.seek then write_way(t) end
+        end
+        s.language = language
         if s.boat then
           t.out[#t.out + 1] = { kind = "boat.take", generation = c.generation, id = s.boat }
         end
@@ -817,7 +884,7 @@ return {
         if s.party and s.party.taking then s.party = nil end
         hand_back(t)
         if s.party then write_tale(t) end
-        say(t, "Not here, there is no room to change. Lie still a little farther out, and ask again.")
+        say(t, "main.boat.no_room")
       elseif e.kind == "place.left" then
         s.at, s.recalled, closed = nil, nil, true
         tale.left(s)

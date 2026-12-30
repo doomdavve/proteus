@@ -13,6 +13,7 @@
 #include "session/boat_replay.h"
 #include "session/boat_work_menu.h"
 #include "wake_velocity/boat_music.h"
+#include "wake_velocity/wake_language.h"
 #include "wake_velocity/wake_sdl_host.h"
 #include "wake_velocity/wake_title_view.h"
 #include "wake_velocity/wake_touch_controls.h"
@@ -54,6 +55,7 @@ typedef enum {
     ROW_BOAT,
     ROW_MOUSE,
     ROW_MUSIC,
+    ROW_LANGUAGE,
     ROW_GRAPHICS,
     ROW_DONE,
     SETTINGS_ROWS
@@ -883,7 +885,7 @@ static void row_text(const Title *t, const BoatTitleSettings *s, int row, const 
     }
     if (t->panel == PANEL_SETTINGS) {
         static const char *labels[SETTINGS_ROWS]
-            = { "NAME", "BOAT", "STEERING", "SOUNDTRACK", "GRAPHICS", "BACK" };
+            = { "NAME", "BOAT", "STEERING", "SOUNDTRACK", "VILLAGERS", "GRAPHICS", "BACK" };
         *label = labels[row];
         if (row == ROW_NAME)
             snprintf(value, size, "%s", s->name);
@@ -895,6 +897,8 @@ static void row_text(const Title *t, const BoatTitleSettings *s, int row, const 
             snprintf(value, size, "< %s >", s->mouse_steering ? "MOUSE" : "KEYBOARD");
         else if (row == ROW_MUSIC)
             snprintf(value, size, "< %s >", boat_music(s->soundtrack)->label);
+        else if (row == ROW_LANGUAGE)
+            snprintf(value, size, "< %s >", wake_language(s->language)->label);
         else if (row == ROW_GRAPHICS)
             snprintf(value, size, "%s  >", resolutions[s->resolution]);
         return;
@@ -1112,6 +1116,8 @@ static void draw_menu(
         hint = s->soundtrack == BOAT_MUSIC_OFF      ? "OFF: ENGINE AND WATER ONLY"
             : s->soundtrack == BOAT_MUSIC_ACID_WAKE ? "ACID TECHNO, EVERYWHERE"
                                                     : "AUTO: THE PLACE'S MUSIC, OR A LITTLE BOAT";
+    if (!hint && t->panel == PANEL_SETTINGS && t->selected == ROW_LANGUAGE)
+        hint = "WHAT PEOPLE SPEAK IN THE VILLAGES";
     if (!hint && t->panel == PANEL_NORDIC)
         hint = nordic_hint(t->selected);
     if (!hint && t->panel == PANEL_GRAPHICS)
@@ -1592,7 +1598,9 @@ static int touch_panel_rows(const Title *t, TouchRow *rows, int capacity)
     }
     int total = row_count(t);
     for (int i = 0; i < total && count < capacity; ++i) {
-        if (t->panel == PANEL_SETTINGS && (i == ROW_NAME || i == ROW_MOUSE || i == ROW_DONE))
+        // The villagers are not to be reached by touch yet, whatever they speak.
+        if (t->panel == PANEL_SETTINGS
+            && (i == ROW_NAME || i == ROW_MOUSE || i == ROW_LANGUAGE || i == ROW_DONE))
             continue;
         // The address field needs a soft keyboard; touch joins from the server/LAN chooser.
         if (t->panel == PANEL_JOIN && (i == ROW_ADDRESS || i == ROW_CONNECT || i == ROW_BACK))
@@ -3138,11 +3146,14 @@ static void desktop_settings(
                 s, t->selected, (graphics_current(s, t->selected) + count + turn) % count);
         action->activate = false;
     } else if (t->panel == PANEL_SETTINGS && !t->editing
-        && (t->selected == ROW_BOAT || t->selected == ROW_MOUSE || t->selected == ROW_MUSIC)) {
+        && (t->selected == ROW_BOAT || t->selected == ROW_MOUSE || t->selected == ROW_MUSIC
+            || t->selected == ROW_LANGUAGE)) {
         if (t->selected == ROW_BOAT)
             s->skin = (s->skin + BOAT_SKIN_COUNT + turn) % BOAT_SKIN_COUNT;
         else if (t->selected == ROW_MUSIC)
             s->soundtrack = (s->soundtrack + BOAT_MUSIC_COUNT + turn) % BOAT_MUSIC_COUNT;
+        else if (t->selected == ROW_LANGUAGE)
+            s->language = (s->language + WAKE_LANGUAGE_COUNT + turn) % WAKE_LANGUAGE_COUNT;
         else if (t->selected == ROW_MOUSE && turn)
             s->mouse_steering = !s->mouse_steering;
         action->activate = false;
@@ -3363,7 +3374,10 @@ static void apply_capture_panel(
         set_seed(t, settings, cap->seed ? cap->seed : 5);
     } else if (cap->nordic)
         t->panel = PANEL_NORDIC;
-    else if (cap->graphics)
+    else if (cap->settings) {
+        t->panel = PANEL_SETTINGS;
+        t->selected = ROW_LANGUAGE;
+    } else if (cap->graphics)
         open_graphics(t);
     else if (cap->solo || cap->ask) {
         t->panel = PANEL_SINGLE;
@@ -3492,6 +3506,8 @@ void boat_title_load(BoatTitleSettings *s, WakeWorlds *worlds)
             s->mouse_steering = !strcmp(value, "on");
         else if (!strcmp(line, "soundtrack"))
             boat_music_parse(value, &s->soundtrack);
+        else if (!strcmp(line, "language"))
+            wake_language_parse(value, &s->language);
         else if (!strcmp(line, "lighting")) {
             s->lighting = BOAT_TITLE_LIGHTING_DAY;
             for (unsigned i = 0; i < BOAT_TITLE_LIGHTING_COUNT; ++i)
@@ -3545,9 +3561,9 @@ void boat_title_save(const BoatTitleSettings *s)
     FILE *file = fopen(path, "w");
     if (!file)
         return;
-    fprintf(file, "name=%s\naddress=%s\nskin=%s\nmouse_steering=%s\nsoundtrack=%s\n", s->name,
-        s->address, boat_skin_name(s->skin), s->mouse_steering ? "on" : "off",
-        boat_music(s->soundtrack)->id);
+    fprintf(file, "name=%s\naddress=%s\nskin=%s\nmouse_steering=%s\nsoundtrack=%s\nlanguage=%s\n",
+        s->name, s->address, boat_skin_name(s->skin), s->mouse_steering ? "on" : "off",
+        boat_music(s->soundtrack)->id, wake_language(s->language)->id);
     const WakeWorld *world = boat_title_world(s);
     fprintf(file, "location=%s\nwaves=%s\nsmooth_edges=%s\nouter_content=%s\n",
         world                                    ? world->id

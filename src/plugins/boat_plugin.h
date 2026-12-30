@@ -27,6 +27,7 @@
 #define BOAT_PLUGIN_MUSIC_TEXT 32 // Cue, mood, part, voice and bank IDs: up to 31 chars + NUL.
 // Host capacities. Limits passed to a load may be lower, never higher.
 #define BOAT_PLUGIN_MANIFEST_MAX 4096
+#define BOAT_PLUGIN_LANGUAGES_MAX 8
 #define BOAT_PLUGIN_SOURCE_MAX 262144
 #define BOAT_PLUGIN_ASSETS_MAX 1
 #define BOAT_PLUGIN_ASSET_BYTES_MAX 8192
@@ -113,6 +114,9 @@ typedef struct {
     char id[64], name[64], kind[16], entry[16], location[16];
     // M5: declared module names (boat_plugin_image.h), in manifest order; none by default.
     char modules[BOAT_PLUGIN_MODULES_MAX][BOAT_PLUGIN_MODULE_NAME_MAX + 1];
+    // The languages of its texts (boat_plugin_texts.h), such as "en"; the first has every line.
+    char languages[BOAT_PLUGIN_LANGUAGES_MAX][3];
+    unsigned language_count;
     unsigned module_count;
     BoatPluginAsset assets[BOAT_PLUGIN_ASSETS_MAX];
     unsigned asset_count;

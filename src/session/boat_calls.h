@@ -79,6 +79,7 @@ bool boat_calls_radio(BoatCalls *calls, char out[BOAT_PLUGIN_RADIO_TEXT]);
 // The menu of the place called at, open or not, or NULL.
 const BoatPluginQuay *boat_calls_quay(const BoatCalls *calls);
 const char *boat_calls_place(const BoatCalls *calls); // Its name, or NULL.
+const char *boat_calls_language(const BoatCalls *calls); // That they speak: "en", "sv" and so on.
 
 typedef struct {
     bool toggle, back, up, down, confirm;

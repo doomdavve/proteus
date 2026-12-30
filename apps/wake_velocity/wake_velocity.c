@@ -45,6 +45,7 @@
 #include "wake_velocity/wake_console.h"
 #include "wake_velocity/wake_console_bridge.h"
 #include "wake_velocity/wake_cpu_mirror.h"
+#include "wake_velocity/wake_language.h"
 #include "wake_velocity/wake_sdl_host.h"
 #include "wake_velocity/wake_touch_controls.h"
 #include "wake_velocity/wake_velocity_app.h"
@@ -356,6 +357,7 @@ static BoatRadioView update_radio(WakeRadio *radio, const BoatMapDescription *ma
     boat_radio_arrivals(
         log, map, view->boat.position, speed, hour, boat_calls_standings(calls), now);
     boat_radio_antics(log, view->boat.motion_state, now);
+    log->foreign = strcmp(boat_calls_language(calls), "en") != 0;
     char words[BOAT_PLUGIN_RADIO_TEXT];
     if (boat_calls_radio(calls, words))
         boat_radio_say(log, words, now);
@@ -368,8 +370,9 @@ static BoatRadioView update_radio(WakeRadio *radio, const BoatMapDescription *ma
     const BoatRadioMessage *message = boat_radio_update(log, now);
     if (message && serial != log->serial) {
         radio->voice_started = false;
-        boat_radio_audio_play(
-            radio->audio, message->spoken_text[0] ? message->spoken_text : message->text, false);
+        if (!message->silent)
+            boat_radio_audio_play(radio->audio,
+                message->spoken_text[0] ? message->spoken_text : message->text, false);
     }
     float level = 0;
     float remaining = boat_radio_audio_update(radio->audio, &level);
@@ -1889,7 +1892,7 @@ static BoatQuayView quay_talk(const BoatCalls *calls, BoatFigure *figure)
     for (unsigned i = 0; i < quay->row_count; ++i)
         talk.rows[i] = quay->rows[i].label;
     const BoatCast *cast = boat_calls_cast(calls).cast;
-    const BoatCastPerson *person = boat_cast_named(cast, quay->who);
+    const BoatCastPerson *person = boat_cast_named(cast, quay->face[0] ? quay->face : quay->who);
     if (person) {
         *figure = boat_figure_of(cast, person);
         talk.figure = figure;
@@ -2592,6 +2595,8 @@ static void open_calls(WakePlay *play)
     BoatPluginDiagnostic d = { 0 };
     if (!decoded)
         decoded = boat_plugin_catalog_decode(entry, &revision, &d);
+    if (decoded)
+        boat_plugin_catalog_language(entry, &revision, wake_language(play->options->language)->id);
     char path[1100];
     world_file(play->options, BOAT_MADE_FAVOURS, path, sizeof(path));
     if (!decoded || !boat_calls_open(play->calls_save, play->calls, &revision, world, path, &d))
@@ -3391,7 +3396,7 @@ cleanup:
 }
 
 // Reserve space for the common graphics choices in addition to the session options.
-enum { TITLE_SESSION_ARGS = 20 };
+enum { TITLE_SESSION_ARGS = 22 };
 
 // Single player from the title: free boating, as the macOS app used to start, or the basin trial,
 // which has no current or crossing wake. EXTRA options follow the title's own.
@@ -3459,6 +3464,8 @@ static int title_single(const BoatTitleSettings *settings, int extra_count, char
     }
     arguments[count++] = "--soundtrack";
     arguments[count++] = (char *)boat_music(settings->soundtrack)->id;
+    arguments[count++] = "--language";
+    arguments[count++] = (char *)wake_language(settings->language)->id;
     const char *lighting_option, *lighting_value;
     // Working Harbour owns a saved cycle. Skerry Reach uses a simulation-time cycle when
     // the title keeps the default Day choice; explicit CLI light and other title choices win.
@@ -3647,7 +3654,12 @@ int main(int argc, char **argv)
         for (int i = 4; i < argc; ++i) {
             if (!strcmp(argv[i], "--graphics"))
                 capture_options.graphics = true;
-            else if (!strcmp(argv[i], "--nordic"))
+            else if (!strcmp(argv[i], "--settings"))
+                capture_options.settings = true;
+            else if (!strcmp(argv[i], "--language") && i + 1 < argc) {
+                if (!wake_language_parse(argv[++i], &settings.language))
+                    return 1;
+            } else if (!strcmp(argv[i], "--nordic"))
                 capture_options.nordic = true;
             else if (!strcmp(argv[i], "--resolution") && i + 1 < argc) {
                 if (!boat_resolution_parse(argv[++i], &settings.resolution))

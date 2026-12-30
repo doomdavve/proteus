@@ -1498,6 +1498,8 @@ static BoatPluginRevision objective_test_revision;
 static const BoatPluginRevision *objective_test(bool failing)
 {
     BoatPluginRevision *r = &objective_test_revision;
+    static char text[BOAT_PLUGIN_SOURCE_MAX];
+    boat_plugin_revision_release(r);
     memset(r, 0, sizeof(*r));
     r->number = 1;
     r->manifest
@@ -1507,7 +1509,7 @@ static const BoatPluginRevision *objective_test(bool failing)
     static const char *const ids[] = { "start", "ahead", "near_storm", "end" };
     for (unsigned i = 0; i < 4; ++i)
         snprintf(r->voyage.shelter_ids[i], sizeof(r->voyage.shelter_ids[i]), "%s", ids[i]);
-    int n = snprintf(r->source, sizeof(r->source),
+    int n = snprintf(text, sizeof(text),
         "local function hud(c, s)\n"
         "  return {{kind='hud.set', generation=c.generation, id='reached', label='REACHED',"
         " value=s.reached},\n"
@@ -1538,7 +1540,8 @@ static const BoatPluginRevision *objective_test(bool failing)
         "  end\n"
         "}\n",
         failing ? "true" : "false");
-    r->source_size = (size_t)n;
+    if (n <= 0 || (size_t)n >= sizeof(text) || !boat_plugin_revision_set_source(r, text, (size_t)n))
+        abort();
     return r;
 }
 
@@ -1624,15 +1627,19 @@ static BoatPluginRevision *revision_from(unsigned number, const BoatPluginRevisi
     const BoatVoyageRoute *route, const char *source)
 {
     BoatPluginRevision *r = &revisions[number - 1];
+    static char text[BOAT_PLUGIN_SOURCE_MAX];
+    boat_plugin_revision_retain(base);
+    boat_plugin_revision_release(r);
     *r = *base;
     r->number = number;
     if (route)
         r->voyage.route = *route;
     if (source) {
-        int n = snprintf(r->source, sizeof(r->source),
-            "local p=(function() %.*s\nend)(); %s; return p", (int)base->source_size, base->source,
-            source);
-        r->source_size = (size_t)n;
+        int n = snprintf(text, sizeof(text), "local p=(function() %.*s\nend)(); %s; return p",
+            (int)base->source_size, base->source, source);
+        if (n <= 0 || (size_t)n >= sizeof(text)
+            || !boat_plugin_revision_set_source(r, text, (size_t)n))
+            abort();
     }
     return r;
 }

@@ -3,9 +3,10 @@
 **State** — The ladder moves to Lofoten and to ordinary free boating (the user, 2026-12-28). LE1, the chart that
 remembers, is accepted by the user; so are LE2, calling at a village, and LE3, the first favours. LE4, villages
 that remember you, LE5, a bigger boat for enough favours, and LS1, the first three people of the story, are implemented
-and merged (#287, 2026-12-29). LS2 to LS6, the rest of the story, are on `feat/halvfem-story`, not merged: LS2, a look for everybody and what was carried, LS3, the newspaper and the
-herring, LS4, the seven letters and the confessions, LS5, the second party, and LS6, afterwards, are implemented (2026-12-29). CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
-**Open** — The user's play of LS1 to LS6, and a verdict on LE4 and LE5, which they have gone on from.
+and merged (#287, 2026-12-29). LS2 to LS6, the rest of the story, are merged too (#288): LS2, a look for everybody and what was carried, LS3, the newspaper and the
+herring, LS4, the seven letters and the confessions, LS5, the second party, and LS6, afterwards. The villagers' words are in files of their own, in English and
+[Swedish](#words-in-files-and-in-swedish-2026-12-30), on `feat/package-texts`, not merged (2026-12-30). CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
+**Open** — The user's play of LS1 to LS6 (about half of it so far), their reading of the Swedish, and a verdict on LE4 and LE5, which they have gone on from.
 **Done when** — In Lofoten a player finds villages, does favours, is known there and earns a better boat; all of it
 survives quitting; and the user finds it fun.
 **Next** — The user's play of LS2 to LS6, [the rest of the story](#ls2-to-ls6-the-rest-of-the-story); then LE6, the closing step.
@@ -861,3 +862,20 @@ Verification, 2026-11-29, Apple Silicon/macOS, Debug (`PROTEUS_GPU_TESTS=OFF`):
 Not verified / limits: GPU CTest matrix and Windows/Linux/browser runs. User playtested the
 sheltered quay parcel loop on macOS Debug on 2026-11-29 and approved opening a PR ("I like this.
 Let's open a PR with this."). Next: CL1c (Working Harbour default entry and R0 first run).
+
+## Words in files, and in Swedish (2026-12-30)
+
+The user: "moving out strings could also allow translations so I like that too", and then: "Let's do Swedish then."
+
+- **Done.** The 1,212 lines of `plugins/village-favours` are in `texts/en.txt` and `texts/sv.txt`, and the Lua has their names. The rules are
+  in [the plugin API](PLUGIN_API.md#texts-and-languages), and how to translate in
+  [the package's README](../plugins/village-favours/README.md#words-and-languages). SETTINGS → VILLAGERS and `--language sv` choose. Older saves are
+  converted (state version 3), and a kept world can change language.
+- **Decided.** The game's own menus stay English. Names of villages are not translated. Pip's voice is English, so his Swedish is only read.
+  The fonts got Ä, Ö and É.
+- **Checked (macOS, Debug).** English is as before: everything that 25 story tests show was recorded before and after and compared (the 26th, of older saves, was changed itself). The only
+  difference is a made-up name that is too long for the notebook, which is cut two bytes earlier. Each step of those tests is
+  also played in Swedish, with the same outcome.
+- **Not done.** Nobody has read the Swedish in play. The authoring tools' bundles do not carry texts.
+- **Dropped.** Voices for the villagers: five of them were tried outside the game with the SoLoud synth of `prototypes/marine_voice`, reading
+  their lines and babbling. The user found that it sounded horrible and would not lift the game (2026-12-30).

@@ -19,6 +19,9 @@ typedef struct {
 // symbolic link, within LIMITS (NULL: the defaults). FILES is written only on success.
 BoatPluginStatus boat_plugin_read(const char *directory, const BoatPluginLimits *limits,
     BoatPluginFiles *files, BoatPluginDiagnostic *diagnostic);
+// Read DIRECTORY/texts/LANGUAGE.txt into OUT, which has room for BOAT_PLUGIN_TEXTS_BYTES.
+BoatPluginStatus boat_plugin_read_texts(const char *directory, const char *language, char *out,
+    size_t *size, BoatPluginDiagnostic *diagnostic);
 // A bundle borrowing FILES.
 BoatPluginBundle boat_plugin_bundle(const BoatPluginFiles *files);
 

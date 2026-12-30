@@ -34,8 +34,9 @@ typedef struct {
     BoatPluginDiagnostic diagnostic;
 } BoatPluginHost;
 
-// Fixed native reservation includes all ten revision slots, whether live or retired. Payload
-// counts only reachable history and a distinct held candidate; Undo never counts a slot twice.
+// Fixed native reservation includes all ten revision slots, whether live or retired, but not their
+// sources, which are allocated to size. RETAINED counts only reachable history and a distinct held
+// candidate; Undo never counts a slot twice.
 typedef struct {
     size_t reserved_bytes, retained_source_bytes;
     unsigned retained_revisions;

@@ -16,6 +16,7 @@ typedef struct {
     const char *screenshot;
     unsigned int skin;
     unsigned soundtrack;
+    unsigned language; // That the villagers speak: see wake_language.h.
     bool skin_set;
     const char *replay_path, *ghost_path, *data_dir, *export_path;
     float time;

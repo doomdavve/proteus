@@ -40,6 +40,7 @@ bool wake_work_probe_catalog(const char *id)
     static BoatPluginRevision scanned;
     BoatPluginDiagnostic d = { 0 };
     const BoatPluginCatalogEntry *entry = boat_plugin_catalog_find(id);
+    boat_plugin_revision_release(&scanned); // The last one's.
     return entry && boat_plugin_kind_parse(entry->kind) == BOAT_PLUGIN_KIND_FREE
         && boat_plugin_catalog_decode(entry, &scanned, &d) && scanned.free.has_scene
         && scanned.free.scene.work_present;
@@ -421,6 +422,7 @@ static bool bundled_identity(BoatSandboxIdentity *identity)
     static BoatPluginRevision scanned;
     BoatPluginDiagnostic d = { 0 };
     const BoatPluginCatalogEntry *entry = boat_plugin_catalog_work_default("outer");
+    boat_plugin_revision_release(&scanned); // The last one's.
     if (!entry || !boat_plugin_catalog_decode(entry, &scanned, &d) || !scanned.free.has_scene)
         return false;
     boat_work_revision_identity(&scanned, "wake_velocity", identity);

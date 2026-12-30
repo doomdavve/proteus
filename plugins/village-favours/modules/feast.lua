@@ -1,9 +1,9 @@
 -- The words of the second party, which modules/party.lua tells: docs/LOFOTEN_STORY.md, chapter 8.
 -- The limits are those of modules/chapters.lua. What happens between two sentences is seen, not
 -- told; "..." is somebody who says nothing. Pip is not on the radio at the table, and nobody says why.
-local HM, WIFE, INGRID, RAGNA = "THE HARBOUR MASTER", "HIS WIFE", "BIG INGRID", "RAGNA, FISH BUYER"
-local VICAR, COOK, TORE = "THE VICAR", "THE COOK", "TORE, FISHERMAN"
-local AGDA, HALVARD, POSTMAN = "AGDA, LIGHTHOUSE KEEPER", "OLD HALVARD", "THE POSTMAN"
+local HM, WIFE, INGRID, RAGNA = "who.host", "who.wife", "who.ingrid", "who.ragna"
+local VICAR, COOK, TORE = "who.vicar", "who.cook", "who.tore"
+local AGDA, HALVARD, POSTMAN = "who.agda", "who.halvard", "who.postman"
 
 local function told(s, what) return s.told and s.told.cod == what end
 local function broke(s, what) return s.broke and s.broke[what] end
@@ -11,100 +11,102 @@ local function broke(s, what) return s.broke and s.broke[what] end
 return {
   -- In Grytholmen, when everybody is ready, and in Gjestehavn, when it has rung: { text or a
   -- function of the state, row, who, pip }. The row leads to the next one.
-  ring = "EVERYBODY IS READY",
+  ring = "feast.ring",
   ringing = {
-    { "Ready? What for? ...Everybody? And what do they say?", "NOBODY WILL GO FIRST" },
+    { "feast.ringing.1", "feast.ringing.1.row" },
     { function(s)
-      return "Then somebody ought to ring a bell. ...Yes. I know. "
-        .. (s.done.bell and "I have a bell. It is full of soup." or "I have a pot and a ladle. I have thought of it before.")
-    end, "THEN RING IT" },
-    { "It has to be evening first. One does not ring for dinner at half past four. ...Is it evening?", "IT IS NOW" },
-    { "THERE! ...It is flat. It has been flat since the party. How far do you think that one could hear it?", "ALL THE WAY",
-      nil, "That was flat. I felt it in the antenna." },
-    { "They are out on the quays, then. All of them. ...And now nobody knows what one does. He has a boat for that, in Gjestehavn." }
+      return s.done.bell and "feast.ringing.2"
+        or "feast.ringing.2_2"
+    end, "feast.ringing.2.row" },
+    { "feast.ringing.3", "feast.ringing.3.row" },
+    { "feast.ringing.4", "feast.ringing.4.row",
+      nil, "feast.ringing.4.pip" },
+    { "feast.ringing.5" }
   },
-  go = "DID YOU HEAR IT?",
+  go = "feast.go",
   going = {
-    { "It rang! It is flat. It is the finest thing that I have heard since 1974.", "ARE YOU COMING?" },
-    { "I? No. I cannot come. I have guests to receive. ...There is something on my shoe.", "THEN I WILL FETCH THEM" },
+    { "feast.going.1", "feast.going.1.row" },
+    { "feast.going.2", "feast.going.2.row" },
     { function(s)
-      return (s.job and "Put that down here, it can wait for a day. " or "")
-        .. "It is what I bought her for. I never got farther than the end of the jetty. ...Wait. I will start the engine for you."
-    end, "YOUR WIFE HAS A COAT ON" },
-    { "...", "WELL?", WIFE },
-    { "She threw me the rope! ...I have never held this end of it.", "CASTING OFF", nil, "She is aboard. She did not ask. I like her." }
+      return s.job and "feast.going.3"
+        or "feast.going.3_2"
+    end, "feast.going.3.row" },
+    { "silence", "feast.going.4.row", WIFE },
+    { "feast.going.5", "feast.going.5.row", nil, "feast.going.5.pip" }
   },
 
   -- The villages: { what they say, row, what they answer when she has said it, row, Pip }.
-  well = "Well?",
-  pause = "...",
+  well = "feast.well",
+  pause = "silence",
   fetch = {
-    SALTVIKA = { "It rang! So we stood up, all of us, with our chairs. ...And then nobody knew which way one walks.", "TO THE BOAT, I THINK",
+    SALTVIKA = { "feast.fetch.saltvika.ready", "feast.fetch.saltvika.row",
       function(s)
-        return "I have brought coffee. It is from Tuesday. "
-          .. (s.done.cow and "The others take my boats. They are not with you. They are only out for a sail."
-            or "And Rosa. She likes to look forward. The others are only out for a sail.")
-      end, "THERE IS ROOM FOR YOU", "There are boats behind us. They are looking the other way." },
-    HAVNHOLMEN = { "I have taken the lamp down. It has never been down before. ...Does one just step over the edge?", "ONE DOES",
-      function(s) return "There IS a step! ...I sit here, with the lamp in my lap." .. (s.done.cow and " Rosa goes in front. She likes to look forward." or "") end,
-      "MIND THE STEP", "I can see much better now. We have a lighthouse." },
-    KIRKEVIK = { "We came out at the first stroke. We have each a chair and a hymn book. Nobody has begun to sing. That is how serious it is.", "THERE IS ROOM",
+        return s.done.cow and "feast.fetch.saltvika.comes"
+          or "feast.fetch.saltvika.comes_2"
+      end, "feast.fetch.saltvika.row2", "feast.fetch.saltvika.pip" },
+    HAVNHOLMEN = { "feast.fetch.havnholmen.ready", "feast.fetch.havnholmen.row",
       function(s)
-        return s.done.piano and "I had better come with the piano. I would not like to leave it alone. ...You will keep both hands on the wheel?"
-          or "There is a piano there already? Then I come as I am. ...You will keep both hands on the wheel?"
-      end, "BOTH HANDS" },
-    ["NORDVÅG"] = { "We have our good shoes on! We have the chair! What are we waiting for? ...No. Really. What does one wait for?", "FOR US, I THINK",
-      "HA! Well! Into the boats, all of you! ...I take my own. If I sat down in yours, the rest of you would see nothing but sky.", "FOLLOW US",
-      "She took her own boat. Ours is grateful." },
-    GRYTHOLMEN = { "I rang it, and then I stood here. I am holding the pot, so that it does not get cold. ...Is it far?", "NOT VERY",
-      "I sit here, with both arms round it. It is hot. Somebody has lent me mittens. ...Seven.", "HOLD ON TO IT" },
-    ["SKJÆRVIK"] = { "Hm. I heard it. It is flat.", "THERE IS SOUP",
-      "I will come. By myself. Later, and a good way behind. ...These others can go now. They are only standing here because I am.", "WE WILL KEEP A CHAIR",
-      "He said that he will come. So he will come." },
-    ["FISKEVÆR"] = { "I have counted us. We are all here. Nobody has left. That has been the trouble the whole time.", "COUNT AGAIN",
-      "One boat has left. ...I am not following you. It is the same direction, that is all. I have written it down as fishing.", "GOOD FISHING",
-      "She is following us. I have written it down as following." }
+        return s.done.cow and "feast.fetch.havnholmen.comes"
+          or "feast.fetch.havnholmen.comes_2"
+      end,
+      "feast.fetch.havnholmen.row2", "feast.fetch.havnholmen.pip" },
+    KIRKEVIK = { "feast.fetch.kirkevik.ready", "feast.fetch.kirkevik.row",
+      function(s)
+        return s.done.piano and "feast.fetch.kirkevik.comes"
+          or "feast.fetch.kirkevik.comes_2"
+      end, "feast.fetch.kirkevik.row2" },
+    ["NORDVÅG"] = { "feast.fetch.nordvag.ready", "feast.fetch.nordvag.row",
+      "feast.fetch.nordvag.comes", "feast.fetch.nordvag.row2",
+      "feast.fetch.nordvag.pip" },
+    GRYTHOLMEN = { "feast.fetch.grytholmen.ready", "feast.fetch.grytholmen.row",
+      "feast.fetch.grytholmen.comes", "feast.fetch.grytholmen.row2" },
+    ["SKJÆRVIK"] = { "feast.fetch.skjaervik.ready", "feast.fetch.skjaervik.row",
+      "feast.fetch.skjaervik.comes", "feast.fetch.skjaervik.row2",
+      "feast.fetch.skjaervik.pip" },
+    ["FISKEVÆR"] = { "feast.fetch.fiskevaer.ready", "feast.fetch.fiskevaer.row",
+      "feast.fetch.fiskevaer.comes", "feast.fetch.fiskevaer.row2",
+      "feast.fetch.fiskevaer.pip" }
   },
   -- Pip, when the pot is aboard, or the piano; and when both are.
-  tide = { "We lie a little low in the water. It is the tide.", "That is a great deal of tide." },
+  tide = { "feast.tide.1", "feast.tide.2" },
   -- What she says of it, after so many villages.
-  islands = { [3] = "He told me that they were all much alike. ...He had not seen them either.",
-    [7] = "That was all of them. ...They are quite close together." },
-  sail_on = "ON WE GO",
-  wife = "HIS WIFE",
+  islands = { [3] = "feast.islands.3",
+    [7] = "feast.islands.7" },
+  sail_on = "feast.sail_on",
+  wife = "who.wife",
 
   -- Somewhere that has been fetched. She is the only one who can answer.
-  seen = { "I have seen this one.", "They have left the door open. ...So did I, I think." },
-  not_yet = "Not yet. I come a good way behind. You have to leave, for that.", -- Halvard.
-  race = "So many boats! Is it a race? ...Who is winning?", -- Anybody else.
-  only_looking = "So many boats. ...No, no. Do not wait for me. I am only looking.", -- The postman.
-  tables = "There are eleven doors on the jetty, and not one chair. ...They bring their own. I wrote it myself.",
-  notes_on_doors = { "A NOTE ON THE DOOR", "Gone to a party.", SILDVIK = "Gone to say something." },
-  leave_note = "LEAVE IT THERE",
+  seen = { "feast.seen.1", "feast.seen.2" },
+  not_yet = "feast.not_yet", -- Halvard.
+  race = "feast.race", -- Anybody else.
+  only_looking = "feast.only_looking", -- The postman.
+  tables = "feast.tables",
+  notes_on_doors = { "who.note", "feast.notes_on_doors.2", SILDVIK = "feast.notes_on_doors.sildvik" },
+  leave_note = "row.leave_note",
   -- She waits, and everybody goes home again for a while.
-  resumes = "There you are. ...Well? They have found what they forgot. It was a hat.",
-  waits = "Then I wait here. I am good at it. ...And the others have forgotten something at home, all of them. They always do.",
+  resumes = "feast.resumes",
+  waits = "feast.waits",
 
   pip = {
-    ring = { GRYTHOLMEN = "He has put the ladle down. He is looking at it." },
-    go = { GJESTEHAVN = "He is out on the jetty. He has combed his moustache." },
+    ring = { GRYTHOLMEN = "feast.pip.ring.grytholmen" },
+    go = { GJESTEHAVN = "feast.pip.go.gjestehavn" },
     out = {
-      SALTVIKA = "They all have a chair. Nobody is sitting down.",
-      HAVNHOLMEN = "The lighthouse is dark. She is carrying something.",
-      KIRKEVIK = "That is the whole congregation. And no gulls.",
-      ["NORDVÅG"] = "Ingrid is on the quay. The quay is holding.",
-      GRYTHOLMEN = "He is holding on to the pot. Or the other way round.",
-      ["SKJÆRVIK"] = "Halvard is not going anywhere. He has washed for it.",
-      ["FISKEVÆR"] = "Ragna is counting them. Nobody moves, so it is easy.",
-      GJESTEHAVN = "He is sweeping the jetty. It is very clean." },
-    fetched = "We have been here. There was somebody then.",
-    behind = "Halvard is standing by his boat. He is not looking at us.",
-    all = "There are lamps on the jetty. I will be quiet now.",
-    table = "The lamps are still burning. We still have a chair.",
-    mind = "He has seven letters in his hand. He is looking at us.",
-    post = "We have post for them. Sit up straight, skipper.",
-    back = "He is on the jetty. He is pretending to count the boats.",
-    empty = "Nobody is at home. They have left the light on."
+      SALTVIKA = "feast.pip.out.saltvika",
+      HAVNHOLMEN = "feast.pip.out.havnholmen",
+      KIRKEVIK = "feast.pip.out.kirkevik",
+      ["NORDVÅG"] = "feast.pip.out.nordvag",
+      GRYTHOLMEN = "feast.pip.out.grytholmen",
+      ["SKJÆRVIK"] = "feast.pip.out.skjaervik",
+      ["FISKEVÆR"] = "feast.pip.out.fiskevaer",
+      GJESTEHAVN = "feast.pip.out.gjestehavn" },
+    fetched = "feast.pip.fetched",
+    behind = "feast.pip.behind",
+    all = "feast.pip.all",
+    table = "feast.pip.table",
+    mind = "feast.pip.mind",
+    post = "feast.pip.post",
+    back = "feast.pip.back",
+    empty = "feast.pip.empty"
   },
 
   -- The hour of the evening: when it has rung, on setting out and what each village adds to it, at the
@@ -112,140 +114,140 @@ return {
   hours = { rung = 17.4, out = 17.5, village = .13, table = 18.7, dance = 19.2, late = .5 },
 
   notes = {
-    go = "IT RANG. GJESTEHAVN.", out = "VILLAGES TO FETCH", all = "ALL ABOARD. GJESTEHAVN.",
-    off = "PLAN B IS WAITING", table = "THE PARTY", post = "NEXT YEAR'S LETTERS", back = "BACK TO GJESTEHAVN"
+    go = "feast.notes.go", out = "feast.notes.out", all = "feast.notes.all",
+    off = "feast.notes.off", table = "feast.notes.table", post = "feast.notes.post", back = "feast.notes.back"
   },
   hints = {
-    nobody = function() return "The chairs are out, and we all have boats. It is only that nobody likes to go first. Somebody ought to ring a bell." end,
-    ready = function(go) return "The cook in Grytholmen can be heard a long way off, if he wants to. Somebody ought to tell him that we are ready. " .. go end,
-    go = function(go) return "It rang, and we all came out. We do not know what comes next. There is a boat in Gjestehavn that was bought for it. " .. go end,
-    all = function(go) return "Home, then. ...I said home. " .. go end,
-    off = function() return "PLAN B? She is waiting for you, with somebody aboard who is good at it. Ask for your big boat in any village." end,
-    table = function(go) return "They are all in Gjestehavn. One can hear it from here, when the wind is right. " .. go end,
-    back = function(go) return "All seven have had theirs. He will want to hear it. He stands on the jetty, and pretends that he does not. " .. go end
+    nobody = "feast.hints.nobody",
+    ready = "feast.hints.ready",
+    go = "feast.hints.go",
+    all = "feast.hints.all",
+    off = "feast.hints.off",
+    table = "feast.hints.table",
+    back = "feast.hints.back"
   },
 
   -- The evening: { ID, WHO, text or a function of the state, row, only when }. The row leads to the
   -- next one. What is seen goes by the ids: the cues in modules/guests.lua.
   evening = {
-    { "come", HM, "One boat. ...Two. ...Three. I will stop counting. It was supposed to be a joke, all those jetties. ...Is that EVERYBODY?", "NEARLY" },
-    { "ashore", HM, "I had a speech. It was mostly about an organ. ...Come in! Sit down! There are eleven doors, and no chairs at all!", "THEY BROUGHT THEM" },
-    { "wife", WIFE, "Well.", "WELL." },
-    { "chair", INGRID, "Ragna! Here is your chair! I have looked after it since 1974. Nobody has sat in it. Nobody COULD.", "IT IS SMALL, AND PINK" },
-    { "cushion", RAGNA, "It is not mine. Thank you. ...Vicar, here is yours. It is four hundred grams lighter than when I got it. I have brought a cushion.", "HOW KIND" },
-    { "fish", VICAR, "There is a fish on it. ...One does not ask a chair where it has been.", "SIT DOWN, EVERYBODY" },
+    { "come", HM, "feast.evening.come", "feast.evening.come.row" },
+    { "ashore", HM, "feast.evening.ashore", "feast.evening.ashore.row" },
+    { "wife", WIFE, "feast.evening.wife", "feast.evening.wife.row" },
+    { "chair", INGRID, "feast.evening.chair", "feast.evening.chair.row" },
+    { "cushion", RAGNA, "feast.evening.cushion", "feast.evening.cushion.row" },
+    { "fish", VICAR, "feast.evening.fish", "feast.evening.fish.row" },
     { "cod", INGRID, function(s)
-      return broke(s, "exhibition") and "Here is the cod! The front is here, and the back is there, and the bread goes in between! Nobody is to take care of it. Do you hear? NOBODY."
-        or "Here is the cod! Knock on it! PLASTER! ...The ends are cod. And nobody is to take care of it. Do you hear? NOBODY."
-    end, "WE HEAR" },
-    { "honest", INGRID, "And that one there told me that it was plaster. ME! On my own quay! Give that one a big spoon!",
-      "THANK YOU", function(s) return told(s, "truth") end },
+      return broke(s, "exhibition") and "feast.evening.cod"
+        or "feast.evening.cod_2"
+    end, "feast.evening.cod.row" },
+    { "honest", INGRID, "feast.evening.honest",
+      "feast.evening.honest.row", function(s) return told(s, "truth") end },
     { "serve", COOK, function(s)
-      return broke(s, "soup") and "It is only soup. It is hot. I have heard that it is not always hot when it gets there. ...Hold out your bowls."
-        or "It is only soup. There is enough. There has been enough for a long time. ...Hold out your bowls."
-    end, "HERE IS MINE" },
-    { "tore", TORE, "...", "..." },
-    { "tastes", TORE, "It tastes of cod.", "..." },
-    { "does", COOK, "Yes. It does.", "..." },
-    { "more", COOK, "There is more.", "YES, PLEASE" },
+      return broke(s, "soup") and "feast.evening.serve"
+        or "feast.evening.serve_2"
+    end, "feast.evening.serve.row" },
+    { "tore", TORE, "silence", "silence" },
+    { "tastes", TORE, "feast.evening.tastes", "silence" },
+    { "does", COOK, "feast.evening.does", "silence" },
+    { "more", COOK, "feast.evening.more", "feast.evening.more.row" },
     { "cake", AGDA, function(s)
-      return broke(s, "cake") and "And afterwards there is cake. It is only the one floor, but it is modern."
-        or "And afterwards there is cake. I have got down to the second floor."
-    end, "AFTERWARDS", function(s) return s.done.cake end },
-    { "count", RAGNA, "There are two chairs too many. I have counted them twice. ...There is a name on one of them.", "HE IS COMING LATER" },
-    { "seen", AGDA, "There is somebody out there. I would have waved the lamp, but it is on the table. ...He does not need it. He never looks up.", "IS HE ROWING?" },
-    { "rowing", TORE, "It is Halvard! All that way! He could have had a tow!", "HE IS NOT WITH US" },
+      return broke(s, "cake") and "feast.evening.cake"
+        or "feast.evening.cake_2"
+    end, "feast.evening.cake.row", function(s) return s.done.cake end },
+    { "count", RAGNA, "feast.evening.count", "feast.evening.count.row" },
+    { "seen", AGDA, "feast.evening.seen", "feast.evening.seen.row" },
+    { "rowing", TORE, "feast.evening.rowing", "feast.evening.rowing.row" },
     { "tar", HALVARD, function(s)
-      return told(s, "lie") and "I have brought tar. And two photographs of a cod, framed. Somebody said that I admire them. ...I have got used to the frames."
-        or "I have brought tar."
-    end, "YOU ROWED ALL THE WAY?" },
-    { "back", HALVARD, "It is water all the way. I am not even... Hm. My back.", "SIT DOWN" },
-    { "name", HALVARD, "There is a name on this chair. ...It is mine. It is spelled right.", "..." },
-    { "bowl", COOK, "There is soup. One does not have to. ...One does not have to say anything, either.", "NOBODY IS LOOKING" },
-    { "shoes", INGRID, "I am looking at my shoes. They are VERY good shoes.", "AND RAGNA?" },
-    { "lamps", RAGNA, "I am counting the lamps. There are ten. ...There are still ten.", "..." },
-    { "eats", HALVARD, "...", "..." },
-    { "good", HALVARD, "Good.", "..." },
-    { "true", COOK, "...", "IT MUST BE TRUE" },
-    { "music", VICAR, "I think that somebody ought to play something. It is only a piano. ...I shall keep both feet on the jetty.", "PLAY!" },
-    { "dance", RAGNA, "Halvard is dancing. ...He is very good. I have no column for that.", "HOW IS YOUR BACK?" },
-    { "whatback", HALVARD, "What back?", "NOTHING. DANCE!" },
-    { "pip", AGDA, "And you, little one? You have not touched your soup. Is there anything that you need?", "PIP?" },
-    { "silent", "PIP", "...", "..." },
-    { "light", WIFE, "There is a light out there. A small one. It is coming in from the open sea.", "WHO IS MISSING?" },
-    { "nowhere", HM, "There is nowhere to tie up! There is a boat at every jetty, and another outside that! ...I have waited so long for this. Hold my towel.", "YOUR LANTERN" },
-    { "sign", HM, "AHOY! CAN YOU READ THE SIGN?", "IT SAYS NO MOORING" },
-    { "warmly", HM, "BUT WARMLY! COME IN! COME IN!", "..." },
-    { "himself", POSTMAN, "Nobody has asked me. I only thought that I should come, and say it myself.", "..." },
-    { "letter", HM, "Did you get my letter?", "..." },
-    { "all", POSTMAN, "I got all of them.", "..." },
-    { "sit", WIFE, "Sit down. This is your chair. I have put it out every summer. ...In case.", "..." },
-    { "rest", HM, "The lamp is still burning. Nobody has to go home yet." },
-    { "late", AGDA, "The lamp has run out. ...There. Good night, everybody. Once.", "GOOD NIGHT, AGDA" },
-    { "morning", HM, "They shook hands, and promised to do it again next year. And then they went home. ...Every one of them in the wrong boat.", "AND THE CHAIRS?" },
-    { "chairs", WIFE, "The wrong chairs, too. ...They will have to come back with them.", "GOOD MORNING", function(s) return not s.waiting end },
-    { "parcel", WIFE, "The wrong chairs, too. ...That parcel of yours is still here. It has had a quiet night.", "GOOD MORNING", function(s) return s.waiting end }
+      return told(s, "lie") and "feast.evening.tar"
+        or "feast.evening.tar_2"
+    end, "feast.evening.tar.row" },
+    { "back", HALVARD, "feast.evening.back", "feast.evening.back.row" },
+    { "name", HALVARD, "feast.evening.name", "silence" },
+    { "bowl", COOK, "feast.evening.bowl", "feast.evening.bowl.row" },
+    { "shoes", INGRID, "feast.evening.shoes", "feast.evening.shoes.row" },
+    { "lamps", RAGNA, "feast.evening.lamps", "silence" },
+    { "eats", HALVARD, "silence", "silence" },
+    { "good", HALVARD, "feast.evening.good", "silence" },
+    { "true", COOK, "silence", "feast.evening.true.row" },
+    { "music", VICAR, "feast.evening.music", "feast.evening.music.row" },
+    { "dance", RAGNA, "feast.evening.dance", "feast.evening.dance.row" },
+    { "whatback", HALVARD, "feast.evening.whatback", "feast.evening.whatback.row" },
+    { "pip", AGDA, "feast.evening.pip", "feast.evening.pip.row" },
+    { "silent", "who.pip", "silence", "silence" },
+    { "light", WIFE, "feast.evening.light", "feast.evening.light.row" },
+    { "nowhere", HM, "feast.evening.nowhere", "feast.evening.nowhere.row" },
+    { "sign", HM, "feast.evening.sign", "feast.evening.sign.row" },
+    { "warmly", HM, "feast.evening.warmly", "silence" },
+    { "himself", POSTMAN, "feast.evening.himself", "silence" },
+    { "letter", HM, "feast.evening.letter", "silence" },
+    { "all", POSTMAN, "feast.evening.all", "silence" },
+    { "sit", WIFE, "feast.evening.sit", "silence" },
+    { "rest", HM, "feast.evening.rest" },
+    { "late", AGDA, "feast.evening.late", "letters.havnholmen.twice.row" },
+    { "morning", HM, "feast.evening.morning", "feast.evening.morning.row" },
+    { "chairs", WIFE, "feast.evening.chairs", "feast.evening.chairs.row", function(s) return not s.waiting end },
+    { "parcel", WIFE, "feast.evening.parcel", "feast.evening.chairs.row", function(s) return s.waiting end }
   },
   -- Afterwards. The first time that one offers to help, and the note where nobody lives.
-  rather = "We could do it ourselves now. We have thought about it, and we would rather that you came.",
-  what = "WHAT IS IT?",
-  gone = "Gone to dinner. If you are the postman, so are you.",
+  rather = "feast.rather",
+  what = "letters.grytholmen.good.row",
+  gone = "feast.gone",
   -- Next year's invitations. Each list has one text for each time that they go round, and begins again.
   post = {
-    mind = "WHAT HAVE YOU THERE?", take = "I WILL TAKE THEM", row = "A LETTER FOR YOU", back = "ALL SEVEN DELIVERED",
+    mind = "feast.post.mind", take = "letters.rod.meant.row", row = "letters.labels.read", back = "feast.post.back",
     ask = {
-      "These? Next year's invitations. It is a little early. ...Would you mind taking them? The postman offered. But he went so pale.",
-      "It is time for the invitations again. They have all said yes already. ...But one ought to be asked. Would you mind?" },
+      "feast.post.ask.1",
+      "feast.post.ask.2" },
     given = {
-      "Seven. The stamps are straight. I have written the same thing as the last time. ...It worked.",
-      "Seven. It says: Bring your chairs. It does not say whose. They will know." },
+      "feast.post.given.1",
+      "feast.post.given.2" },
     SALTVIKA = {
-      "To me? And it is DRY! ...I do not know how one opens a dry one. I shall ask my brother.",
-      "From Gjestehavn! I have asked the fish to wait. They may hear it afterwards.",
-      "I read them aloud now, out here. The herring listen as if they had been invited." },
+      "feast.post.saltvika.1",
+      "feast.post.saltvika.2",
+      "feast.post.saltvika.3" },
     HAVNHOLMEN = {
-      "A letter, and I did not even write it! ...Open it? No, no. I shall sit with it for a while first.",
-      "We are invited! I shall put it in the lamp. Then it goes round.",
-      "I know what it says. I want to read it all the same. The light goes round for the same reason." },
+      "feast.post.havnholmen.1",
+      "feast.post.havnholmen.2",
+      "feast.post.havnholmen.3" },
     KIRKEVIK = {
-      "An answer! ...No. A question. It is even better. I shall read it out on Sunday, instead of the end.",
-      "Bring your chairs, it says. I have stopped looking for mine. I bring the one that I have.",
-      "I read the last one out in church. They all said: Yes, please. It is not in the hymn book, but it ought to be." },
+      "feast.post.kirkevik.1",
+      "feast.post.kirkevik.2",
+      "feast.post.kirkevik.3" },
     ["NORDVÅG"] = {
-      "A LETTER! Quiet, everybody! ...It says that I am to come. ME! Somebody fetch a frame!",
-      "The wall is full of letters. I have had to take down a window!",
-      "I KNOW that we are going! Give it here all the same! I want to be ASKED!" },
+      "feast.post.nordvag.1",
+      "feast.post.nordvag.2",
+      "feast.post.nordvag.3" },
     GRYTHOLMEN = {
-      "Wait. I have to wash my hands. ...It does not say a word about soup. That means that I am to bring it.",
-      "It does not smell of herring. I had got used to that.",
-      "He asks how many bowls. I always answer: One more." },
+      "feast.post.grytholmen.1",
+      "feast.post.grytholmen.2",
+      "feast.post.grytholmen.3" },
     ["SKJÆRVIK"] = {
-      "Hm. A letter. ...It says that I am welcome. It is spelled right. I have looked twice.",
-      "Hm. Again. ...One was enough. I do not mind two.",
-      "I have kept the others. I will not say where. You have not asked." },
+      "feast.post.skjaervik.1",
+      "feast.post.skjaervik.2",
+      "feast.post.skjaervik.3" },
     ["FISKEVÆR"] = {
-      "Eight grams. The last one was nine. That was the herring. ...I shall enter it under: letters.",
-      "I have a page for letters now. There is nothing to add up on it. It is my best page.",
-      "Eight grams, again. A reliable man. I shall write that in the margin." },
+      "feast.post.fiskevaer.1",
+      "feast.post.fiskevaer.2",
+      "feast.post.fiskevaer.3" },
     postman = {
-      "Is that... seven letters? No, no. You take them. I only want to hold the bag for a moment. ...There. That is what it weighs.",
-      "Seven, again. I can feel it from here. ...You have not been fishing on the way? No. I had to ask.",
-      "I offered, this year too. I got as far as the door. That is farther than the last time." },
+      "feast.post.postman.1",
+      "feast.post.postman.2",
+      "feast.post.postman.3" },
     thanks = {
-      "All seven? Already? And nobody has said no? ...There is a whole year to go. I had better start sweeping. Thank you.",
-      "All seven. Thank you. ...The first time, I waited by the window every day. Now I only do it because the view is good.",
-      "That was all of them, then, and no herring. Thank you. ...The same again next year? I like to say that. The same again." }
+      "feast.post.thanks.1",
+      "feast.post.thanks.2",
+      "feast.post.thanks.3" }
   },
   -- While the lamp burns.
-  stay = "I WILL STAY A LITTLE",
-  leave = "IT IS GETTING LATE",
+  stay = "feast.stay",
+  leave = "feast.leave",
   staying = {
-    { RAGNA, "Halvard has had eight bowls. In 1974 it was seven. ...I only write it down." },
-    { TORE, "My brother and I have talked. He said that the coffee was from Tuesday. I said yes. It was a long talk." },
-    { WIFE, "Seven islands, and home before dark. ...Next time I would like to go ashore." },
-    { COOK, "Whose mittens are these? ...Nobody knows. I keep them on. There is one over, if anybody is cold." },
-    { VICAR, "I have felt underneath the piano. It is dry. I have felt twice." },
-    { POSTMAN, "They have given me three letters to take home. I have put them in my cap. I sit very straight." },
-    { INGRID, "Look at him! He dances like a much younger cod!" }
+    { RAGNA, "feast.staying.1" },
+    { TORE, "feast.staying.2" },
+    { WIFE, "feast.staying.3" },
+    { COOK, "feast.staying.4" },
+    { VICAR, "feast.staying.5" },
+    { POSTMAN, "feast.staying.6" },
+    { INGRID, "feast.staying.7" }
   }
 }

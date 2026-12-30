@@ -1075,8 +1075,6 @@ bool boat_plugin_decoded_revision(const BoatPluginDecoded *decoded, BoatPluginRe
 {
     *revision = (BoatPluginRevision) { 0 };
     revision->manifest = decoded->parsed;
-    revision->source_size = decoded->source_size;
-    memcpy(revision->source, decoded->source, decoded->source_size);
     BoatPluginStatus status;
     switch (decoded->kind) {
     case BOAT_PLUGIN_KIND_VOYAGE:
@@ -1117,6 +1115,15 @@ bool boat_plugin_decoded_revision(const BoatPluginDecoded *decoded, BoatPluginRe
             return false;
         }
         revision->has_music = true;
+    }
+    if (!boat_plugin_revision_set_source(revision, decoded->source, decoded->source_size)) {
+        boat_plugin_revision_release(revision);
+        if (diagnostic) {
+            diagnostic->status = BOAT_PLUGIN_MEMORY;
+            snprintf(diagnostic->message, sizeof(diagnostic->message),
+                "not enough memory for the source");
+        }
+        return false;
     }
     return true;
 }

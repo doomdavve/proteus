@@ -6,6 +6,7 @@
 
 #include "plugins/boat_music_data.h"
 #include "plugins/boat_plugin_image.h"
+#include "plugins/boat_plugin_texts.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -125,6 +126,14 @@ static void shared_budget(BoatPluginDiagnostic *d, size_t room, size_t limit)
         "is larger than the %zu bytes left of the %zu-byte source budget (entry, modules and "
         "framing share it)",
         room, limit);
+}
+
+BoatPluginStatus boat_plugin_read_texts(const char *directory, const char *language, char *out,
+    size_t *size, BoatPluginDiagnostic *diagnostic)
+{
+    char name[32];
+    snprintf(name, sizeof(name), "texts/%s.txt", language);
+    return slurp(directory, name, BOAT_PLUGIN_TEXTS_BYTES, out, size, diagnostic);
 }
 
 BoatPluginStatus boat_plugin_read(const char *directory, const BoatPluginLimits *limits,

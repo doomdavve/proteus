@@ -122,3 +122,9 @@ add_test(NAME retired_dependencies_self_test COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/lint/check_retired_dependencies.py --self-test)
 set_tests_properties(retired_dependencies_self_test PROPERTIES LABELS "cpu;quick"
   PASS_REGULAR_EXPRESSION "retired_dependencies self-test=ok")
+
+# The lines that a package names and those in its texts/ are the same ones.
+add_test(NAME plugin_texts COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/lint/check_plugin_texts.py --root ${CMAKE_CURRENT_SOURCE_DIR})
+set_tests_properties(plugin_texts PROPERTIES LABELS "cpu;quick" PASS_REGULAR_EXPRESSION
+  "plugin_texts=ok")

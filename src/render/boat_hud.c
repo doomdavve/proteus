@@ -71,8 +71,9 @@ static void label(Panel p, const char *text, int x, int y, BoatColor color)
             for (int col = 0; col < c.width; ++col)
                 if (c.rows[row] & (1 << (c.width - 1 - col)))
                     box(p, left + col, y + row, 1, 1, color);
-        if (c.ring)
-            box(p, left + 1, y - 2, 1, 1, color);
+        for (int col = 0; col < c.width; ++col)
+            if (c.above & (1 << (c.width - 1 - col)))
+                box(p, left + col, y - 2, 1, 1, color);
     }
 }
 

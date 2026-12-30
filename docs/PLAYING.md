@@ -180,6 +180,10 @@ frame show how well a village likes you. Where they know you, people wave from f
 they tell you how your last favour turned out, and friends also know which village is next to the one you seek. Everything is remembered by itself, and there is always another
 favour. Villages need a keyboard, and the browser version does not have them.
 
+**In Swedish.** **SETTINGS → VILLAGERS** chooses what people speak: ENGLISH or SVENSKA. That is the talk, the answers, the
+notebook and what Pip says of the villages; the rest of the game is in English. You can change it at any time and go on where you
+were. Pip's voice only knows English, so in Swedish he is read, not heard, when it is about the villages.
+
 **Get a bigger boat.** After five favours, word goes round that the harbour master in Gjestehavn has a boat for you; in
 worlds without a Gjestehavn, ask where you have friends. PLAN B is slower than the speedboat and carries what it cannot:
 people have been saving things up. In any village, **MY OLD BOAT, PLEASE** and **MY BIG BOAT, PLEASE** change boats, when

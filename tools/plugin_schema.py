@@ -96,7 +96,14 @@ def schema():
     # M5 W1: optional list of package-local module names (modules/a/b.lua for "a.b").
     manifest["properties"]["modules"] = {"type": "array", "maxItems": 16, "uniqueItems": True,
                                          "items": module_name}
+    # Only a package that talks at the places of a world has texts/LANGUAGE.txt.
+    manifest["properties"]["languages"] = {"type": "array", "minItems": 1, "maxItems": 8,
+                                           "uniqueItems": True,
+                                           "items": {"type": "string", "pattern": "^[a-z]{2}$"}}
     manifest["allOf"] = [
+        {"if": {"required": ["languages"]},
+         "then": {"properties": {
+             "capabilities": {"const": ["free.define", "objective.places"]}}}},
         {"if": {"properties": {"location": {"const": "archipelago"}}},
          "then": {"properties": {"kind": {"const": "free"},
              "capabilities": {"enum": [["free.define"], ["free.define", "objective.places"]]}}}},

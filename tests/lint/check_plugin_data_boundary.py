@@ -24,10 +24,12 @@ DATA_FILES = ("src/plugins/boat_plugin.c", "src/plugins/boat_plugin.h",
               "src/plugins/boat_music_context.c", "src/plugins/boat_music_context.h",
               "src/plugins/boat_music_data.c", "src/plugins/boat_music_data.h",
               "src/plugins/boat_plugin_decode.h",
-              "src/plugins/boat_plugin_revision.h", "src/plugins/boat_plugin_race.c",
+              "src/plugins/boat_plugin_revision.c", "src/plugins/boat_plugin_revision.h",
+              "src/plugins/boat_plugin_race.c",
               "src/plugins/boat_plugin_objective.h", "src/plugins/boat_plugin_objective_codec.c",
               "src/plugins/boat_plugin_wire.c", "src/plugins/boat_plugin_wire.h",
-              "src/plugins/boat_plugin_image.c", "src/plugins/boat_plugin_image.h")
+              "src/plugins/boat_plugin_image.c", "src/plugins/boat_plugin_image.h",
+              "src/plugins/boat_plugin_texts.c", "src/plugins/boat_plugin_texts.h")
 CONSUMER_FILES = ("src/session/boat_sandbox_save.c", "src/session/boat_sandbox_save.h",
                   "src/plugins/boat_plugin_catalog.c", "src/plugins/boat_plugin_catalog.h",
                   "tests/plugins/validate_boat_plugin_data.c")
@@ -67,7 +69,7 @@ CMAKE_DATA_LIBRARY = re.compile(r"add_library\(\s*proteus_plugin_data\s+STATIC\b
 
 LIBRARY_SYMBOLS = re.compile(
     r"(?:malloc|calloc|realloc|free|memcpy|memmove|memset|memset_pattern\d+|memcmp|memchr|"
-    r"strchr|strrchr|strstr|strpbrk|strcmp|strncmp|strlen|strtod|strtol|strtoul|bzero|qsort|"
+    r"strchr|strrchr|strstr|strpbrk|strcmp|strncmp|strlen|strtod|strtol|strtoul|bzero|qsort|bsearch|"
     r"snprintf|vsnprintf|__\w*chk\w*|__stack_chk_\w+|__chkstk\w*|_?_assert\w*|abort|"
     r"_GLOBAL_OFFSET_TABLE_|"  # Linker symbol that position-independent code refers to.
     r"__asan_\w+|__ubsan_\w+|__sanitizer_\w+|"  # Runtime calls the sanitizers insert (H3).

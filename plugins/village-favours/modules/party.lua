@@ -21,11 +21,11 @@
 -- do it themselves now; and by its name each favour that only one village asks for, once it has }.
 local words, known = require("feast"), require("known")
 local HOST, COOK, ROD = "GJESTEHAVN", "GRYTHOLMEN", "SILDVIK"
-local WIFE = "HIS WIFE"
+local WIFE = "who.wife"
 local SEVEN = { "SALTVIKA", "HAVNHOLMEN", "KIRKEVIK", "NORDVÅG", COOK, "SKJÆRVIK", "FISKEVÆR" }
-local BYE = { id = "bye", label = "GOODBYE" }
-local WHERE = { id = "where", label = "WHERE SHOULD I GO?" }
-local OLD = { id = "boat", label = "MY OLD BOAT, PLEASE" }
+local BYE = { id = "bye", label = "row.bye" }
+local WHERE = { id = "where", label = "row.where" }
+local OLD = { id = "boat", label = "row.old_boat" }
 
 local steps = {}
 for i, panel in ipairs(words.evening) do steps[panel[1]] = i end
@@ -157,10 +157,10 @@ local function post(s, at, id)
   local a, says = s.after, words.post
   if at == HOST and due(s) then
     if id == "tale_mind" then
-      return { in_turn(s, says.ask), { { id = "tale_take", label = says.take }, { id = "bye", label = "NOT TODAY" } } }
+      return { in_turn(s, says.ask), { { id = "tale_take", label = says.take }, { id = "bye", label = "row.no" } } }
     elseif id == "tale_take" then
       a.got, a.seen = {}, nil
-      return { in_turn(s, says.given), { WHERE, { id = "bye", label = "I AM ON MY WAY" } } }
+      return { in_turn(s, says.given), { WHERE, { id = "bye", label = "row.on_my_way" } } }
     end
   elseif a.got and id == "tale_post" and has(unasked(s), at) then
     a.got[at] = true
@@ -176,7 +176,7 @@ end
 local function line(s, lines, name, i)
   local says, row, who, pip = table.unpack(lines[i])
   local next = lines[i + 1] and { id = "tale_" .. name .. i + 1, label = row }
-    or { id = "bye", label = row or "GOODBYE" }
+    or { id = "bye", label = row or "row.bye" }
   local rows = { next }
   if next.id ~= "bye" then rows[2] = BYE end
   return { text(s, says), rows, who, pip }

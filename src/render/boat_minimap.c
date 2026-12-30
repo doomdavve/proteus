@@ -584,8 +584,8 @@ void boat_minimap_text(BoatMinimapLayer *layer, const char *string, int centre, 
         for (BoatHudLetter c; boat_hud_letter(&rest, &c); x += c.width + 1)
             for (int row = -2; row < 5; ++row)
                 for (int col = 0; col < c.width; ++col) {
-                    const bool inked = row < 0 ? c.ring && row == -2 && col == 1
-                                               : c.rows[row] >> (c.width - 1 - col) & 1;
+                    const unsigned bits = row >= 0 ? c.rows[row] : row == -2 ? c.above : 0;
+                    const bool inked = bits >> (c.width - 1 - col) & 1;
                     if (inked && pass)
                         boat_minimap_dot(layer, x + col, top + row, color);
                     else if (inked)
