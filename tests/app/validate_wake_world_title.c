@@ -251,6 +251,13 @@ static int wave_turns(void)
     BoatWater waterD = wake_wave_water((WakeWaveTrial) { .sea = 'D', .scale = 1, .coast = &coast });
     CHECK(waterD.coast == &coast);
     CHECK(boat_coast_sample(&coast, (BoatVec2) { 5170, -1850 }).gain == 1);
+    // The opening run to Båtvik bends around the island. A clear upwind ray
+    // through the narrows used to give these three points full offshore swell.
+    const BoatVec2 sound[] = { { 24, 140 }, { -120, 320 }, { -185, 330 } };
+    for (size_t i = 0; i < sizeof(sound) / sizeof(sound[0]); ++i) {
+        BoatCoastSample channel = boat_coast_sample(&coast, sound[i]);
+        CHECK(channel.gain > .1f && channel.gain < .3f && channel.exposure < .3f);
+    }
     BoatCoastSample near = boat_coast_sample(&coast, (BoatVec2) { 4862, -1482 });
     CHECK(near.gain > 0 && near.gain < .4f && near.advance > 0 && near.exposure < .25f);
     CHECK(boat_coast_sample(&coast, (BoatVec2) { -11, -138 }).gain < .4f);
@@ -465,6 +472,8 @@ static int wave_turns(void)
     for (unsigned bi = 0; bi < 6; ++bi) {
         BoatCoast bc = { 0 };
         CHECK(boat_coast_init_wind(&bc, map, bearings[bi].x, bearings[bi].y));
+        for (size_t i = 0; i < sizeof(sound) / sizeof(sound[0]); ++i)
+            CHECK(boat_coast_sample(&bc, sound[i]).gain < .3f);
         size_t zero_shores = 0;
         for (size_t i = 0; i < map->shore_count; i++) {
             BoatVec3 a = v[map->shore[i].a], b = v[map->shore[i].b];

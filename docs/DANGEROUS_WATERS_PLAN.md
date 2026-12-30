@@ -371,6 +371,22 @@ On macOS Debug, `boat_flag_cloth`, `boat_skin`, `story_dinghy` and `module_inclu
 passed, including a coasting reversal on both hulls. Inspected muted Metal captures
 on opposite headings and a 200-frame Trial D demo. Player motion review remains open.
 
+### Inshore swell · 2026-12-30
+
+The Saltvika–Båtvik passage had full offshore swell wherever the wind lined up
+with the channel. The coastal grid now also measures water coverage within 512 m
+along each axis. The multiplier for swell and shore exposure rises smoothly from
+22% at 45% water coverage to 100% at 78%. This is a gameplay approximation for
+all coasts. Local wakes and the existing shoreline taper keep their own rules.
+
+On macOS Debug, three samples in the sound dropped from full swell to 22–23%.
+The offshore Trial D start stayed at 100%. `wake_wave_turns` checks the passage
+on seven wind bearings and the offshore capsize and dodge. It passed alongside
+`boat_core`, `boat_flag_cloth`, `boat_skin`, `story_dinghy` and `module_includes`.
+The Metal sea probe passed 131,072 samples. Inspected muted Metal captures of
+both hulls in the sound and a 360-frame windowed dinghy demo. Check the balance
+on a complete crossing and in other enclosed fjords during play.
+
 ### Further work
 
 Give the skipper a yellow raincoat and Pip a physical place aboard every hull. Pip has no arms.
