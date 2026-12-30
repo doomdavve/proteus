@@ -79,21 +79,52 @@ void gpu_sdl_device_set_error(GpuSdlDevice *device, const char *context);
 // using its reflected resource counts and matching SDL_GetGPUShaderFormats(device).
 SDL_GPUShader *gpu_sdl_create_shader_bundle(GpuSdlDevice *device, GpuSdlShaderId id);
 
-// Upload packed mesh data into an existing copy pass (for dynamic per-frame updates).
-bool gpu_sdl_mesh_upload_in_copy_pass(GpuSdlDevice *device, SDL_GPUCopyPass *copy_pass,
-    GpuSdlMesh *mesh, const GpuSdlPackedMesh *packed, SDL_GPUTransferBuffer **out_transfer);
+// One reused transfer buffer for everything a copy pass uploads. A piece reserves its room and
+// writes it there; END records the copies. The memory is write-combined: never read it back.
+enum {
+    // A mesh is two pieces: every hull and flag, then the water, props, lights, wakes, instances.
+    GPU_SDL_UPLOADS_MAX = 2 * (WATERFRONT_HARBOR_HULLS + WATERFRONT_RIVALS + 2) + 12,
+};
+typedef struct GpuSdlPendingUpload {
+    SDL_GPUBuffer *buffer; // Or TEXTURE.
+    SDL_GPUTexture *texture;
+    uint32_t offset, size;
+    uint32_t width, rows;
+} GpuSdlPendingUpload;
+typedef struct GpuSdlUploads {
+    SDL_GPUTransferBuffer *buffer;
+    uint32_t capacity, used;
+    uint8_t *mapped;
+    SDL_GPUCopyPass *pass;
+    int pending_count;
+    GpuSdlPendingUpload pending[GPU_SDL_UPLOADS_MAX];
+} GpuSdlUploads;
+void gpu_sdl_uploads_begin(GpuSdlUploads *uploads, SDL_GPUCopyPass *pass);
+// Room for BYTES that replace the start of BUFFER, or below for a mesh or the first ROWS of
+// TEXTURE. The caller fills all of it before the next call. NULL or false on failure.
+void *gpu_sdl_uploads_to_buffer(
+    GpuSdlDevice *device, GpuSdlUploads *uploads, SDL_GPUBuffer *buffer, uint64_t bytes);
+// Room for new contents of MESH, whose buffers are already large enough.
+bool gpu_sdl_uploads_to_mesh(GpuSdlDevice *device, GpuSdlUploads *uploads, GpuSdlMesh *mesh,
+    uint32_t vertex_count, uint32_t index_count, GpuSdlVertex **vertices, uint32_t **indices);
+void *gpu_sdl_uploads_to_texture(GpuSdlDevice *device, GpuSdlUploads *uploads,
+    SDL_GPUTexture *texture, uint32_t width, uint32_t rows, uint32_t texel_bytes);
+void gpu_sdl_uploads_end(GpuSdlDevice *device, GpuSdlUploads *uploads);
+void gpu_sdl_uploads_destroy(GpuSdlDevice *device, GpuSdlUploads *uploads);
 
-// Upload ROWS (<= texture->height) of RGBA32F float data into an existing copy pass.
-bool gpu_sdl_texture_upload_rgba32f_rows_in_copy_pass(GpuSdlDevice *device,
-    SDL_GPUCopyPass *copy_pass, GpuSdlTexture *texture, const float *texels, int rows,
-    SDL_GPUTransferBuffer **out_transfer);
+// Replace MESH with all of SOURCE, flat shaded, packed straight into UPLOADS.
+bool gpu_sdl_mesh_upload_flat(
+    GpuSdlDevice *device, GpuSdlUploads *uploads, GpuSdlMesh *mesh, const Mesh3D *source);
+
+// Upload ROWS (<= texture->height) of RGBA32F float data.
+bool gpu_sdl_texture_upload_rgba32f_rows(GpuSdlDevice *device, GpuSdlUploads *uploads,
+    GpuSdlTexture *texture, const float *texels, int rows);
 
 // Internal wake-stamp frame pass hooks (shared with gpu_sdl_scene.c).
 bool gpu_sdl_wake_stamp_prepare(GpuSdlWakeStamp *stamp, BoatVec2 centre,
     const BoatWakeObjects *player_objects, const BoatWakeObjects *traffic_objects,
     bool stamping_enabled);
-bool gpu_sdl_wake_stamp_upload_in_copy_pass(GpuSdlWakeStamp *stamp, SDL_GPUCopyPass *copy,
-    SDL_GPUTransferBuffer **out_records_tb, SDL_GPUTransferBuffer **out_quads_tb);
+bool gpu_sdl_wake_stamp_upload(GpuSdlWakeStamp *stamp, GpuSdlUploads *uploads);
 bool gpu_sdl_wake_stamp_record_pass(
     GpuSdlWakeStamp *stamp, SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *fallback_tex);
 SDL_GPUTexture *gpu_sdl_wake_stamp_records_texture(const GpuSdlWakeStamp *stamp);

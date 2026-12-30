@@ -298,8 +298,7 @@ struct GpuSdlScene {
     GpuSdlInstanceBatch batches[SCENE_PHASE_COUNT];
     SDL_GPUBuffer *instance_buffer;
     uint32_t instance_buffer_bytes;
-    SDL_GPUTransferBuffer *instance_transfer;
-    uint32_t instance_transfer_bytes;
+    GpuSdlUploads uploads; // Of the frame's copy pass.
 };
 
 // Geometry, scenery binding, mesh/texture resolution, and per-frame batch upload.

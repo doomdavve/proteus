@@ -200,6 +200,8 @@ ghosts. `render_frame` calls `render_scene`, `render_hud` and `render_screen` in
   copy, then water and overlays. [`gpu_sdl_scene_draw_water`](../src/render/gpu_sdl_scene_water.c)
   sets wave, wake, lighting and surface uniforms before drawing the flat water,
   horizon and near patch where present.
+  Everything a frame uploads for the scene is packed straight into one reused transfer buffer
+  ([`GpuSdlUploads`](../src/render/gpu_sdl_uploads.c)), so a steady frame allocates nothing of ours.
 - **CPU.** [`boat_draw_scene`](../src/render/boat_view.c) draws the background, waves,
   scenery, props, particles, environment, course and boats, then blends overcast.
   `wake_sdl_renderer_cpu_scene` uploads the resulting pixels for windowed play.

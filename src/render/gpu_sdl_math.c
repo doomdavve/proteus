@@ -407,6 +407,52 @@ static BoatVec2 planar_world_uv(BoatVec3 point, BoatVec3 normal)
     return (BoatVec2) { point.x * density, -point.y * density };
 }
 
+// Writes three vertices and indices per triangle, in order, and never reads them back.
+static BoatBoundingBox pack_triangles(const Mesh3D *source, const unsigned int *triangle_indices,
+    size_t count, const BoatVec3 *smooth_normals, GpuSdlVertex *vertices, uint32_t *indices)
+{
+    BoatVec3 low = { INFINITY, INFINITY, INFINITY };
+    BoatVec3 high = { -INFINITY, -INFINITY, -INFINITY };
+    uint32_t vcount = 0;
+
+    for (size_t i = 0; i < count; ++i) {
+        size_t ti = triangle_indices ? triangle_indices[i] : i;
+        const Triangle3D *t = &source->triangles[ti];
+        BoatVec3 p[3] = {
+            source->vertices[t->vertices[0]],
+            source->vertices[t->vertices[1]],
+            source->vertices[t->vertices[2]],
+        };
+        BoatVec3 face_cross = boat_vec3_cross(boat_vec3_sub(p[1], p[0]), boat_vec3_sub(p[2], p[0]));
+        float face_len = boat_vec3_len(face_cross);
+        BoatVec3 face_normal = face_len > 1e-6f ? boat_vec3_scale(face_cross, 1.0f / face_len)
+                                                : (BoatVec3) { 0.0f, 1.0f, 0.0f };
+
+        for (int j = 0; j < 3; ++j) {
+            BoatVec3 n = smooth_normals ? smooth_normals[t->vertices[j]] : face_normal;
+            BoatVec2 uv = planar_world_uv(p[j], face_normal);
+            GpuSdlVertex v = {
+                .position = { p[j].x, p[j].y, p[j].z },
+                .normal = { n.x, n.y, n.z, 1.0f },
+                .texcoord = { uv.x, uv.y },
+                .color = { t->color.r, t->color.g, t->color.b, t->color.a },
+            };
+            vertices[vcount] = v;
+            indices[i * 3 + (size_t)j] = vcount;
+            ++vcount;
+            low = boat_vec3_min(low, p[j]);
+            high = boat_vec3_max(high, p[j]);
+        }
+    }
+    return (BoatBoundingBox) { low, high };
+}
+
+BoatBoundingBox gpu_sdl_pack_flat_into(
+    const Mesh3D *source, GpuSdlVertex *vertices, uint32_t *indices)
+{
+    return pack_triangles(source, NULL, source->triangle_count, NULL, vertices, indices);
+}
+
 bool gpu_sdl_pack_mesh3d(const Mesh3D *source, const unsigned int *triangle_indices,
     size_t triangle_count, GpuSdlNormalMode normal_mode, GpuSdlPackedMesh *out)
 {
@@ -424,6 +470,11 @@ bool gpu_sdl_pack_mesh3d(const Mesh3D *source, const unsigned int *triangle_indi
     if (count > (size_t)(UINT32_MAX / 3)) {
         return false;
     }
+    for (size_t i = 0; triangle_indices && i < count; ++i) {
+        if (triangle_indices[i] >= source->triangle_count) {
+            return false;
+        }
+    }
     uint32_t index_count = (uint32_t)(count * 3);
     BoatVec3 *smooth_normals = NULL;
     size_t smooth_cap = 0;
@@ -432,9 +483,6 @@ bool gpu_sdl_pack_mesh3d(const Mesh3D *source, const unsigned int *triangle_indi
         unsigned int max_vid = 0;
         for (size_t i = 0; i < count; ++i) {
             size_t ti = triangle_indices ? triangle_indices[i] : i;
-            if (ti >= source->triangle_count) {
-                return false;
-            }
             const Triangle3D *t = &source->triangles[ti];
             for (int j = 0; j < 3; ++j) {
                 if (t->vertices[j] > max_vid) {
@@ -478,52 +526,14 @@ bool gpu_sdl_pack_mesh3d(const Mesh3D *source, const unsigned int *triangle_indi
         return false;
     }
 
-    BoatVec3 low = { INFINITY, INFINITY, INFINITY };
-    BoatVec3 high = { -INFINITY, -INFINITY, -INFINITY };
-    uint32_t vcount = 0;
-
-    for (size_t i = 0; i < count; ++i) {
-        size_t ti = triangle_indices ? triangle_indices[i] : i;
-        if (ti >= source->triangle_count) {
-            free(smooth_normals);
-            free(vertices);
-            free(indices);
-            return false;
-        }
-        const Triangle3D *t = &source->triangles[ti];
-        BoatVec3 p[3] = {
-            source->vertices[t->vertices[0]],
-            source->vertices[t->vertices[1]],
-            source->vertices[t->vertices[2]],
-        };
-        BoatVec3 face_cross = boat_vec3_cross(boat_vec3_sub(p[1], p[0]), boat_vec3_sub(p[2], p[0]));
-        float face_len = boat_vec3_len(face_cross);
-        BoatVec3 face_normal = face_len > 1e-6f ? boat_vec3_scale(face_cross, 1.0f / face_len)
-                                                : (BoatVec3) { 0.0f, 1.0f, 0.0f };
-
-        for (int j = 0; j < 3; ++j) {
-            BoatVec3 n = smooth_normals ? smooth_normals[t->vertices[j]] : face_normal;
-            BoatVec2 uv = planar_world_uv(p[j], face_normal);
-            GpuSdlVertex v = {
-                .position = { p[j].x, p[j].y, p[j].z },
-                .normal = { n.x, n.y, n.z, 1.0f },
-                .texcoord = { uv.x, uv.y },
-                .color = { t->color.r, t->color.g, t->color.b, t->color.a },
-            };
-            vertices[vcount] = v;
-            indices[i * 3 + (size_t)j] = vcount;
-            ++vcount;
-            low = boat_vec3_min(low, p[j]);
-            high = boat_vec3_max(high, p[j]);
-        }
-    }
-
+    const BoatBoundingBox bounds
+        = pack_triangles(source, triangle_indices, count, smooth_normals, vertices, indices);
     free(smooth_normals);
     out->vertices = vertices;
     out->indices = indices;
-    out->vertex_count = vcount;
+    out->vertex_count = index_count;
     out->index_count = index_count;
-    out->bounds = (BoatBoundingBox) { low, high };
+    out->bounds = bounds;
     return true;
 }
 

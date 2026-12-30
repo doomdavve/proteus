@@ -43,62 +43,39 @@ static bool ensure_mesh_buffers(
     return true;
 }
 
-bool gpu_sdl_mesh_upload_in_copy_pass(GpuSdlDevice *device, SDL_GPUCopyPass *copy_pass,
-    GpuSdlMesh *mesh, const GpuSdlPackedMesh *packed, SDL_GPUTransferBuffer **out_transfer)
+static bool reserve_mesh(GpuSdlDevice *device, GpuSdlUploads *uploads, GpuSdlMesh *mesh,
+    uint64_t vertex_count, uint64_t index_count, GpuSdlVertex **vertices, uint32_t **indices)
 {
-    if (!device || !device->gpu || !copy_pass || !mesh || !packed || !out_transfer) {
-        return false;
-    }
-    *out_transfer = NULL;
-    if (packed->vertex_count == 0 || packed->index_count == 0) {
-        mesh->vertex_count = 0;
-        mesh->index_count = 0;
-        mesh->bounds = (BoatBoundingBox) { 0 };
-        return true;
-    }
-    uint64_t vbytes64 = (uint64_t)packed->vertex_count * sizeof(GpuSdlVertex);
-    uint64_t ibytes64 = (uint64_t)packed->index_count * sizeof(uint32_t);
-    uint64_t total64 = vbytes64 + ibytes64;
-    if (total64 > UINT32_MAX) {
-        return false;
-    }
-    uint32_t vbytes = (uint32_t)vbytes64;
-    uint32_t ibytes = (uint32_t)ibytes64;
-    if (!ensure_mesh_buffers(device, mesh, vbytes, ibytes)) {
-        return false;
-    }
+    const uint64_t vbytes = vertex_count * sizeof(GpuSdlVertex);
+    const uint64_t ibytes = index_count * sizeof(uint32_t);
+    return vbytes + ibytes <= UINT32_MAX
+        && ensure_mesh_buffers(device, mesh, (uint32_t)vbytes, (uint32_t)ibytes)
+        && gpu_sdl_uploads_to_mesh(device, uploads, mesh, (uint32_t)vertex_count,
+            (uint32_t)index_count, vertices, indices);
+}
 
-    SDL_GPUTransferBufferCreateInfo tinfo = {
-        .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
-        .size = (uint32_t)total64,
-    };
-    SDL_GPUTransferBuffer *transfer = SDL_CreateGPUTransferBuffer(device->gpu, &tinfo);
-    if (!transfer) {
-        gpu_sdl_device_set_error(device, "create mesh upload transfer buffer");
+bool gpu_sdl_mesh_upload_flat(
+    GpuSdlDevice *device, GpuSdlUploads *uploads, GpuSdlMesh *mesh, const Mesh3D *source)
+{
+    if (!mesh || !source) {
         return false;
     }
-    uint8_t *mapped = SDL_MapGPUTransferBuffer(device->gpu, transfer, false);
-    if (!mapped) {
-        SDL_ReleaseGPUTransferBuffer(device->gpu, transfer);
-        gpu_sdl_device_set_error(device, "map mesh upload transfer buffer");
-        return false;
+    uint32_t count = 0;
+    BoatBoundingBox bounds = { 0 };
+    if (source->triangle_count > 0) {
+        GpuSdlVertex *vertices = NULL;
+        uint32_t *indices = NULL;
+        const uint64_t corners = (uint64_t)source->triangle_count * 3;
+        if (source->triangle_count > UINT32_MAX / 3
+            || !reserve_mesh(device, uploads, mesh, corners, corners, &vertices, &indices)) {
+            return false;
+        }
+        count = (uint32_t)corners;
+        bounds = gpu_sdl_pack_flat_into(source, vertices, indices);
     }
-    memcpy(mapped, packed->vertices, vbytes);
-    memcpy(mapped + vbytes, packed->indices, ibytes);
-    SDL_UnmapGPUTransferBuffer(device->gpu, transfer);
-
-    SDL_UploadToGPUBuffer(copy_pass,
-        &(SDL_GPUTransferBufferLocation) { .transfer_buffer = transfer, .offset = 0 },
-        &(SDL_GPUBufferRegion) { .buffer = mesh->vertex_buffer, .offset = 0, .size = vbytes },
-        true);
-    SDL_UploadToGPUBuffer(copy_pass,
-        &(SDL_GPUTransferBufferLocation) { .transfer_buffer = transfer, .offset = vbytes },
-        &(SDL_GPUBufferRegion) { .buffer = mesh->index_buffer, .offset = 0, .size = ibytes }, true);
-
-    mesh->vertex_count = packed->vertex_count;
-    mesh->index_count = packed->index_count;
-    mesh->bounds = packed->bounds;
-    *out_transfer = transfer;
+    mesh->vertex_count = count;
+    mesh->index_count = count;
+    mesh->bounds = bounds;
     return true;
 }
 
@@ -126,13 +103,23 @@ bool gpu_sdl_mesh_update_packed(
         (void)SDL_SubmitGPUCommandBuffer(cmd);
         return false;
     }
-    SDL_GPUTransferBuffer *transfer = NULL;
-    bool ok = gpu_sdl_mesh_upload_in_copy_pass(device, copy, mesh, packed, &transfer);
+    GpuSdlUploads uploads = { 0 };
+    GpuSdlVertex *vertices = NULL;
+    uint32_t *indices = NULL;
+    gpu_sdl_uploads_begin(&uploads, copy);
+    bool ok = reserve_mesh(
+        device, &uploads, mesh, packed->vertex_count, packed->index_count, &vertices, &indices);
+    if (ok) {
+        memcpy(vertices, packed->vertices, packed->vertex_count * sizeof(*vertices));
+        memcpy(indices, packed->indices, packed->index_count * sizeof(*indices));
+        mesh->vertex_count = packed->vertex_count;
+        mesh->index_count = packed->index_count;
+        mesh->bounds = packed->bounds;
+    }
+    gpu_sdl_uploads_end(device, &uploads);
     SDL_EndGPUCopyPass(copy);
     bool submitted = SDL_SubmitGPUCommandBuffer(cmd);
-    if (transfer) {
-        SDL_ReleaseGPUTransferBuffer(device->gpu, transfer);
-    }
+    gpu_sdl_uploads_destroy(device, &uploads);
     if (!submitted) {
         gpu_sdl_device_set_error(device, "submit mesh upload command buffer");
         return false;
@@ -522,56 +509,20 @@ GpuSdlTexture *gpu_sdl_texture_create_white(GpuSdlDevice *device)
     return gpu_sdl_texture_upload_image(device, &img, false);
 }
 
-bool gpu_sdl_texture_upload_rgba32f_rows_in_copy_pass(GpuSdlDevice *device,
-    SDL_GPUCopyPass *copy_pass, GpuSdlTexture *texture, const float *texels, int rows,
-    SDL_GPUTransferBuffer **out_transfer)
+bool gpu_sdl_texture_upload_rgba32f_rows(GpuSdlDevice *device, GpuSdlUploads *uploads,
+    GpuSdlTexture *texture, const float *texels, int rows)
 {
-    if (!device || !device->gpu || !copy_pass || !texture || !texture->texture || !texture->rgba32f
-        || !texels || !out_transfer || rows <= 0 || rows > texture->height) {
+    if (!texture || !texture->texture || !texture->rgba32f || !texels || rows <= 0
+        || rows > texture->height) {
         return false;
     }
-    *out_transfer = NULL;
-    uint64_t bytes64 = (uint64_t)texture->width * (uint64_t)rows * 4u * sizeof(float);
-    if (bytes64 == 0 || bytes64 > UINT32_MAX) {
+    const uint32_t texel_bytes = 4 * sizeof(float);
+    void *room = gpu_sdl_uploads_to_texture(
+        device, uploads, texture->texture, (uint32_t)texture->width, (uint32_t)rows, texel_bytes);
+    if (!room) {
         return false;
     }
-    uint32_t bytes = (uint32_t)bytes64;
-    SDL_GPUTransferBufferCreateInfo tinfo = {
-        .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
-        .size = bytes,
-    };
-    SDL_GPUTransferBuffer *upload = SDL_CreateGPUTransferBuffer(device->gpu, &tinfo);
-    if (!upload) {
-        gpu_sdl_device_set_error(device, "create RGBA32F upload transfer buffer");
-        return false;
-    }
-    void *mapped = SDL_MapGPUTransferBuffer(device->gpu, upload, false);
-    if (!mapped) {
-        SDL_ReleaseGPUTransferBuffer(device->gpu, upload);
-        gpu_sdl_device_set_error(device, "map RGBA32F upload transfer buffer");
-        return false;
-    }
-    memcpy(mapped, texels, bytes);
-    SDL_UnmapGPUTransferBuffer(device->gpu, upload);
-
-    SDL_UploadToGPUTexture(copy_pass,
-        &(SDL_GPUTextureTransferInfo) {
-            .transfer_buffer = upload,
-            .offset = 0,
-            .pixels_per_row = (Uint32)texture->width,
-            .rows_per_layer = (Uint32)rows,
-        },
-        &(SDL_GPUTextureRegion) {
-            .texture = texture->texture,
-            .x = 0,
-            .y = 0,
-            .z = 0,
-            .w = (Uint32)texture->width,
-            .h = (Uint32)rows,
-            .d = 1,
-        },
-        false);
-    *out_transfer = upload;
+    memcpy(room, texels, (size_t)texture->width * (size_t)rows * texel_bytes);
     return true;
 }
 
@@ -632,17 +583,16 @@ GpuSdlTexture *gpu_sdl_texture_create_rgba32f(
         return NULL;
     }
     SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
-    SDL_GPUTransferBuffer *upload = NULL;
-    bool ok = copy
-        && gpu_sdl_texture_upload_rgba32f_rows_in_copy_pass(
-            device, copy, tex, src, height, &upload);
+    GpuSdlUploads uploads = { 0 };
+    bool ok = false;
     if (copy) {
+        gpu_sdl_uploads_begin(&uploads, copy);
+        ok = gpu_sdl_texture_upload_rgba32f_rows(device, &uploads, tex, src, height);
+        gpu_sdl_uploads_end(device, &uploads);
         SDL_EndGPUCopyPass(copy);
     }
     bool submitted = SDL_SubmitGPUCommandBuffer(cmd);
-    if (upload) {
-        SDL_ReleaseGPUTransferBuffer(device->gpu, upload);
-    }
+    gpu_sdl_uploads_destroy(device, &uploads);
     free(zeros);
     if (!ok || !submitted) {
         gpu_sdl_texture_destroy(device, tex);

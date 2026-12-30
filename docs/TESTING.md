@@ -312,6 +312,11 @@ cube foam and spray signature through emission, a fast turn, a 2 m drop and expi
 declared ranges, checks that posing is pure and that the boat is identical whatever the
 presentation holds.
 
+`gpu_sdl_allocations` (`validate_gpu_sdl_allocations`, `gpu`, macOS only) fails if a steady basin frame makes
+any heap allocation in the game's code or SDL's. It warms up for 60 frames and counts for 60, with moving wakes, a
+flag and a fresh water mesh in each. What Metal and the system allocate for themselves is not counted, and
+neither is the HUD.
+
 The original HUD/control worktree checks below remain legacy numerical fixtures; live pedal
 controls are verified in [the current controls section](#pedal-controls-verification).
 It also checks all 49 transitions between the seven thrust detents

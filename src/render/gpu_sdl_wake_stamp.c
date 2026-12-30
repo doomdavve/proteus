@@ -698,44 +698,25 @@ bool gpu_sdl_wake_stamp_prepare(GpuSdlWakeStamp *stamp, BoatVec2 centre,
     return true;
 }
 
-bool gpu_sdl_wake_stamp_upload_in_copy_pass(GpuSdlWakeStamp *stamp, SDL_GPUCopyPass *copy,
-    SDL_GPUTransferBuffer **out_records_tb, SDL_GPUTransferBuffer **out_quads_tb)
+bool gpu_sdl_wake_stamp_upload(GpuSdlWakeStamp *stamp, GpuSdlUploads *uploads)
 {
-    if (!stamp || !copy || !out_records_tb || !out_quads_tb) {
+    if (!stamp || !uploads) {
         return false;
     }
-    *out_records_tb = NULL;
-    *out_quads_tb = NULL;
     if (!stamp->has_records || !stamp->records_tex) {
         return true;
     }
-    if (!gpu_sdl_texture_upload_rgba32f_rows_in_copy_pass(
-            stamp->device, copy, stamp->records_tex, stamp->records, 3, out_records_tb)) {
+    if (!gpu_sdl_texture_upload_rgba32f_rows(
+            stamp->device, uploads, stamp->records_tex, stamp->records, 3)) {
         return false;
     }
     if (stamp->dirty_build && stamp->quad_count > 0) {
-        uint32_t bytes = (uint32_t)(stamp->quad_count * 6) * (uint32_t)sizeof(WakeStampVertex);
-        SDL_GPUTransferBuffer *tb = SDL_CreateGPUTransferBuffer(stamp->device->gpu,
-            &(SDL_GPUTransferBufferCreateInfo) {
-                .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
-                .size = bytes,
-            });
-        if (!tb) {
-            gpu_sdl_device_set_error(stamp->device, "create wake stamp quad upload buffer");
+        size_t bytes = (size_t)stamp->quad_count * 6 * sizeof(WakeStampVertex);
+        void *room = gpu_sdl_uploads_to_buffer(stamp->device, uploads, stamp->quad_vb, bytes);
+        if (!room) {
             return false;
         }
-        void *mapped = SDL_MapGPUTransferBuffer(stamp->device->gpu, tb, false);
-        if (!mapped) {
-            SDL_ReleaseGPUTransferBuffer(stamp->device->gpu, tb);
-            gpu_sdl_device_set_error(stamp->device, "map wake stamp quad upload buffer");
-            return false;
-        }
-        memcpy(mapped, stamp->quad_verts, bytes);
-        SDL_UnmapGPUTransferBuffer(stamp->device->gpu, tb);
-        SDL_UploadToGPUBuffer(copy,
-            &(SDL_GPUTransferBufferLocation) { .transfer_buffer = tb, .offset = 0 },
-            &(SDL_GPUBufferRegion) { .buffer = stamp->quad_vb, .offset = 0, .size = bytes }, true);
-        *out_quads_tb = tb;
+        memcpy(room, stamp->quad_verts, bytes);
     }
     return true;
 }

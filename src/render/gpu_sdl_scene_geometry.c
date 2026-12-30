@@ -1099,9 +1099,7 @@ const GpuSdlTexture *gpu_sdl_scene_resolve_texture(const GpuSdlScene *scene, uin
     return scene->white_tex;
 }
 
-static bool sync_harbor_custom_models(GpuSdlScene *scene, SDL_GPUCopyPass *copy_pass,
-    const WaterfrontHarborFrame *harbor, SDL_GPUTransferBuffer **transfers, int *transfer_count,
-    int transfer_cap)
+static bool sync_harbor_custom_models(GpuSdlScene *scene, const WaterfrontHarborFrame *harbor)
 {
     WaterfrontHarborModels candidate;
     if (!waterfront_harbor_models_prepare(&candidate, &scene->harbor_models, harbor)) {
@@ -1114,26 +1112,14 @@ static bool sync_harbor_custom_models(GpuSdlScene *scene, SDL_GPUCopyPass *copy_
         gpu_sdl_mesh_destroy(scene->device, scene->harbor_custom[i]);
         scene->harbor_custom[i] = NULL;
         if (candidate.boats[i]) {
-            GpuSdlPackedMesh packed = { 0 };
-            if (!gpu_sdl_pack_mesh3d(
-                    &candidate.boats[i]->mesh, NULL, 0, GPU_SDL_NORMAL_FLAT, &packed)) {
-                waterfront_harbor_models_discard(&candidate, &scene->harbor_models);
-                return false;
-            }
             scene->harbor_custom[i] = calloc(1, sizeof(*scene->harbor_custom[i]));
-            SDL_GPUTransferBuffer *tb = NULL;
-            bool ok = scene->harbor_custom[i] && *transfer_count < transfer_cap
-                && gpu_sdl_mesh_upload_in_copy_pass(
-                    scene->device, copy_pass, scene->harbor_custom[i], &packed, &tb);
-            gpu_sdl_packed_mesh_free(&packed);
-            if (!ok) {
+            if (!scene->harbor_custom[i]
+                || !gpu_sdl_mesh_upload_flat(scene->device, &scene->uploads,
+                    scene->harbor_custom[i], &candidate.boats[i]->mesh)) {
                 gpu_sdl_mesh_destroy(scene->device, scene->harbor_custom[i]);
                 scene->harbor_custom[i] = NULL;
                 waterfront_harbor_models_discard(&candidate, &scene->harbor_models);
                 return false;
-            }
-            if (tb) {
-                transfers[(*transfer_count)++] = tb;
             }
         }
     }
@@ -1141,24 +1127,12 @@ static bool sync_harbor_custom_models(GpuSdlScene *scene, SDL_GPUCopyPass *copy_
     return true;
 }
 
-static bool upload_flag_in_copy_pass(GpuSdlScene *scene, SDL_GPUCopyPass *copy_pass,
-    GpuSdlMesh *target, const BoatFlagSurface *surface, unsigned int skin,
-    SDL_GPUTransferBuffer **transfers, int *transfer_count, int transfer_cap)
+static bool upload_flag(
+    GpuSdlScene *scene, GpuSdlMesh *target, const BoatFlagSurface *surface, unsigned int skin)
 {
     BoatFlagMesh storage;
     Mesh3D source = boat_flag_skin_mesh(surface, skin, &storage);
-    GpuSdlPackedMesh packed = { 0 };
-    if (!gpu_sdl_pack_mesh3d(&source, NULL, 0, GPU_SDL_NORMAL_FLAT, &packed)) {
-        return false;
-    }
-    SDL_GPUTransferBuffer *tb = NULL;
-    bool ok = *transfer_count < transfer_cap
-        && gpu_sdl_mesh_upload_in_copy_pass(scene->device, copy_pass, target, &packed, &tb);
-    gpu_sdl_packed_mesh_free(&packed);
-    if (ok && tb) {
-        transfers[(*transfer_count)++] = tb;
-    }
-    return ok;
+    return gpu_sdl_mesh_upload_flat(scene->device, &scene->uploads, target, &source);
 }
 
 // Adds static map mesh MESH_ID, if it exists and meets the view.
@@ -1590,8 +1564,8 @@ static bool build_scene_batch(GpuSdlScene *scene, const WaterfrontSceneFrame *fr
     return true;
 }
 
-static bool ensure_instance_storage(GpuSdlDevice *dev, SDL_GPUBuffer **buf, uint32_t *buf_bytes,
-    SDL_GPUTransferBuffer **tb, uint32_t *tb_bytes, uint32_t bytes)
+static bool ensure_instance_storage(
+    GpuSdlDevice *dev, SDL_GPUBuffer **buf, uint32_t *buf_bytes, uint32_t bytes)
 {
     if (bytes > *buf_bytes) {
         uint32_t cap = *buf_bytes ? *buf_bytes : 16384u;
@@ -1614,32 +1588,10 @@ static bool ensure_instance_storage(GpuSdlDevice *dev, SDL_GPUBuffer **buf, uint
         *buf = nb;
         *buf_bytes = cap;
     }
-    if (bytes > *tb_bytes) {
-        uint32_t cap = *tb_bytes ? *tb_bytes : 16384u;
-        while (cap < bytes) {
-            if (cap > UINT32_MAX / 2u) {
-                cap = bytes;
-                break;
-            }
-            cap *= 2u;
-        }
-        SDL_GPUTransferBufferCreateInfo tinfo
-            = { .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = cap };
-        SDL_GPUTransferBuffer *nt = SDL_CreateGPUTransferBuffer(dev->gpu, &tinfo);
-        if (!nt) {
-            gpu_sdl_device_set_error(dev, "create instance transfer buffer");
-            return false;
-        }
-        if (*tb) {
-            SDL_ReleaseGPUTransferBuffer(dev->gpu, *tb);
-        }
-        *tb = nt;
-        *tb_bytes = cap;
-    }
     return true;
 }
 
-static bool upload_combined_instances(GpuSdlScene *scene, SDL_GPUCopyPass *copy,
+static bool upload_combined_instances(GpuSdlScene *scene,
     const GpuSdlInstanceBatch *const batches[SCENE_PHASE_COUNT],
     uint32_t out_offsets[SCENE_PHASE_COUNT])
 {
@@ -1654,28 +1606,20 @@ static bool upload_combined_instances(GpuSdlScene *scene, SDL_GPUCopyPass *copy,
     uint64_t bytes64 = total_inst * sizeof(GpuSdlInstance);
     if (bytes64 > UINT32_MAX
         || !ensure_instance_storage(scene->device, &scene->instance_buffer,
-            &scene->instance_buffer_bytes, &scene->instance_transfer,
-            &scene->instance_transfer_bytes, (uint32_t)bytes64)) {
+            &scene->instance_buffer_bytes, (uint32_t)bytes64)) {
         return false;
     }
-    uint32_t bytes = (uint32_t)bytes64;
-    uint8_t *mapped = SDL_MapGPUTransferBuffer(scene->device->gpu, scene->instance_transfer, true);
-    if (!mapped) {
-        gpu_sdl_device_set_error(scene->device, "map combined instance transfer buffer");
+    uint8_t *room = gpu_sdl_uploads_to_buffer(
+        scene->device, &scene->uploads, scene->instance_buffer, bytes64);
+    if (!room) {
         return false;
     }
     for (int i = 0; i < SCENE_PHASE_COUNT; ++i) {
         if (batches[i] && batches[i]->instance_count > 0) {
-            memcpy(mapped + (size_t)out_offsets[i] * sizeof(GpuSdlInstance), batches[i]->instances,
+            memcpy(room + (size_t)out_offsets[i] * sizeof(GpuSdlInstance), batches[i]->instances,
                 (size_t)batches[i]->instance_count * sizeof(GpuSdlInstance));
         }
     }
-    SDL_UnmapGPUTransferBuffer(scene->device->gpu, scene->instance_transfer);
-    SDL_UploadToGPUBuffer(copy,
-        &(SDL_GPUTransferBufferLocation) {
-            .transfer_buffer = scene->instance_transfer, .offset = 0 },
-        &(SDL_GPUBufferRegion) { .buffer = scene->instance_buffer, .offset = 0, .size = bytes },
-        true);
     return true;
 }
 
@@ -1772,55 +1716,38 @@ bool gpu_sdl_scene_prepare_and_upload_frame(GpuSdlScene *scene, SDL_GPUCommandBu
     uint32_t out_batch_offsets[SCENE_PHASE_COUNT], GpuSdlSceneStats *stats)
 {
     GpuSdlDevice *dev = scene->device;
-    SDL_GPUTransferBuffer *transient[WATERFRONT_HARBOR_HULLS + WATERFRONT_RIVALS + 17];
-    int transient_count = 0;
-    const int transient_cap = (int)(sizeof(transient) / sizeof(transient[0]));
-
     SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
     if (!copy) {
         gpu_sdl_device_set_error(dev, "begin scene copy pass");
         return false;
     }
 
-    bool copy_ok = sync_clearings(scene, copy, frame, &transient[transient_count]);
-    if (transient[transient_count]) {
-        ++transient_count;
-    }
+    GpuSdlUploads *uploads = &scene->uploads;
+    gpu_sdl_uploads_begin(uploads, copy);
+    SDL_GPUTransferBuffer *clearings = NULL; // Rare, and one copy per face.
+    bool copy_ok = sync_clearings(scene, copy, frame, &clearings);
     if (copy_ok && !frame->boating_basin && (!frame->map_only || frame->harbor.berth_count > 0)) {
-        copy_ok = sync_harbor_custom_models(
-            scene, copy, &frame->harbor, transient, &transient_count, transient_cap);
+        copy_ok = sync_harbor_custom_models(scene, &frame->harbor);
     }
     if (copy_ok && frame->player_active && !frame->hide_player) {
-        copy_ok = upload_flag_in_copy_pass(scene, copy, scene->player_flag, &frame->player.flag,
-            frame->player.skin, transient, &transient_count, transient_cap);
+        copy_ok = upload_flag(scene, scene->player_flag, &frame->player.flag, frame->player.skin);
     }
     for (int i = 0;
         copy_ok && frame->player_active && i < frame->rival_count && i < WATERFRONT_RIVALS; ++i) {
-        copy_ok
-            = upload_flag_in_copy_pass(scene, copy, scene->rival_flags[i], &frame->rivals[i].flag,
-                frame->rivals[i].skin, transient, &transient_count, transient_cap);
+        copy_ok = upload_flag(
+            scene, scene->rival_flags[i], &frame->rivals[i].flag, frame->rivals[i].skin);
     }
     if (copy_ok && frame->ghost_opacity > 0.0f) {
-        copy_ok = upload_flag_in_copy_pass(scene, copy, scene->ghost_flag, &frame->ghost_flag,
-            frame->ghost_skin, transient, &transient_count, transient_cap);
+        copy_ok = upload_flag(scene, scene->ghost_flag, &frame->ghost_flag, frame->ghost_skin);
     }
     bool water_current = scene->water_revision != 0 && scene->uploaded_water == water_mesh
         && scene->uploaded_water_revision == scene->water_revision;
     if (copy_ok && water_mesh && water_mesh->triangle_count > 0 && !water_current) {
         scene->uploaded_water = NULL;
-        GpuSdlPackedMesh packed_water = { 0 };
-        copy_ok = gpu_sdl_pack_mesh3d(water_mesh, NULL, 0, GPU_SDL_NORMAL_FLAT, &packed_water);
+        copy_ok = gpu_sdl_mesh_upload_flat(dev, uploads, scene->water_mesh, water_mesh);
         if (copy_ok) {
-            SDL_GPUTransferBuffer *tb = NULL;
-            copy_ok = transient_count < transient_cap
-                && gpu_sdl_mesh_upload_in_copy_pass(
-                    dev, copy, scene->water_mesh, &packed_water, &tb);
-            gpu_sdl_packed_mesh_free(&packed_water);
-            if (copy_ok && tb) {
-                transient[transient_count++] = tb;
-                scene->uploaded_water = water_mesh;
-                scene->uploaded_water_revision = scene->water_revision;
-            }
+            scene->uploaded_water = water_mesh;
+            scene->uploaded_water_revision = scene->water_revision;
         }
     } else if (scene->water_mesh && !water_current) {
         scene->uploaded_water = NULL;
@@ -1828,45 +1755,19 @@ bool gpu_sdl_scene_prepare_and_upload_frame(GpuSdlScene *scene, SDL_GPUCommandBu
         scene->water_mesh->vertex_count = 0;
     }
     if (copy_ok && scene->pending_props && scene->pending_props->triangle_count > 0) {
-        GpuSdlPackedMesh packed_props = { 0 };
-        copy_ok = gpu_sdl_pack_mesh3d(
-            scene->pending_props, NULL, 0, GPU_SDL_NORMAL_FLAT, &packed_props);
-        if (copy_ok) {
-            SDL_GPUTransferBuffer *tb = NULL;
-            copy_ok = transient_count < transient_cap
-                && gpu_sdl_mesh_upload_in_copy_pass(
-                    dev, copy, scene->props_mesh, &packed_props, &tb);
-            gpu_sdl_packed_mesh_free(&packed_props);
-            if (copy_ok && tb) {
-                transient[transient_count++] = tb;
-            }
-        }
+        copy_ok = gpu_sdl_mesh_upload_flat(dev, uploads, scene->props_mesh, scene->pending_props);
     } else if (scene->props_mesh) {
         scene->props_mesh->index_count = 0;
         scene->props_mesh->vertex_count = 0;
     }
 
     if (copy_ok && scene->light_clusters_active && scene->light_rows > 0) {
-        SDL_GPUTransferBuffer *ltb = NULL;
-        copy_ok = transient_count < transient_cap
-            && gpu_sdl_texture_upload_rgba32f_rows_in_copy_pass(
-                dev, copy, scene->light_clusters_tex, scene->light_texels, scene->light_rows, &ltb);
-        if (copy_ok && ltb) {
-            transient[transient_count++] = ltb;
-        }
+        copy_ok = gpu_sdl_texture_upload_rgba32f_rows(
+            dev, uploads, scene->light_clusters_tex, scene->light_texels, scene->light_rows);
     }
 
     if (copy_ok && scene->wake_stamp && has_object_wakes) {
-        SDL_GPUTransferBuffer *rtb = NULL;
-        SDL_GPUTransferBuffer *qtb = NULL;
-        copy_ok = (transient_count + 2 <= transient_cap)
-            && gpu_sdl_wake_stamp_upload_in_copy_pass(scene->wake_stamp, copy, &rtb, &qtb);
-        if (copy_ok && rtb) {
-            transient[transient_count++] = rtb;
-        }
-        if (copy_ok && qtb) {
-            transient[transient_count++] = qtb;
-        }
+        copy_ok = gpu_sdl_wake_stamp_upload(scene->wake_stamp, uploads);
     }
 
     const BoatMat4 views[SCENE_PHASE_COUNT] = { vp, vp, refl_vp, near_light_vp, far_light_vp };
@@ -1881,11 +1782,12 @@ bool gpu_sdl_scene_prepare_and_upload_frame(GpuSdlScene *scene, SDL_GPUCommandBu
                 scene, frame, views[phase], (SceneBatchPhase)phase, emissive_hdr, stats);
         }
     }
-    copy_ok = copy_ok && upload_combined_instances(scene, copy, batches, out_batch_offsets);
+    copy_ok = copy_ok && upload_combined_instances(scene, batches, out_batch_offsets);
 
+    gpu_sdl_uploads_end(dev, uploads);
     SDL_EndGPUCopyPass(copy);
-    for (int i = 0; i < transient_count; ++i) {
-        SDL_ReleaseGPUTransferBuffer(dev->gpu, transient[i]);
+    if (clearings) {
+        SDL_ReleaseGPUTransferBuffer(dev->gpu, clearings);
     }
     return copy_ok;
 }
