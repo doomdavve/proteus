@@ -1,9 +1,9 @@
 /* Solo minimap: mapped locations bake a chart and the basin has none; both layers fit their
  * screen areas; every voyage shelter and the destination project onto water pixels inside the
  * frame while the inland ground does not; composing marks the own ship and destination without
- * touching the neat line; and the N cycle runs corner, chart, hidden.
+ * touching the neat line; and the N cycle runs corner, chart, close in a generated world, hidden.
  *
- * Review: --screenshot FILE [--mode corner|chart] [--location outer]
+ * Review: --screenshot FILE [--mode corner|chart|close] [--location outer]
  * [--world-pack FILE] [--time S] [--clock S] [--background SCENE.png] [--at X,Z,HEADING] [--shelter
  * N] [--scale N] writes one composition, over a 320x200 scene capture when given and nearest-scaled
  * N times, without opening a window. */
@@ -118,7 +118,9 @@ static int review(int argc, char **argv)
             background = argv[++i];
         else if (!strcmp(argv[i], "--mode") && i + 1 < argc) {
             ++i;
-            mode = !strcmp(argv[i], "chart") ? BOAT_MINIMAP_CHART : BOAT_MINIMAP_CORNER;
+            mode = !strcmp(argv[i], "chart") ? BOAT_MINIMAP_CHART
+                : !strcmp(argv[i], "close")  ? BOAT_MINIMAP_CLOSE
+                                             : BOAT_MINIMAP_CORNER;
         } else if (!strcmp(argv[i], "--location") && i + 1 < argc) {
             location = boat_location_find(argv[++i]);
             if (!location) {
@@ -195,6 +197,45 @@ static int changed(const BoatImage *a, const BoatImage *b)
     return count;
 }
 
+// The close layer: the chart's frame, the boat in its middle, every place where it belongs, and at
+// the world's corners a window that stays on the sheet.
+static int close_up(BoatMinimap *minimap, const BoatGeneratedWorld *world)
+{
+    const BoatRect chart = boat_minimap_bounds(minimap, BOAT_MINIMAP_CHART);
+    const BoatRect close = boat_minimap_bounds(minimap, BOAT_MINIMAP_CLOSE);
+    CHECK(chart.width == close.width && chart.height == close.height);
+    CHECK(boat_minimap_next(minimap, BOAT_MINIMAP_CHART) == BOAT_MINIMAP_CLOSE);
+    CHECK(boat_minimap_next(minimap, BOAT_MINIMAP_CLOSE) == BOAT_MINIMAP_HIDDEN);
+    const BoatMinimapLayer *layer = &minimap->layers[BOAT_MINIMAP_CLOSE];
+    const BoatMinimapLayer *sheet = &minimap->sheet;
+    CHECK(fabsf(layer->scale / minimap->layers[BOAT_MINIMAP_CHART].scale - BOAT_MINIMAP_CLOSER)
+        < .001f);
+    int centred = 0;
+    for (size_t n = 0; n < world->place_count; ++n) {
+        const BoatVec2 position = world->places[n].position;
+        CHECK(boat_minimap_compose(minimap, BOAT_MINIMAP_CLOSE, NULL, position, 0));
+        const BoatVec2 p = boat_minimap_project(minimap, BOAT_MINIMAP_CLOSE, position);
+        CHECK(p.x >= TRIM && p.y >= TRIM && p.x < close.width - TRIM && p.y < close.height - TRIM);
+        // It lies in water. A small landing may have less of it than a pixel.
+        const int x = (int)p.x - TRIM, y = (int)p.y - TRIM;
+        CHECK(layer->shade[y * layer->base.width + x] || !minimap->kinds[n]);
+        centred += abs((int)p.x - (int)close.width / 2) <= 1
+            && abs((int)p.y - (int)close.height / 2) <= 1;
+        CHECK(minimap->close_names[n].top > 0);
+    }
+    CHECK(centred > 0);
+    const BoatRect all = minimap->extent;
+    for (int corner = 0; corner < 4; ++corner) {
+        const BoatVec2 out = { all.x + (corner & 1 ? all.width + 500 : -500),
+            all.y + (corner & 2 ? all.height + 500 : -500) };
+        CHECK(boat_minimap_compose(minimap, BOAT_MINIMAP_CLOSE, NULL, out, 0));
+        // East is to the right, and simulation X runs west; north is up.
+        CHECK(layer->origin_x == (corner & 1 ? 0 : sheet->base.width - layer->base.width));
+        CHECK(layer->origin_y == (corner & 2 ? 0 : sheet->base.height - layer->base.height));
+    }
+    return 0;
+}
+
 // A generated world's chart: clear of the radio's caption, framed, and alive.
 static int cartoon(const char *path)
 {
@@ -226,7 +267,8 @@ static int cartoon(const char *path)
                     >= wide + other - 2); // Halves are rounded.
         }
     }
-    for (int mode = BOAT_MINIMAP_CORNER; mode <= BOAT_MINIMAP_CHART; ++mode) {
+    CHECK(close_up(&minimap, world) == 0);
+    for (int mode = BOAT_MINIMAP_CORNER; mode <= BOAT_MINIMAP_CLOSE; ++mode) {
         BoatImage rest = { 0 }, was = { 0 };
         minimap.trail_count = 0;
         minimap.clock = 0;
@@ -309,15 +351,15 @@ int main(int argc, char **argv)
     CHECK(!boat_minimap_compose(&minimap, BOAT_MINIMAP_CORNER, NULL, (BoatVec2) { 0 }, 0));
     boat_minimap_destroy(&minimap);
 
-    CHECK(boat_minimap_next(BOAT_MINIMAP_HIDDEN) == BOAT_MINIMAP_CORNER);
-    CHECK(boat_minimap_next(BOAT_MINIMAP_CORNER) == BOAT_MINIMAP_CHART);
-    CHECK(boat_minimap_next(BOAT_MINIMAP_CHART) == BOAT_MINIMAP_HIDDEN);
-
     const BoatLocationId mapped[] = { BOAT_LOCATION_OUTER };
     for (size_t m = 0; m < sizeof(mapped) / sizeof(*mapped); ++m) {
         const BoatWorldDefinition *location = boat_location(mapped[m]);
         CHECK(boat_minimap_init(&minimap, location));
         CHECK(boat_minimap_ready(&minimap));
+        CHECK(boat_minimap_next(&minimap, BOAT_MINIMAP_HIDDEN) == BOAT_MINIMAP_CORNER);
+        CHECK(boat_minimap_next(&minimap, BOAT_MINIMAP_CORNER) == BOAT_MINIMAP_CHART);
+        CHECK(boat_minimap_next(&minimap, BOAT_MINIMAP_CHART) == BOAT_MINIMAP_HIDDEN);
+        CHECK(!boat_minimap_compose(&minimap, BOAT_MINIMAP_CLOSE, NULL, location->spawn, 0));
         BoatRect scene = { 0, 0, WIDTH, HEIGHT };
         BoatRect corner = placed(&minimap, BOAT_MINIMAP_CORNER);
         BoatRect chart = placed(&minimap, BOAT_MINIMAP_CHART);
