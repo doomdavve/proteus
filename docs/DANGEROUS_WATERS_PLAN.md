@@ -225,7 +225,7 @@ A 2026-12-30 macOS Debug rerun passed all 19 cases with a finite heading outside
 snapshot range and a narrow default spawn. Reload binds the saved loan before checking
 clearance so it sends no refusal that could cancel a party. If the default spawn is blocked,
 the game samples nearby water out to 64 m and fails launch if no sample fits.
-Manual playback, damage and flooding remain open.
+Hands-on rescue at a saved quay, damage and flooding remain open.
 
 ### Story sailing · 2026-12-30
 
@@ -235,8 +235,20 @@ in the dinghy. PLAN B keeps its own handling and chase distance, and handing it 
 the dinghy and close camera. The trial script, start and telemetry stay separate.
 On macOS Debug `wake_launch_options` passed including the camera switch and override.
 Inspected the muted two-second CPU idle capture at `5170,-1850,-70`. Story and trial D
-matched byte for byte. Explicit `--waves` produced a different frame. Manual rescue, loaded
-crossings and player acceptance remain open.
+matched byte for byte. Explicit `--waves` produced a different frame.
+
+The macOS Debug build succeeded and all 765 full-preset tests passed.
+The muted story screenshot drive turned away from the beam. Inspected CPU and Metal
+frames at 14 s and CPU at 20 s with the dinghy upright. The 360-frame Metal `--demo`
+showed the standard speedboat on calm water as expected.
+
+A temporary macOS Debug build held full throttle on course in the solo story window
+at 60 simulated frames per second with isolated saves and audio off. From the same start,
+the dinghy capsized at 15.4 s. The Metal capture showed the overturned hull and
+**CAPSIZED / RESCUE ON THE WAY**. After 3.0 active seconds the local session restarted
+once at `5170,-1850` with the clock intact. At 20 s the crew was upright and the warning
+had cleared. This exercised the fallback before any landing. Hands-on play, a loaded
+crossing and player acceptance remain open.
 
 ## Coastal handoff
 
