@@ -121,7 +121,8 @@ with nothing hidden. The [cartoon world](CARTOON_WORLD_PLAN.md) and [ladder](CIT
 The close-up was added on 2026-12-30, after the user, half-way through the story: "I think we need a higher res map, or zoom
 functionality." In Lofoten a pixel is about 57 m on the large chart and 14 m close up. Checked on macOS (Debug): the `ci` and `quick` tests and those
 of the charts, worlds and GPU drawing; and a CPU review and a GPU capture in the game were looked at. It makes a world
-load about 0.07 s slower. Not checked: the motion by a person's eye, touch, Windows, Linux and the browser build. The paper chart of
+load about 0.07 s slower. The user played with it the same day: "Love the new zoom level!", and it scrolled smoothly.
+Not checked: touch, Windows, Linux and the browser build. The paper chart of
 Gothenburg has no close-up.
 
 ### Chart conventions (2026-10-28)
