@@ -54,6 +54,7 @@ rejected. Strings are non-empty printable ASCII.
 | `capabilities` | Voyages use `["voyage.define"]`, optionally followed in order by `"scene.define"`, `"objective.hud"` and `"objective.timers"`. Free, race and match packages use their kind grant (`"free.define"`, `"race.define"` or `"match.define"`), optionally followed by `"scene.define"`; a free package with work sites may follow that with `"objective.hud"` for its [job](#work-site-job-s1c), and one with [marks](#marks-p5a) requests `["free.define", "objective.hud"]` (optionally with `"scene.define"` between them). For the `archipelago`, a free package may instead request `["free.define", "objective.places"]` to [talk at its places](#places-and-the-quay-menu). A course package uses exactly `["course.define"]`. |
 | `state_version` | Objective packages: authored schema integer `1..65535`; descriptor-only packages: `1` |
 | `modules` (optional) | Up to 16 package-local module names, none by default; grammar, files, limits and `require` are in [Package modules](#package-modules-m5). |
+| `languages` (optional) | Up to 8 different languages as two small letters, such as `["en","sv"]`, each with a file `texts/en.txt`; the first is the original. Only with `objective.places`. See [Texts and languages](#texts-and-languages) |
 
 The manifest requests capabilities and the host grants them. Limits are the host's, never the
 package's.
@@ -472,7 +473,7 @@ latest call. Names differ from world to world, so a package needs something to s
 
 | Command | Fields besides `kind` and `generation` | Meaning |
 | --- | --- | --- |
-| `quay.say` | `who` (1–23 characters), `text` (1–160), optional `regard` (0–5) | What is said, once in a batch, and how well the speaker thinks of the player |
+| `quay.say` | `who` (1–23 characters), `text` (1–160), optional `regard` (0–5) and `face` (1–23) | What is said, once in a batch, and how well the speaker thinks of the player. `face` is the speaker's `name` in the cast, for their portrait, when `who` is a translation of it |
 | `quay.row` | `id`, `label` (1–23 each) | An answer, up to 6, in order; IDs differ |
 | `quay.close` | None | Nobody is there; the batch's only quay command |
 | `place.set` | `id` (one of `context.places`), optional `regard` (0–5) and `radio` (1–64 characters) | How that place stands to the player, replacing what was set for it. Better regard makes its residents wave and hop sooner; `radio` is what [Pip](RADIO.md#small-talk) says on the way in, instead of words of his own |
@@ -506,7 +507,7 @@ them. They are to look at: boats do not hit them.
 | `aboard` | Both | The `id` of one of `free.boats` or `cast.boats`, instead of `place`: see [aboard](#aboard) |
 | `sinks` | Both | Optional, with `aboard`: 0–0.3, the metres that it presses the boat down |
 | `x`, `y`, `z`, `heading` | Both | Map metres, the height they stand at (a quay's deck is at 1.6), and degrees as in `--start` |
-| `name` | People | When `quay.say` has this as its `who`, their portrait hangs beside the talk. Names differ, except that `hidden` people may share one, wherever they are: they are the same person at different times, and the first gives the portrait |
+| `name` | People | When `quay.say` has this as its `face`, or without one as its `who`, their portrait hangs beside the talk. Names differ, except that `hidden` people may share one, wherever they are: they are the same person at different times, and the first gives the portrait |
 | `manner` | People | `waits`: waves at boats. `stirs`: raises what is in the hand to boats that come. `polishes`: until a boat is near. `practises`: sits still, and jumps about when no boat is within 60 m. `fishes`: holds what is in the hand out over the water, and gives it a pull now and then. `conducts`: beats time with both arms. `chats`: talks with the hands to whatever is in front of them. `stands`: only turns the head to look about. `sits`: on the ground at `y`, or on a chair when `y` is that much higher; looks at boats, and lifts a hand to those that come. `sleeps`: sits, and does not `rows`: sits low and pulls with both arms. `dances`: on the spot, whoever looks |
 | `coat`, `trousers`, `skin` | People | Optional `{ r, g, b }` |
 | `wide`, `tall`, `size` | People | Optional, 0.5–2, where 1 is everybody else; `size` scales all of it |
@@ -572,6 +573,48 @@ only while the player sails that boat. `sinks` adds up over what is shown there,
 `hour.hold` changes only the light: sky, sun, lamps, and the mirror's. The clock goes on underneath, for
 the water, the traffic and the timers. Pip tells the time by the light. The light goes forward to the hour, or back when that is at most six hours. The first one of a session is there
 at once, so a package that tells it again at `world.opened` shows no change. `--daylight` and `--lighting-hour` win over it.
+
+#### Texts and languages
+
+A package whose manifest has `languages` keeps what is read on the screen out of its Lua, in one file for each language.
+[`plugins/village-favours/texts`](../plugins/village-favours/texts/) has English and Swedish. A file is UTF-8 of at most
+256 KiB, a line at a time:
+
+```text
+# A remark. Empty lines are nothing.
+[160]
+hello = Welcome to {1}! It is {2}.
+row.bye [23] = GOODBYE
+```
+
+- **`NAME = TEXT`** is one line. A name has 1–63 characters of `a-z 0-9 _ .` and begins with a letter. The text is printable ASCII and the
+  letters of Latin-1, without the blanks around it, and stands on one line.
+- **`{1}` to `{9}`** are blanks that the package fills. There are no other braces.
+- **`[N]`** (1–255) on a line of its own is the most bytes that the lines after it may have, and between a name and its `=` that of this line.
+  A letter such as `å` is two bytes. What a blank is filled with is not counted, so a line with blanks needs a lower number.
+
+The first language is the original and has every line. Another one may lack some: those are shown in the original, and the build says
+how many there are. It may not have a name that the original lacks, nor a blank that the original's line has not, and the
+original's limits hold for it. A mistake stops the build with the file and the line.
+
+| In every callback, but not while the package loads | Gives |
+| --- | --- |
+| `context.text(name, ...)` | The line in the player's language, `...` in its blanks, or nil when there is no such name. A blank without an argument is an error, and a filled line has at most 1024 bytes |
+| `context.original(name, ...)` | The same from the first language |
+
+Two habits keep the language from mattering to what happens:
+
+- **Keep names in the state, not sentences.** Then a kept world can be opened in another language. Only the notebook
+  is kept as it read, so a package that finds another language at `world.opened` writes it again. A line such as `language = sv` tells it.
+- **Decide by `context.original`**, if anything has to go by what a line says.
+
+The game shows English unless SETTINGS → VILLAGERS or [`--language`](COMMAND_LINE.md) says otherwise. The languages that it
+offers are in `apps/wake_velocity/wake_language.h`. The voice of the radio reads only English, so
+the `radio` words of another language are captions. `ctest -R plugin_texts` finds a name in the Lua without a line, a line that
+nothing names and a letter that the menu fonts lack; `tests/support/village_twin.h` plays every story test in Swedish too and
+finds any difference but the words. `VILLAGE_TWIN_SHOWN=FILE` with one of those tests writes down what was said in both.
+
+The authoring tools do not carry the texts: a bundle or an agent's draft has only the manifest and the Lua.
 
 #### What is kept
 

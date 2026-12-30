@@ -21,6 +21,12 @@ target_link_libraries(validate_boat_plugin_state PRIVATE proteus_plugins)
 target_compile_options(validate_boat_plugin_state PRIVATE ${PROTEUS_WARNINGS})
 proteus_add_case_tests(boat_plugin_state validate_boat_plugin_state LABELS core cpu
   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+# A package's lines in several languages, and what Lua is given of them.
+add_executable(validate_boat_plugin_texts tests/plugins/validate_boat_plugin_texts.c)
+target_link_libraries(validate_boat_plugin_texts PRIVATE proteus_plugins)
+target_compile_options(validate_boat_plugin_texts PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME boat_plugin_texts COMMAND validate_boat_plugin_texts)
+set_tests_properties(boat_plugin_texts PROPERTIES LABELS "core;cpu;quick")
 # Lua plugins P1: staging against the map, reload policies on a live session, Undo, save polling
 # on a virtual clock, and tick-for-tick parity with the compiled voyage.
 # Its game_controls case drives wake_velocity's --plugin glue on files in a scratch directory.

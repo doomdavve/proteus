@@ -4,6 +4,7 @@
 // Plugin data: one immutable definition revision.
 #include "plugins/boat_music_data.h"
 #include "plugins/boat_plugin.h"
+#include "plugins/boat_plugin_texts.h"
 
 typedef struct BoatPluginText BoatPluginText; // Reference-counted bytes.
 
@@ -23,6 +24,7 @@ typedef struct {
     BoatPluginText *text;
     const char *source; // In TEXT.
     size_t source_size;
+    BoatPluginTexts *texts; // In the player's language; shared as the source is. NULL: none.
     // AM3.1: retained revisions hold an immutable ref-counted music/asset reference rather than
     // duplicating 8 KiB banks and 4096-note scores across all ten revision slots.
     bool has_music;
@@ -37,9 +39,10 @@ typedef struct {
 bool boat_plugin_revision_set_source(BoatPluginRevision *revision, const char *source, size_t size);
 // Count one more owner of what REVISION refers to, for a struct that is about to be assigned.
 void boat_plugin_revision_retain(const BoatPluginRevision *revision);
-// Drop the source and the music. The rest of the revision holds no references. NULL is allowed.
+// Drop the source, the texts and the music. The rest of the revision holds no references. NULL is
+// allowed.
 void boat_plugin_revision_release(BoatPluginRevision *revision);
-// DESTINATION lets go of its own source and music and shares SOURCE's.
+// DESTINATION lets go of its own source, texts and music and shares SOURCE's.
 void boat_plugin_revision_share(BoatPluginRevision *destination, const BoatPluginRevision *source);
 
 #endif

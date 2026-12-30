@@ -19,6 +19,7 @@ typedef struct {
     unsigned event_count, previous_version;
     const BoatPluginPlace *places;
     unsigned place_count;
+    const BoatPluginTexts *texts;
     BoatPluginTransition transition;
     const void *seen[BOAT_PLUGIN_STATE_TABLES];
     unsigned seen_count;
@@ -288,7 +289,9 @@ static void quay_command(
         lua_pop(L, 1);
         const char *key = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : "";
         if (strcmp(key, "kind") && strcmp(key, "generation")
-            && !(say && (!strcmp(key, "who") || !strcmp(key, "text") || !strcmp(key, "regard")))
+            && !(say
+                && (!strcmp(key, "who") || !strcmp(key, "face") || !strcmp(key, "text")
+                    || !strcmp(key, "regard")))
             && !(row && (!strcmp(key, "id") || !strcmp(key, "label"))))
             invalid_field(L, t, path, "unknown command field");
     }
@@ -296,6 +299,10 @@ static void quay_command(
         if (quay->text[0])
             invalid_field(L, t, path, "one quay.say per batch");
         command_text(L, t, command, "who", quay->who);
+        lua_getfield(L, command, "face");
+        if (!lua_isnil(L, -1))
+            command_text(L, t, command, "face", quay->face);
+        lua_pop(L, 1);
         bounded_text(L, t, command, "text", quay->text, sizeof(quay->text),
             "quay.say text requires 1..160 printable ASCII characters");
         quay->regard = regard_field(L, t, command, path);
@@ -797,6 +804,37 @@ static void commands(lua_State *L, Transition *t, int list)
     }
 }
 
+// context.text(NAME, ...) and, with ORIGINAL, context.original: the line NAME with its {1} to {9}
+// filled in, or nil when there is none. A blank without its argument is an error.
+static int text_line(lua_State *L)
+{
+    const Transition *t = lua_touserdata(L, lua_upvalueindex(1));
+    const char *name = luaL_checkstring(L, 1);
+    const char *line
+        = boat_plugin_texts_line(t->texts, name, lua_toboolean(L, lua_upvalueindex(2)));
+    if (!line) {
+        lua_pushnil(L);
+        return 1;
+    }
+    char out[1024];
+    size_t size = 0;
+    while (*line) {
+        const char *piece = line;
+        size_t length = 1;
+        if (*line == '{') {
+            piece = luaL_checklstring(L, line[1] - '0' + 1, &length);
+            line += 2;
+        }
+        ++line;
+        if (length > sizeof(out) - size)
+            return luaL_error(L, "the line '%s' is too long when filled in", name);
+        memcpy(out + size, piece, length);
+        size += length;
+    }
+    lua_pushlstring(L, out, size);
+    return 1;
+}
+
 static int transition(lua_State *L)
 {
     Transition *t = lua_touserdata(L, 1);
@@ -817,6 +855,12 @@ static int transition(lua_State *L)
     lua_pushlightuserdata(L, t);
     lua_pushcclosure(L, random_integer, 1);
     lua_setfield(L, -2, "random");
+    for (int original = 0; t->texts && original < 2; ++original) {
+        lua_pushlightuserdata(L, t);
+        lua_pushboolean(L, original);
+        lua_pushcclosure(L, text_line, 2);
+        lua_setfield(L, -2, original ? "original" : "text");
+    }
     lua_newtable(L);
     for (unsigned i = 0; i < t->event_count; ++i) {
         const BoatPluginEvent *event = &t->events[i];
@@ -891,7 +935,7 @@ static int transition(lua_State *L)
 static BoatPluginStatus step(BoatPluginObjective *objective, const char *source, size_t size,
     BoatPluginTransition action, int64_t tick, const BoatPluginEvent *events, unsigned event_count,
     const BoatPluginLimits *limits, const BoatPluginPlace *places, unsigned place_count,
-    BoatPluginDiagnostic *diagnostic, unsigned previous_version)
+    const BoatPluginTexts *texts, BoatPluginDiagnostic *diagnostic, unsigned previous_version)
 {
     BoatPluginDiagnostic local = { 0 };
     if (!diagnostic)
@@ -950,6 +994,7 @@ static BoatPluginStatus step(BoatPluginObjective *objective, const char *source,
         .event_count = event_count,
         .places = places,
         .place_count = place_count,
+        .texts = texts,
         .transition = action,
         .previous_version = previous_version };
     t.next.tick = tick;
@@ -989,23 +1034,31 @@ BoatPluginStatus boat_plugin_objective_step(BoatPluginObjective *objective, cons
     size_t size, BoatPluginTransition action, int64_t tick, const BoatPluginEvent *events,
     unsigned event_count, const BoatPluginLimits *limits, BoatPluginDiagnostic *diagnostic)
 {
-    return step(objective, source, size, action, tick, events, event_count, limits, NULL, 0,
+    return step(objective, source, size, action, tick, events, event_count, limits, NULL, 0, NULL,
         diagnostic, objective && objective->state_version ? objective->state_version : 1);
 }
 
 BoatPluginStatus boat_plugin_objective_step_places(BoatPluginObjective *objective,
     const char *source, size_t size, BoatPluginTransition action, int64_t tick,
     const BoatPluginEvent *events, unsigned event_count, const BoatPluginPlace *places,
-    unsigned place_count, BoatPluginDiagnostic *diagnostic)
+    unsigned place_count, const BoatPluginTexts *texts, BoatPluginDiagnostic *diagnostic)
 {
     return step(objective, source, size, action, tick, events, event_count, NULL, places,
-        places ? place_count : 0, diagnostic,
+        places ? place_count : 0, texts, diagnostic,
         objective && objective->state_version ? objective->state_version : 1);
 }
 
 BoatPluginStatus boat_plugin_objective_migrate(BoatPluginObjective *objective, const char *source,
     size_t size, unsigned version, unsigned generation, bool timers, int64_t tick,
     BoatPluginDiagnostic *diagnostic)
+{
+    return boat_plugin_objective_migrate_texts(
+        objective, source, size, version, generation, timers, tick, NULL, diagnostic);
+}
+
+BoatPluginStatus boat_plugin_objective_migrate_texts(BoatPluginObjective *objective,
+    const char *source, size_t size, unsigned version, unsigned generation, bool timers,
+    int64_t tick, const BoatPluginTexts *texts, BoatPluginDiagnostic *diagnostic)
 {
     if (!objective || !version || version > 65535 || generation <= objective->generation) {
         if (diagnostic) {
@@ -1025,7 +1078,7 @@ BoatPluginStatus boat_plugin_objective_migrate(BoatPluginObjective *objective, c
         memset(next.timers, 0, sizeof(next.timers));
     }
     BoatPluginStatus status = step(&next, source, size, BOAT_PLUGIN_OBJECTIVE_MIGRATE, tick, NULL,
-        0, NULL, NULL, 0, diagnostic, previous);
+        0, NULL, NULL, 0, texts, diagnostic, previous);
     if (status == BOAT_PLUGIN_OK)
         *objective = next;
     return status;

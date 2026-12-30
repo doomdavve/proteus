@@ -359,6 +359,8 @@ uint64_t boat_plugin_objective_digest(const BoatPluginObjective *objective)
             return 0;
         hash_bytes(&hash, "places", 6);
         hash_bytes(&hash, quay->who, sizeof(quay->who));
+        if (quay->face[0])
+            hash_bytes(&hash, quay->face, sizeof(quay->face));
         hash_bytes(&hash, quay->text, sizeof(quay->text));
         hash_integer(&hash, quay->regard);
         hash_integer(&hash, quay->row_count);

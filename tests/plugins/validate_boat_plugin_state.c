@@ -739,7 +739,7 @@ static int quay_menu(void)
     const uint64_t empty = boat_plugin_objective_digest(&o);
     for (int64_t tick = 12; tick <= 48; tick += 12) {
         CHECK(boat_plugin_objective_step_places(&o, script, strlen(script),
-                  BOAT_PLUGIN_OBJECTIVE_UPDATE, tick, NULL, 0, places, 2, &diagnostic)
+                  BOAT_PLUGIN_OBJECTIVE_UPDATE, tick, NULL, 0, places, 2, NULL, &diagnostic)
             == BOAT_PLUGIN_OK);
         if (tick <= 24) // It stays until something else is said.
             CHECK(o.quay.regard == 4 && !strcmp(o.quay.who, "AGDA") && !strcmp(o.quay.text, "Hm.")
@@ -812,7 +812,7 @@ static int place_standing(void)
     uint64_t digest = boat_plugin_objective_digest(&o);
     for (int64_t tick = 12; tick <= 36; tick += 12) {
         CHECK(boat_plugin_objective_step_places(&o, script, strlen(script),
-                  BOAT_PLUGIN_OBJECTIVE_UPDATE, tick, NULL, 0, places, 2, &diagnostic)
+                  BOAT_PLUGIN_OBJECTIVE_UPDATE, tick, NULL, 0, places, 2, NULL, &diagnostic)
             == BOAT_PLUGIN_OK);
         CHECK(boat_plugin_objective_digest(&o) != digest);
         digest = boat_plugin_objective_digest(&o);
@@ -838,7 +838,7 @@ static int place_standing(void)
         CHECK(step(&o, source, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_OK);
         o.places_enabled = i + 1 < count; // The last one is right, but not granted.
         CHECK(boat_plugin_objective_step_places(&o, source, strlen(source),
-                  BOAT_PLUGIN_OBJECTIVE_UPDATE, 12, NULL, 0, places, 2, &diagnostic)
+                  BOAT_PLUGIN_OBJECTIVE_UPDATE, 12, NULL, 0, places, 2, NULL, &diagnostic)
             == BOAT_PLUGIN_SCHEMA);
         CHECK(!o.standing_count);
     }

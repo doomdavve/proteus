@@ -498,6 +498,7 @@ static bool migrate_check(BoatWorkSession *e, const unsigned char *bytes, size_t
         *next = *original;
         next->text = NULL; // It gets a source of its own.
         next->music = NULL;
+        next->texts = NULL;
         next->has_music = false;
         next->free.manifest.state_version = 2;
         next->free.migrates = i < 2;

@@ -20,6 +20,7 @@ typedef struct {
     uint64_t digest;
     unsigned char *wire;
     size_t wire_size;
+    BoatPluginTextFile texts[BOAT_PLUGIN_LANGUAGES_MAX];
 } Entry;
 
 static void show(const char *directory, const BoatPluginDiagnostic *d)
@@ -27,6 +28,37 @@ static void show(const char *directory, const BoatPluginDiagnostic *d)
     fprintf(stderr, "boat_plugin_catalog_gen: %s: %s error in %s%s%.0d %s: %s\n", directory,
         boat_plugin_status_name(d->status), d->file, d->line ? ":" : "", d->line, d->field,
         d->message);
+}
+
+// Read and check the texts in every language of the manifest, each against the first.
+static bool read_texts(const char *directory, Entry *entry)
+{
+    for (unsigned i = 0; i < entry->manifest.language_count; ++i) {
+        BoatPluginDiagnostic d = { 0 };
+        BoatPluginTextFile *file = &entry->texts[i];
+        char *bytes = malloc(BOAT_PLUGIN_TEXTS_BYTES);
+        file->language = entry->manifest.languages[i];
+        file->bytes = bytes;
+        BoatPluginTexts *texts = NULL;
+        if (bytes
+            && boat_plugin_read_texts(directory, file->language, bytes, &file->size, &d)
+                == BOAT_PLUGIN_OK)
+            texts = boat_plugin_texts_create(&entry->texts[0], i ? file : NULL, &d);
+        if (!texts) {
+            show(directory, &d);
+            return false;
+        }
+        unsigned missing;
+        const unsigned count = boat_plugin_texts_count(texts, &missing);
+        if (missing)
+            printf("%s: texts/%s.txt has %u of %u lines; the others stay as they are\n", directory,
+                file->language, count - missing, count);
+        if (i)
+            boat_plugin_texts_release(texts);
+        else
+            entry->revision.texts = texts;
+    }
+    return true;
 }
 
 static bool evaluate(const char *directory, Entry *entry)
@@ -47,6 +79,8 @@ static bool evaluate(const char *directory, Entry *entry)
         show(directory, &d);
         return false;
     }
+    if (!read_texts(directory, entry))
+        return false;
     entry->kind = boat_plugin_kind_parse(entry->manifest.kind);
     // S1c: a free package's job (its work sites' objective) runs in the native cargo sandbox,
     // which evaluates the embedded source. Other bundled sessions stay Lua-free.
@@ -152,8 +186,8 @@ static bool evaluate(const char *directory, Entry *entry)
             .places_enabled = entry->manifest.places,
             .music_control_enabled = entry->manifest.music_control,
             .state_version = entry->manifest.state_version };
-        status = boat_plugin_objective_step(&probe, files.source, files.source_size,
-            BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0, NULL, &d);
+        status = boat_plugin_objective_step_places(&probe, files.source, files.source_size,
+            BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0, NULL, 0, entry->revision.texts, &d);
     }
     if (status != BOAT_PLUGIN_OK) {
         show(directory, &d);
@@ -230,6 +264,24 @@ static bool write_output(const char *path, const Entry *entries, unsigned count)
                 fputc('\n', out);
         }
         fputs("};\n\n", out);
+        const BoatPluginTextFile *texts = entries[i].texts;
+        const unsigned languages = entries[i].manifest.language_count;
+        for (unsigned t = 0; t < languages; ++t) {
+            // Numbers, as above: MSVC's string literals are too short.
+            fprintf(out, "static const char entry_%u_%s[%zu] = {", i, texts[t].language,
+                texts[t].size + 1);
+            for (size_t b = 0; b < texts[t].size; ++b)
+                fprintf(
+                    out, "%s'\\x%02x',", b % 12 ? "" : "\n    ", (unsigned char)texts[t].bytes[b]);
+            fputs("0\n};\n\n", out);
+        }
+        if (languages) {
+            fprintf(out, "static const BoatPluginTextFile entry_%u_texts[] = {\n", i);
+            for (unsigned t = 0; t < languages; ++t)
+                fprintf(out, "    { \"%s\", entry_%u_%s, sizeof entry_%u_%s - 1 },\n",
+                    texts[t].language, i, texts[t].language, i, texts[t].language);
+            fputs("};\n\n", out);
+        }
     }
     fputs("const BoatPluginCatalogEntry boat_plugin_catalog_table[] = {\n", out);
     for (unsigned i = 0; i < count; ++i) {
@@ -241,8 +293,12 @@ static bool write_output(const char *path, const Entry *entries, unsigned count)
         c_string(out, entries[i].manifest.kind);
         fputs(", ", out);
         c_string(out, entries[i].manifest.location);
-        fprintf(out, ", entry_%u_wire, sizeof entry_%u_wire, 0x%016llxull },\n", i, i,
+        fprintf(out, ", entry_%u_wire, sizeof entry_%u_wire, 0x%016llxull, ", i, i,
             (unsigned long long)entries[i].digest);
+        if (entries[i].manifest.language_count)
+            fprintf(out, "entry_%u_texts, %u },\n", i, entries[i].manifest.language_count);
+        else
+            fputs("0, 0 },\n", out);
     }
     fputs("};\n\nconst unsigned boat_plugin_catalog_count\n"
           "    = sizeof(boat_plugin_catalog_table) / sizeof(boat_plugin_catalog_table[0]);\n",
@@ -284,8 +340,11 @@ int main(int argc, char **argv)
         ok = write_output(output, entries, count);
     if (ok)
         printf("boat_plugin_catalog=%u packages\n", count);
-    for (unsigned i = 0; i < count; ++i)
+    for (unsigned i = 0; i < count; ++i) {
         free(entries[i].wire);
+        for (unsigned t = 0; t < BOAT_PLUGIN_LANGUAGES_MAX; ++t)
+            free((char *)entries[i].texts[t].bytes);
+    }
     free(entries);
     return ok ? 0 : 1;
 }

@@ -84,6 +84,7 @@ static const char *const MANIFEST_KEYS[]
 // Optional members; absent means none.
 static const char MANIFEST_MODULES[] = "modules";
 static const char MANIFEST_ASSETS[] = "assets";
+static const char MANIFEST_LANGUAGES[] = "languages";
 
 static bool identifier(const char *id)
 {
@@ -174,7 +175,8 @@ BoatPluginStatus boat_plugin_parse_manifest(const char *json, size_t size,
         bool known = false;
         for (size_t k = 0; k < MANIFEST_KEY_COUNT; ++k)
             known |= !strcmp(key, MANIFEST_KEYS[k]);
-        known |= !strcmp(key, MANIFEST_MODULES) || !strcmp(key, MANIFEST_ASSETS);
+        known |= !strcmp(key, MANIFEST_MODULES) || !strcmp(key, MANIFEST_ASSETS)
+            || !strcmp(key, MANIFEST_LANGUAGES);
         if (!known)
             return diagnose(d, BOAT_PLUGIN_MANIFEST, file, key, "is not a known field");
         if (boat_json_member(json, tokens, count, 0, key) == -2)
@@ -304,6 +306,31 @@ BoatPluginStatus boat_plugin_parse_manifest(const char *json, size_t size,
                     return diagnose(
                         d, BOAT_PLUGIN_MANIFEST, file, path, "repeats modules[%d]", j + 1);
             m.module_count = (unsigned)i + 1;
+        }
+    }
+    int languages = boat_json_member(json, tokens, count, 0, MANIFEST_LANGUAGES);
+    if (languages >= 0) {
+        const jsmntok_t *list = &tokens[languages];
+        if (!m.places)
+            return diagnose(d, BOAT_PLUGIN_MANIFEST, file, MANIFEST_LANGUAGES,
+                "requires the objective.places capability");
+        if (list->type != JSMN_ARRAY || list->size < 1 || list->size > BOAT_PLUGIN_LANGUAGES_MAX)
+            return diagnose(d, BOAT_PLUGIN_MANIFEST, file, MANIFEST_LANGUAGES,
+                "must be an array of 1 to %d languages", BOAT_PLUGIN_LANGUAGES_MAX);
+        for (int i = 0; i < list->size; ++i) {
+            char path[32];
+            snprintf(path, sizeof(path), "languages[%d]", i + 1);
+            char *code = m.languages[i];
+            if (tokens[languages + i + 1].type != JSMN_STRING
+                || !boat_json_text(json, &tokens[languages + i + 1], code, sizeof(m.languages[i]))
+                || code[0] < 'a' || code[0] > 'z' || code[1] < 'a' || code[1] > 'z')
+                return diagnose(d, BOAT_PLUGIN_MANIFEST, file, path,
+                    "must be two small letters, such as \"en\"");
+            for (int j = 0; j < i; ++j)
+                if (!strcmp(m.languages[j], code))
+                    return diagnose(
+                        d, BOAT_PLUGIN_MANIFEST, file, path, "repeats languages[%d]", j + 1);
+            m.language_count = (unsigned)i + 1;
         }
     }
     int assets = boat_json_member(json, tokens, count, 0, MANIFEST_ASSETS);
