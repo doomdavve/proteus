@@ -1731,6 +1731,8 @@ static void show_village_boat(const WakePlay *play, WakeScene *scene)
     laden.height -= boat_cast_sink(&scene->live.cast, scene->live.cast.sails);
     if (wake_village_boat_is_dinghy(play->village_boat))
         boat_cargo_view_dinghy(&scene->aboard, &laden, scene->live.time, aboard);
+    else if (wake_village_boat_is_fishing(play->village_boat))
+        boat_cargo_view_fishing(&scene->aboard, &laden, scene->live.time, aboard);
     else
         boat_cargo_view_boat(&scene->aboard, &laden, boat, aboard);
     scene->archipelago_light.solids = &scene->aboard.mesh;

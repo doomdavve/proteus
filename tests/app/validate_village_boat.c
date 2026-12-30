@@ -1,5 +1,5 @@
 // The boat a village lets the player have, in a running session: when it may be changed, that both
-// endpoints of the local authority follow, and what the bundled one can do.
+// endpoints of the local authority follow, and what the bundled boats can do.
 #include "plugins/boat_plugin_catalog.h"
 #include "support/boat_test_cases.h"
 #include "support/boat_test_world.h"
@@ -40,25 +40,31 @@ static bool drive(double seconds, float throttle)
     return true;
 }
 
-static int change(void)
+static int prepare(const BoatWorldResources *resources)
 {
-    const BoatWorldResources *resources = test_world(BOAT_LOCATION_ARCHIPELAGO);
     const BoatWater water = boat_world_test_water(resources->definition, false, false, false);
     BoatPluginDiagnostic d = { 0 };
     const BoatPluginCatalogEntry *entry = boat_plugin_catalog_find("proteus.village-favours");
     CHECK(entry && boat_plugin_catalog_decode(entry, &revision, &d));
-    CHECK(revision.free.boat_count == 1);
+    CHECK(revision.free.boat_count == 2);
     CHECK(
         boat_calls_start(&calls, &revision, boat_generated_world(resources->definition->map), &d));
     boat_session_init(&session, resources, water);
     object_study_reset(
         &objects, &session, false, BOAT_OBJECT_LIFE_TICKS, BOAT_OBJECT_DEFAULT_HEIGHT);
+    now = 100;
+    return 0;
+}
+
+static int change(void)
+{
+    const BoatWorldResources *resources = test_world(BOAT_LOCATION_ARCHIPELAGO);
+    CHECK(prepare(resources) == 0);
     const Boat start = session.boat;
     CHECK(session.handling->thrust == boat_handling_speedboat.thrust);
     wake_village_boat_open(&village, &session);
     CHECK(!wake_village_boat_update(&village, &calls, &session)); // Nothing asked.
     CHECK(!wake_village_boat_shown(&village));
-    now = 100;
     CHECK(wake_local_open(&local, &session, &objects, test_worlds, now));
     CHECK(drive(1, 0));
 
@@ -193,9 +199,42 @@ static int change(void)
     return 0;
 }
 
+static int fishing(void)
+{
+    CHECK(prepare(test_world(BOAT_LOCATION_ARCHIPELAGO)) == 0);
+    wake_village_boat_open_dinghy(&village, &session);
+    CHECK(wake_village_boat_is_dinghy(&village));
+    CHECK(wake_local_open(&local, &session, &objects, test_worlds, now));
+    want("fishing");
+    CHECK(wake_village_boat_update(&village, &calls, &session));
+    CHECK(wake_village_boat_is_fishing(&village));
+    CHECK(session.handling->hull->bow == 2.75f && !session.handling->open_rail);
+    CHECK(wake_village_boat_camera(&village).x < 0);
+    want("plan_b");
+    CHECK(wake_village_boat_update(&village, &calls, &session));
+    CHECK(!wake_village_boat_is_fishing(&village) && session.handling->hull->bow > 4);
+    want("fishing");
+    CHECK(wake_village_boat_update(&village, &calls, &session));
+    want("");
+    CHECK(wake_village_boat_update(&village, &calls, &session));
+    CHECK(wake_village_boat_is_dinghy(&village) && session.handling->open_rail);
+    want("fishing");
+    wake_village_boat_resume(&village, &session, &calls);
+    CHECK(wake_village_boat_is_fishing(&village) && session.handling->hull->bow == 2.75f);
+    CHECK(drive(15, 1));
+    const float knots = boat_vec2_len(session.boat.velocity) * 1.94384449f;
+    const float error = local.local.client.prediction.stats.max_error;
+    printf("fishing: %.2f knots, largest correction %.4f m\n", knots, error);
+    CHECK(knots > 15 && knots < 17 && error < .05f);
+    wake_local_close(&local);
+    boat_session_destroy(&session);
+    boat_plugin_revision_release(&revision);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
-    static const TestCase cases[] = { { "change", change, false } };
+    static const TestCase cases[] = { { "change", change, false }, { "fishing", fishing, false } };
     int result = test_cases_main(cases, sizeof(cases) / sizeof(cases[0]), argc, argv);
     test_worlds_close();
     return result;

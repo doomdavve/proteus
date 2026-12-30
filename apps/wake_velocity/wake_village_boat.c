@@ -66,6 +66,11 @@ bool wake_village_boat_launch(BoatSession *session, double time)
     return false;
 }
 
+bool wake_village_boat_is_fishing(const WakeVillageBoat *v)
+{
+    return v->open && v->lent && !strcmp(v->boat.id, "fishing");
+}
+
 bool wake_village_boat_is_dinghy(const WakeVillageBoat *v)
 {
     return v->open && !v->lent && v->own.hull == &v->dinghy.hull;
@@ -107,6 +112,8 @@ const BoatCargoWorkboat *wake_village_boat_shown(const WakeVillageBoat *v)
 
 BoatVec2 wake_village_boat_camera(const WakeVillageBoat *v)
 {
+    if (wake_village_boat_is_fishing(v))
+        return (BoatVec2) { -2, -1 }; // Keep the open boat and its crew in view.
     const float more = v->open && v->lent ? fmaxf(0, v->boat.visual.length - 4) : 0;
     return (BoatVec2) { more * .9f, more * .32f };
 }

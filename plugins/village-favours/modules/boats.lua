@@ -7,7 +7,11 @@ local lent = {
     trim = { 250, 240, 214 },
     handling = { thrust = 5.5, yaw_inertia = 4, support_fore = 2.6, support_across = .9,
       pitch_inertia = 6.5, roll_inertia = 1.2, engine_arm = 3.9, lateral_grip = .8,
-      max_engine_angle = .62, wake_scale = 1.3, planing = { enter = 7.5, exit = 6 } } }
+      max_engine_angle = .62, wake_scale = 1.3, planing = { enter = 7.5, exit = 6 } } },
+  { id = "fishing", model = "skiff", length = 5.5, beam = 2.1, name = "HALV FEM",
+    hull = { 156, 80, 42 }, deck = { 206, 172, 118 }, trim = { 246, 232, 198 },
+    handling = { thrust = 3.5, support_fore = 1.75, support_across = .75,
+      pitch_inertia = 3, roll_inertia = .75, engine_arm = 2.4, wake_scale = .7, planing = false } }
 }
 
 -- CAST are the villages' own, which are only looked at. modules/guests.lua says when they are where.
