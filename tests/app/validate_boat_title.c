@@ -5,6 +5,7 @@
 #include "render/boat_skin.h"
 #include "session/boat_replay.h"
 #include "wake_velocity/boat_music.h"
+#include "wake_velocity/wake_language.h"
 #include "wake_velocity/wake_sdl_host.h"
 #include "wake_velocity/wake_title_view.h"
 #include "wake_velocity/wake_velocity_servers.h"
@@ -654,6 +655,20 @@ static void check_soundtrack(void)
     CHECK(loaded.soundtrack == BOAT_MUSIC_AUTO);
 }
 
+static void check_language(void)
+{
+    BoatTitleSettings saved, loaded;
+    boat_title_defaults(&saved);
+    CHECK(saved.language == WAKE_LANGUAGE_ENGLISH);
+    saved.language = WAKE_LANGUAGE_SWEDISH;
+    boat_title_save(&saved);
+    CHECK(file_contains("language=sv\n"));
+    boat_title_load(&loaded, NULL);
+    CHECK(loaded.language == WAKE_LANGUAGE_SWEDISH);
+    load_text(&loaded, "name=before\nlanguage=xx\n"); // From a later release, say.
+    CHECK(!strcmp(loaded.name, "before") && loaded.language == WAKE_LANGUAGE_ENGLISH);
+}
+
 static void press(HostInput *input, HostKey key)
 {
     host_input_apply_key(input, key, true, false);
@@ -707,9 +722,9 @@ static void settings_script(int frame, HostInput *input)
         host_input_apply_left_button(input, false);
         return;
     }
-    static const HostKey keys[] = { HOST_KEY_ENTER, HOST_KEY_DOWN, HOST_KEY_DOWN, HOST_KEY_ENTER,
-        HOST_KEY_RIGHT, HOST_KEY_ESCAPE, HOST_KEY_ENTER, HOST_KEY_RIGHT, HOST_KEY_ESCAPE,
-        HOST_KEY_ESCAPE, HOST_KEY_ESCAPE };
+    static const HostKey keys[] = { HOST_KEY_ENTER, HOST_KEY_DOWN, HOST_KEY_DOWN, HOST_KEY_DOWN,
+        HOST_KEY_ENTER, HOST_KEY_RIGHT, HOST_KEY_ESCAPE, HOST_KEY_ENTER, HOST_KEY_RIGHT,
+        HOST_KEY_ESCAPE, HOST_KEY_ESCAPE, HOST_KEY_ESCAPE };
     CHECK(frame <= (int)(sizeof(keys) / sizeof(keys[0])));
     press(input, keys[frame - 1]);
 }
@@ -723,7 +738,7 @@ static void check_navigation(void)
     script = settings_script;
     script_frame = 0;
     CHECK(boat_title_run(&settings, &window, NULL) == BOAT_TITLE_EXIT);
-    CHECK(script_frame == 12 && settings.mouse_steering != mouse);
+    CHECK(script_frame == 13 && settings.mouse_steering != mouse);
     CHECK(settings.resolution == BOAT_RESOLUTION_HIGH);
 }
 
@@ -967,6 +982,7 @@ int main(int argc, char **argv)
     check_made_worlds();
     check_new_world();
     check_soundtrack();
+    check_language();
     check_typing();
     check_navigation();
     printf("boat title settings checks passed\n");

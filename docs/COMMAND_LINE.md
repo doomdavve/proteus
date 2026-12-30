@@ -249,6 +249,7 @@ by slot. `--soundtrack auto|acid-wake|off` selects local music (default `auto`):
 room's, plugin's or world's own cue, else A little boat. `acid-wake` plays Acid Wake
 instead of any of those. The retired name `a-little-boat` still works as `auto`, with a notice. `--mouse-steering`
 starts with captured mouse steering. See [skins](BOAT_SKINS.md) and [music](MUSIC.md).
+`--language en|sv` is what people speak in the [villages](PLAYING.md#explore) (default `en`), as SETTINGS → VILLAGERS is for the title.
 
 ### Bundled packages
 
@@ -527,7 +528,7 @@ Title captures follow the saved RESOLUTION unless overridden by `--resolution lo
 With `--world ID` the capture has that place chosen, and `--ask` then opens a made world's delete question.
 `--make` captures the NEW WORLD page. `--film SECONDS` makes the world of `--seed N` (5 without it), stores nothing, and
 captures the film of it after that long.
-Use `--graphics` to capture GRAPHICS or `--nordic` for its Nordic submenu. Desktop captures are 320×200 at LOW
+Use `--settings` to capture SETTINGS, `--graphics` for GRAPHICS or `--nordic` for its Nordic submenu. Desktop captures are 320×200 at LOW
 and 1280×800 at 2X or HIGH.
 
 Screenshots use a deterministic scripted drive, not interactive elapsed time. `--time`

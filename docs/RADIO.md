@@ -32,6 +32,8 @@ those records still support manual reports.
   most every 90 seconds. These work on every map.
 - Where the people of a generated world know the player, or a favour is due, the arrival ends with the
   [package's words](PLUGIN_API.md#places-and-the-quay-menu) instead.
+- In [another language](PLUGIN_API.md#texts-and-languages) than English a package's words are only captions: the voice cannot read them. The welcome and the
+  time are still spoken.
 - The package may also have Pip say something during a talk on the quay (`radio.say`), at most every ten seconds.
 - The words change from call to call in a fixed order, so a replayed trip says the same things. They are in
   [`boat_radio_quips.c`](../src/session/boat_radio_quips.c): plain ASCII sentences of at most 64

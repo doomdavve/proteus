@@ -7,6 +7,7 @@
 #include "session/boat_replay.h"
 #include "session/boat_time_control.h"
 #include "wake_velocity/boat_music.h"
+#include "wake_velocity/wake_language.h"
 #include "wake_velocity/wake_velocity_plugin.h"
 #include "wake_velocity/wake_velocity_work.h"
 
@@ -100,6 +101,7 @@ static void usage(void)
     cli_usage_line(stdout, "", "default sweden; explorer and cabin have their own engines");
     cli_usage_line(stdout, "--soundtrack NAME",
         "auto|acid-wake|off (default auto: this place's music, else A little boat)");
+    cli_usage_line(stdout, "--language en|sv", "What people speak in the villages (default en)");
     cli_usage_line(stdout, "--mouse-steering", "Start with captured mouse steering");
     cli_usage_line(stdout, "--plugin DIR", "Solo voyage or working harbour from a Lua plugin");
     cli_usage_line(stdout, "", "Saves reload; F5 reload, F6 undo, F7 apply migration/restart");
@@ -865,6 +867,9 @@ static bool parse_session_value(WakeLaunchOptions *o, const char *name, const ch
         const char *id = boat_music(o->soundtrack)->id;
         if (strcmp(value, id))
             fprintf(stderr, "--soundtrack %s is retired; using %s.\n", value, id);
+    } else if (!strcmp(name, "--language")) {
+        if (!wake_language_parse(value, &o->language))
+            return false;
     } else if (!strcmp(name, "--skin")) {
         if (!boat_skin_parse(value, &o->skin))
             return false;

@@ -26,6 +26,8 @@
         }                                                                                          \
     } while (0)
 
+#include "support/village_twin.h"
+
 enum { SEVEN = 7, HOST = SEVEN, ROD, BOTH };
 static const char *const names[] = { "SALTVIKA", "HAVNHOLMEN", "KIRKEVIK", "NORDVÅG", "GRYTHOLMEN",
     "SKJÆRVIK", "FISKEVÆR", "GJESTEHAVN", "SILDVIK" };
@@ -1118,9 +1120,11 @@ int main(int argc, char **argv)
         CHECK(boat_world_pack_load(&pack, "assets/worlds/lofoten/world.pack", NULL));
         CHECK(boat_plugin_catalog_decode(
             boat_plugin_catalog_find("proteus.village-favours"), &revision, &d));
+        twin_open();
     }
     const int result = test_cases_main(cases, TEST_CASE_COUNT(cases), argc, argv);
     if (!list) {
+        twin_close();
         boat_plugin_revision_release(&revision);
         CHECK(boat_world_pack_leave(&pack));
     }

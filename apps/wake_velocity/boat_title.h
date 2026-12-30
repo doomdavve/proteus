@@ -50,6 +50,7 @@ typedef struct {
     unsigned skin; // Single-player livery; rooms colour boats by slot.
     bool mouse_steering; // Sessions start with captured mouse steering; in-game changes return.
     unsigned soundtrack; // Local music choice (fixed, auto, or off); shared by solo and rooms.
+    unsigned language; // Of the villagers: see wake_language.h.
     unsigned lighting; // Fixed local lighting choice, shared by single player and rooms.
     unsigned host_mode; // HOST A ROOM: a BoatTitleHostMode, a boat_location id and the water.
     unsigned host_location;
@@ -161,7 +162,7 @@ bool wake_work_title_set_aside(const BoatTitleSave *save);
 // MAKE shows the NEW WORLD page, and FILM the world of SEED (0: 5) being made: the work is done
 // first and TIME is then the film's.
 typedef struct {
-    bool solo, ask, graphics, nordic, make, film;
+    bool solo, ask, settings, graphics, nordic, make, film;
     int save_mode;
     unsigned seed;
 } BoatTitleCapture;
