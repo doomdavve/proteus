@@ -3150,7 +3150,9 @@ static bool prepare_runs(WakePlay *play)
         if (options->replay_path)
             boat_replay_play(&session->runs, &session->runs.last);
     }
-    if (options->location->mapped
+    // A restored visitor berth already passed boat_quay_berth_pose for this hull. The
+    // extra turning room for a free launch can overlap the quay while safely tied up.
+    if (options->location->mapped && !boat_calls_moored(play->calls)
         && !boat_map_water(&session->world.resources->map, session->boat.position, 2.5f)) {
         fprintf(stderr, "Map spawn is not navigable.\n");
         return false;

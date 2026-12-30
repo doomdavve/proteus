@@ -762,6 +762,8 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
   `wake_world_title` (the title's launches through the game's session function) and `wake_world_cli`
   (options and refusals) use the same fixture packs and the CPU renderer. `world_registry` tests
   `tools/world_registry.py`.
+- `wake_moored_launch` starts the shipped HALVFEM world through the title with the CPU renderer.
+  It checks a fresh start and a saved Saltvika landing in the dinghy, HALV FEM and PLAN B.
 - `building_windows` runs `validate_building_windows` (quick): the seeds, glass and occupancy
   against values computed with Python's `zlib.crc32` and murmur3's finalizer (the formulas the
   facade shader repeats), a synthetic wall's exact window corners, determinism, independence of
