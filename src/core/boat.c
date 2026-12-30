@@ -731,8 +731,13 @@ static void helm_step(Boat *boat, BoatInput input, const BoatHandling *handling)
     float throttle_change = input.throttle_rate;
     float max_angle = handling && handling->max_engine_angle > 0 ? handling->max_engine_angle
                                                                  : MAX_ENGINE_ANGLE;
-    if (boat->motion_state == BOAT_CAPSIZED)
+    if (boat->motion_state == BOAT_CAPSIZED || (handling && handling->moored))
         throttle_change = 0;
+    if (handling && handling->moored) {
+        wheel_change = 0;
+        boat->throttle = 0;
+        boat->engine_response = 0;
+    }
     // One second from centre to either lock. Countersteering spends only 1/3 second
     // unwinding full lock; any time left in this tick uses the normal turn-in rate.
     // Splitting at centre keeps the faster rate from overshooting into the new turn.
@@ -903,8 +908,53 @@ static void integrate_velocity(Boat *boat, const BoatHull *hull, HullLoads loads
     boat->yaw_velocity += torque / hull->yaw_inertia * BOAT_STEP;
 }
 
-static void move_hull(Boat *boat, const BoatHull *hull, const BoatWorld *world, double time)
+static void move_hull(Boat *boat, const BoatHull *hull, const BoatHandling *handling,
+    const BoatWorld *world, double time)
 {
+    if (handling && handling->moored) {
+        const BoatVec2 delta = boat_vec2_sub(handling->moor_position, boat->position);
+        const float dist = boat_vec2_len(delta);
+        const float ang = remainderf(handling->moor_heading - boat->heading, 2 * BOAT_PI);
+        // Critically-damped horizontal mooring spring: pulls the hull gently into the berth and
+        // holds position/heading against waves and wakes while buoyancy still bobs naturally.
+        boat->velocity = boat_vec2_add(boat->velocity,
+            boat_vec2_scale(boat_vec2_sub(boat_vec2_scale(delta, 24.0f),
+                                boat_vec2_scale(boat->velocity, 10.0f)),
+                BOAT_STEP));
+        boat->yaw_velocity += (ang * 24.0f - boat->yaw_velocity * 10.0f) * BOAT_STEP;
+        BoatVec2 next_pos
+            = boat_vec2_add(boat->position, boat_vec2_scale(boat->velocity, BOAT_STEP));
+        const float next_dist = boat_vec2_dist(next_pos, handling->moor_position);
+        const float max_slack = fmaxf(dist, 0.35f);
+        if (next_dist > max_slack && next_dist > 0.001f)
+            next_pos = boat_vec2_add(handling->moor_position,
+                boat_vec2_scale(
+                    boat_vec2_sub(next_pos, handling->moor_position), max_slack / next_dist));
+        const float next_hdg
+            = remainderf(boat->heading + boat->yaw_velocity * BOAT_STEP, 2 * BOAT_PI);
+        Boat candidate = *boat;
+        candidate.position = next_pos;
+        candidate.heading = next_hdg;
+        HullContact contact;
+        if (!hull_contact(&candidate, hull, world, time, &contact)) {
+            boat->position = next_pos;
+            boat->heading = next_hdg;
+        } else {
+            // Re-seat smoothly toward the validated berth pose (e.g., on a wider-hull loan swap).
+            candidate.position = boat_vec2_lerp(boat->position, handling->moor_position, 0.35f);
+            candidate.heading = remainderf(boat->heading + ang * 0.35f, 2 * BOAT_PI);
+            if (!hull_contact(&candidate, hull, world, time, &contact)) {
+                boat->position = candidate.position;
+                boat->heading = candidate.heading;
+            } else {
+                boat->position = handling->moor_position;
+                boat->heading = handling->moor_heading;
+            }
+            boat->velocity = (BoatVec2) { 0 };
+            boat->yaw_velocity = 0;
+        }
+        return;
+    }
     const BoatOceanLimit *limit = world->definition->mapped ? world->definition->map->ocean : NULL;
     if (limit)
         ease_ocean_approach(boat, hull, limit);
@@ -929,7 +979,7 @@ static void move_hull(Boat *boat, const BoatHull *hull, const BoatWorld *world, 
 static void emit_physical_wake(Boat *boat, BoatWorld *world, double time,
     const BoatHandling *handling, BoatVec2 previous, BoatVec2 forward, float engine_arm)
 {
-    if (!world->water.player_wake_enabled)
+    if (!world->water.player_wake_enabled || (handling && handling->moored))
         return;
     if (boat->physical_wake_time == 0)
         boat->physical_wake_start = previous;
@@ -979,7 +1029,7 @@ void boat_step_handling(
 
     BoatVec2 previous = boat->position;
     integrate_velocity(boat, hull, loads, flow.wet);
-    move_hull(boat, hull, world, now);
+    move_hull(boat, hull, handling, world, now);
     buoyancy_step(boat, hull, handling, world, now, turn_moment);
     // Offset both ends of the wake segment using the heading at tick start.
     emit_physical_wake(boat, world, now, handling, previous, flow.forward, flow.engine_arm);

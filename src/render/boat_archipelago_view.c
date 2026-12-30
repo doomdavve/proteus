@@ -4,6 +4,7 @@
 #include "core/boat_archipelago.h"
 #include "core/boat_clock.h"
 #include "core/boat_math.h"
+#include "core/boat_pose.h"
 #include "core/boat_scene_definition.h"
 #include "core/waterfront_service.h"
 #include "render/saltvik_home.h"
@@ -727,6 +728,218 @@ void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water,
     }
     residents(world, time, player, velocity, standings, frame);
     village_props(world, time, player, cast, frame);
+}
+
+// Draw one crisp 3x5 block letter on the water-facing front of a visitor quay sign.
+// Facing the sign from the water, viewer-left is local +X and viewer-right is local -X.
+static void sign_letter(WaterfrontSceneFrame *frame, BoatVec3 origin, float heading, float center_x,
+    float center_y, char ch)
+{
+    static const BoatColor white = { 250, 250, 246, 255 };
+    const float w = 0.30f, h = 0.56f, s = 0.085f, z = 0.085f;
+    const float left = center_x + w * 0.5f - s * 0.5f;
+    const float right = center_x - w * 0.5f + s * 0.5f;
+    const float top = center_y + h * 0.5f - s * 0.5f;
+    const float bot = center_y - h * 0.5f + s * 0.5f;
+    switch (ch) {
+    case 'G':
+        part(frame, origin, heading, (BoatVec3) { center_x, top, z }, (BoatVec3) { w, s, 0.04f },
+            white, 0);
+        part(frame, origin, heading, (BoatVec3) { center_x, bot, z }, (BoatVec3) { w, s, 0.04f },
+            white, 0);
+        part(frame, origin, heading, (BoatVec3) { left, center_y, z }, (BoatVec3) { s, h, 0.04f },
+            white, 0);
+        part(frame, origin, heading, (BoatVec3) { right, center_y - h * 0.22f, z },
+            (BoatVec3) { s, h * 0.56f, 0.04f }, white, 0);
+        part(frame, origin, heading, (BoatVec3) { center_x - w * 0.16f, center_y, z },
+            (BoatVec3) { w * 0.55f, s, 0.04f }, white, 0);
+        break;
+    case 'U':
+        part(frame, origin, heading, (BoatVec3) { left, center_y, z }, (BoatVec3) { s, h, 0.04f },
+            white, 0);
+        part(frame, origin, heading, (BoatVec3) { right, center_y, z }, (BoatVec3) { s, h, 0.04f },
+            white, 0);
+        part(frame, origin, heading, (BoatVec3) { center_x, bot, z }, (BoatVec3) { w, s, 0.04f },
+            white, 0);
+        break;
+    case 'E':
+        part(frame, origin, heading, (BoatVec3) { left, center_y, z }, (BoatVec3) { s, h, 0.04f },
+            white, 0);
+        part(frame, origin, heading, (BoatVec3) { center_x, top, z }, (BoatVec3) { w, s, 0.04f },
+            white, 0);
+        part(frame, origin, heading, (BoatVec3) { center_x + w * 0.06f, center_y, z },
+            (BoatVec3) { w * 0.85f, s, 0.04f }, white, 0);
+        part(frame, origin, heading, (BoatVec3) { center_x, bot, z }, (BoatVec3) { w, s, 0.04f },
+            white, 0);
+        break;
+    case 'S':
+        part(frame, origin, heading, (BoatVec3) { center_x, top, z }, (BoatVec3) { w, s, 0.04f },
+            white, 0);
+        part(frame, origin, heading, (BoatVec3) { center_x, center_y, z },
+            (BoatVec3) { w, s, 0.04f }, white, 0);
+        part(frame, origin, heading, (BoatVec3) { center_x, bot, z }, (BoatVec3) { w, s, 0.04f },
+            white, 0);
+        part(frame, origin, heading, (BoatVec3) { left, center_y + h * 0.25f, z },
+            (BoatVec3) { s, h * 0.5f, 0.04f }, white, 0);
+        part(frame, origin, heading, (BoatVec3) { right, center_y - h * 0.25f, z },
+            (BoatVec3) { s, h * 0.5f, 0.04f }, white, 0);
+        break;
+    case 'T':
+        part(frame, origin, heading, (BoatVec3) { center_x, top, z }, (BoatVec3) { w, s, 0.04f },
+            white, 0);
+        part(frame, origin, heading, (BoatVec3) { center_x, center_y, z },
+            (BoatVec3) { s, h, 0.04f }, white, 0);
+        break;
+    default:
+        break;
+    }
+}
+
+void boat_archipelago_moorings_evaluate(const BoatMooringView *mooring, const BoatCastView *cast,
+    const Boat *player_boat, double time, WaterfrontSceneFrame *frame)
+{
+    if (!mooring || !mooring->quays || !mooring->quay_count || !player_boat || !frame)
+        return;
+    const BoatVec3 player
+        = { -player_boat->position.x, player_boat->height, player_boat->position.y };
+    static const BoatColor iron_dark = { 54, 58, 66, 255 };
+    static const BoatColor iron_mid = { 74, 78, 86, 255 };
+    static const BoatColor brass = { 206, 168, 76, 255 };
+    static const BoatColor fender_white = { 244, 242, 234, 255 };
+    static const BoatColor fender_navy = { 34, 78, 138, 255 };
+    static const BoatColor hemp = { 184, 164, 122, 255 };
+    static const BoatColor post_wood = { 104, 76, 50, 255 };
+    static const BoatColor sign_blue = { 28, 92, 168, 255 };
+    static const BoatColor sign_white = { 248, 248, 244, 255 };
+
+    for (unsigned i = 0; i < mooring->quay_count; ++i) {
+        const BoatVisitorQuay *q = &mooring->quays[i];
+        if (!q->valid)
+            continue;
+        const BoatVec3 wall_r = { -q->wall.x, q->deck_y, q->wall.y };
+        if (!near(wall_r, player, 420.0f))
+            continue;
+        // Renderer-space heading facing from the quay out over the water (+outward).
+        const float face_heading = atan2f(-q->outward.x, q->outward.y);
+
+        // Two mooring bollards on the quay deck with brass caps.
+        for (int b = 0; b < 2; ++b) {
+            const BoatVec3 bp = { -q->bollards[b].x, q->bollards[b].y, q->bollards[b].z };
+            part(frame, bp, face_heading, (BoatVec3) { 0, 0.05f, 0 },
+                (BoatVec3) { 0.42f, 0.10f, 0.42f }, iron_dark, 0);
+            part(frame, bp, face_heading, (BoatVec3) { 0, 0.30f, 0 },
+                (BoatVec3) { 0.24f, 0.46f, 0.24f }, iron_mid, 0);
+            part(frame, bp, face_heading, (BoatVec3) { 0, 0.56f, 0 },
+                (BoatVec3) { 0.36f, 0.11f, 0.36f }, brass, 0);
+        }
+
+        // Three hanging white-and-navy fenders along the timber quay face.
+        static const float fender_offsets[3] = { -2.8f, 0.0f, 2.8f };
+        for (int f = 0; f < 3; ++f) {
+            const BoatVec2 fp = boat_vec2_add(
+                boat_vec2_add(q->wall, boat_vec2_scale(q->tangent, fender_offsets[f])),
+                boat_vec2_scale(q->outward, 0.16f));
+            const BoatVec3 base = { -fp.x, 0.0f, fp.y };
+            const float mid_y = fmaxf(0.55f, q->deck_y - 0.72f);
+            part(frame, base, face_heading, (BoatVec3) { 0, q->deck_y - 0.22f, -0.06f },
+                (BoatVec3) { 0.05f, 0.46f, 0.05f }, hemp, 0);
+            part(frame, base, face_heading, (BoatVec3) { 0, mid_y, 0 },
+                (BoatVec3) { 0.26f, 0.66f, 0.26f }, fender_white, 0);
+            part(frame, base, face_heading, (BoatVec3) { 0, mid_y + 0.34f, 0 },
+                (BoatVec3) { 0.28f, 0.11f, 0.28f }, fender_navy, 0);
+            part(frame, base, face_heading, (BoatVec3) { 0, mid_y - 0.34f, 0 },
+                (BoatVec3) { 0.28f, 0.11f, 0.28f }, fender_navy, 0);
+        }
+
+        // Readable blue-and-white GUEST signboard on two timber posts.
+        const BoatVec3 sp = { -q->sign.x, q->sign.y, q->sign.z };
+        const float board_y = 2.08f, board_w = 2.62f, board_h = 1.10f;
+        for (int s = -1; s <= 1; s += 2)
+            part(frame, sp, face_heading, (BoatVec3) { s * 1.02f, 1.18f, -0.02f },
+                (BoatVec3) { 0.14f, 2.36f, 0.14f }, post_wood, 0);
+        part(frame, sp, face_heading, (BoatVec3) { 0, board_y, 0 },
+            (BoatVec3) { board_w, board_h, 0.12f }, sign_blue, 0);
+        // White perimeter frame proud on the water-facing front.
+        part(frame, sp, face_heading, (BoatVec3) { 0, board_y + board_h * 0.5f - 0.045f, 0.065f },
+            (BoatVec3) { board_w, 0.08f, 0.035f }, sign_white, 0);
+        part(frame, sp, face_heading, (BoatVec3) { 0, board_y - board_h * 0.5f + 0.045f, 0.065f },
+            (BoatVec3) { board_w, 0.08f, 0.035f }, sign_white, 0);
+        for (int s = -1; s <= 1; s += 2)
+            part(frame, sp, face_heading,
+                (BoatVec3) { s * (board_w * 0.5f - 0.045f), board_y, 0.065f },
+                (BoatVec3) { 0.08f, board_h, 0.035f }, sign_white, 0);
+        static const char word[] = "GUEST";
+        for (int l = 0; l < 5; ++l)
+            sign_letter(frame, sp, face_heading, (2.0f - (float)l) * 0.44f, board_y, word[l]);
+    }
+
+    // Active mooring lines and walking greeter at the moored visitor quay.
+    if (!mooring->moored || mooring->moored_quay < 0
+        || (unsigned)mooring->moored_quay >= mooring->quay_count)
+        return;
+    const BoatVisitorQuay *q = &mooring->quays[mooring->moored_quay];
+    if (!q->valid)
+        return;
+
+    // Two mooring lines (bow and stern) from the player's actual hull cleats to the bollards.
+    const BoatVec3 ties[2] = {
+        { -q->bollards[0].x, q->bollards[0].y + 0.44f, q->bollards[0].z },
+        { -q->bollards[1].x, q->bollards[1].y + 0.44f, q->bollards[1].z },
+    };
+    const BoatVec3 quay_mid = boat_vec3_lerp(ties[0], ties[1], 0.5f);
+    // Determine which side of the boat (local +X or -X in boat pose) faces the quay.
+    const BoatVec3 rel_q = boat_vec3_sub(quay_mid, player);
+    const BoatVec3 local_q = boat_vec3_transform(rel_q, boat_mat4_rotate_y(-player_boat->heading));
+    const float gunwale_x = copysignf(mooring->hull_beam * 0.45f, local_q.x);
+    const BoatVec3 bow_cleat = boat_pose_attachment(player_boat,
+        (BoatVec3) { gunwale_x, mooring->hull_freeboard, -mooring->hull_length * 0.34f });
+    const BoatVec3 stern_cleat = boat_pose_attachment(player_boat,
+        (BoatVec3) { gunwale_x, mooring->hull_freeboard, mooring->hull_length * 0.34f });
+    // Pair bow with the nearer bollard so the two ropes never cross in either mooring direction.
+    const bool swap
+        = boat_vec3_dist_sqr(bow_cleat, ties[1]) < boat_vec3_dist_sqr(bow_cleat, ties[0]);
+    const BoatVec3 cleats[2] = { bow_cleat, stern_cleat };
+    for (int end = 0; end < 2 && frame->harbor.line_count < WATERFRONT_HARBOR_LINES; ++end) {
+        const BoatVec3 tie = ties[swap ? 1 - end : end];
+        const BoatVec3 delta = boat_vec3_sub(tie, cleats[end]);
+        const float length = boat_vec3_len(delta);
+        if (length > 0.05f && length < 20.0f) {
+            frame->harbor.lines[frame->harbor.line_count++]
+                = (Transform3D) { .position = boat_vec3_lerp(cleats[end], tie, 0.5f),
+                      .rotation
+                      = { atan2f(-delta.y, delta.z), atan2f(delta.x, hypotf(delta.y, delta.z)), 0 },
+                      .scale = { 0.055f, 0.055f, length } };
+        }
+    }
+
+    // Walking / greeting villager on the quay beside the boat.
+    if (!mooring->greeter_active)
+        return;
+    const BoatVec3 start_r = { -q->greet_start.x, q->greet_start.y, q->greet_start.z };
+    const BoatVec3 stand_r = { -q->greet_stand.x, q->greet_stand.y, q->greet_stand.z };
+    const float u = ease(mooring->greeter_progress, 0.0f, 1.0f);
+    const BoatVec3 pos = boat_vec3_lerp(start_r, stand_r, u);
+    const float clock = isfinite(time) ? (float)remainder(time, 40 * BOAT_PI) : 0.0f;
+    const float to_boat = atan2f(player.x - pos.x, player.z - pos.z);
+    const BoatVec3 walk_d = boat_vec3_sub(stand_r, start_r);
+    const float walk_len = hypotf(walk_d.x, walk_d.z);
+    float heading = to_boat;
+    if (walk_len > 0.4f && u < 0.99f) {
+        const float walk_hdg = atan2f(walk_d.x, walk_d.z);
+        const float turn_t = ease(mooring->greeter_progress, 0.72f, 1.0f);
+        heading = walk_hdg + turn_t * remainderf(to_boat - walk_hdg, 2 * BOAT_PI);
+    }
+    const bool walking = mooring->greeter_progress < 0.98f && walk_len > 0.4f;
+    BoatFigurePose gpose = {
+        .stride = walking ? 0.36f * sinf(mooring->greeter_progress * 14.0f) : 0.0f,
+        .wave = ease(mooring->greeter_progress, 0.55f, 1.0f) * (2.55f + 0.35f * sinf(clock * 7.5f)),
+        .nod = !walking ? 0.04f * (1.0f + sinf(clock * 2.4f)) : 0.0f,
+    };
+    BoatFigure fig = boat_figure_plain(mooring->greeter_coat);
+    if (mooring->greeter_cast_index >= 0 && cast && cast->cast
+        && (unsigned)mooring->greeter_cast_index < cast->cast->person_count)
+        fig = boat_figure_of(cast->cast, &cast->cast->people[mooring->greeter_cast_index]);
+    boat_figure_draw(frame, &fig, pos, heading, gpose);
 }
 
 void boat_archipelago_lanterns_evaluate(

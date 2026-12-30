@@ -1,8 +1,8 @@
 # Life between the villages
 
-**State** — Design agreed 2026-12-30 after the player's first two favours. Planning only.
-**Next** — LV1. Prove a physical visitor berth at Saltvika and Båtvik before gating every landing.
-**Open** — Mooring, reward presentation, overnight stays, encounters and a complete playthrough.
+**State** — LV1 (arrive and tie up) implemented and verified locally 2026-12-30.
+**Next** — LV2 (Tore and the HALV FEM reward).
+**Open** — LV2–LV5 (reward presentation, overnight stays, passage encounters, full playthrough).
 **Done when** — The player enjoys a calm out-and-back, understands the boat offer and can retry in daylight without losing progress. Verify the rest of the story remains reachable.
 
 ## Resume here
@@ -69,6 +69,14 @@ them, weighted toward the latter. Keep the calmer inshore water and offshore dan
    estimate of about 2½ minutes each way at 9 knots. Test English and Swedish, old saves,
    refusal and later pickup, and party access. Update the specs and record unverified
    items before closing. Ask the player to judge the feel after hands-on playback.
+
+## Verification log
+
+- **2026-12-30 — LV1 (Arrive and tie up):**
+  - Implemented `src/core/boat_quay.[ch]` (runtime physical visitor quay resolver for all 12 inhabited Lofoten villages + non-Lofoten generated worlds, validated clear for dinghy 3.2×1.5 m, HALV FEM 5.5×2.1 m, PLAN B 9.4×3.2 m and speedboat in both headings with zero ferry/service/traffic overlap), mooring pin in `BoatHandling` / `boat_step_handling` (shared by local authority and prediction; engine cut + gentle horizontal spring while waves/heave/pitch/roll continue), engine audio fade-out (`BoatAudioInput.engine_off`), physical mooring state machine in `BoatCalls` (`E` to moor/talk, `F` or menu `CAST OFF` row to cast off, throttle hint when tied up, `FAV1`/`FAV2` backward-compatible saves, safe moored rescue returns, inviting initial Saltvika approach launch), shared CPU/GPU 3D bollards/fenders/`GUEST` sign/taut bow+stern ropes/walking greeter, and `BoatQuayView` mooring signs + 7-row talk menu.
+  - Automated checks: `validate_village_boat` (`change`, `fishing`, `mooring`), `validate_boat_calls`, `validate_boat_quay_view`, `validate_village_cast`, `validate_village_party`, `validate_story_dinghy`, `boat_core_boundary`, `boat_net_boundary`, `module_includes`, `test_time` all passed.
+  - Visual checks: inspected CPU frames of Saltvika opening launch, Saltvika close-up sign, Saltvika moored (ropes, bollards, fenders, `GUEST` sign, Tore greeting), Båtvik approach, and Båtvik moored (ropes, bollards, fenders, `GUEST` sign, local greeter).
+  - Limits: windowed Metal/GPU run could not open a Metal device inside the sandbox (`SDL_CreateGPUDevice: Failed to create Metal device`); manual hands-on steering and audio playback await LV5 / user playtest.
 
 ## Implementation leads
 

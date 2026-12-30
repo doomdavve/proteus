@@ -171,6 +171,8 @@ typedef struct {
     BoatCastOrder orders[BOAT_CAST_BOATS];
     const BoatCastAfloat *afloat; // One for each boat, borrowed from a BoatConvoy, or NULL.
     const char *sails; // The boat of free.boats that the player is in, borrowed, or NULL.
+    unsigned
+        greeting_person; // 1-based index into cast->people walking to greet (skip static copy).
 } BoatCastView;
 
 static inline bool boat_cast_has(const BoatCastView *view, unsigned thing)

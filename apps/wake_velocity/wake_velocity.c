@@ -210,7 +210,7 @@ static void draw_help(BoatUiCanvas *canvas, int width, int height, bool course, 
         work         ? "Work: TAB crane/helm | F hook | L lash | G moor"
             : voyage ? "Hold Backspace 1 s: back to last shelter"
                      : "Hold Backspace 1 s: reset / restart",
-        villages ? "E: go ashore, when lying still at a village" : "",
+        villages ? "E: moor at visitors' quay / talk | F: cast off" : "",
         work ? "Crane: A/D slew | W/S reach | Q/E hoist | 1/2/3 aim" : "",
         work ? "J: next site | Space: brake | menu: return crate" : "",
         plugin ? "F5: reload plugin | F6: undo | F7: apply" : "",
@@ -1005,7 +1005,8 @@ static bool frame_ashore(
         .back = frame->app_input.back,
         .up = frame->app_input.up,
         .down = frame->app_input.down,
-        .confirm = frame->app_input.activate };
+        .confirm = frame->app_input.activate,
+        .cast_off = host_input_key_pressed(input, HOST_KEY_F) };
     return boat_calls_input(play->calls, keys);
 }
 
@@ -1328,6 +1329,21 @@ static bool settle_story_boat(WakePlay *play, double time)
     return true;
 }
 
+static void seat_story_approach(WakePlay *play, double time)
+{
+    BoatSession *session = play->session;
+    const BoatVisitorQuay *home
+        = boat_quay_for_place(play->calls->quays, play->calls->quay_count, 0);
+    BoatVec2 pos = { 0 };
+    float hdg = 0;
+    if (home
+        && boat_quay_approach_launch(home, &session->world, session->handling, time, &pos, &hdg)) {
+        boat_session_set_launch(session, pos, hdg);
+        session->boat.position = pos;
+        session->boat.heading = hdg;
+    }
+}
+
 static bool restart_session(WakePlay *play, WakeControls *controls, WakeFrame *frame)
 {
     WakeLaunchOptions *options = play->options;
@@ -1345,11 +1361,22 @@ static bool restart_session(WakePlay *play, WakeControls *controls, WakeFrame *f
         boat_session_respawn(session);
         boat_calls_return(play->calls, &session->boat, &session->world, session->handling,
             boat_session_time(session));
+        if (!play->calls->anchored && !options->start_set)
+            seat_story_approach(play, boat_session_time(session));
 #ifdef PROTEUS_BOAT_NET
         local->start_tick = session->tick;
 #endif
-    } else
+    } else {
         boat_session_restart(session, session_water(options));
+        if (play->calls->revision) {
+            play->calls->moor = BOAT_MOOR_FREE;
+            play->calls->moored_quay = play->calls->ready_quay = -1;
+            play->calls->open = false;
+            play->calls->at = -1;
+        }
+    }
+    if (play->village_boat->open)
+        boat_calls_sync_handling(play->calls, &play->village_boat->handling);
     if (play->calls->rescue
         && !settle_story_boat(play, rescue ? boat_session_time(session) : options->clock_seconds))
         return false;
@@ -1639,6 +1666,7 @@ static void update_audio(
     BoatVec2 flow = boat_water_current(view_world->water, view->boat.position);
     float water_speed = hypotf(view->boat.velocity.x - flow.x, view->boat.velocity.y - flow.y);
     BoatAudioInput audio_input = { .thrust = view->boat.engine_response,
+        .engine_off = boat_calls_moored(play->calls),
         .speed = water_speed,
         .planing = view->boat.planing,
         .wave_entry = view->boat.wave_spray,
@@ -1771,6 +1799,8 @@ static void show_calls(WakePlay *play, WakeScene *scene)
         lent ? lent->visual.length : 4.4f, lent ? lent->visual.beam : 1.7f };
     boat_convoy_update(play->convoy, &live->cast, &water, player, live->time);
     live->cast.afloat = play->convoy->shown;
+    live->mooring = boat_calls_mooring_view(play->calls, lent ? lent->visual.length : 3.6f,
+        lent ? lent->visual.beam : 1.5f, lent ? fmaxf(0.38f, lent->visual.beam * 0.24f) : 0.35f);
     show_village_boat(play, scene);
 }
 
@@ -1956,6 +1986,23 @@ static QuayBook quay_book(const BoatCalls *calls)
 // Nobody there leaves no place in it. FIGURE is kept while the talk is drawn.
 static BoatQuayView quay_talk(const BoatCalls *calls, BoatFigure *figure)
 {
+    if (calls->moor == BOAT_MOOR_READY)
+        return (BoatQuayView) {
+            .place = boat_calls_moor_place(calls), .primary_key = "E", .primary_label = "MOOR"
+        };
+    if (calls->moor == BOAT_MOOR_GREETING)
+        return (BoatQuayView) { .place = boat_calls_moor_place(calls),
+            .primary_label = "TYING UP...",
+            .secondary_key = "F",
+            .secondary_label = "CAST OFF",
+            .highlight_secondary = calls->throttle_hint > 0 };
+    if (boat_calls_moored(calls) && (!calls->open || calls->returned || !boat_calls_quay(calls)))
+        return (BoatQuayView) { .place = boat_calls_moor_place(calls),
+            .primary_key = "E",
+            .primary_label = "TALK",
+            .secondary_key = "F",
+            .secondary_label = "CAST OFF",
+            .highlight_secondary = calls->throttle_hint > 0 };
     const BoatPluginQuay *quay = boat_calls_quay(calls);
     if (!quay)
         return (BoatQuayView) { 0 };
@@ -1968,6 +2015,8 @@ static BoatQuayView quay_talk(const BoatCalls *calls, BoatFigure *figure)
         .open = calls->open };
     for (unsigned i = 0; i < quay->row_count; ++i)
         talk.rows[i] = quay->rows[i].label;
+    if (boat_calls_moored(calls) && talk.open && talk.row_count < BOAT_QUAY_VIEW_ROWS)
+        talk.rows[talk.row_count++] = "CAST OFF";
     const BoatCast *cast = boat_calls_cast(calls).cast;
     const BoatCastPerson *person = boat_cast_named(cast, quay->face[0] ? quay->face : quay->who);
     if (person) {
@@ -2085,16 +2134,6 @@ static bool render_hud(
     display->minimap.room_marks = scene->live.marks;
     if (display->minimap.explored)
         boat_chart_look(&display->chart, view->boat.position, wake_app_now());
-    const int previous_call = play->calls->at;
-    if (frame->active)
-        boat_calls_update(play->calls, view->boat.position,
-            hypotf(view->boat.velocity.x, view->boat.velocity.y), view->boat.motion_state,
-            display->minimap.explored, fminf(app_window.frame_time, .1f));
-    follow_village_boat(play);
-    if (previous_call < 0 && play->calls->at >= 0)
-        boat_calls_land(
-            play->calls, &view->boat, &play->session->world, play->session->handling, view->time);
-    boat_calls_keep(play->calls_save, play->calls);
     display->minimap.time = view->time;
     display->minimap.clock += frame->active ? fminf(app_window.frame_time, .1f) : 0;
 
@@ -2492,6 +2531,31 @@ static bool present_frame(
     return true;
 }
 
+static void sync_calls_before_ticks(WakePlay *play, const WakeDisplay *display, WakeFrame *frame)
+{
+    if (!play->calls->revision)
+        return;
+    if (frame->active && !play->calls->open && boat_calls_moored(play->calls)
+        && (frame->app_input.throttle_up || frame->app_input.throttle_down))
+        boat_calls_note_throttle(play->calls);
+    const bool was_moored = boat_calls_moored(play->calls);
+    const int previous_call = play->calls->at;
+    if (frame->active)
+        boat_calls_update_pose(play->calls, &play->session->boat, play->session->handling,
+            &play->session->world, display->minimap.explored, fminf(app_window.frame_time, .1f),
+            boat_session_time(play->session));
+    follow_village_boat(play);
+    if ((!was_moored && boat_calls_moored(play->calls))
+        || (previous_call < 0 && play->calls->at >= 0))
+        boat_calls_land(play->calls, &play->session->boat, &play->session->world,
+            play->session->handling, boat_session_time(play->session));
+    if (play->village_boat->open)
+        boat_calls_sync_handling(play->calls, &play->village_boat->handling);
+    if (boat_calls_moored(play->calls))
+        frame->thrust_target = 0;
+    boat_calls_keep(play->calls_save, play->calls);
+}
+
 static int run_frames(WakePlay *play, WakeControls *controls, WakeDisplay *display,
     WakeAudio *audio, WakeProfiling *profile, WakeScene *scene)
 {
@@ -2506,6 +2570,7 @@ static int run_frames(WakePlay *play, WakeControls *controls, WakeDisplay *displ
             .capture_frame = options->frame_capture && frames + 1 == options->frame_limit };
         if (!frame_input(play, controls, display, profile, &frame))
             break; // Leave via the menu.
+        sync_calls_before_ticks(play, display, &frame);
         if (!update_frame(play, controls, &frame))
             return 1;
         prepare_view(play, controls, display, audio, &frame);
@@ -2780,10 +2845,16 @@ static bool configure_play(WakePlay *play)
             adjust_boat_camera(play, (BoatVec2) { 0 });
         } else
             wake_village_boat_open(play->village_boat, session);
-        if (!options->start_set)
+        boat_calls_bind_world(play->calls, &session->world);
+        if (!options->start_set) {
             boat_calls_return(play->calls, &session->boat, &session->world, session->handling,
                 options->clock_seconds);
+            if (play->calls->rescue && !play->calls->anchored)
+                seat_story_approach(play, options->clock_seconds);
+        }
         follow_village_boat(play); // The one they had the last time.
+        if (play->village_boat->open)
+            boat_calls_sync_handling(play->calls, &play->village_boat->handling);
         if (play->calls->rescue && !settle_story_boat(play, options->clock_seconds))
             return false;
     }

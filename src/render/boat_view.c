@@ -898,6 +898,8 @@ static BoatCastView cast_in(const BoatViewState *view, bool mirror)
     BoatCastView cast = view->cast;
     if (mirror)
         cast.sails = NULL;
+    if (view->mooring.greeter_active && view->mooring.greeter_cast_index >= 0)
+        cast.greeting_person = (unsigned)view->mooring.greeter_cast_index + 1u;
     return cast;
 }
 
@@ -941,6 +943,7 @@ void boat_scene_frame(const BoatViewState *view, const BoatPresentation *present
             view->standings, &view->cast, frame);
     const BoatCastView cast = cast_in(view, camera.rear_view);
     boat_cast_evaluate(&cast, world->water, time, boat, frame);
+    boat_archipelago_moorings_evaluate(&view->mooring, &cast, boat, time, frame);
     p->particle_count = pose_particles(
         presentation, world, time, true, p->particles, WATERFRONT_PLAYER_PARTICLES);
 }
@@ -1158,6 +1161,7 @@ static bool draw_cpu_archipelago(Renderer3D *renderer, BoatCpuView *cpu, const B
         &view->cast, &life);
     const BoatCastView cast = cast_in(view, mirror);
     boat_cast_evaluate(&cast, world->water, time, boat, &life);
+    boat_archipelago_moorings_evaluate(&view->mooring, &cast, boat, time, &life);
     life.camera = renderer->camera;
     life.lighting = *lighting;
     boat_archipelago_lanterns_evaluate(generated, time, &life);

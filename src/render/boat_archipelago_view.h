@@ -49,4 +49,9 @@ void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water,
     BoatVec3 player, BoatVec3 velocity, const Saltvik *saltvik, BoatStandings standings,
     const BoatCastView *cast, WaterfrontSceneFrame *frame);
 
+// Append visitors' quay bollards, hanging fenders, readable blue/white sign, active mooring ropes
+// and walking greeter to FRAME (shared by CPU and GPU renderers).
+void boat_archipelago_moorings_evaluate(const BoatMooringView *mooring, const BoatCastView *cast,
+    const Boat *player_boat, double time, WaterfrontSceneFrame *frame);
+
 #endif

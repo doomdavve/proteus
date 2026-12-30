@@ -287,6 +287,8 @@ void boat_cast_evaluate(const BoatCastView *view, BoatWater water, double time, 
         return;
     for (unsigned i = 0; i < cast->person_count; ++i) {
         const BoatCastPerson *p = &cast->people[i];
+        if (view->greeting_person == i + 1u)
+            continue;
         if (view->people >> i & 1 && !p->aboard[0] && !far_off(at(&p->spot), player, 600))
             person(cast, p, time, player, velocity, frame);
     }

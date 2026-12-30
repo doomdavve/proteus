@@ -91,8 +91,28 @@ bool wake_village_boat_update(WakeVillageBoat *v, BoatCalls *calls, const BoatSe
         handling = boat_cargo_handling(&boat);
     }
     const Boat *b = &session->boat;
-    if ((wanted[0] && !entry) || boat_vec2_len(b->velocity) > BOAT_CARGO_MOOR_SPEED
-        || b->motion_state != BOAT_WATERBORNE
+    if (wanted[0] && !entry) {
+        boat_calls_refuse_boat(calls, now);
+        return false;
+    }
+    if (boat_calls_moored(calls)) {
+        const BoatVisitorQuay *q = &calls->quays[calls->moored_quay];
+        BoatVec2 seated = { 0 };
+        float seated_hdg = calls->moor_heading;
+        if (b->motion_state != BOAT_WATERBORNE
+            || !boat_quay_berth_pose(q, &session->world, &handling, calls->moor_heading,
+                boat_session_time(session), &seated, &seated_hdg)) {
+            boat_calls_refuse_boat(calls, now);
+            return false;
+        }
+        v->lent = entry;
+        v->boat = boat;
+        v->handling = entry ? boat_cargo_handling(&v->boat) : v->own;
+        boat_calls_reseat(calls, seated, seated_hdg);
+        boat_calls_sync_handling(calls, &v->handling);
+        return true;
+    }
+    if (boat_vec2_len(b->velocity) > BOAT_CARGO_MOOR_SPEED || b->motion_state != BOAT_WATERBORNE
         || !boat_handling_clear(b, &session->world, &handling, boat_session_time(session))) {
         boat_calls_refuse_boat(calls, now);
         return false;

@@ -175,11 +175,14 @@ target_link_libraries(validate_boat_launch PRIVATE proteus_local_drive proteus_s
   proteus_boat_session proteus_boat_deflate)
 target_compile_options(validate_boat_launch PRIVATE ${PROTEUS_WARNINGS})
 proteus_add_case_tests(boat_local_launch validate_boat_launch LABELS core cpu)
-# LE5: changing to the boat a village lets the player have, under the local authority.
+# LE5 / LV1: changing to the boat a village lets the player have, and physical mooring under the
+# local authority.
 add_executable(validate_village_boat tests/app/validate_village_boat.c
   apps/wake_velocity/wake_village_boat.c)
 target_link_libraries(validate_village_boat PRIVATE proteus_local_drive proteus_scene
-  proteus_boat_session proteus_boat_deflate proteus_calls proteus_plugin_catalog)
+  proteus_boat_session proteus_boat_deflate proteus_calls proteus_plugin_catalog proteus_boat_audio)
+target_compile_definitions(validate_village_boat PRIVATE
+  PROTEUS_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(validate_village_boat PRIVATE ${PROTEUS_WARNINGS})
 proteus_add_case_tests(village_boat validate_village_boat LABELS core cpu)
 add_executable(validate_story_dinghy tests/app/validate_story_dinghy.c

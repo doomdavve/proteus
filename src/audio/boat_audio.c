@@ -38,7 +38,8 @@ void boat_audio_reset(BoatAudio *audio, BoatEngineVoice voice)
         .water_random = 0x38ac17u,
         .splash_random = 0x5d2f61u,
         .active_gain = 1,
-        .active_target = 1 };
+        .active_target = 1,
+        .engine_gain = 1 };
 }
 
 static float bounded(float value, float maximum)
@@ -95,9 +96,13 @@ void boat_audio_render(BoatAudio *audio, BoatAudioInput input, float *samples, s
         audio->exhaust_low += (.031f + .010f * load) * (source - audio->exhaust_low);
         audio->exhaust_body += .041f * (audio->exhaust_low - audio->exhaust_body);
         audio->wash += .08f * (noise - audio->wash);
-        float engine = .65f * audio->voice.exhaust * (.25f + .55f * load) * audio->exhaust_body
-            + .45f * audio->voice.bass * (.25f + .55f * load) * audio->exhaust_body
-            + .2f * audio->voice.propeller * load * audio->wash;
+        float engine_target = input.engine_off ? 0.0f : 1.0f;
+        float engine_fade = engine_target > audio->engine_gain ? .00028f : .00022f;
+        audio->engine_gain += engine_fade * (engine_target - audio->engine_gain);
+        float engine = audio->engine_gain
+            * (.65f * audio->voice.exhaust * (.25f + .55f * load) * audio->exhaust_body
+                + .45f * audio->voice.bass * (.25f + .55f * load) * audio->exhaust_body
+                + .2f * audio->voice.propeller * load * audio->wash);
         audio->water_speed += .000139f * (travel - audio->water_speed);
         audio->water_planing += .000139f * (planing - audio->water_planing);
         float entry_rate = entry > audio->wave_entry ? .000347f : .0000694f;

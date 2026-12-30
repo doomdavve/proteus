@@ -66,7 +66,8 @@ its own long hull and a camera pulled back to see it); timed courses use the sta
 | Hold Backspace for one second | Reset, restart or recover, depending on mode |
 | P or Escape | Open the menu |
 | ? | Show controls |
-| E | Go ashore, when lying still at a village in a generated world |
+| E | Moor at a village's visitors' quay, or talk while moored |
+| F | Cast off from a visitors' quay (also offered at the bottom of the quay menu) |
 | N | Cycle corner minimap, full chart and off on mapped locations. In generated worlds the [chart is live](BOAT_HUD.md#cartoon-chart), and a close-up round the boat comes after it |
 | J | Open or fold the notebook, where villages have favours |
 | H | Hide or show the instruments and everything else on the picture |
@@ -171,9 +172,7 @@ Press **C** to restore the current boat's chase view. For calm crossings set **W
 on the single-player screen. The separate [wave trials](COMMAND_LINE.md#halvfem-wave-trials)
 off Badehus disable village calls and chart saving.
 
-**Call on people.** In Halvfem, Skerry Reach and your own worlds, lie still at a village and a sign shows who you can
-visit. Press **E** to go ashore, choose with the arrows and **Enter**, and leave with **Escape** or by sailing off.
-Any of the village's quays will do.
+**Call on people.** Every inhabited village in Halvfem (and generated worlds with clear quays) has a marked visitors' quay with brass-capped bollards, hanging white-and-blue fenders and a blue **GUEST** sign. Approach slowly alongside in either direction and press **E** when **E MOOR** appears: the engine stops, bow and stern lines tie up, and someone walks out to greet you. Choose with the arrows and **Enter**, and press **Escape** or **E** to close the conversation while staying moored. Casting off is explicit: press **F** (or choose **CAST OFF** at the bottom of the quay menu) to untie and restart the engine. Passing nearby without mooring never triggers talk, deliveries or a new rescue point.
 Ask for news, or where to go: they know which villages are missing from your chart. When somebody mentions something
 curious, **I WANTED TO ASK...** lets you bring it up in every village. Not everybody will tell you, and it is worth asking
 again when something has happened. What you do for people can be seen on their quays.
@@ -188,9 +187,9 @@ they tell you how your last favour turned out, and friends also know which villa
 favour. Villages need a keyboard, and the browser version does not have them.
 
 **Rescue in HALVFEM.** In the solo story, a capsize brings rescue after three
-seconds. You keep your cargo and return to your last safe landing, or to the launch if there
-is none. The game also resumes there unless you choose a start. If your boat cannot fit,
-the game tries the default launch and nearby clear water. Press **E** to visit again.
+seconds. You keep your cargo and return safely moored at your last visited village's visitors'
+quay, or to the Saltvika approach if there is none. The game also resumes there unless you choose
+a start. Press **E** to talk again or **F** to cast off.
 
 **In Swedish.** **SETTINGS → VILLAGERS** chooses what people speak: ENGLISH or SVENSKA. That is the talk, the answers, the
 notebook and what Pip says of the villages; the rest of the game is in English. You can change it at any time and go on where you

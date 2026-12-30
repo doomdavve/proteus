@@ -1,11 +1,13 @@
 #ifndef PROTEUS_BOAT_CALLS_H
 #define PROTEUS_BOAT_CALLS_H
 
-// Calling at the places of a generated world: notices a boat that lies still by one, and lets a
-// package with objective.places say who is there. No drawing, input or files.
+// Calling at the places of a generated world: physical mooring at visitors' quays (with legacy
+// proximity fallback for places without dock/wharf geometry), and letting a package with
+// objective.places say who is there. No drawing, input or files.
 #include "core/boat.h"
 #include "core/boat_explored.h"
 #include "core/boat_generated_world.h"
+#include "core/boat_quay.h"
 #include "plugins/boat_plugin_revision.h"
 #include "plugins/boat_plugin_state.h"
 
@@ -18,6 +20,13 @@
 #define BOAT_CALLS_BYTES (BOAT_PLUGIN_STATE_BYTES + 4096)
 #define BOAT_CALLS_QUAY 25.0f // Metres from where the residents walk that are beside the place.
 #define BOAT_CALLS_AWAY 20.0f // Metres outside either that end a call.
+
+typedef enum {
+    BOAT_MOOR_FREE, // Sailing freely; not ready to moor.
+    BOAT_MOOR_READY, // Slowly alongside a visitor quay within tolerances -> E MOOR.
+    BOAT_MOOR_GREETING, // Tied up, engine off, ropes on, greeter walking over.
+    BOAT_MOOR_TIED, // Tied up, greeter arrived, talk available until explicit cast-off.
+} BoatMoorState;
 
 typedef struct {
     const BoatPluginRevision *revision; // Borrowed; NULL when nobody is there to talk.
@@ -42,6 +51,7 @@ typedef struct {
     bool call_again; // Explicit request to go ashore after returning.
     BoatVec2 anchor;
     float heading;
+    int anchor_place; // Index into PLACES for ANCHOR, or -1.
     double wreck; // Active seconds since capsize.
     char radio[BOAT_PLUGIN_RADIO_TEXT]; // Said, and not yet taken by boat_calls_radio.
     unsigned changes; // Advances when there is something new to keep.
@@ -49,12 +59,27 @@ typedef struct {
     bool eager; // Set by the caller after the start: go ashore at once at every call.
     bool open; // The menu is on the screen.
     unsigned selected;
+    // LV1: physical visitor quays and mooring state.
+    BoatVisitorQuay quays[BOAT_QUAYS_MAX];
+    unsigned quay_count;
+    BoatMoorState moor;
+    int ready_quay, moored_quay; // Indices into QUAYS, or -1.
+    BoatVec2 ready_pos, moor_pos;
+    float ready_heading, moor_heading;
+    double greet_elapsed, greet_duration;
+    int greeter_cast; // Index into cast->people when a named person greets, or -1.
+    double cast_off_cooldown;
+    int cast_off_quay; // Quay index suppressed during brief cast-off cooldown, or -1.
+    double throttle_hint; // Seconds left to highlight CAST OFF after throttle while tied up.
 } BoatCalls;
 
 // Start with the package REVISION in WORLD, which must outlive CALLS' use. False with DIAGNOSTIC
 // when it cannot start; the game goes on without it.
 bool boat_calls_start(BoatCalls *calls, const BoatPluginRevision *revision,
     const BoatGeneratedWorld *world, BoatPluginDiagnostic *diagnostic);
+// Resolve and validate physical visitor quays for WORLD's inhabited places. Without this call
+// (or for places that have no usable dock/wharf geometry), places use the legacy proximity rules.
+unsigned boat_calls_bind_world(BoatCalls *calls, const BoatWorld *world);
 // Once after the start or boat_calls_decode: the package tells what the world shows of the player's
 // standing, which no record keeps.
 void boat_calls_begin(BoatCalls *calls);
@@ -64,15 +89,31 @@ size_t boat_calls_encode(const BoatCalls *calls, unsigned char *out, size_t capa
 // Take such a record over after boat_calls_start, through the package's migrate when it has a newer
 // state version. False, changing nothing, when that cannot be done.
 bool boat_calls_decode(BoatCalls *calls, const unsigned char *bytes, size_t size);
-// SECONDS of play with the boat at POSITION. EXPLORED may be NULL: then everything is seen.
+// Legacy proximity update (used when boat_calls_bind_world has not been called).
 void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMotionState motion,
     const BoatExplored *explored, double seconds);
-// On a new call, keep a safe landing. On load or rescue, try it with the requested hull.
+// Physical mooring + legacy fallback update with full boat pose, handling and world time.
+void boat_calls_update_pose(BoatCalls *calls, const Boat *boat, const BoatHandling *handling,
+    const BoatWorld *world, const BoatExplored *explored, double seconds, double world_time);
+// On a new call or mooring, keep a safe landing. On load or rescue, try it with the requested hull.
 // BOAT already holds the reset launch to keep if the quay is no longer clear.
 void boat_calls_land(BoatCalls *calls, const Boat *boat, const BoatWorld *world,
     const BoatHandling *handling, double time);
 void boat_calls_return(BoatCalls *calls, Boat *boat, const BoatWorld *world,
     const BoatHandling *handling, double time);
+// True while physically tied up at a visitor quay (GREETING or TIED).
+bool boat_calls_moored(const BoatCalls *calls);
+// Write CALLS' mooring pin state into HANDLING (shared by local authority and prediction).
+void boat_calls_sync_handling(const BoatCalls *calls, BoatHandling *handling);
+// Re-seat a moored boat cleanly after a hull swap (updating pin and saved landing).
+void boat_calls_reseat(BoatCalls *calls, BoatVec2 position, float heading);
+// Note that the player pressed throttle while moored (briefly highlights CAST OFF).
+void boat_calls_note_throttle(BoatCalls *calls);
+// Name of the village ready to moor at or currently moored at (even while greeting/returned).
+const char *boat_calls_moor_place(const BoatCalls *calls);
+// Frame-borrowed mooring view for CPU and GPU scene evaluators.
+BoatMooringView boat_calls_mooring_view(
+    const BoatCalls *calls, float hull_length, float hull_beam, float hull_freeboard);
 // What lies in the boat, or NULL.
 const BoatPluginHud *boat_calls_aboard(const BoatCalls *calls);
 // The boat the package wants the player in, or NULL for the player's own.
@@ -94,9 +135,9 @@ const char *boat_calls_place(const BoatCalls *calls); // Its name, or NULL.
 const char *boat_calls_language(const BoatCalls *calls); // That they speak: "en", "sv" and so on.
 
 typedef struct {
-    bool toggle, back, up, down, confirm;
+    bool toggle, back, up, down, confirm, cast_off;
 } BoatCallsInput;
-// True when the open menu took the input, which then must not steer the boat.
+// True when the mooring action or open menu took the input, which then must not steer the boat.
 bool boat_calls_input(BoatCalls *calls, BoatCallsInput input);
 
 #endif

@@ -80,6 +80,10 @@ typedef struct {
     bool displacement; // True disables planing (rowing skiffs, heavy workboats, barges).
     bool precision_active; // S4 hook: when true and precision_speed > 0, caps forward speed.
     bool open_rail; // Let a steep rising sea roll this hull past the arcade turn guard.
+    // LV1: physical mooring pin shared by authority and prediction; zero/false keeps free sailing.
+    bool moored;
+    BoatVec2 moor_position;
+    float moor_heading;
 } BoatHandling;
 extern const BoatHandling boat_handling_speedboat;
 extern const BoatHandling boat_handling_explorer;
