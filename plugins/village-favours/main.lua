@@ -252,6 +252,22 @@ local function saltvika_dinghy(t)
     and s.count < EARLY
 end
 
+local function is_night(c)
+  return c.hour ~= nil and (c.hour >= 21 or c.hour < 5)
+end
+
+local function is_evening(c)
+  return c.hour ~= nil and (c.hour >= 17 or c.hour < 6)
+end
+
+local function can_sleep(t)
+  return t.c.hour ~= nil and not (t.tale and party.hour(t.s))
+end
+
+local function has_hot_soup(s)
+  return s.job ~= nil and favour(s, s.job).warm ~= nil and not s.job.spoiled
+end
+
 -- The word goes round that somebody has a boat to give away: the text, or nil when there is none.
 local function summons(t)
   local s = t.s
@@ -406,35 +422,51 @@ local function say(t, line, rows, who)
     for _, r in ipairs(rows) do row(r.id, r.label) end
     return
   end
+  local list = {}
+  local function add(rid, rlabel)
+    list[#list + 1] = { id = rid, label = rlabel }
+  end
   local job = s.job
   local here = business(t)
-  if here then row("business", here) end
+  local sleep_ok = can_sleep(t)
+  local night = is_night(t.c) and not t.morning
+  local evening = is_evening(t.c) and not t.morning
+  if here then add("business", here) end
   local id, label = tale.row(s, s.at)
   if id and not tale.possible(t.c.places) then id = nil end
-  if id then row(id, label) end
-  if not job then row("help", "row.help") end
+  if id then add(id, label) end
+  if not job then add("help", "row.help") end
   if not job and saltvika_dinghy(t) and not s.pity_asked then
-    row("dinghy_joke", "row.mean_boat")
+    add("dinghy_joke", "row.mean_boat")
   end
   -- With two boat choices and questions, move one row under "I wanted to ask".
   local crowded = fishing(s) and (s.fleet or boat_here(t)) and next(s.knows)
   if fishing(s) and not (id and crowded) then
-    row("fishing", s.boat == FISHING and "row.old_boat" or "row.fishing")
+    add("fishing", s.boat == FISHING and "row.old_boat" or "row.fishing")
   end
   if boat_here(t) then
-    row("boat", "row.boat")
+    add("boat", "row.boat")
   elseif s.fleet and not job then
-    row("boat", s.boat == BIG and "row.old_boat" or "row.big_boat")
+    add("boat", s.boat == BIG and "row.old_boat" or "row.big_boat")
   end
-  if job or not id and not crowded then row("news", "row.news") end
-  if next(s.knows) then row("ask", "row.ask") end
+  -- Count tail rows (ask, where/remind, give_up) so news yields room for STAY THE NIGHT.
+  local tail = (next(s.knows) and 1 or 0) + ((not job or not here) and 1 or 0)
+    + (job and job.from == s.at and not job.back and 1 or 0)
+  if not night and (job or not id and not crowded) and (not sleep_ok or #list + tail < 4) then
+    add("news", "row.news")
+  end
+  if next(s.knows) then add("ask", "row.ask") end
   if not job then
-    row("where", "row.where")
+    if not (sleep_ok and evening and #list >= 4) then add("where", "row.where") end
   elseif not here then
-    row("remind", "row.remind")
+    if not (sleep_ok and evening and #list >= 4) then add("remind", "row.remind") end
   end
-  if job and job.from == s.at and not job.back then row("give_up", "row.give_up") end
-  row("bye", "row.bye")
+  if job and job.from == s.at and not job.back and #list < (sleep_ok and evening and 4 or 5) then
+    add("give_up", "row.give_up")
+  end
+  if sleep_ok and #list < 5 then add("stay_night", "row.stay_night") end
+  add("bye", "row.bye")
+  for _, r in ipairs(list) do row(r.id, r.label) end
 end
 
 local function where_to(t)
@@ -552,9 +584,12 @@ local function questions(t, text)
   if fishing(t.s) and (t.s.fleet or boat_here(t)) then
     if tale.possible(t.c.places) and tale.row(t.s, t.s.at) then
       rows[#rows + 1] = { id = "fishing", label = t.s.boat == FISHING and "row.old_boat" or "row.fishing" }
-    else
+    elseif not is_night(t.c) then
       rows[#rows + 1] = { id = "news", label = "row.news" }
     end
+  end
+  if can_sleep(t) and #rows < 5 then
+    rows[#rows + 1] = { id = "stay_night", label = "row.stay_night" }
   end
   rows[#rows + 1] = { id = "enough", label = "row.enough" }
   say(t, text, rows)
@@ -635,6 +670,9 @@ local function greet(t)
   if type(recalled) == "table" then return say(t, recalled[2], nil, recalled[1]) end
   if not recalled and not t.s.job and saltvika_dinghy(t) then
     return say(t, "main.tore.dinghy")
+  end
+  if not recalled and is_night(t.c) and not t.morning then
+    return say(t, "main.night.greet")
   end
   say(t, recalled or (t.s.regard[t.s.at] or 0) >= FRIEND and p[3] or p[2])
 end
@@ -825,6 +863,21 @@ local function selected(t, id)
       s.recall[GIVER] = { "who.wife", "main.boat.wife" }
     end
     change_boat(t, BIG, "main.boat.yours")
+  elseif id == "stay_night" and can_sleep(t) then
+    if has_hot_soup(s) then
+      say(t, "main.sleep.soup",
+        { { id = "stay_night_confirm", label = "row.sleep_cold" }, { id = "no", label = "row.sail_on" } })
+    else
+      say(t, "main.sleep.offer",
+        { { id = "stay_night_confirm", label = "row.sleep_yes" }, { id = "no", label = "row.sail_on" } })
+    end
+  elseif id == "stay_night_confirm" and can_sleep(t) then
+    local cooled = has_hot_soup(s)
+    if cooled then s.job.spoiled = true end
+    t.out[#t.out + 1] = { kind = "day.sleep", generation = c.generation, hour = 7.5,
+                          caption = shown_as(c, "main.sleep.caption", 64) }
+    t.morning = true
+    say(t, cooled and "main.sleep.morning_cold" or "main.sleep.morning")
   elseif id == "yes" and s.offer then
     accept(t)
   elseif id == "no" then

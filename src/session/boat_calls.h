@@ -71,6 +71,10 @@ typedef struct {
     double cast_off_cooldown;
     int cast_off_quay; // Quay index suppressed during brief cast-off cooldown, or -1.
     double throttle_hint; // Seconds left to highlight CAST OFF after throttle while tied up.
+    // LV3: world clock persistence (FAV3) and pending overnight rorbu sleep request.
+    uint64_t world_tick;
+    bool world_tick_set;
+    BoatPluginSleep sleep;
 } BoatCalls;
 
 // Start with the package REVISION in WORLD, which must outlive CALLS' use. False with DIAGNOSTIC
@@ -127,6 +131,16 @@ BoatStandings boat_calls_standings(const BoatCalls *calls);
 BoatCastView boat_calls_cast(const BoatCalls *calls);
 // The hour the package wants the light to have; not held: the world's own.
 BoatHourWish boat_calls_hour(const BoatCalls *calls);
+// Track the world's simulation clock tick for context.hour and FAV3 persistence.
+// When MARK_CHANGED is true, bumps CALLS->changes so the next boat_calls_keep writes it.
+void boat_calls_set_world_tick(BoatCalls *calls, uint64_t tick, bool mark_changed);
+// Pending one-shot day.sleep request from the package: true once, writing OUT, unless an authored
+// light hold (hour.held) is active.
+bool boat_calls_take_sleep(BoatCalls *calls, BoatPluginSleep *out);
+// Advance CURRENT_TICK forward to TARGET_HOUR (e.g. BOAT_MORNING_HOUR), recording it on CALLS.
+// Returns false without advancing when an authored light hold (hour.held) is active.
+bool boat_calls_advance_morning(
+    BoatCalls *calls, uint64_t current_tick, float target_hour, uint64_t *next_tick);
 // What the package has for the boat's radio since the last time: true once, with the text in OUT.
 bool boat_calls_radio(BoatCalls *calls, char out[BOAT_PLUGIN_RADIO_TEXT]);
 // The menu of the place called at, open or not, or NULL.

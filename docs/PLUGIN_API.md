@@ -470,6 +470,7 @@ one of these happens, on the next multiple of 12 ticks. `context.tick` counts pl
 `context.places` lists up to 32 places as `{ name, east, north, people, seen }`: whole metres, how many residents live
 nearest to it within 350 m, and whether it is on the player's [chart](BOAT_HUD.md#cartoon-chart). `seen` is as of the
 latest call. Names differ from world to world, so a package needs something to say at a name that it does not know.
+When the host runs a world clock, `context.hour` gives the current local hour as an integer `0`–`23` (or `nil` without one).
 
 | Command | Fields besides `kind` and `generation` | Meaning |
 | --- | --- | --- |
@@ -483,6 +484,7 @@ latest call. Names differ from world to world, so a package needs something to s
 | `boat.hide` | `id`: as above | A boat that is declared `hidden` is gone; another one is back in its first berth |
 | `hour.hold` | `hour` (0 to below 24), optional `over` (0–60 seconds, 6 if left out); one hour command in a batch | The [light](#the-hour) goes over to that hour and stays there |
 | `hour.release` | Optional `over` | The light goes back to the world's own clock |
+| `day.sleep` | `hour` (0 to below 24), optional `caption` (1–64 characters); once in a batch | Ask the host to advance the world clock forward to `hour` with a short overnight transition (showing `caption` if given). Ignored while an authored `hour.hold` is active |
 | `radio.say` | `text` (1–64 characters); once in a batch | Something for Pip to say [on the radio](RADIO.md#small-talk) now. It waits for what is being said, and is dropped within ten seconds of the last one or while one is waiting, so nothing that the player must know can be said here alone. A quay menu with more than three rows covers its caption |
 | `hud.set`, `hud.remove` | As [elsewhere](#objective-transactions-p31--p32) | A line of the player's notebook. A value of 0 is not shown. Lines are in the order of their IDs. The row `aboard` is a parcel, which also lies in the boat |
 

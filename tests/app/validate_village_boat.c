@@ -454,23 +454,25 @@ static int mooring(void)
     CHECK(!wake_village_boat_transfer_active(&village));
     boat_calls_sync_handling(&calls, &village.handling);
     CHECK(!session.handling->moored);
-    // Save FAV2, reload, and verify clean moored return at Båtvik (even for PLAN B!).
+    // Save FAV3 (with world_tick + anchor), reload, and verify clean moored return at Båtvik.
     const size_t sz = boat_calls_encode(&calls, saved, sizeof(saved));
-    CHECK(sz > 16 && !memcmp(saved, "FAV2", 4));
+    CHECK(sz > 25 && !memcmp(saved, "FAV3", 4));
     CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
     calls.rescue = true;
     CHECK(boat_calls_decode(&calls, saved, sz));
     boat_calls_begin(&calls);
     CHECK(boat_calls_bind_world(&calls, &session.world) == 12);
-    CHECK(calls.anchored && calls.anchor_place == batvik_idx);
+    CHECK(calls.anchored && calls.anchor_place == batvik_idx && calls.world_tick_set);
     boat_calls_return(&calls, &session.boat, &session.world, &h_planb, 0);
     CHECK(calls.returned && boat_calls_moored(&calls) && calls.at < 0);
     CHECK(boat_handling_clear(&session.boat, &session.world, &h_planb, 0));
     // Legacy FAV2 save with off-berth anchor inside Båtvik's place circle still returns safely
     // moored at Båtvik's visitor quay!
+    calls.world_tick_set = false;
     calls.anchor = calls.circles[batvik_idx].position;
     calls.heading = 0.2f;
     const size_t lsz = boat_calls_encode(&calls, saved, sizeof(saved));
+    CHECK(lsz > 16 && !memcmp(saved, "FAV2", 4));
     CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
     calls.rescue = true;
     CHECK(boat_calls_decode(&calls, saved, lsz));
@@ -481,10 +483,107 @@ static int mooring(void)
         && calls.quays[calls.moored_quay].place == batvik_idx);
     // FAV1 save (before any landing) decodes with !anchored.
     calls.anchored = false;
+    calls.world_tick_set = false;
     const size_t f1sz = boat_calls_encode(&calls, saved, sizeof(saved));
     CHECK(f1sz > 4 && !memcmp(saved, "FAV1", 4));
     CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
     CHECK(boat_calls_decode(&calls, saved, f1sz) && !calls.anchored);
+
+    // 6b. LV3: morning jump + WakeLocal sync + rescue preserves hot soup & advances to morning
+    // unless an authored light hold (hour.held) is active.
+    CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
+    calls.rescue = true;
+    boat_calls_begin(&calls);
+    CHECK(boat_calls_bind_world(&calls, &session.world) == 12);
+    const uint64_t late_night = 14 * BOAT_HOUR_TICKS; // 09:00 + 14h = 23:00
+    boat_session_set_tick(&session, late_night);
+    boat_calls_set_world_tick(&calls, late_night, false);
+    // Moor at Grytholmen, pick up hot soup, sail out, capsize for 3s, rescue to next morning!
+    int gryt_idx = -1;
+    for (unsigned i = 0; i < calls.place_count; ++i)
+        if (!strcmp(calls.places[i].name, "GRYTHOLMEN"))
+            gryt_idx = (int)i;
+    CHECK(gryt_idx >= 0);
+    const BoatVisitorQuay *gq = boat_quay_for_place(calls.quays, calls.quay_count, gryt_idx);
+    CHECK(gq
+        && boat_quay_berth_pose(gq, &session.world, &village.own, gq->heading, 0,
+            &session.boat.position, &session.boat.heading));
+    session.boat.velocity = (BoatVec2) { 0 };
+    session.boat.motion_state = BOAT_WATERBORNE;
+    boat_calls_update_pose(&calls, &session.boat, &village.own, &session.world, NULL, 0.1,
+        boat_session_time(&session));
+    CHECK(calls.moor == BOAT_MOOR_READY);
+    CHECK(boat_calls_input(&calls, (BoatCallsInput) { .toggle = true }));
+    boat_calls_update_pose(&calls, &session.boat, &village.own, &session.world, NULL, 2.0,
+        boat_session_time(&session));
+    CHECK(boat_calls_moored(&calls) && calls.open);
+    boat_calls_land(
+        &calls, &session.boat, &session.world, &village.own, boat_session_time(&session));
+    // Pick up hot soup (help -> yes).
+    const BoatPluginQuay *qmenu = boat_calls_quay(&calls);
+    CHECK(qmenu);
+    for (unsigned r = 0; r < qmenu->row_count; ++r)
+        if (!strcmp(qmenu->rows[r].id, "help"))
+            calls.selected = r;
+    CHECK(boat_calls_input(&calls, (BoatCallsInput) { .confirm = true }));
+    qmenu = boat_calls_quay(&calls);
+    for (unsigned r = 0; r < qmenu->row_count; ++r)
+        if (!strcmp(qmenu->rows[r].id, "yes"))
+            calls.selected = r;
+    CHECK(boat_calls_input(&calls, (BoatCallsInput) { .confirm = true }));
+    CHECK(boat_calls_aboard(&calls) && strstr(boat_calls_aboard(&calls)->label, "SOUP"));
+    // Cast off, capsize for 3 active seconds, rescue to morning (07:30).
+    CHECK(boat_calls_input(&calls, (BoatCallsInput) { .cast_off = true }));
+    session.boat.motion_state = BOAT_CAPSIZED;
+    boat_calls_update_pose(&calls, &session.boat, &village.own, &session.world, NULL,
+        BOAT_CALLS_RESCUE_SECONDS, boat_session_time(&session));
+    CHECK(calls.wreck >= BOAT_CALLS_RESCUE_SECONDS);
+    uint64_t morning_tick = session.tick;
+    CHECK(boat_calls_advance_morning(&calls, session.tick, BOAT_MORNING_HOUR, &morning_tick));
+    CHECK(morning_tick > late_night
+        && fabsf(boat_local_hour(morning_tick) - BOAT_MORNING_HOUR) < 1e-4f);
+    boat_session_respawn(&session);
+    boat_session_set_tick(&session, morning_tick);
+    boat_calls_return(
+        &calls, &session.boat, &session.world, &village.own, boat_session_time(&session));
+    CHECK(calls.returned && boat_calls_moored(&calls)
+        && calls.quays[calls.moored_quay].place == gryt_idx);
+    // Sync WakeLocal to the new morning tick and verify authority + prediction agree!
+    boat_calls_sync_handling(&calls, &village.handling);
+    local.start_tick = session.tick;
+    CHECK(wake_local_restart(&local, &session, &objects, now));
+    CHECK(drive(0.5, 0) && session.tick == morning_tick + BOAT_TICK_HZ / 2);
+    CHECK(boat_calls_aboard(&calls) && strstr(boat_calls_aboard(&calls)->label, "SOUP"));
+    // Deliver soup right away (at Skjærvik) -> still HOT after rescue!
+    int skj_idx = -1;
+    for (unsigned i = 0; i < calls.place_count; ++i)
+        if (!strcmp(calls.places[i].name, "SKJÆRVIK"))
+            skj_idx = (int)i;
+    CHECK(skj_idx >= 0);
+    CHECK(boat_calls_input(&calls, (BoatCallsInput) { .cast_off = true }));
+    const BoatVisitorQuay *sq = boat_quay_for_place(calls.quays, calls.quay_count, skj_idx);
+    CHECK(sq
+        && boat_quay_berth_pose(sq, &session.world, &village.own, sq->heading,
+            boat_session_time(&session), &session.boat.position, &session.boat.heading));
+    session.boat.velocity = (BoatVec2) { 0 };
+    boat_calls_update_pose(&calls, &session.boat, &village.own, &session.world, NULL, 0.1,
+        boat_session_time(&session));
+    CHECK(calls.moor == BOAT_MOOR_READY);
+    CHECK(boat_calls_input(&calls, (BoatCallsInput) { .toggle = true }));
+    boat_calls_update_pose(&calls, &session.boat, &village.own, &session.world, NULL, 2.0,
+        boat_session_time(&session));
+    qmenu = boat_calls_quay(&calls);
+    CHECK(qmenu);
+    for (unsigned r = 0; r < qmenu->row_count; ++r)
+        if (!strcmp(qmenu->rows[r].id, "business"))
+            calls.selected = r;
+    CHECK(boat_calls_input(&calls, (BoatCallsInput) { .confirm = true }));
+    CHECK(boat_calls_quay(&calls) && !strstr(boat_calls_quay(&calls)->text, "Cold"));
+    // Authored light hold prevents morning skip on rescue.
+    calls.objective.hour = (BoatHourWish) { .held = true, .hour = 22.0f, .over = 6.0f };
+    uint64_t held_tick = session.tick;
+    CHECK(!boat_calls_advance_morning(&calls, session.tick, BOAT_MORNING_HOUR, &held_tick)
+        && held_tick == session.tick);
 
     // 7. Non-Lofoten generated world (Skerry Reach) binds cleanly without crashing or breaking.
     wake_local_close(&local);

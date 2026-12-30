@@ -8,6 +8,7 @@
 #include "core/boat_scene_definition.h"
 #include "core/waterfront_service.h"
 #include "render/saltvik_home.h"
+#include "scenery/boat_scenery.h"
 #include "scenery/building_windows.h"
 
 #include <math.h>
@@ -20,6 +21,27 @@ BoatViewProps boat_archipelago_lighting(double time)
     return (BoatViewProps) { .lighting_cycle = isfinite(time),
         .lighting_hours = BOAT_START_HOUR + time * (24.0 / BOAT_DAY_SECONDS),
         .lighting_cycle_seconds = BOAT_DAY_SECONDS };
+}
+
+static float ease(float t, float begin, float end);
+
+float boat_archipelago_night_quiet(const WaterfrontLighting *lighting)
+{
+    if (!lighting)
+        return 0.0f;
+    if (lighting->window_clock) {
+        const float h = (float)lighting->window_minute / 60.0f;
+        if (h >= 21.5f || h < 4.5f)
+            return 1.0f;
+        if (h >= 20.0f)
+            return ease(h, 20.0f, 21.5f);
+        if (h < 6.0f)
+            return 1.0f - ease(h, 4.5f, 6.0f);
+        return 0.0f;
+    }
+    if (lighting->window_light >= 0.75f || lighting->phase >= 0.75f)
+        return 0.5f;
+    return 0.0f;
 }
 
 static void part(WaterfrontSceneFrame *frame, BoatVec3 origin, float heading, BoatVec3 offset,
@@ -588,7 +610,7 @@ static void washing(WaterfrontSceneFrame *frame, const BoatVillageProp *p, doubl
 }
 
 static void village_props(const BoatGeneratedWorld *world, double time, BoatVec3 player,
-    const BoatCastView *cast, WaterfrontSceneFrame *frame)
+    const BoatCastView *cast, float quiet, WaterfrontSceneFrame *frame)
 {
     static const float ranges[BOAT_PROP_KINDS] = { 420, 300, 180 };
     if (!isfinite(time))
@@ -601,7 +623,7 @@ static void village_props(const BoatGeneratedWorld *world, double time, BoatVec3
             smoke(frame, p, time);
         else if (p->kind == BOAT_PROP_FLAG)
             flag(frame, p, cast, time);
-        else
+        else if (quiet < 0.35f) // Washing lines are brought indoors for the night.
             washing(frame, p, time);
     }
 }
@@ -630,10 +652,17 @@ static float regard_at(BoatStandings standings, BoatVec3 home)
 }
 
 static void residents(const BoatGeneratedWorld *world, double time, BoatVec3 player,
-    BoatVec3 velocity, BoatStandings standings, WaterfrontSceneFrame *frame)
+    BoatVec3 velocity, BoatStandings standings, float quiet, WaterfrontSceneFrame *frame)
 {
     const float speed = hypotf(velocity.x, velocity.z);
     for (size_t i = 0; world->residents && i < world->resident_count; ++i) {
+        if (quiet > 0.0f) {
+            if (quiet >= 0.95f)
+                continue;
+            const float stay = (float)(((uint32_t)(i + 1) * 2654435761u) >> 24) / 256.0f;
+            if (stay < quiet)
+                continue;
+        }
         const BoatArchipelagoResident *r = &world->residents[i];
         BoatArchipelagoResidentPose pose = boat_archipelago_resident_pose(r, time);
         BoatVec3 position = pose.position;
@@ -717,8 +746,13 @@ void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water,
         }
     }
     frame->harbor.berth_count = slot;
+    const float quiet = boat_archipelago_night_quiet(&frame->lighting);
     waterfront_traffic_evaluate_scene(life, water, time, &frame->traffic);
     waterfront_boating_gulls_scene(life, time, player, velocity, frame);
+    if (quiet > 0.0f && frame->gull_count > 0) {
+        const int keep = (int)lroundf((float)frame->gull_count * (1.0f - quiet));
+        frame->gull_count = keep > 0 ? keep : 0;
+    }
     for (int i = 0; i < frame->gull_count; ++i) {
         BoatVec3 p = frame->gulls[i][0].position;
         float lift
@@ -726,8 +760,8 @@ void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water,
         for (int part = 0; part < WATERFRONT_GULL_PARTS; ++part)
             frame->gulls[i][part].position.y += lift;
     }
-    residents(world, time, player, velocity, standings, frame);
-    village_props(world, time, player, cast, frame);
+    residents(world, time, player, velocity, standings, quiet, frame);
+    village_props(world, time, player, cast, quiet, frame);
 }
 
 // Draw one crisp 3x5 block letter on the water-facing front of a visitor quay sign.
@@ -871,6 +905,17 @@ void boat_archipelago_moorings_evaluate(const BoatMooringView *mooring, const Bo
         static const char word[] = "GUEST";
         for (int l = 0; l < 5; ++l)
             sign_letter(frame, sp, face_heading, (2.0f - (float)l) * 0.44f, board_y, word[l]);
+        // Small brass/amber quay lantern atop the left signboard post: glows warmly at dusk/night
+        // via boat_cast_glow so visitor quays stay welcoming and legible in the dark.
+        part(frame, sp, face_heading, (BoatVec3) { 1.02f, 2.66f, -0.02f },
+            (BoatVec3) { 0.28f, 0.08f, 0.28f }, iron_dark, 0);
+        {
+            const int lamp = frame->scenery_count;
+            part(frame, sp, face_heading, (BoatVec3) { 1.02f, 2.50f, -0.02f },
+                (BoatVec3) { 0.19f, 0.24f, 0.19f }, (BoatColor) { 255, 206, 110, 255 }, 0);
+            if (frame->scenery_count > lamp)
+                frame->scenery[lamp].glows = true;
+        }
     }
 
     // Active mooring lines and walking greeter at the moored visitor quay.
@@ -1014,6 +1059,150 @@ void boat_archipelago_windows_evaluate(const BoatGeneratedWorld *world, Waterfro
                     .scale = { width, height, .09f } };
             frame->scenery[i].color = waterfront_window_tint(tint, lit, &frame->lighting);
             frame->scenery[i].emissive = true;
+        }
+    }
+}
+
+typedef struct {
+    BoatVec3 position;
+    float heading; // Renderer yaw: local +Z faces outward along the sash normal.
+    uint32_t seed;
+} RorbuWindow;
+
+static bool color_is(BoatColor c, uint8_t r, uint8_t g, uint8_t b)
+{
+    return c.r == r && c.g == g && c.b == b;
+}
+
+static bool rorbu_lit(uint32_t seed, const WaterfrontLighting *lighting)
+{
+    // Cozy fishing-village occupancy: ~55% of rorbu windows glow through the evening and ~35%
+    // remain softly lit through the small hours so harbours read warmly from the water at night.
+    const uint32_t h = (seed ^ (seed >> 16)) * 2654435761u;
+    const unsigned bucket = (h >> 24) & 31u;
+    const int minute = waterfront_window_minute(lighting);
+    if (minute < 0)
+        return bucket < 16u;
+    const int m = minute % 1440;
+    if (m >= 17 * 60 && m < 22 * 60 + 30)
+        return bucket < 18u; // Evening: ~56% lit.
+    if (m >= 22 * 60 + 30 || m < 5 * 60 + 30)
+        return bucket < 11u; // Deep night: ~34% stay lit.
+    if (m >= 5 * 60 + 30 && m < 7 * 60 + 30)
+        return bucket < 14u; // Early morning: ~44% lit.
+    return false;
+}
+
+static bool near_saltvik_home(const BoatGeneratedWorld *world, BoatVec3 p)
+{
+    if (!world || !world->life)
+        return false;
+    const BoatSceneService *s = saltvik_service(world->life);
+    const BoatSceneBerth *berth = s ? boat_scene_find_berth(world->life, s->berth) : NULL;
+    if (!berth)
+        return false;
+    const BoatVec3 home
+        = landing(berth, saltvik_home_window.x, saltvik_home_window.z, saltvik_home_window.y);
+    return boat_vec3_dist_sqr(p, home) < 1.5f * 1.5f;
+}
+
+void boat_archipelago_rorbu_windows_evaluate(
+    const BoatGeneratedWorld *world, WaterfrontSceneFrame *frame)
+{
+    enum { MAX_RORBU_WINDOWS = 1024 };
+    static const BoatMapDescription *cached_scenery;
+    static uint64_t cached_generation;
+    static size_t cached_tris;
+    static RorbuWindow cached[MAX_RORBU_WINDOWS];
+    static unsigned cached_count;
+
+    if (!world || !world->map || !frame || frame->lighting.window_light <= 0.01f)
+        return;
+    const BoatMapDescription *scenery = boat_scenery_drawn(world->map);
+    if (!scenery || !scenery->mesh || !scenery->mesh->triangles
+        || scenery->mesh->triangle_count < 20)
+        return;
+    const uint64_t generation = boat_map_generation(world->map);
+    if (scenery != cached_scenery || generation != cached_generation
+        || scenery->mesh->triangle_count != cached_tris) {
+        cached_scenery = scenery;
+        cached_generation = generation;
+        cached_tris = scenery->mesh->triangle_count;
+        cached_count = 0;
+        const Mesh3D *m = scenery->mesh;
+        // world_village.c::sash emits each rorbu window glass box (10 triangles, BOX_ALL, base RGB
+        // 55/102/127, front-X 46/93/118, back-X 61/108/133, top 64/111/136) followed immediately
+        // by its white centre mullion box (10 triangles) 0.06 m outward along the facade normal.
+        for (size_t t = 0; t + 20 <= m->triangle_count && cached_count < MAX_RORBU_WINDOWS; ++t) {
+            if (!color_is(m->triangles[t].color, 55, 102, 127)
+                || !color_is(m->triangles[t + 2].color, 46, 93, 118)
+                || !color_is(m->triangles[t + 4].color, 55, 102, 127)
+                || !color_is(m->triangles[t + 6].color, 61, 108, 133)
+                || !color_is(m->triangles[t + 8].color, 64, 111, 136))
+                continue;
+            BoatVec3 g_min = { 1e9f, 1e9f, 1e9f }, g_max = { -1e9f, -1e9f, -1e9f };
+            BoatVec3 g_sum = { 0 }, m_sum = { 0 };
+            for (size_t k = 0; k < 10; ++k) {
+                for (int v = 0; v < 3; ++v) {
+                    const BoatVec3 p = m->vertices[m->triangles[t + k].vertices[v]];
+                    g_min.x = fminf(g_min.x, p.x);
+                    g_min.y = fminf(g_min.y, p.y);
+                    g_min.z = fminf(g_min.z, p.z);
+                    g_max.x = fmaxf(g_max.x, p.x);
+                    g_max.y = fmaxf(g_max.y, p.y);
+                    g_max.z = fmaxf(g_max.z, p.z);
+                    g_sum = boat_vec3_add(g_sum, p);
+                }
+            }
+            const float h = g_max.y - g_min.y;
+            const float span = fmaxf(g_max.x - g_min.x, g_max.z - g_min.z);
+            if (h < 1.05f || h > 1.48f || span < 0.85f || span > 1.50f)
+                continue;
+            for (size_t k = 10; k < 20; ++k)
+                for (int v = 0; v < 3; ++v)
+                    m_sum = boat_vec3_add(m_sum, m->vertices[m->triangles[t + k].vertices[v]]);
+            const BoatVec3 gc = boat_vec3_scale(g_sum, 1.0f / 30.0f);
+            const BoatVec3 mc = boat_vec3_scale(m_sum, 1.0f / 30.0f);
+            const float dx = mc.x - gc.x, dz = mc.z - gc.z;
+            const float dist = hypotf(dx, dz);
+            if (dist < 0.02f || dist > 0.14f)
+                continue;
+            const float nx = dx / dist, nz = dz / dist;
+            const BoatVec3 pos
+                = { gc.x + nx * 0.055f, (g_min.y + g_max.y) * 0.5f, gc.z + nz * 0.055f };
+            if (near_saltvik_home(world, pos)) {
+                t += 19;
+                continue;
+            }
+            const uint32_t qx = (uint32_t)(int32_t)lroundf(pos.x * 4.0f);
+            const uint32_t qy = (uint32_t)(int32_t)lroundf(pos.y * 4.0f);
+            const uint32_t qz = (uint32_t)(int32_t)lroundf(pos.z * 4.0f);
+            const uint32_t seed = (qx * 73856093u) ^ (qy * 19349663u) ^ (qz * 83492791u);
+            cached[cached_count++]
+                = (RorbuWindow) { .position = pos, .heading = atan2f(nx, nz), .seed = seed };
+            t += 19;
+        }
+    }
+
+    const BoatColor warm
+        = waterfront_window_tint((BoatColor) { 55, 102, 127, 255 }, 1.0f, &frame->lighting);
+    const int limit = (int)(sizeof(frame->scenery) / sizeof(frame->scenery[0]));
+    for (unsigned i = 0; i < cached_count; ++i) {
+        const RorbuWindow *w = &cached[i];
+        const float dx = w->position.x - frame->camera.position.x;
+        const float dz = w->position.z - frame->camera.position.z;
+        if (dx * dx + dz * dz > BUILDING_WINDOW_NEAR_RANGE * BUILDING_WINDOW_NEAR_RANGE)
+            continue;
+        if (!rorbu_lit(w->seed, &frame->lighting))
+            continue;
+        for (int side = -1; side <= 1; side += 2) {
+            if (frame->scenery_count >= limit)
+                return;
+            const int pane = frame->scenery_count;
+            part(frame, w->position, w->heading, (BoatVec3) { side * 0.29f, 0.0f, 0.0f },
+                (BoatVec3) { 0.44f, 1.20f, 0.024f }, warm, 0.0f);
+            if (frame->scenery_count > pane)
+                frame->scenery[pane].emissive = true;
         }
     }
 }

@@ -1,8 +1,8 @@
 # Life between the villages
 
-**State** — LV2 (Tore and the HALV FEM reward) implemented and verified locally 2026-12-30.
-**Next** — LV3 (Give the day a rhythm).
-**Open** — LV3–LV5 (overnight stays, passage encounters, full playthrough).
+**State** — LV3 (Give the day a rhythm) implemented and verified locally 2026-12-30.
+**Next** — LV4 (Bring the passage to life).
+**Open** — LV4–LV5 (passage encounters, full playthrough).
 **Done when** — The player enjoys a calm out-and-back, understands the boat offer and can retry in daylight without losing progress. Verify the rest of the story remains reachable.
 
 ## Resume here
@@ -84,6 +84,15 @@ them, weighted toward the latter. Keep the calmer inshore water and offshore dan
   - Automated checks: `ctest --output-on-failure --quiet -R "boat_calls|boat_quay_view|boat_plugin_texts|village_boat|village_cast|village_party|story_dinghy|boat_skin|boat_core_boundary|boat_net_boundary|module_includes|test_time"` passed (EN+SV parity via `village_twin.h`).
   - Visual checks: inspected CPU frames of Saltvika opening approach with HALV FEM tied up alongside the wharf, close-up of parked uncrewed HALV FEM with bollards/ropes, Tore's key-return menu offering `TAKE HALV FEM` beside `I LIKE MY DINGHY`, mid-transfer skipper walking along the wharf carrying physical red-radio Pip between uncrewed dinghy and HALV FEM, gunwale step-in, and completed seated handover.
   - Limits: sandboxed environment has no Metal/GPU device for a live windowed run; audio voice/music playback and hands-on steering feel await LV5 / user playtest.
+- **2026-12-30 — LV3 (Give the day a rhythm):**
+  - Tuned archipelago daylight in `src/core/boat_clock.h` to `BOAT_DAY_SECONDS = 1440` (60 s per in-game hour; 12 min daylight, 24 min full day) starting fresh worlds at `BOAT_START_HOUR = 9` (09:00 morning, ~9 min to 18:00 sunset and ~10.5 min to 19:30 dusk), with forward-only `boat_next_hour_tick` targeting `BOAT_MORNING_HOUR = 7.5f` (07:30) and `boat_local_hour`. Updated Saltvik/harbour clock expectations in `validate_saltvik`, `validate_boat_archipelago`, `validate_boat_world_pack`, `harbour_trace.py`, and `tools/compare_harbour.{py,html}`.
+  - Extended the `objective.places` plugin boundary (`src/plugins/boat_plugin_objective.h`, `boat_plugin_state.c`, `boat_plugin_objective_codec.c`, `docs/PLUGIN_API.md`) with host-supplied `context.hour` (0..23) and one-shot `day.sleep { hour, caption? }` (ignored/refused while `hour.held` is active; backward compatible with `FAV1`/`FAV2`), and added `FAV3` world-clock persistence alongside `boat_calls_set_world_tick`, `boat_calls_take_sleep`, and `boat_calls_advance_morning` in `src/session/boat_calls.[ch]`.
+  - Updated `plugins/village-favours/` (`main.lua`, `texts/en.txt`, `texts/sv.txt`): offered **STAY THE NIGHT** (`STANNA ÖVER NATTEN`) at moored inhabited villages (within the 6-row Lua cap, hidden during party light holds) with a rorbu bunk invitation, voluntary night sailing (`SAIL ON TONIGHT`), explicit hot-soup warning and choice (`SLEEP (SOUP GOES COLD)` vs delivering first — never silently spoiling), quieter night greeting/menu (no `ANY NEWS?` at night), and morning greeting (`en`/`sv`).
+  - Wired virtual-dt overnight & rescue fade transition (`WakeNightFade` in `apps/wake_velocity/wake_velocity.c`) with Nordic dark-blue fade, centered rorbu/rescue caption, forward clock advance to 07:30 synced across `BoatSession` and `WakeLocal` (skipped when `hour.held` is active), morning greeting reopen / Pip morning rescue radio line, and rescue returning to the last safe quay (or Saltvika launch fallback) with cargo, hot soup warmth, boat choice, and progress intact.
+  - Added runtime glowing rorbu sash window overlays (`boat_archipelago_rorbu_windows_evaluate` in `src/render/boat_archipelago_view.[ch]`, shared by CPU, GPU and rearview without rebaking `world.pack`), glowing visitor-quay signboard lantern (`boat_archipelago_moorings_evaluate`), and quieter night scene evaluation (`boat_archipelago_night_quiet`: roosting gulls, washing lines brought indoors, and daytime strolling residents retired at night while mooring, greeters, lit windows, lanterns and party cast remain active).
+  - Automated checks: targeted CTest suite (`boat_clock|boat_hour|saltvik|boat_calls|boat_quay_view|boat_plugin_texts|boat_plugin_state|village_boat|village_cast|village_party|story_dinghy|waterfront_lighting|building_windows|boat_archipelago|harbour_trace|boat_convoy|boat_radio|boat_core_boundary|boat_net_boundary|module_includes|test_time`) passed (91/91, including EN+SV `boat_calls.night_rhythm`, `boat_plugin_state.village_sleep`, `village_boat.mooring` rescue/soup/`WakeLocal`, `boat_radio`, `boat_convoy`, and `boat_world_pack.saltvik` rorbu windows).
+  - Visual checks: inspected CPU frames of Saltvika (09:00 opening, 22:00 night with glowing rorbu & house windows, glowing `GUEST` quay lantern and quieter village, 07:30 morning wake-up light) and Båtvik (22:00 night with glowing rorbu & quay lantern, 07:30 morning light).
+  - Limits: sandboxed environment has no Metal/GPU device for a live windowed run; GPU shader inspection of rorbu windows, live fade pacing feel, and audio playback await LV5 / user playtest.
 
 ## Implementation leads
 

@@ -26,6 +26,10 @@ row.enough [23] = THAT WAS ALL
 row.take_boat [23] = I WILL TAKE HER
 row.leave_note [23] = LEAVE IT THERE
 row.deliver [23] = THIS IS FOR YOU
+row.stay_night [23] = STAY THE NIGHT
+row.sleep_yes [23] = TURN IN TILL MORNING
+row.sleep_cold [23] = SLEEP (SOUP GOES COLD)
+row.sail_on [23] = SAIL ON TONIGHT
 
 # Somebody who says nothing
 silence [23] = ...
@@ -93,6 +97,12 @@ main.gone_fishing = Gone fishing. If you are the postman, so are you.
 main.no_help = Help? With what? There is only us here.
 main.no_hurry = No hurry. It has waited since before you were born.
 main.give_up = Never mind. I shall ask again when you have forgotten that you said no.
+main.night.greet = Quiet out on the water tonight. There is a dry bunk in the rorbu if you want to wait for morning.
+main.sleep.offer = There is a dry bunk in the rorbu by the quay, and a blanket on the bench. Rest here until morning?
+main.sleep.soup = There is a dry bunk in the rorbu, but that soup will not stay hot till morning. Deliver it tonight, or let it go cold?
+main.sleep.caption [64] = A warm bunk in the rorbu. Waves lap softly under the planks.
+main.sleep.morning = Good morning! Fresh coffee on the stove, and the sound looks calm today. Fair winds.
+main.sleep.morning_cold = Good morning! Coffee is on the stove, and the sound looks calm. Your soup went cold in the night, mind.
 
 # Who is speaking
 who.tore [23] = TORE, FISHERMAN

@@ -1,5 +1,6 @@
 #include "session/boat_calls.h"
 
+#include "core/boat_clock.h"
 #include "core/boat_math.h"
 
 #include <math.h>
@@ -35,9 +36,25 @@ static int home_of(const BoatCalls *calls, const BoatArchipelagoResident *reside
     return home;
 }
 
+static void sync_clock_hour(BoatCalls *calls)
+{
+    if (!calls || !calls->world_tick_set)
+        return;
+    calls->objective.clock_hour_set = true;
+    if (calls->objective.hour.held) {
+        double h = fmod((double)calls->objective.hour.hour, 24.0);
+        if (h < 0)
+            h += 24.0;
+        calls->objective.clock_hour = (unsigned)floor(h) % 24u;
+    } else {
+        calls->objective.clock_hour = boat_local_tick(calls->world_tick) / BOAT_HOUR_TICKS;
+    }
+}
+
 static bool step(BoatCalls *calls, BoatPluginTransition transition, BoatPluginDiagnostic *d)
 {
     int64_t tick = 0;
+    sync_clock_hour(calls);
     if (transition == BOAT_PLUGIN_OBJECTIVE_UPDATE) {
         tick = (int64_t)(calls->seconds * TICKS) / CADENCE * CADENCE;
         if (tick <= calls->objective.tick)
@@ -165,6 +182,8 @@ unsigned boat_calls_bind_world(BoatCalls *calls, const BoatWorld *world)
 }
 
 // FAV2 adds three little-endian binary32 values ahead of the same objective as FAV1.
+// FAV3 adds flags (1 byte: bit 0 = anchored, bit 1 = world_tick), three binary32 anchor values
+// (12 bytes) and one little-endian uint64 world_tick (8 bytes) ahead of the objective (25 bytes).
 static void put_float(unsigned char *out, float value)
 {
     uint32_t bits;
@@ -183,18 +202,41 @@ static float get_float(const unsigned char *in)
     return value;
 }
 
+static void put_u64(unsigned char *out, uint64_t value)
+{
+    for (unsigned i = 0; i < 8; ++i)
+        out[i] = (unsigned char)(value >> (8 * i));
+}
+
+static uint64_t get_u64(const unsigned char *in)
+{
+    uint64_t value = 0;
+    for (unsigned i = 0; i < 8; ++i)
+        value |= (uint64_t)in[i] << (8 * i);
+    return value;
+}
+
 size_t boat_calls_encode(const BoatCalls *calls, unsigned char *out, size_t capacity)
 {
-    const size_t header = calls->anchored ? 16 : 4;
+    const size_t header = calls->world_tick_set ? 25 : calls->anchored ? 16 : 4;
     size_t size = 0;
     if (!calls->revision || capacity < header
         || !boat_plugin_objective_encode(&calls->objective, out + header, capacity - header, &size))
         return 0;
-    memcpy(out, calls->anchored ? "FAV2" : "FAV1", 4);
-    if (calls->anchored) {
-        put_float(out + 4, calls->anchor.x);
-        put_float(out + 8, calls->anchor.y);
-        put_float(out + 12, calls->heading);
+    if (calls->world_tick_set) {
+        memcpy(out, "FAV3", 4);
+        out[4] = (unsigned char)((calls->anchored ? 1u : 0u) | 2u);
+        put_float(out + 5, calls->anchored ? calls->anchor.x : 0.0f);
+        put_float(out + 9, calls->anchored ? calls->anchor.y : 0.0f);
+        put_float(out + 13, calls->anchored ? calls->heading : 0.0f);
+        put_u64(out + 17, calls->world_tick);
+    } else {
+        memcpy(out, calls->anchored ? "FAV2" : "FAV1", 4);
+        if (calls->anchored) {
+            put_float(out + 4, calls->anchor.x);
+            put_float(out + 8, calls->anchor.y);
+            put_float(out + 12, calls->heading);
+        }
     }
     return header + size;
 }
@@ -205,8 +247,11 @@ bool boat_calls_decode(BoatCalls *calls, const unsigned char *bytes, size_t size
     const int64_t most = INT64_C(1) << 50;
     if (!calls->revision || size < 4)
         return false;
-    const size_t header = !memcmp(bytes, "FAV2", 4) ? 16 : 4;
-    if (size <= header || (header == 4 && memcmp(bytes, "FAV1", 4))
+    const bool fav3 = !memcmp(bytes, "FAV3", 4);
+    const bool fav2 = !memcmp(bytes, "FAV2", 4);
+    const bool fav1 = !memcmp(bytes, "FAV1", 4);
+    const size_t header = fav3 ? 25 : fav2 ? 16 : 4;
+    if ((!fav1 && !fav2 && !fav3) || size <= header || (fav3 && (bytes[4] & ~3u))
         || !boat_plugin_objective_decode(bytes + header, size - header, &next) || !next.initialized
         || !next.places_enabled || next.timers_enabled || next.work_enabled
         || next.music_control_enabled || next.tick < 0 || next.tick > most || next.acknowledged < 0
@@ -225,9 +270,13 @@ bool boat_calls_decode(BoatCalls *calls, const unsigned char *bytes, size_t size
     // A changed shoreline or a damaged pose must never cost a favour.
     calls->anchored = false;
     calls->anchor_place = -1;
-    if (header == 16) {
-        const BoatVec2 p = { get_float(bytes + 4), get_float(bytes + 8) };
-        const float heading = get_float(bytes + 12);
+    calls->world_tick = 0;
+    calls->world_tick_set = false;
+    calls->sleep = (BoatPluginSleep) { 0 };
+    if (fav2 || (fav3 && (bytes[4] & 1u))) {
+        const size_t off = fav3 ? 5 : 4;
+        const BoatVec2 p = { get_float(bytes + off), get_float(bytes + off + 4) };
+        const float heading = get_float(bytes + off + 8);
         // Keep the initial local snapshot within the protocol angle limit.
         if (isfinite(p.x) && isfinite(p.y) && fabsf(heading) <= 1e6f) {
             const int place = match_anchor_place(calls, p);
@@ -239,7 +288,15 @@ bool boat_calls_decode(BoatCalls *calls, const unsigned char *bytes, size_t size
             }
         }
     }
+    if (fav3 && (bytes[4] & 2u)) {
+        const uint64_t wt = get_u64(bytes + 17);
+        if (wt <= (uint64_t)most) {
+            calls->world_tick = wt;
+            calls->world_tick_set = true;
+        }
+    }
     calls->objective = next;
+    sync_clock_hour(calls);
     calls->sequence = next.acknowledged;
     calls->seconds = (double)next.tick / TICKS;
     return true;
@@ -334,6 +391,45 @@ BoatHourWish boat_calls_hour(const BoatCalls *calls)
     return calls->revision ? calls->objective.hour : (BoatHourWish) { 0 };
 }
 
+void boat_calls_set_world_tick(BoatCalls *calls, uint64_t tick, bool mark_changed)
+{
+    if (!calls)
+        return;
+    calls->world_tick = tick;
+    calls->world_tick_set = true;
+    sync_clock_hour(calls);
+    if (mark_changed)
+        ++calls->changes;
+}
+
+bool boat_calls_take_sleep(BoatCalls *calls, BoatPluginSleep *out)
+{
+    if (!calls || !calls->sleep.requested)
+        return false;
+    if (calls->objective.hour.held) {
+        calls->sleep = (BoatPluginSleep) { 0 };
+        return false;
+    }
+    if (out)
+        *out = calls->sleep;
+    calls->sleep = (BoatPluginSleep) { 0 };
+    return true;
+}
+
+bool boat_calls_advance_morning(
+    BoatCalls *calls, uint64_t current_tick, float target_hour, uint64_t *next_tick)
+{
+    if (next_tick)
+        *next_tick = current_tick;
+    if (!calls || boat_calls_hour(calls).held)
+        return false;
+    const uint64_t woke = boat_next_hour_tick(current_tick, target_hour);
+    boat_calls_set_world_tick(calls, woke, true);
+    if (next_tick)
+        *next_tick = woke;
+    return true;
+}
+
 static void dispatch(BoatCalls *calls, const char *kind, const char *id)
 {
     BoatPluginEvent *event = &calls->events[calls->event_count++];
@@ -352,6 +448,13 @@ static void dispatch(BoatCalls *calls, const char *kind, const char *id)
     show_cast(calls);
     if (calls->revision && calls->objective.radio[0])
         memcpy(calls->radio, calls->objective.radio, sizeof(calls->radio));
+    if (calls->revision && calls->objective.sleep.requested) {
+        if (!calls->objective.hour.held) {
+            calls->sleep = calls->objective.sleep;
+            calls->open = false;
+        }
+        calls->objective.sleep = (BoatPluginSleep) { 0 };
+    }
 }
 
 bool boat_calls_radio(BoatCalls *calls, char out[BOAT_PLUGIN_RADIO_TEXT])
@@ -756,6 +859,8 @@ void boat_calls_update_pose(BoatCalls *calls, const Boat *boat, const BoatHandli
     if (!calls || !boat || !(seconds > 0) || !isfinite(boat->position.x)
         || !isfinite(boat->position.y))
         return;
+    if (isfinite(world_time) && world_time >= 0)
+        boat_calls_set_world_tick(calls, (uint64_t)llround(world_time * BOAT_TICK_HZ), false);
     if (!calls->quay_count || !world) {
         boat_calls_update(calls, boat->position, hypotf(boat->velocity.x, boat->velocity.y),
             boat->motion_state, explored, seconds);

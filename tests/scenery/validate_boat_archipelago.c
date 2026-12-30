@@ -490,8 +490,8 @@ static int marina_and_clock(void)
     CHECK(!waterfront_harbor_berths_contact_height_scene(
         scene, (BoatVec2) { -237, -376 }, 1, -1, 3, world.water, 0, NULL));
     BoatViewState view = { 0 };
-    const double times[] = { 0, 225, 450, 675, 900, 112.5, -225, 225 };
-    const float hours[] = { 12, 18, 0, 6, 12, 15, 6, 18 };
+    const double times[] = { 0, 540, 900, 1260, 1440, 180, -180, 540 };
+    const float hours[] = { 9, 18, 0, 6, 9, 12, 6, 18 };
     for (unsigned i = 0; i < sizeof(times) / sizeof(times[0]); ++i) {
         BoatViewProps props = boat_archipelago_lighting(times[i]);
         view.props = &props;
@@ -499,7 +499,8 @@ static int marina_and_clock(void)
         double glitter, expected;
         CHECK(boat_view_lighting_clock(&view, &hour, &glitter));
         CHECK(hour == hours[i]);
-        CHECK(waterfront_glitter_clock(12 + times[i] * 24 / 900, 900, &expected));
+        CHECK(waterfront_glitter_clock(
+            BOAT_START_HOUR + times[i] * 24 / BOAT_DAY_SECONDS, BOAT_DAY_SECONDS, &expected));
         CHECK(fabs(glitter - expected) < 1e-9);
     }
     BoatViewProps invalid = boat_archipelago_lighting(NAN);
@@ -507,6 +508,18 @@ static int marina_and_clock(void)
     float hour;
     double glitter;
     CHECK(!boat_view_lighting_clock(&view, &hour, &glitter));
+    // LV3: night quiet factor ramps cleanly at night and thins daytime gulls/residents/washing.
+    WaterfrontLighting lday = { 0 }, lnight = { 0 };
+    CHECK(waterfront_lighting_hour(12.0f, &lday) && waterfront_lighting_hour(23.0f, &lnight));
+    CHECK(boat_archipelago_night_quiet(&lday) == 0.0f
+        && boat_archipelago_night_quiet(&lnight) == 1.0f);
+    WaterfrontSceneFrame fday = { .lighting = lday }, fnight = { .lighting = lnight };
+    boat_archipelago_evaluate(&boat_archipelago_world, world.water, 0, (BoatVec3) { 0 },
+        (BoatVec3) { 0 }, NULL, (BoatStandings) { 0 }, NULL, &fday);
+    boat_archipelago_evaluate(&boat_archipelago_world, world.water, 0, (BoatVec3) { 0 },
+        (BoatVec3) { 0 }, NULL, (BoatStandings) { 0 }, NULL, &fnight);
+    CHECK(fday.gull_count > 0 && fnight.gull_count == 0);
+    CHECK(fnight.scenery_count < fday.scenery_count);
     boat_world_resources_destroy(&resources);
     puts("archipelago_marina_and_clock=ok");
     return 0;

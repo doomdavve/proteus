@@ -397,6 +397,13 @@ uint64_t boat_plugin_objective_digest(const BoatPluginObjective *objective)
             memcpy(&bits, &objective->hour.hour, sizeof(bits));
             hash_integer(&hash, bits);
         }
+        if (objective->sleep.requested) {
+            uint32_t bits;
+            hash_bytes(&hash, "sleep", 5);
+            memcpy(&bits, &objective->sleep.hour, sizeof(bits));
+            hash_integer(&hash, bits);
+            hash_bytes(&hash, objective->sleep.caption, sizeof(objective->sleep.caption));
+        }
         if (objective->radio[0])
             hash_bytes(&hash, objective->radio, sizeof(objective->radio));
     }

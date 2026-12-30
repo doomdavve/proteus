@@ -195,26 +195,26 @@ static const SaltvikEvent *last_at(Saltvik *sim, uint64_t tick)
 
 static void daylight(void)
 {
-    CHECK(boat_local_tick(0) == 12 * BOAT_HOUR_TICKS && saltvik_daylight_ticks(26999) == 1);
-    CHECK(!saltvik_daylight_ticks(27000) && !saltvik_daylight_ticks(80999));
-    CHECK(saltvik_daylight_ticks(81000) == 12 * BOAT_HOUR_TICKS);
-    CHECK(boat_local_tick(UINT64_MAX) == boat_local_tick(UINT64_MAX % 108000));
+    const uint64_t dusk = (18 - BOAT_START_HOUR) * BOAT_HOUR_TICKS;
+    const uint64_t dawn = dusk + 12 * BOAT_HOUR_TICKS;
+    CHECK(boat_local_tick(0) == BOAT_START_HOUR * BOAT_HOUR_TICKS
+        && saltvik_daylight_ticks(dusk - 1) == 1);
+    CHECK(!saltvik_daylight_ticks(dusk) && !saltvik_daylight_ticks(dawn - 1));
+    CHECK(saltvik_daylight_ticks(dawn) == 12 * BOAT_HOUR_TICKS);
+    CHECK(boat_local_tick(UINT64_MAX) == boat_local_tick(UINT64_MAX % BOAT_DAY_TICKS));
     Saltvik sim;
     CHECK(saltvik_init(&sim, saltvik_defaults()));
-    const SaltvikEvent *e = last_at(&sim, 20160);
-    CHECK(e->action == SALTVIK_DEPART_NEAR && e->options[0].reason == SALTVIK_TOO_LATE);
-    e = last_at(&sim, 22410);
-    CHECK(e->action == SALTVIK_RETURN && e->options[1].reason == SALTVIK_TOO_LATE);
-    CHECK(last_at(&sim, 26946)->action == SALTVIK_LAND);
-    for (unsigned i = 2; i < 6; ++i) {
+    const SaltvikEvent *e = last_at(&sim, 63360);
+    CHECK(e->action == SALTVIK_WAIT && e->options[0].reason == SALTVIK_TOO_LATE
+        && e->options[1].reason == SALTVIK_TOO_LATE);
+    for (unsigned i = 5; i < 11; ++i) {
         e = last_at(&sim, SALTVIK_DEPART + i * SALTVIK_PERIOD);
         CHECK(e->action == SALTVIK_WAIT && e->options[0].reason == SALTVIK_RESTING);
-        CHECK(sim.view.trips == 2 && !sim.view.trip.ground);
+        CHECK(sim.view.trips == 3 && !sim.view.trip.ground);
     }
-    CHECK(last_at(&sim, 92160)->action == SALTVIK_DEPART_FAR);
-    e = last_at(&sim, 106560);
-    CHECK(e->action == SALTVIK_DEPART_NEAR && e->options[0].reason == SALTVIK_ELIGIBLE);
-    CHECK(last_at(&sim, 108810)->action == SALTVIK_CAST);
+    CHECK(last_at(&sim, 164160)->action == SALTVIK_DEPART_FAR);
+    e = last_at(&sim, 178560);
+    CHECK(e->action == SALTVIK_DEPART_FAR && e->options[0].reason == SALTVIK_ELIGIBLE);
 }
 
 static void blocked(void)
@@ -244,7 +244,7 @@ static void blocked(void)
     e = last_at(&sim, 20160);
     CHECK(e->action == SALTVIK_WAIT && e->options[1].reason == SALTVIK_UNLOAD_FIRST);
     CHECK(e->before.hold == 2 && e->after.hold == 2);
-    CHECK(last_at(&sim, 81336)->action == SALTVIK_LAND);
+    CHECK(last_at(&sim, 151536)->action == SALTVIK_LAND);
     replay(c);
 }
 
@@ -264,16 +264,18 @@ int main(void)
     CHECK(!saltvik_itinerary(NULL, saltvik_defaults()));
     first_trip();
     daylight();
-    CHECK(saltvik_routine(26999).phase == SALTVIK_ABOARD);
-    CHECK(saltvik_routine(27000).phase == SALTVIK_WALK_HOME);
-    CHECK(saltvik_routine(28440).progress == .5f);
-    CHECK(saltvik_routine(29880).phase == SALTVIK_INDOORS);
-    CHECK(saltvik_routine(29880).window_lit && saltvik_routine(33479).window_lit);
-    CHECK(!saltvik_routine(33480).window_lit);
-    CHECK(saltvik_routine(78119).phase == SALTVIK_INDOORS);
-    CHECK(saltvik_routine(78120).phase == SALTVIK_WALK_BACK);
-    CHECK(saltvik_routine(79560).progress == .5f);
-    CHECK(saltvik_routine(81000).phase == SALTVIK_ABOARD);
+    const uint64_t dusk = (18 - BOAT_START_HOUR) * BOAT_HOUR_TICKS;
+    const uint64_t dawn = dusk + 12 * BOAT_HOUR_TICKS;
+    CHECK(saltvik_routine(dusk - 1).phase == SALTVIK_ABOARD);
+    CHECK(saltvik_routine(dusk).phase == SALTVIK_WALK_HOME);
+    CHECK(saltvik_routine(dusk + 1440).progress == .5f);
+    CHECK(saltvik_routine(dusk + 2880).phase == SALTVIK_INDOORS);
+    CHECK(saltvik_routine(dusk + 2880).window_lit && saltvik_routine(dusk + 6479).window_lit);
+    CHECK(!saltvik_routine(dusk + 6480).window_lit);
+    CHECK(saltvik_routine(dawn - 2881).phase == SALTVIK_INDOORS);
+    CHECK(saltvik_routine(dawn - 2880).phase == SALTVIK_WALK_BACK);
+    CHECK(saltvik_routine(dawn - 1440).progress == .5f);
+    CHECK(saltvik_routine(dawn).phase == SALTVIK_ABOARD);
     blocked();
     replay(saltvik_defaults());
     c.ground = c.rack = c.landing = SALTVIK_CAPACITY;

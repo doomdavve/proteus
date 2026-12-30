@@ -734,6 +734,13 @@ static BoatPluginMusic *load_music(const char *package)
     return loaded;
 }
 
+typedef struct {
+    bool active, rescue, swapped, open_quay;
+    float elapsed; // Virtual seconds (dt <= 0.1f; never wall-clock sleep).
+    float target_hour;
+    char caption[BOAT_PLUGIN_RADIO_TEXT];
+} WakeNightFade;
+
 // The active simulation borrows the session and its long-lived authority and plugin hosts.
 typedef struct {
     WakeLaunchOptions *options;
@@ -750,6 +757,8 @@ typedef struct {
     WakeWaveLog wave_log;
     BoatConvoy *convoy; // The boats of the calls' package.
     BoatHourHold hour; // And its light.
+    WakeNightFade night_fade; // Overnight rorbu sleep and morning rescue transition.
+    char morning_radio[BOAT_PLUGIN_RADIO_TEXT]; // Pip's morning rescue line after fade-in.
     bool plugin_active, networked;
 #ifdef PROTEUS_BOAT_NET
     WakeRoom *net;
@@ -998,7 +1007,8 @@ static void replay_input(WakePlay *play, WakeControls *controls, WakeFrame *fram
 static bool frame_ashore(
     WakePlay *play, const WakeControls *controls, const WakeFrame *frame, bool console)
 {
-    if (!app_window.focused || controls->menu.open || controls->help_visible || console)
+    if (!app_window.focused || controls->menu.open || controls->help_visible || console
+        || play->night_fade.active)
         return false;
     const HostInput *input = &app_window.input;
     BoatCallsInput keys = { .toggle = host_input_key_pressed(input, HOST_KEY_E),
@@ -1359,6 +1369,12 @@ static bool restart_session(WakePlay *play, WakeControls *controls, WakeFrame *f
     const bool rescue = play->calls->rescue && session->boat.motion_state == BOAT_CAPSIZED;
     if (rescue) {
         boat_session_respawn(session);
+        uint64_t woke_tick = session->tick;
+        if (!options->lighting_hour_set && !options->daylight_set
+            && boat_calls_advance_morning(play->calls, session->tick,
+                play->night_fade.active ? play->night_fade.target_hour : BOAT_MORNING_HOUR,
+                &woke_tick))
+            boat_session_set_tick(session, woke_tick);
         boat_calls_return(play->calls, &session->boat, &session->world, session->handling,
             boat_session_time(session));
         if (!play->calls->anchored && !options->start_set)
@@ -1427,10 +1443,121 @@ static bool restart_session(WakePlay *play, WakeControls *controls, WakeFrame *f
             return authority_error("Single player could not start", local->local.failure);
         }
     }
-    local->start_tick = start_tick;
+    local->start_tick = rescue ? session->tick : start_tick;
 #endif
     play->demo_tick = 0;
     controls->replay_dragging = false;
+    return true;
+}
+
+static float night_fade_alpha(const WakeNightFade *fade)
+{
+    if (!fade || !fade->active)
+        return 0.0f;
+    const float t = fade->elapsed;
+    if (t < 0.60f) {
+        const float u = boat_clamp(t / 0.60f, 0.0f, 1.0f);
+        return u * u * (3.0f - 2.0f * u);
+    }
+    if (t < 1.45f)
+        return 1.0f;
+    const float u = boat_clamp((t - 1.45f) / 0.70f, 0.0f, 1.0f);
+    return 1.0f - u * u * (3.0f - 2.0f * u);
+}
+
+static void begin_sleep_fade(WakePlay *play, const BoatPluginSleep *sleep)
+{
+    if (!play || !sleep || play->night_fade.active)
+        return;
+    const bool sv = !strcmp(boat_calls_language(play->calls), "sv");
+    play->night_fade = (WakeNightFade) { .active = true,
+        .rescue = false,
+        .open_quay = boat_calls_quay(play->calls) != NULL,
+        .target_hour = sleep->hour };
+    if (sleep->caption[0])
+        snprintf(play->night_fade.caption, sizeof(play->night_fade.caption), "%s", sleep->caption);
+    else
+        snprintf(play->night_fade.caption, sizeof(play->night_fade.caption), "%s",
+            sv ? "En varm koj i rorbun. Vågorna kluckar stilla."
+               : "A warm bunk in the rorbu. The sea turns quiet.");
+}
+
+static void begin_rescue_fade(WakePlay *play)
+{
+    if (!play || play->night_fade.active)
+        return;
+    const bool sv = !strcmp(boat_calls_language(play->calls), "sv");
+    const bool held = boat_calls_hour(play->calls).held;
+    play->night_fade
+        = (WakeNightFade) { .active = true, .rescue = true, .target_hour = BOAT_MORNING_HOUR };
+    snprintf(play->night_fade.caption, sizeof(play->night_fade.caption), "%s",
+        held ? (sv ? "Uppdragen i land. Tryggt tillbaka vid kajen."
+                   : "Pulled ashore. Safe back at the quay.")
+             : (sv ? "Uppdragen i land. Trygg vid kajen till morgonen."
+                   : "Pulled ashore. Safe at the quay by morning."));
+}
+
+static bool apply_night_midpoint(WakePlay *play, WakeControls *controls, WakeFrame *frame)
+{
+    BoatSession *session = play->session;
+    WakeLaunchOptions *options = play->options;
+    if (play->night_fade.rescue) {
+        const bool sv = !strcmp(boat_calls_language(play->calls), "sv");
+        const bool held = boat_calls_hour(play->calls).held;
+        if (!restart_session(play, controls, frame))
+            return false;
+        boat_calls_keep(play->calls_save, play->calls);
+        snprintf(play->morning_radio, sizeof(play->morning_radio), "%s",
+            held ? (sv ? "Tillbaka vid kajen med hel båt. Redo när du är."
+                       : "Back at the quay in one piece. Ready when you are.")
+                 : (sv ? "God morgon. Torra strumpor och hel båt. Redo när du är."
+                       : "Morning. Dry socks, boat's in one piece. Ready when you are."));
+        return true;
+    }
+    uint64_t woke_tick = session->tick;
+    if (boat_calls_advance_morning(
+            play->calls, session->tick, play->night_fade.target_hour, &woke_tick)) {
+        boat_session_set_tick(session, woke_tick);
+        session->boat.velocity = (BoatVec2) { 0 };
+        session->boat.yaw_velocity = 0;
+        session->boat.throttle = session->boat.engine_response = 0;
+        if (play->calls->rescue && !settle_story_boat(play, boat_session_time(session)))
+            return false;
+        if (play->objects)
+            object_study_reset(play->objects, session, options->object_crossing,
+                options->object_life, options->object_height);
+        play->accumulator = 0;
+#ifdef PROTEUS_BOAT_NET
+        if (play->local->active) {
+            play->local->start_tick = session->tick;
+            if (!wake_local_restart(play->local, session, play->objects, wake_app_now()))
+                return authority_error("Single player stopped", play->local->local.failure);
+        }
+#endif
+        boat_calls_keep(play->calls_save, play->calls);
+    }
+    return true;
+}
+
+static bool step_night_fade(WakePlay *play, WakeControls *controls, WakeFrame *frame)
+{
+    WakeNightFade *fade = &play->night_fade;
+    if (!fade->active)
+        return true;
+    fade->elapsed += fminf(app_window.frame_time, 0.1f);
+    if (!fade->swapped && fade->elapsed >= 0.65f) {
+        fade->swapped = true;
+        if (!apply_night_midpoint(play, controls, frame))
+            return false;
+    }
+    if (fade->elapsed >= 2.15f) {
+        const bool reopen = fade->open_quay && boat_calls_quay(play->calls) != NULL;
+        *fade = (WakeNightFade) { 0 };
+        if (reopen) {
+            play->calls->open = true;
+            play->calls->selected = 0;
+        }
+    }
     return true;
 }
 
@@ -1594,11 +1721,19 @@ static void flush_session(WakePlay *play, const WakeControls *controls, WakeFram
 
 static bool update_frame(WakePlay *play, WakeControls *controls, WakeFrame *frame)
 {
-    if (frame->active && play->session->boat.motion_state == BOAT_CAPSIZED
+    if (frame->active && !play->night_fade.active
+        && play->session->boat.motion_state == BOAT_CAPSIZED
         && play->calls->wreck >= BOAT_CALLS_RESCUE_SECONDS)
-        frame->reset_requested = true;
+        begin_rescue_fade(play);
     if (!plugin_input(play, controls, frame))
         return false;
+
+    if (play->night_fade.active) {
+        frame->thrust_target = 0;
+        if (!step_night_fade(play, controls, frame))
+            return false;
+        return pause_simulation(play);
+    }
 
     WakeLaunchOptions *options = play->options;
     BoatSession *session = play->session;
@@ -1741,6 +1876,11 @@ static void update_audio(
         course_racing, room_race, room_racing, room_deathmatch, music_paused, app_window.focused);
     BoatMusicSelectDecision music_decision = wake_music_update(
         &audio->music, &music_context, fmin((double)app_window.frame_time, 0.1));
+    if (play->morning_radio[0] && !play->night_fade.active && radio_mode != RADIO_OFF
+        && frame->active && !music_paused) {
+        boat_radio_say(&audio->radio.log, play->morning_radio, audio->radio.now);
+        play->morning_radio[0] = 0;
+    }
     scene->radio_view = update_radio(&audio->radio, options->location->map, view, play->calls,
         scene->archipelago_cycle ? scene->archipelago_light.lighting_shift : 0, options->work_mode,
         !frame->active || music_paused, frame->app_input.precision, &audio->sound, &audio->music);
@@ -2342,6 +2482,22 @@ static bool render_screen(WakePlay *play, const WakeControls *controls, WakeDisp
         notice = wake_room_notice(net);
     }
 #endif
+    if (play->night_fade.active) {
+        const float alpha = night_fade_alpha(&play->night_fade);
+        if (alpha > 0.0f)
+            boat_ui_canvas_fill_rect_i(&screen_canvas, 0, 0, sw, sh,
+                (BoatColor) {
+                    10, 16, 26, (uint8_t)roundf(fminf(fmaxf(alpha, 0.0f), 1.0f) * 255.0f) });
+        if (alpha > 0.70f && play->night_fade.caption[0]) {
+            const float text_a = boat_clamp((alpha - 0.70f) / 0.25f, 0.0f, 1.0f);
+            const int font = sh < 300 ? 10 : 20;
+            const int tw
+                = boat_ui_canvas_text_width(&screen_canvas, play->night_fade.caption, font);
+            boat_ui_canvas_text(&screen_canvas, play->night_fade.caption, (sw - tw) / 2,
+                sh / 2 - font / 2, font,
+                (BoatColor) { 238, 232, 214, (uint8_t)roundf(text_a * 255.0f) });
+        }
+    }
     BoatColor skyblue = { 102, 191, 255, 255 }, orange = { 255, 161, 0, 255 },
               white = { 245, 245, 245, 255 };
     const bool shown = !display->hud_hidden;
@@ -2587,6 +2743,13 @@ static void sync_calls_before_ticks(WakePlay *play, const WakeDisplay *display, 
 {
     if (!play->calls->revision)
         return;
+    BoatPluginSleep sleep_req = { 0 };
+    if (boat_calls_take_sleep(play->calls, &sleep_req))
+        begin_sleep_fade(play, &sleep_req);
+    if (play->night_fade.active) {
+        frame->thrust_target = 0;
+        return;
+    }
     if (frame->active && !play->calls->open && boat_calls_moored(play->calls)
         && (frame->app_input.throttle_up || frame->app_input.throttle_down))
         boat_calls_note_throttle(play->calls);
@@ -2810,6 +2973,8 @@ static void open_calls(WakePlay *play, bool title_defaults)
     play->calls->rescue = play->calls->revision && o->world_id && !strcmp(o->world_id, "lofoten")
         && !o->harbour.inspect && !o->current && !o->crossing_wake
         && (title_defaults || (!o->skin_set && !o->waves));
+    if (play->calls->revision && !play->options->clock_set && play->calls->world_tick_set)
+        play->options->clock_seconds = boat_tick_seconds(play->calls->world_tick);
 }
 
 static bool open_scenario(WakePlay *play, WakeProfiling *profile)
@@ -3019,13 +3184,15 @@ static bool configure_local(WakePlay *play)
         .cancel = local_cancel,
     };
 
-    if (options->clock_set) {
-        if (!local_eligible(play)) {
+    if (options->clock_set || (play->calls->revision && play->calls->world_tick_set)) {
+        if (options->clock_set && !local_eligible(play)) {
             fprintf(stderr, "--clock needs a solo free boating or voyage session.\n");
             return false;
         }
         boat_session_set_tick(session, clock_tick);
     }
+    if (play->calls->revision)
+        boat_calls_set_world_tick(play->calls, clock_tick, false);
     return true;
 }
 #endif
@@ -3640,6 +3807,12 @@ static int run_session(int argc, char **argv, bool title_defaults)
         result = 1;
 
 cleanup:
+    if (play.calls->revision
+        && (play.calls->changes > 0 || play.calls->anchored
+            || (play.calls_save->path[0] && boat_file_exists(play.calls_save->path)))) {
+        boat_calls_set_world_tick(play.calls, session.tick, true);
+        boat_calls_keep(play.calls_save, play.calls);
+    }
     if (options.trial.sea && play.wave_log.ticks)
         wake_wave_report(&play.wave_log, &session, options.trial);
     if (!stop_simulation(&play, &profile))

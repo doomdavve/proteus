@@ -734,6 +734,7 @@ static int quay_menu(void)
           " return s,{{kind='quay.close',generation=g}} end}";
     static const BoatPluginPlace places[] = { { "A", 1, 2, 0, false }, { "B", -5, 7, 3, true } };
     BoatPluginObjective o = fresh();
+    o.state_version = 1;
     o.places_enabled = true;
     CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_OK);
     const uint64_t empty = boat_plugin_objective_digest(&o);
@@ -807,6 +808,7 @@ static int place_standing(void)
           " return s,{} end}";
     static const BoatPluginPlace places[] = { { "A", 1, 2, 0, false }, { "B", -5, 7, 3, true } };
     BoatPluginObjective o = fresh();
+    o.state_version = 1;
     o.places_enabled = true;
     CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_OK);
     uint64_t digest = boat_plugin_objective_digest(&o);
@@ -859,6 +861,7 @@ static int village_things(void)
           " if c.tick==48 then add('thing.show','bowl') end;"
           " return s,t end}";
     BoatPluginObjective o = fresh();
+    o.state_version = 1;
     o.places_enabled = true;
     CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_OK);
     CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 12, NULL, 0) == BOAT_PLUGIN_OK);
@@ -901,6 +904,7 @@ static int village_fleet(void)
           " if c.tick==48 then add('boat.show',{id='a'}) end;"
           " return s,t end}";
     BoatPluginObjective o = fresh();
+    o.state_version = 1;
     o.places_enabled = true;
     CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_OK);
     CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 12, NULL, 0) == BOAT_PLUGIN_OK);
@@ -956,6 +960,7 @@ static int village_radio(void)
           " if c.tick==12 then t[1]={kind='radio.say',generation=c.generation,text=('x'):rep(64)}"
           " end return s,t end}";
     BoatPluginObjective o = fresh();
+    o.state_version = 1;
     o.places_enabled = true;
     CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_OK);
     CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 12, NULL, 0) == BOAT_PLUGIN_OK);
@@ -979,6 +984,57 @@ static int village_radio(void)
     return 0;
 }
 
+// LV3: day.sleep requests a morning clock jump and context.hour reports the local hour when set.
+static int village_sleep(void)
+{
+    static const char script[]
+        = "return {init=function(c) return {seen_hour = c.hour or -1}, {} end,"
+          "update=function(c,s) local t={};"
+          " if c.tick==12 then t[1]={kind='day.sleep',generation=c.generation,hour=7.5,"
+          "caption='Warm rorbu bunk till dawn.'} end;"
+          " if c.tick==24 then t[1]={kind='day.sleep',generation=c.generation,hour=6} end;"
+          " s.seen_hour = c.hour or -1; return s,t end}";
+    BoatPluginObjective o = fresh();
+    o.state_version = 1;
+    o.places_enabled = true;
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(!o.sleep.requested);
+    o.clock_hour_set = true;
+    o.clock_hour = 22;
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 12, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(o.sleep.requested && o.sleep.hour == 7.5f
+        && !strcmp(o.sleep.caption, "Warm rorbu bunk till dawn."));
+    const uint64_t digest = boat_plugin_objective_digest(&o);
+    // Transient sleep does not break the byte codec and clears on the next batch without it.
+    unsigned char bytes[2048];
+    size_t size = 0;
+    BoatPluginObjective decoded = { 0 };
+    CHECK(boat_plugin_objective_encode(&o, bytes, sizeof(bytes), &size)
+        && boat_plugin_objective_decode(bytes, size, &decoded));
+    CHECK(!decoded.sleep.requested && decoded.places_enabled);
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 24, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(o.sleep.requested && o.sleep.hour == 6.0f && !o.sleep.caption[0]);
+    CHECK(boat_plugin_objective_digest(&o) != digest);
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 36, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(!o.sleep.requested);
+    static const char *const wrong[]
+        = { "", "hour=-1", "hour=24", "hour='7'", "hour=7.5,caption=''", "hour=7.5,extra=1",
+              "hour=7.5},{kind='day.sleep',generation=c.generation,hour=8", "hour=7.5" };
+    for (unsigned i = 0; i < 8; ++i) {
+        char source[512];
+        snprintf(source, sizeof(source),
+            "return {init=function(c) return {}, {{kind='day.sleep',generation=c.generation,%s}} "
+            "end,update=function(c,s) return s,{} end}",
+            wrong[i]);
+        o = fresh();
+        o.places_enabled = i < 7; // The last one is right, but not granted.
+        CHECK(step(&o, source, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_SCHEMA);
+        CHECK(!o.sleep.requested);
+    }
+    CHECK(strstr(diagnostic.message, "day.sleep requires objective.places"));
+    return 0;
+}
+
 // boat.take names the boat the package wants the player in; "own" is their own.
 static int village_boat(void)
 {
@@ -987,6 +1043,7 @@ static int village_boat(void)
           " if c.tick<36 then t[1]={kind='boat.take',generation=c.generation,"
           "id=c.tick==12 and 'plan_b' or 'own'} end return s,t end}";
     BoatPluginObjective o = fresh();
+    o.state_version = 1;
     o.places_enabled = true;
     CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_OK);
     CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 12, NULL, 0) == BOAT_PLUGIN_OK);
@@ -1145,6 +1202,7 @@ static const TestCase cases[] = {
     TEST_CASE(village_things),
     TEST_CASE(village_fleet),
     TEST_CASE(village_radio),
+    TEST_CASE(village_sleep),
     TEST_CASE(music_requests),
     TEST_CASE(work_commands),
     TEST_CASE(supply_commands),

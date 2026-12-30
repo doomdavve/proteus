@@ -533,6 +533,27 @@ static void hour_command(lua_State *L, Transition *t, int command, const char *p
     t->next.hour = next;
 }
 
+// day.sleep: ask the host to advance the world clock to morning with an optional rorbu caption.
+static void sleep_command(lua_State *L, Transition *t, int command, const char *path)
+{
+    static const char *const fields[] = { "hour", "caption", NULL };
+    place_fields(L, t, command, path, "day.sleep", fields);
+    BoatPluginSleep next = { .requested = true };
+    const int type = lua_getfield(L, command, "hour");
+    const double hour = lua_tonumber(L, -1);
+    if (type != LUA_TNUMBER || !(hour >= 0 && hour < 24))
+        invalid_field(L, t, path, "day.sleep hour must be a number from 0, below 24");
+    next.hour = (float)hour;
+    lua_pop(L, 1);
+    lua_getfield(L, command, "caption");
+    const bool has_caption = !lua_isnil(L, -1);
+    lua_pop(L, 1);
+    if (has_caption)
+        bounded_text(L, t, command, "caption", next.caption, sizeof(next.caption),
+            "day.sleep caption requires 1..64 printable ASCII characters");
+    t->next.sleep = next;
+}
+
 static void command_music_id(
     lua_State *L, Transition *t, int table, const char *cmd_path, const char *key, char *out)
 {
@@ -572,6 +593,7 @@ static void commands(lua_State *L, Transition *t, int list)
     t->next.command_count = (unsigned)count;
     memset(t->next.commands, 0, sizeof(t->next.commands));
     memset(t->next.radio, 0, sizeof(t->next.radio));
+    t->next.sleep = (BoatPluginSleep) { 0 };
     char touched[BOAT_PLUGIN_COMMANDS][BOAT_PLUGIN_TEXT];
     // Separate ID namespaces: HUD rows, timers, each work/cargo command kind, and music.request.
     int space[BOAT_PLUGIN_COMMANDS];
@@ -607,7 +629,8 @@ static void commands(lua_State *L, Transition *t, int list)
         bool afloat = sending || !strcmp(kind, "boat.hide");
         bool holding = !strcmp(kind, "hour.hold");
         bool hour = holding || !strcmp(kind, "hour.release");
-        bool world = place || take || thing || radio || afloat || hour;
+        bool sleep = !strcmp(kind, "day.sleep");
+        bool world = place || take || thing || radio || afloat || hour || sleep;
         if (kind_len != strlen(kind)
             || (!timer && !remove && !work && !music && !quay && !world
                 && strcmp(kind, "hud.set"))) {
@@ -638,7 +661,14 @@ static void commands(lua_State *L, Transition *t, int list)
         lua_pop(L, 1);
         if (quay || world) {
             touched[i][0] = 0;
-            space[i] = hour ? 13 : afloat ? 12 : radio ? 11 : thing ? 10 : take ? 9 : place ? 8 : 7;
+            space[i] = sleep ? 14
+                : hour       ? 13
+                : afloat     ? 12
+                : radio      ? 11
+                : thing      ? 10
+                : take       ? 9
+                : place      ? 8
+                             : 7;
             if (take) {
                 for (unsigned j = 0; j < i; ++j)
                     if (space[j] == 9)
@@ -654,6 +684,11 @@ static void commands(lua_State *L, Transition *t, int list)
                     if (space[j] == 13)
                         invalid_field(L, t, cmd_path, "one hour command per batch");
                 hour_command(L, t, command, cmd_path, holding);
+            } else if (sleep) {
+                for (unsigned j = 0; j < i; ++j)
+                    if (space[j] == 14)
+                        invalid_field(L, t, cmd_path, "one day.sleep per batch");
+                sleep_command(L, t, command, cmd_path);
             } else if (afloat) {
                 afloat_command(L, t, command, cmd_path, sending, touched[i]);
                 for (unsigned j = 0; j < i; ++j)
@@ -877,6 +912,8 @@ static int transition(lua_State *L)
     }
     lua_setfield(L, -2, "events");
     if (t->next.places_enabled) {
+        if (t->next.clock_hour_set)
+            integer_field(L, "hour", (int64_t)(t->next.clock_hour % 24));
         lua_newtable(L);
         for (unsigned i = 0; i < t->place_count; ++i) {
             const BoatPluginPlace *place = &t->places[i];
@@ -1012,6 +1049,7 @@ static BoatPluginStatus step(BoatPluginObjective *objective, const char *source,
         t.next.boat_count = 0;
         memset(t.next.boats, 0, sizeof(t.next.boats));
         t.next.hour = (BoatHourWish) { 0 };
+        t.next.sleep = (BoatPluginSleep) { 0 };
         memset(t.next.standings, 0, sizeof(t.next.standings));
     }
     BoatPluginStatus status = boat_plugin_lua_transition(source, size, limits,

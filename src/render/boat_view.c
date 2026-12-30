@@ -913,11 +913,14 @@ void boat_scene_frame(const BoatViewState *view, const BoatPresentation *present
         "Player particle capacity");
     bool map_only
         = world->definition->mapped && !waterfront_map_has_river_kit(world->definition->map);
-    if (map_only)
-        *frame = (WaterfrontSceneFrame) {
-            .time = time, .map_only = true, .lighting = waterfront_lighting(WATERFRONT_DAYLIGHT_DAY)
-        };
-    else
+    if (map_only) {
+        WaterfrontLighting light = waterfront_lighting(WATERFRONT_DAYLIGHT_DAY);
+        float clock_hour = 0.0f;
+        double glitter_seconds = 0.0;
+        if (boat_view_lighting_clock(view, &clock_hour, &glitter_seconds))
+            waterfront_lighting_hour(clock_hour, &light);
+        *frame = (WaterfrontSceneFrame) { .time = time, .map_only = true, .lighting = light };
+    } else
         waterfront_scene_evaluate_ground_scene(
             view->scene, time, world->water, waterfront_kit_ground(world->definition->map), frame);
     frame->camera = boat_view_camera(boat, presentation, world, time, camera);
@@ -1155,6 +1158,8 @@ static bool draw_cpu_archipelago(Renderer3D *renderer, BoatCpuView *cpu, const B
     double time = view->time;
     static WaterfrontSceneFrame life;
     life = (WaterfrontSceneFrame) { 0 };
+    life.camera = renderer->camera;
+    life.lighting = *lighting;
     boat_archipelago_evaluate(generated, world->water, time,
         (BoatVec3) { -boat->position.x, boat->height, boat->position.y },
         (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, view->saltvik, view->standings,
@@ -1162,10 +1167,9 @@ static bool draw_cpu_archipelago(Renderer3D *renderer, BoatCpuView *cpu, const B
     const BoatCastView cast = cast_in(view, mirror);
     boat_cast_evaluate(&cast, world->water, time, boat, &life);
     boat_archipelago_moorings_evaluate(&view->mooring, &cast, boat, time, &life);
-    life.camera = renderer->camera;
-    life.lighting = *lighting;
     boat_archipelago_lanterns_evaluate(generated, time, &life);
     boat_archipelago_windows_evaluate(generated, &life);
+    boat_archipelago_rorbu_windows_evaluate(generated, &life);
     boat_cast_glow(&life);
     renderer->emissive_tint = lighting->unlit;
     waterfront_draw_traffic(renderer, &life.traffic);
