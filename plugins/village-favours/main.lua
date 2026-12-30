@@ -1,5 +1,5 @@
 -- Who you meet when you call at a place in a generated world, what they say and what they ask for.
--- The game reports world.opened, place.called, place.left, quay.select, boat.refused, and boat.leapt
+-- The game reports world.opened, place.called, place.left, quay.select, boat.near, boat.refused, boat.leapt
 -- or boat.capsized with something aboard. modules/people.lua, modules/favours.lua and
 -- modules/talk.lua say who says what, and modules/cast.lua what there is to see. modules/tale.lua is
 -- the long story, which goes on beside the favours, and modules/party.lua how it ends.
@@ -698,6 +698,37 @@ local function radio(t, name)
   end
 end
 
+-- Liv leaves only once. The convoy takes her from berth 1 to 2 on casting off.
+-- On a restart she has already arrived. Odd sets his net farther up the sound on the return.
+local function passage(t, id)
+  local s, c = t.s, t.c
+  if not c.story or not c.hour or is_night(c) or party.phase(s) then return end
+  local job = s.job and s.job.id
+  if id == "lark" then
+    if s.liv and not s.done.key then
+      return "lies", 2, nil, s.liv == "out" and 16 or nil
+    elseif job == "clock" and s.at == "SALTVIKA" then
+      return "lies", 1
+    end
+  elseif job == "clock" or job == "key" then
+    return "lies", job == "clock" and 1 or 2, true, s.nets ~= job and 85 or nil
+  end
+end
+
+local function passing(t, id)
+  local s, line = t.s
+  if not s.job or is_night(t.c) then return end
+  if id == "lark" and s.liv == "out" and s.job.id == "clock" then
+    s.liv, line = "passed", "passage.wave"
+  elseif id == "sprat" and s.nets ~= s.job.id then
+    line = s.job.id == "key" and s.nets == "clock" and "passage.moved" or "passage.nets"
+    s.nets = s.job.id
+  end
+  if line then
+    t.out[#t.out + 1] = { kind = "radio.say", generation = t.c.generation, text = shown_as(t.c, line, 64) }
+  end
+end
+
 -- Let the scene and the radio know how we stand, where that has changed. SHOWN is what they know. The
 -- menu needs the last places of a batch; what finds no room is told the next time.
 local ROOM = 64 - 8
@@ -712,19 +743,21 @@ local function show(t)
     t.out[#t.out + 1] = { kind = hour and "hour.hold" or "hour.release", generation = t.c.generation, hour = hour, over = over }
   end
   for _, boat in ipairs(boats.cast) do
-    local how, berth, at_once = nil, nil, nil
+    local how, berth, at_once, near
     if boat.id == "halv fem" then
       if s.boat ~= FISHING and not (t.tale and party.phase(s)) then
         how, berth, at_once = "lies", 1, true
       end
+    elseif boat.id == "lark" or boat.id == "sprat" then
+      how, berth, at_once, near = passage(t, boat.id)
     elseif t.tale then
       how, berth, at_once = scene.sails(s, boat.id)
     end
-    local key = how and how .. " " .. (berth or "") .. (at_once and "!" or "") or nil
+    local key = how and how .. " " .. (berth or "") .. (at_once and "!" or "") .. (near and "@" .. near or "") or nil
     if s.out[boat.id] ~= key and #t.out < ROOM then
       s.out[boat.id] = key
       t.out[#t.out + 1] = { kind = how and "boat.show" or "boat.hide", generation = t.c.generation, id = boat.id,
-                            how = how, berth = berth, now = at_once }
+                            how = how, berth = berth, now = at_once, near = near }
     end
   end
   for _, all in ipairs({ scene.cast.people, scene.cast.things }) do
@@ -990,8 +1023,10 @@ return {
     look_after(t)
     for _, e in ipairs(c.events) do
       if e.kind == "place.called" then
+        if s.liv and e.id == "BÅTVIK" then s.liv = "in" end
         called(t, e.id)
       elseif e.kind == "world.opened" then
+        if s.liv then s.liv = "in" end
         s.shown, s.out, s.held = {}, {}, nil -- Nobody has been told yet.
         if s.at then tale.left(s) end
         s.at, s.before = nil, nil
@@ -1013,12 +1048,18 @@ return {
         hand_back(t)
         if s.party then write_tale(t) end
         say(t, "main.boat.no_room")
+      elseif e.kind == "boat.near" then
+        passing(t, e.id)
       elseif e.kind == "place.left" then
+        if s.at == "SALTVIKA" and s.job and s.job.id == "clock" and s.out.lark and not s.liv then
+          s.liv = "out"
+        end
         s.at, s.recalled, closed = nil, nil, true
         tale.left(s)
       elseif e.kind == "quay.select" then
         selected(t, e.id)
-      elseif s.job and favour(s, s.job).gentle and not s.job.spoiled then
+      elseif (e.kind == "boat.leapt" or e.kind == "boat.capsized")
+        and s.job and favour(s, s.job).gentle and not s.job.spoiled then
         s.job.spoiled = true
         hud(t, "aboard", favour(s, s.job).hurt_label)
       end

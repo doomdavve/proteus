@@ -15,7 +15,7 @@ static bool load(BoatCalls *calls, const char *path)
 }
 
 bool boat_calls_open(BoatCallsSave *save, BoatCalls *calls, const BoatPluginRevision *revision,
-    const BoatGeneratedWorld *world, const char *path, BoatPluginDiagnostic *diagnostic)
+    const BoatGeneratedWorld *world, const char *path, bool story, BoatPluginDiagnostic *diagnostic)
 {
     *save = (BoatCallsSave) { 0 };
     if (!boat_calls_start(calls, revision, world, diagnostic))
@@ -29,6 +29,7 @@ bool boat_calls_open(BoatCallsSave *save, BoatCalls *calls, const BoatPluginRevi
         if (load(calls, backup))
             ++calls->changes; // Not in the file yet.
     }
+    calls->rescue = story;
     boat_calls_begin(calls);
     return true;
 }

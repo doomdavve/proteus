@@ -76,6 +76,18 @@ local function lantern(z)
   return { { 0, .5, z, .08, 1.5, .08, iron }, { 0, 2, z, .26, .34, .26, lamplight, 0, "glows" }, { 0, 2.34, z, .32, .08, .32, iron } }
 end
 
+-- Liv brings the bread round the point. Odd hauls a net over the starboard gunwale.
+-- The corks run out to a little red flag. Leave room on either side of his boat.
+local yellow, red, green = { 255, 195, 32 }, { 224, 56, 38 }, { 36, 124, 112 }
+local nets = {
+  { 0, .35, -2.35, .1, 2.8, .1, pine }, { 0, 2.6, -2.68, .06, .48, .72, yellow },
+  { 0, .2, -1.5, 1.4, .58, .92, green }, { 0, .78, -1.5, 1.45, .08, .96, white },
+  { .94, .08, .4, .12, .68, 1.4, green }, { 3.55, .05, .4, 4.8, .07, .08, green },
+  { 5.85, .08, .4, .08, 1.55, .08, iron }, { 5.85, 1, .05, .07, .58, .74, red }
+}
+for i = 0, 4 do
+  nets[#nets + 1] = { 1.45 + 1.1 * i, -.14, .4, .5, .45, .42, i % 2 == 0 and red or yellow }
+end
 return { lent = lent, cast = {
   boat("tore's boat", "tore", 3790.8, -2185.9, 45, "agda", { model = "workboat", length = 6.2, hull = { 255, 203, 40 }, deck = pine, trim = white, boxes = lantern(-2.6) }),
   boat("his brother's boat", "brother", 3773, -2210.5, 105, "church", { model = "skiff", length = 4.6, hull = { 62, 116, 168 }, deck = pine, trim = white, boxes = lantern(-1.9) }),
@@ -92,5 +104,15 @@ return { lent = lent, cast = {
   caller("postman's boat", "postman", 3762.4, -2168.5, 105, { { 3664, -2190 }, { 3730, -2178 }, { 3762.4, -2168.5 } },
     { model = "skiff", length = 4.4, hull = { 200, 48, 38 }, deck = pine, trim = white, boxes = lantern(-1.8) }),
   { id = "halv fem", model = "skiff", length = 5.5, beam = 2.1, name = "HALV FEM", engines = 0,
-    hull = { 156, 80, 42 }, deck = pine, trim = { 246, 232, 198 }, hidden = true, berths = { home.tore } }
+    hull = { 156, 80, 42 }, deck = pine, trim = { 246, 232, 198 }, hidden = true, berths = { home.tore } },
+  { id = "lark", model = "skiff", name = "LARK", length = 5.6, hull = red, deck = pine, trim = white, hidden = true,
+    berths = { berth("SALTVIKA", 18, -36, 157), berth("BÅTVIK", -500, 273, 245) },
+    route = { speed = 9, points = { { 18, -36 }, { 43, 26 }, { 47, 53 }, { 34, 128 }, { 7, 182 },
+      { -38, 229 }, { -117, 283 }, { -182, 308 }, { -234, 296 }, { -340, 241 }, { -436, 244 }, { -480, 252 }, { -491, 268 }, { -500, 273 } } },
+    boxes = { { 0, .28, -2.3, .09, 2.55, .09, iron }, { 0, 2.21, -2.8, .07, .6, 1, red },
+      { 0, 2.4, -2.81, .08, .18, 1, white }, { 0, .2, 1, 1.12, .58, 1.2, pine },
+      { 0, .78, 1, 1.16, .08, 1.26, white }, { 0, .86, 1, .88, .46, .96, pine } } },
+  { id = "sprat", model = "skiff", name = "SPRAT", length = 6, beam = 2.15, hull = green, deck = pine,
+    trim = yellow, hidden = true, boxes = nets,
+    berths = { berth("BÅTVIK", -286, 264, 90), berth("SALTVIKA", -111, 296, 270) } }
 } }

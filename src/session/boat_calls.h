@@ -99,6 +99,8 @@ void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMot
 // Physical mooring + legacy fallback update with full boat pose, handling and world time.
 void boat_calls_update_pose(BoatCalls *calls, const Boat *boat, const BoatHandling *handling,
     const BoatWorld *world, const BoatExplored *explored, double seconds, double world_time);
+// Test the player's distance to the last convoy poses. At most one boat.near per update.
+void boat_calls_meet(BoatCalls *calls, const Boat *player, const BoatCastAfloat *afloat);
 // On a new call or mooring, keep a safe landing. On load or rescue, try it with the requested hull.
 // BOAT already holds the reset launch to keep if the quay is no longer clear.
 void boat_calls_land(BoatCalls *calls, const Boat *boat, const BoatWorld *world,

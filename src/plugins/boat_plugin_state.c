@@ -462,7 +462,7 @@ static void place_fields(lua_State *L, Transition *t, int command, const char *p
 static void afloat_command(lua_State *L, Transition *t, int command, const char *path, bool show,
     char touched[BOAT_PLUGIN_TEXT])
 {
-    static const char *const shows[] = { "id", "how", "berth", "now", NULL };
+    static const char *const shows[] = { "id", "how", "berth", "now", "near", NULL };
     static const char *const hides[] = { "id", NULL };
     BoatPluginObjective *o = &t->next;
     BoatPluginBoat next = { .order = { .errand = BOAT_CAST_LIES } };
@@ -491,7 +491,14 @@ static void afloat_command(lua_State *L, Transition *t, int command, const char 
     if (!lua_isnil(L, -1) && !lua_isboolean(L, -1))
         invalid_field(L, t, path, "boat.show now must be true or false");
     next.order.now = lua_toboolean(L, -1);
-    lua_pop(L, 3);
+    lua_getfield(L, command, "near");
+    if (!lua_isnil(L, -1)) {
+        const lua_Integer radius = lua_isinteger(L, -1) ? lua_tointeger(L, -1) : 0;
+        if (radius < 1 || radius > 250)
+            invalid_field(L, t, path, "boat.show near must be 1 to 250 whole metres");
+        next.near = (unsigned)radius;
+    }
+    lua_pop(L, 4);
     unsigned at = 0;
     while (at < o->boat_count && strcmp(o->boats[at].id, next.id))
         ++at;
@@ -912,6 +919,8 @@ static int transition(lua_State *L)
     }
     lua_setfield(L, -2, "events");
     if (t->next.places_enabled) {
+        lua_pushboolean(L, t->next.story);
+        lua_setfield(L, -2, "story");
         if (t->next.clock_hour_set)
             integer_field(L, "hour", (int64_t)(t->next.clock_hour % 24));
         lua_newtable(L);

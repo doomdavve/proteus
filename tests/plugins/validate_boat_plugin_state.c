@@ -896,7 +896,7 @@ static int village_fleet(void)
         = "return {init=function(c) return {}, {} end,update=function(c,s) local t={};"
           " local function add(k,v) v.kind=k v.generation=c.generation t[#t+1]=v end;"
           " if c.tick==12 then add('boat.show',{id='a',how='follows'}) add('boat.show',{id='b',"
-          "berth=3,now=true}) add('hour.hold',{hour=22}) end;"
+          "berth=3,now=true,near=80}) add('hour.hold',{hour=22}) end;"
           " if c.tick==24 then add('boat.show',{id='b',how='follows',berth=2}) "
           "add('boat.hide',{id='a'})"
           " add('boat.hide',{id='c'}) add('hour.release',{over=9}) end;"
@@ -912,8 +912,11 @@ static int village_fleet(void)
         && o.hour.over == 6);
     CHECK(o.boats[0].order.errand == BOAT_CAST_FOLLOWS && !o.boats[0].order.now);
     CHECK(o.boats[1].order.errand == BOAT_CAST_LIES && o.boats[1].order.berth == 2
-        && o.boats[1].order.now);
+        && o.boats[1].order.now && o.boats[1].near == 80);
     const uint64_t digest = boat_plugin_objective_digest(&o);
+    o.boats[1].near = 0;
+    CHECK(boat_plugin_objective_digest(&o) != digest);
+    o.boats[1].near = 80;
     o.boats[1].order.berth = 1;
     CHECK(boat_plugin_objective_digest(&o) != digest);
     o.boats[1].order.berth = 2;
@@ -922,7 +925,7 @@ static int village_fleet(void)
     CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 24, NULL, 0) == BOAT_PLUGIN_OK);
     CHECK(o.boat_count == 1 && !strcmp(o.boats[0].id, "b") && !o.boats[1].id[0]);
     CHECK(o.boats[0].order.errand == BOAT_CAST_FOLLOWS && o.boats[0].order.into);
-    CHECK(o.boats[0].order.berth == 1 && !o.hour.held && o.hour.over == 9);
+    CHECK(o.boats[0].order.berth == 1 && !o.boats[0].near && !o.hour.held && o.hour.over == 9);
     CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 36, NULL, 0) == BOAT_PLUGIN_OK);
     CHECK(o.boat_count == BOAT_PLUGIN_BOATS);
     CHECK(o.boats[1].order.errand == BOAT_CAST_SAILS && !o.boats[1].order.into);
@@ -931,6 +934,7 @@ static int village_fleet(void)
     static const char *const wrong[] = { "'boat.show'", "'boat.show',id='a',how='flies'",
         "'boat.show',id='a',berth=0", "'boat.show',id='a',berth=5",
         "'boat.show',id='a',how='sails',berth=1", "'boat.show',id='a',now=1",
+        "'boat.show',id='a',near=0", "'boat.show',id='a',near=251", "'boat.show',id='a',near=1.5",
         "'boat.show',id='a',to='b'", "'boat.hide',id='a',how='lies'",
         "'boat.hide',id='a'},{kind='boat.show',generation=c.generation,id='a'", "'hour.hold'",
         "'hour.hold',hour=24", "'hour.hold',hour=-1", "'hour.hold',hour=2,over=61",

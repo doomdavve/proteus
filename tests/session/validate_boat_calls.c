@@ -1565,7 +1565,7 @@ static void check_file(const char *folder)
     snprintf(backup, sizeof(backup), "%s.bak", path);
     snprintf(rejected, sizeof(rejected), "%s.rejected", path);
     boat_file_remove_save(path);
-    CHECK(boat_calls_open(&save, &calls, &revision, &all, path, NULL));
+    CHECK(boat_calls_open(&save, &calls, &revision, &all, path, false, NULL));
     calls.eager = true;
     boat_calls_keep(&save, &calls);
     CHECK(!boat_file_exists(path)); // Nothing has happened yet.
@@ -1574,15 +1574,15 @@ static void check_file(const char *folder)
     CHECK(boat_file_exists(path));
     go(X);
     boat_calls_keep(&save, &calls);
-    CHECK(boat_calls_open(&save, &calls, &revision, &all, path, NULL) && aboard()[0]);
+    CHECK(boat_calls_open(&save, &calls, &revision, &all, path, false, NULL) && aboard()[0]);
     // Damaged: the backup still has the lunch.
     CHECK(boat_file_write_atomic(path, "FAV1 what", 9));
-    CHECK(boat_calls_open(&save, &calls, &revision, &all, path, NULL));
+    CHECK(boat_calls_open(&save, &calls, &revision, &all, path, false, NULL));
     CHECK(boat_file_exists(rejected) && aboard()[0]);
     boat_calls_keep(&save, &calls);
     CHECK(boat_file_exists(path));
     // Without a file they still talk.
-    CHECK(boat_calls_open(&save, &calls, &revision, &all, NULL, NULL) && !aboard()[0]);
+    CHECK(boat_calls_open(&save, &calls, &revision, &all, NULL, false, NULL) && !aboard()[0]);
     boat_calls_keep(&save, &calls);
 }
 

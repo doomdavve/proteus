@@ -502,6 +502,19 @@ instead("postman", { id = "postman with post", manner = "waits", hand = {
 instead("his wife", { id = "his wife at home", coat = { 74, 134, 150 }, hand = {}, manner = "waits", body = {
   { 0, .14, 0, .58, .7, .42, { 74, 134, 150 } }, { 0, .3, .21, .4, .62, .04, cream }, { 0, .86, 0, .6, .08, .4, cream },
   { 0, 1.24, .02, .4, .08, .34, white } } })
+-- On the opening trip only. Aboard figures disappear with their boats.
+people[#people + 1] = { id = "liv", name = "LIV", aboard = "lark", hidden = true, manner = "waits",
+  x = 0, y = .2, z = -.8, heading = 0, size = 1.3, coat = red, trousers = navy,
+  head = face({ 212, 146, 115 }, { { 0, .27, 0, .43, .22, .43, cream }, { 0, .49, 0, .14, .12, .14, red },
+    { 0, .05, -.17, .42, .24, .12, wood } }),
+  body = { { 0, 1.2, 0, .57, .15, .37, white } }, hand = { { 0, -.06, 0, .19, .22, .18, cream } } }
+people[#people + 1] = { id = "odd", name = "ODD", aboard = "sprat", hidden = true, manner = "fishes",
+  x = .5, y = .19, z = .4, heading = 90, size = 1.25, coat = yellow, trousers = navy,
+  head = face({ 212, 146, 115 }, { { 0, .27, 0, .44, .17, .44, navy }, { 0, .26, .24, .39, .06, .16, navy },
+    { 0, -.09, .09, .34, .17, .21, grey } }),
+  hand = { { 0, -.43, 0, .08, .55, .08, iron }, { 0, -.17, 0, .24, .18, .24, orange } } }
+when.liv = function(s) return s.out.lark and s.liv ~= "in" end
+when.odd = function(s) return s.out.sprat end
 with(people, evening.people)
 with(things, evening.things)
 for id, due in pairs(evening.when) do when[id] = due end

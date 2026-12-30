@@ -2759,6 +2759,8 @@ static void sync_calls_before_ticks(WakePlay *play, const WakeDisplay *display, 
         boat_calls_update_pose(play->calls, &play->session->boat, play->session->handling,
             &play->session->world, display->minimap.explored, fminf(app_window.frame_time, .1f),
             boat_session_time(play->session));
+    if (frame->active && play->convoy->cast == play->calls->cast.cast)
+        boat_calls_meet(play->calls, &play->session->boat, play->convoy->shown);
     follow_village_boat(play);
     wake_village_boat_step_transfer(play->village_boat,
         frame->active ? fmin((double)app_window.frame_time, 0.1) : 0.0,
@@ -2966,13 +2968,13 @@ static void open_calls(WakePlay *play, bool title_defaults)
         boat_plugin_catalog_language(entry, &revision, wake_language(play->options->language)->id);
     char path[1100];
     world_file(play->options, BOAT_MADE_FAVOURS, path, sizeof(path));
-    if (!decoded || !boat_calls_open(play->calls_save, play->calls, &revision, world, path, &d))
-        fprintf(stderr, "Nobody to call on: %s\n", d.message);
-    play->calls->eager = play->options->ashore;
     const WakeLaunchOptions *o = play->options;
-    play->calls->rescue = play->calls->revision && o->world_id && !strcmp(o->world_id, "lofoten")
-        && !o->harbour.inspect && !o->current && !o->crossing_wake
-        && (title_defaults || (!o->skin_set && !o->waves));
+    const bool story = o->world_id && !strcmp(o->world_id, "lofoten") && !o->harbour.inspect
+        && !o->current && !o->crossing_wake && (title_defaults || (!o->skin_set && !o->waves));
+    if (!decoded
+        || !boat_calls_open(play->calls_save, play->calls, &revision, world, path, story, &d))
+        fprintf(stderr, "Nobody to call on: %s\n", d.message);
+    play->calls->eager = o->ashore;
     if (play->calls->revision && !play->options->clock_set && play->calls->world_tick_set)
         play->options->clock_seconds = boat_tick_seconds(play->calls->world_tick);
 }

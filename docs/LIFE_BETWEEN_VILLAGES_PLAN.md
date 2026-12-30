@@ -1,8 +1,8 @@
 # Life between the villages
 
-**State** — LV3 (Give the day a rhythm) implemented and verified locally 2026-12-30.
-**Next** — LV4 (Bring the passage to life).
-**Open** — LV4–LV5 (passage encounters, full playthrough).
+**State** — LV1–LV4 implemented locally through the Saltvika–Båtvik encounters, 2026-12-30.
+**Next** — LV5 (Play both legs) remains outstanding.
+**Open** — Hands-on steering, pacing, audio and player feedback, then spec review and closure.
 **Done when** — The player enjoys a calm out-and-back, understands the boat offer and can retry in daylight without losing progress. Verify the rest of the story remains reachable.
 
 ## Resume here
@@ -10,9 +10,8 @@
 Continue locally in `/private/tmp/proteus-progression` on `feat/halvfem-progression`.
 The base story sailing PR #291 merged. This worktree also contains the **unmerged** opening,
 HALV FEM, flag and shelter changes through `47ae7912`. Check Git status and history first.
-Main alone lacks those changes. No push or PR requested. Follow AGENTS.md and the plan-coordinator
-skill. The user paused for usage limits. No LV implementation or plugin extension has been agreed
-in technical detail. The user welcomes extending the plugin system if useful.
+Follow AGENTS.md and the plan-coordinator skill. LV5 needs an interactive run.
+The scripted LV4 line in `tests/session/validate_village_party.c` gives a possible course.
 
 From the worktree root, use a fresh, unused data directory for a new playthrough.
 
@@ -93,6 +92,24 @@ them, weighted toward the latter. Keep the calmer inshore water and offshore dan
   - Automated checks: targeted CTest suite (`boat_clock|boat_hour|saltvik|boat_calls|boat_quay_view|boat_plugin_texts|boat_plugin_state|village_boat|village_cast|village_party|story_dinghy|waterfront_lighting|building_windows|boat_archipelago|harbour_trace|boat_convoy|boat_radio|boat_core_boundary|boat_net_boundary|module_includes|test_time`) passed (91/91, including EN+SV `boat_calls.night_rhythm`, `boat_plugin_state.village_sleep`, `village_boat.mooring` rescue/soup/`WakeLocal`, `boat_radio`, `boat_convoy`, and `boat_world_pack.saltvik` rorbu windows).
   - Visual checks: inspected CPU frames of Saltvika (09:00 opening, 22:00 night with glowing rorbu & house windows, glowing `GUEST` quay lantern and quieter village, 07:30 morning wake-up light) and Båtvik (22:00 night with glowing rorbu & quay lantern, 07:30 morning light).
   - Limits: sandboxed environment has no Metal/GPU device for a live windowed run; GPU shader inspection of rorbu windows, live fade pacing feel, and audio playback await LV5 / user playtest.
+
+- **2026-12-30 — LV4 (Bring the passage to life), macOS arm64 Debug**
+  - On daytime departures with the clock, Liv waves from Lark as she heads to Båtvik.
+    Odd tends a short flagged net from Sprat and moves closer to Saltvika for the key run.
+    Existing cast boats give way and have no collision or steering effect. These two meetings
+    leave quiet water between them. The optional wildlife idea stays out of this iteration.
+  - The package uses the world hour and story state. A one-shot `boat.show` proximity request
+    produces `boat.near` for Pip's English or Swedish remark. After reopening, Liv has reached
+    the pier and the package remembers which nets Pip noticed. No save format change.
+  - All 72 targeted CTest cases passed across calls, village cast, boats and party, plugin state
+    and texts, quay view, dinghy and boundary checks.
+  - The virtual nine-knot convoy test met Liv at about 45 seconds, Odd at 88 seconds and
+    Odd again at 216 seconds from departure. It checks both languages, daylight gating,
+    reloads on both legs, clearance and completion without automatic landing.
+  - Inspected muted CPU frames of the pass (replaying a recorded test convoy pose), both
+    fishing positions and the approach. Inspected muted Metal captures of Odd and of Lark
+    alongside Båtvik using test saves. A muted 120-frame windowed Metal demo ran successfully.
+    Demo mode omits the story. These checks leave actual steering and audio to LV5.
 
 ## Implementation leads
 

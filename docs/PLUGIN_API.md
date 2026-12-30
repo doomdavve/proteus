@@ -460,6 +460,7 @@ farther out.
 | `place.called` | The place's name |
 | `place.left` | The place's name |
 | `quay.select` | The chosen row's `id` |
+| `boat.near` | The ID of a cast boat whose `boat.show` requested a proximity event |
 | `boat.leapt` | `aboard`: the boat was clear of the water for 0.4 s, once per leap |
 | `boat.capsized` | `aboard`: the boat went over |
 | `boat.refused` | The `id` of the `boat.take` that was not possible |
@@ -471,6 +472,7 @@ one of these happens, on the next multiple of 12 ticks. `context.tick` counts pl
 nearest to it within 350 m, and whether it is on the player's [chart](BOAT_HUD.md#cartoon-chart). `seen` is as of the
 latest call. Names differ from world to world, so a package needs something to say at a name that it does not know.
 When the host runs a world clock, `context.hour` gives the current local hour as an integer `0`–`23` (or `nil` without one).
+On updates, `context.story` is true in the local HALVFEM session with rescue, including on `world.opened`.
 
 | Command | Fields besides `kind` and `generation` | Meaning |
 | --- | --- | --- |
@@ -480,7 +482,7 @@ When the host runs a world clock, `context.hour` gives the current local hour as
 | `place.set` | `id` (one of `context.places`), optional `regard` (0–5) and `radio` (1–64 characters) | How that place stands to the player, replacing what was set for it. Better regard makes its residents wave and hop sooner; `radio` is what [Pip](RADIO.md#small-talk) says on the way in, instead of words of his own |
 | `boat.take` | `id`: one of `free.boats`, or `own` for the boat the player came in; once in a batch | The boat the player sails from now on. See below |
 | `thing.show`, `thing.hide` | `id`: one of `free.cast.things` or `free.cast.people`; each at most once in a batch, and 64 shown at a time | Bring out a thing or a person that is declared `hidden`, or put it away again. IDs that the cast does not have do nothing |
-| `boat.show` | `id`: one of `free.cast.boats`, at most once in a batch; optional `how`, `berth` and `now` | What a [cast boat](#cast-boats) does from now on: `how` is `"lies"` (if left out), `"follows"` or `"sails"`. `berth` (1–4) is which of its berths: for `lies` the one that it lies in, for `follows` the one that it goes into at the end. With `now = true` it is there at once |
+| `boat.show` | `id`: one of `free.cast.boats`, at most once in a batch; optional `how`, `berth`, `now` and `near` | What a [cast boat](#cast-boats) does from now on: `how` is `"lies"` (if left out), `"follows"` or `"sails"`. `berth` (1–4) is which of its berths: for `lies` the one that it lies in, for `follows` the one that it goes into at the end. With `now = true` it is there at once |
 | `boat.hide` | `id`: as above | A boat that is declared `hidden` is gone; another one is back in its first berth |
 | `hour.hold` | `hour` (0 to below 24), optional `over` (0–60 seconds, 6 if left out); one hour command in a batch | The [light](#the-hour) goes over to that hour and stays there |
 | `hour.release` | Optional `over` | The light goes back to the world's own clock |
@@ -549,6 +551,12 @@ boats = { {
 | `route` | Optional: 2–24 `points` as `{ x, z }`, `speed` (0.5–10 m/s, 4 if left out) and `rest` at each end (seconds, 60 if left out). With an `hour`, above 0 and below 24, it comes to the last point at that hour of the clock: a round then takes whole days, and the boat rests at the first point for as long as that takes |
 | `boxes` | Optional, measured as for what is [aboard](#aboard) |
 | `hidden` | Optional; true until `boat.show`. Otherwise the boat lies in its first berth from the start |
+
+A `boat.show` with `near` (1–250 whole metres) requests one `boat.near` event when the player
+comes within that distance of the visible boat, measured centre to centre from the latest convoy poses.
+The player must be free of the quay, outside a call and upright. The game sends at most one such
+event per active frame. A new order replaces the request and `boat.hide` cancels it. Like other cast
+orders it lasts only for this session. Keep any memory of the meeting in the package state.
 
 The boats ride the waves and leave wakes. They are to look at: they keep clear of the player, of each other, of land and of
 what is moored, but nothing hits them.

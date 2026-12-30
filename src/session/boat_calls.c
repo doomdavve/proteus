@@ -54,6 +54,7 @@ static void sync_clock_hour(BoatCalls *calls)
 static bool step(BoatCalls *calls, BoatPluginTransition transition, BoatPluginDiagnostic *d)
 {
     int64_t tick = 0;
+    calls->objective.story = calls->rescue;
     sync_clock_hour(calls);
     if (transition == BOAT_PLUGIN_OBJECTIVE_UPDATE) {
         tick = (int64_t)(calls->seconds * TICKS) / CADENCE * CADENCE;
@@ -454,6 +455,28 @@ static void dispatch(BoatCalls *calls, const char *kind, const char *id)
             calls->open = false;
         }
         calls->objective.sleep = (BoatPluginSleep) { 0 };
+    }
+}
+
+void boat_calls_meet(BoatCalls *calls, const Boat *player, const BoatCastAfloat *afloat)
+{
+    if (!calls->revision || !afloat || calls->moor != BOAT_MOOR_FREE || calls->at >= 0
+        || player->motion_state == BOAT_CAPSIZED)
+        return;
+    const BoatCast *cast = calls->cast.cast;
+    for (unsigned k = 0; k < calls->objective.boat_count; ++k) {
+        BoatPluginBoat *order = &calls->objective.boats[k];
+        if (!order->near)
+            continue;
+        for (unsigned i = 0; i < cast->boat_count; ++i) {
+            if (!afloat[i].shown || strcmp(cast->boats[i].id, order->id))
+                continue;
+            if (boat_vec2_dist(player->position, afloat[i].position) <= (float)order->near) {
+                order->near = 0;
+                dispatch(calls, "boat.near", cast->boats[i].id);
+                return; // A callback can change the entire cast's orders.
+            }
+        }
     }
 }
 

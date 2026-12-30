@@ -20,13 +20,14 @@ have only the names of the lines, such as `"people.saltvika.hello"`: which line 
   Only PLAN B gets `big` stories and `bulky` favours.
   What is asked must say what to do and when it is done. One that makes rounds says so again in `how` when it is accepted,
   because any village will do.
-- `modules/boats.lua` describes PLAN B and HALV FEM, and the twelve boats of the villages, each with a berth at
+- `modules/boats.lua` describes PLAN B, HALV FEM, Liv's Lark and Odd's Sprat. In the daytime story,
+  `main.lua` sends Liv round the point and moves Odd's nets between the clock and key favours.
+  A `boat.near` event gives Pip a chance to comment. The twelve party boats each have a berth at
   home, one at the party and one at the wrong home afterwards. `routes` has where ten of them sail after the party, how fast, and at what `hour` if it matters.
 - `modules/talk.lua` has what can be asked about once somebody has mentioned it, and everybody's answers. They keep to
   [the story](../../docs/LOFOTEN_STORY.md): nobody gives away too much, and Halvard never says anything untrue.
 - `modules/cast.lua` has the people of Halvfem who have a look of their own, the things on their quays, all made of boxes, and the flags.
-  `when` says which of the hidden things and people are out; they come and go with the state of the story. A person's `name` must be
-  one that speaks in `people.lua`. The cod in Nordvåg is part of the world: `hooks` has `clears`, which hides it while it is away.
+  `when` says which of the hidden things and people are out; they come and go with the state of the story. For speakers, `name` matches the portrait in `people.lua`. The cod in Nordvåg is part of the world: `hooks` has `clears`, which hides it while it is away.
 - `modules/chairs.lua` has the good chairs and what else chapter 7 leaves on the quays, with their `when`, and `modules/boxes.lua` the colours, wharves
   and shapes that both are put together from. Somebody who sits down or falls asleep is a second, hidden person with the same `name`.
 - `modules/tale.lua` has the rules of the long story, link by link, and `modules/chapters.lua` which lines go with it. It goes on beside

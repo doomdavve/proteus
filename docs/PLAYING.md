@@ -201,6 +201,10 @@ then ask there for the key to bring back. Before taking lunch aboard in Saltvika
 16 knots, handy for the longer crossings. The soup from Grytholmen stays hot for seven
 minutes. Skjærvik will still take it cold.
 
+On a daytime clock run, Liv may pass you in her red skiff. Look for Odd's net floats
+near the bend. He shifts his nets for the trip home. Give him room if you like.
+You can miss both boats and still finish the favours.
+
 Any two completed favours unlock HALV FEM at any village. After five, ask the harbour
 master in Gjestehavn for **PLAN B**. In worlds without Gjestehavn, ask where you have
 friends. Only PLAN B can carry heavy loads and lead the party.

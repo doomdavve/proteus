@@ -68,7 +68,9 @@ static void open_again(void)
 {
     static unsigned char bytes[BOAT_CALLS_BYTES];
     const size_t size = boat_calls_encode(&calls, bytes, sizeof(bytes));
+    const bool story = calls.rescue;
     CHECK(size && boat_calls_start(&calls, &revision, &pack.world, NULL));
+    calls.rescue = story;
     CHECK(boat_calls_decode(&calls, bytes, size));
     boat_calls_begin(&calls);
     CHECK(calls.revision);
@@ -831,16 +833,20 @@ static int berths(void)
 {
     const BoatCast *cast = &revision.free.cast;
     const BoatSceneDefinition *life = pack.world.life;
-    CHECK(life && cast->boat_count == 13);
+    CHECK(life && cast->boat_count == 15);
     // Where the player lies to be at the table, and the way in to there.
     const BoatVec2 table = quay_of("GJESTEHAVN");
     unsigned party_boats = 0;
     for (unsigned i = 0; i < cast->boat_count; ++i) {
         const BoatCastBoat *b = &cast->boats[i];
         const bool parked = !strcmp(b->id, "halv fem");
-        CHECK(b->berth_count == (parked ? 1u : 3u)
+        const bool trip = !strcmp(b->id, "lark") || !strcmp(b->id, "sprat");
+        CHECK(b->berth_count
+                == (parked     ? 1u
+                        : trip ? 2u
+                               : 3u)
             && (!b->route.count || boat_convoy_route_clear(b, water())));
-        party_boats += !parked;
+        party_boats += !parked && !trip;
         for (unsigned k = 0; k < b->berth_count; ++k) {
             const BoatVec2 p = b->berths[k].position;
             const float h = b->berths[k].heading, length = b->look.length, beam = b->look.beam;
@@ -1000,6 +1006,111 @@ static void frame(void)
             CHECK(open_water(convoy.shown[i].position, .2f));
 }
 
+// One quiet, roughly nine-knot line through the sound, from the end of one guest pier
+// to the other. The real convoy can be held up, or pass on either side.
+static int passage(void)
+{
+    CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
+    calls.rescue = true;
+    boat_calls_set_world_tick(&calls, 0, false);
+    boat_calls_begin(&calls);
+    go("SALTVIKA");
+    choose("help");
+    choose("yes");
+    CHECK(sails("lark", "lies", 1) && sails("sprat", "lies", 1));
+    const BoatVec2 track[] = { { 42, 48 }, { 25, 148 }, { -21, 221 }, { -115, 294 }, { -181, 309 },
+        { -250, 299 }, { -349, 248 }, { -443, 232 }, { -475, 262 } };
+    player = (BoatConvoyPlayer) { track[0], BOAT_PI, 4.4f, 1.7f };
+    frame();
+    const BoatCast *cast = calls.cast.cast;
+    unsigned liv = cast->boat_count, odd = cast->boat_count;
+    for (unsigned i = 0; i < cast->boat_count; ++i) {
+        if (!strcmp(cast->boats[i].id, "lark"))
+            liv = i;
+        if (!strcmp(cast->boats[i].id, "sprat"))
+            odd = i;
+    }
+    CHECK(liv < cast->boat_count && odd < cast->boat_count);
+    const BoatCastAfloat *red = &convoy.shown[liv], *green = &convoy.shown[odd];
+    CHECK(red->shown && green->shown);
+    double heard = 0;
+    unsigned lines = 0;
+    for (int leg = 0; leg < 2; ++leg) {
+        if (leg) {
+            go("BÅTVIK");
+            choose("business");
+            choose("help");
+            choose("yes");
+            CHECK(sails("lark", "lies", 2) && sails("sprat", "lies", 2));
+        }
+        boat_calls_update(&calls, (BoatVec2) { 1e6f, 0 }, 5, BOAT_WATERBORNE, NULL, .1);
+        CHECK(!calls.open && sails("lark", "lies", 2));
+        CHECK(twin_before(&calls));
+        const int end = (int)(sizeof(track) / sizeof(*track)) - 1;
+        const int dir = leg ? -1 : 1;
+        for (int i = leg ? end : 0; i != (leg ? 0 : end); i += dir) {
+            const BoatVec2 way = boat_vec2_sub(track[i + dir], track[i]);
+            const float length = boat_vec2_len(way);
+            player.heading = atan2f(way.x, -way.y);
+            for (float a = 0; a < length; a += 4.63f / 30) {
+                player.position = half_way(track[i], track[i + dir], a / length);
+                CHECK(open_water(player.position, 1));
+                frame();
+                boat_calls_set_world_tick(&calls, (uint64_t)(now * BOAT_TICK_HZ), false);
+                const Boat boat = { .position = player.position };
+                const unsigned before = calls.changes;
+                boat_calls_set_world_tick(&twin, calls.world_tick, false);
+                boat_calls_meet(&calls, &boat, convoy.shown);
+                boat_calls_meet(&twin, &boat, convoy.shown);
+                CHECK(calls.changes == twin.changes && !calls.open && !calls.anchored);
+                CHECK(boat_convoy_gap(player.position, player.heading, player.length, player.beam,
+                          red->position, red->heading, cast->boats[liv].look.length,
+                          cast->boats[liv].look.beam)
+                    > 0);
+                if (calls.changes != before) {
+                    twin_after(&calls, false);
+                    const char *en[] = { "Liv", "Odd is", "Odd moved" };
+                    const char *sv[] = { "Liv", "Odd drar", "Odd har" };
+                    char line[BOAT_PLUGIN_RADIO_TEXT];
+                    CHECK(boat_calls_radio(&calls, line));
+                    CHECK(lines < 3 && strstr(line, en[lines]) && strstr(twin_radio, sv[lines]));
+                    CHECK(now - heard > 20);
+                    heard = now;
+                    lines++;
+                }
+            }
+        }
+        CHECK(lines == (leg ? 3 : 2));
+        CHECK(boat_vec2_dist(red->position, cast->boats[liv].berths[1].position) < 2);
+        // FAV3 records the world clock and what Pip has noticed. A reload puts Liv
+        // at the far pier and neither pass can speak again, even right alongside.
+        const uint64_t tick = calls.world_tick;
+        open_again();
+        CHECK(calls.world_tick == tick && sails("lark", "lies", 2));
+        CHECK(sails("sprat", "lies", leg ? 2 : 1));
+        const unsigned saved = calls.changes;
+        boat_calls_meet(&calls, &(Boat) { .position = green->position }, convoy.shown);
+        boat_calls_meet(&calls, &(Boat) { .position = red->position }, convoy.shown);
+        CHECK(calls.changes == saved && !calls.radio[0] && boat_calls_aboard(&calls));
+    }
+    go("SALTVIKA");
+    choose("business");
+    CHECK(offered("fishing") && sails("lark", "away", 0) && sails("sprat", "away", 0));
+
+    // No encounters on a night departure, or in a non-story session.
+    for (int night = 0; night <= 1; night++) {
+        CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
+        calls.rescue = night;
+        boat_calls_set_world_tick(&calls, night ? 13 * BOAT_HOUR_TICKS : 0, false);
+        boat_calls_begin(&calls);
+        go("SALTVIKA");
+        choose("help");
+        choose("yes");
+        CHECK(sails("lark", "away", 0) && sails("sprat", "away", 0));
+    }
+    return 0;
+}
+
 static void sail_to(const char *place)
 {
     const int count = find_way(player.position, quay_of(place));
@@ -1156,7 +1267,7 @@ static void traffic(const char *const tour_of[], int legs, double start)
             frame();
             const bool look = fmod(now, .5) < 1.0 / 30;
             for (unsigned b = 0; look && b < cast->boat_count; ++b) {
-                if (!strcmp(cast->boats[b].id, "halv fem")) {
+                if (cast->boats[b].berth_count < 3) {
                     CHECK(!convoy.shown[b].shown); // Hidden during/after party.
                     continue;
                 }
@@ -1218,8 +1329,8 @@ static int traffic_all(void)
 static const TestCase cases[] = { SLOW_CASE(opening), TEST_CASE(rung), SLOW_CASE(orders),
     SLOW_CASE(little_boat), SLOW_CASE(in_hand), SLOW_CASE(remembers), SLOW_CASE(wander),
     SLOW_CASE(invitations), SLOW_CASE(ever_after), SLOW_CASE(ever_after_heavy), TEST_CASE(berths),
-    TEST_CASE(routes), SLOW_CASE(traffic_all), SLOW_CASE(tour_nordvaag), SLOW_CASE(tour_skjaervik),
-    SLOW_CASE(tour_havnholmen) };
+    TEST_CASE(routes), SLOW_CASE(passage), SLOW_CASE(traffic_all), SLOW_CASE(tour_nordvaag),
+    SLOW_CASE(tour_skjaervik), SLOW_CASE(tour_havnholmen) };
 
 int main(int argc, char **argv)
 {
