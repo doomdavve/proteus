@@ -301,8 +301,11 @@ static bool load_directory(const char *directory, BoatLocationId location,
         return false;
     }
     revision.manifest = manifest;
-    revision.source_size = files.source_size;
-    memcpy(revision.source, files.source, files.source_size);
+    if (!boat_plugin_revision_set_source(&revision, files.source, files.source_size)) {
+        boat_plugin_revision_release(&revision);
+        reason(error, size, "not enough memory for the source");
+        return false;
+    }
     bool ok = convert(&revision, kind, location, world, definition, objective, error, size);
     boat_plugin_revision_release(&revision);
     if (!ok)

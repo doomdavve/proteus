@@ -132,8 +132,13 @@ static bool load_revision(BoatPluginHost *host, const BoatPluginBundle *bundle, 
     }
     if ((host->kind == BOAT_PLUGIN_KIND_VOYAGE && revision->voyage.manifest.objective)
         || free_objective || manifest.music_define) {
-        memcpy(revision->source, bundle->source, bundle->source_size);
-        revision->source_size = bundle->source_size;
+        if (!boat_plugin_revision_set_source(revision, bundle->source, bundle->source_size)) {
+            free(music);
+            boat_plugin_revision_release(revision);
+            *d = (BoatPluginDiagnostic) { .status = BOAT_PLUGIN_MEMORY, .cost = d->cost };
+            snprintf(d->message, sizeof(d->message), "not enough memory for the source");
+            return false;
+        }
     }
     free(music);
     return true;
@@ -143,9 +148,7 @@ static void copy_revision(
     BoatPluginHost *host, BoatPluginRevision *out, const BoatPluginRevision *in)
 {
     out->manifest = in->manifest;
-    out->source_size = in->source_size;
-    memcpy(out->source, in->source, in->source_size);
-    boat_plugin_revision_copy_music(out, in);
+    boat_plugin_revision_share(out, in);
     switch (host->kind) {
     case BOAT_PLUGIN_KIND_RACE:
         out->race = in->race;

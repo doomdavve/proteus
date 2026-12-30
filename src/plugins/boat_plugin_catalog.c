@@ -77,5 +77,28 @@ bool boat_plugin_catalog_decode(const BoatPluginCatalogEntry *entry, BoatPluginR
     if (ok)
         ok = boat_plugin_decoded_revision(decoded, revision, diagnostic);
     free(decoded);
+    if (ok && entry->text_count) {
+        revision->texts = boat_plugin_texts_create(&entry->texts[0], NULL, diagnostic);
+        if (!revision->texts) {
+            boat_plugin_revision_release(revision);
+            ok = false;
+        }
+    }
     return ok;
+}
+
+bool boat_plugin_catalog_language(
+    const BoatPluginCatalogEntry *entry, BoatPluginRevision *revision, const char *language)
+{
+    for (unsigned i = 0; i < entry->text_count; ++i)
+        if (!strcmp(entry->texts[i].language, language)) {
+            BoatPluginTexts *texts
+                = boat_plugin_texts_create(&entry->texts[0], i ? &entry->texts[i] : NULL, NULL);
+            if (!texts)
+                return false;
+            boat_plugin_texts_release(revision->texts);
+            revision->texts = texts;
+            return true;
+        }
+    return false;
 }

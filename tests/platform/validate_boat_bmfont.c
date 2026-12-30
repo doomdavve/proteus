@@ -37,7 +37,7 @@ static void test_shipped_fonts(const char *fonts_dir)
     CHECK(m5x7.size == 16 && m5x7.line_height == 16 && m5x7.base == 11);
     CHECK(m5x7.scale_w == 192 && m5x7.scale_h == 112 && m5x7.pages == 1);
     CHECK(strcmp(m5x7.page_file, "m5x7.png") == 0);
-    CHECK(m5x7.glyph_count == 101u);
+    CHECK(m5x7.glyph_count == 107u);
 
     const BoatBmGlyph *sp = boat_bmfont_find_glyph(&m5x7, ' ');
     const BoatBmGlyph *a = boat_bmfont_find_glyph(&m5x7, 'A');
@@ -75,7 +75,7 @@ static void test_shipped_fonts(const char *fonts_dir)
     CHECK(m3x6.size == 16 && m3x6.line_height == 16 && m3x6.base == 11);
     CHECK(m3x6.scale_w == 192 && m3x6.scale_h == 112 && m3x6.pages == 1);
     CHECK(strcmp(m3x6.page_file, "m3x6.png") == 0);
-    CHECK(m3x6.glyph_count == 101u);
+    CHECK(m3x6.glyph_count == 107u);
 
     const BoatBmGlyph *a3 = boat_bmfont_find_glyph(&m3x6, 'A');
     const BoatBmGlyph *m3 = boat_bmfont_find_glyph(&m3x6, 'M');

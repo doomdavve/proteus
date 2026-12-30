@@ -133,6 +133,7 @@ static int defaults_match_compiled(void)
     CHECK(r.voyage.digest == boat_plugin_route_digest(&boat_fixture_voyage_outer));
     CHECK(r.voyage.route.shelter_count == boat_fixture_voyage_outer.shelter_count);
     CHECK(boat_course_digest(&boat_fixture_course_default) == BOAT_COURSE_STANDARD_DIGEST);
+    boat_plugin_revision_release(&r);
     CHECK(boat_plugin_catalog_decode(course, &r, &d));
     CHECK(r.course.digest == BOAT_COURSE_STANDARD_DIGEST);
     CHECK(!memcmp(&r.course.course, &boat_fixture_course_default, sizeof(BoatCourseDefinition)));
@@ -140,10 +141,12 @@ static int defaults_match_compiled(void)
     const BoatPluginCatalogEntry *outer_free
         = boat_plugin_catalog_default(BOAT_PLUGIN_KIND_FREE, "outer");
     CHECK(outer_free);
+    boat_plugin_revision_release(&r);
     CHECK(boat_plugin_catalog_decode(outer_free, &r, &d) && r.free.digest == 0);
     const BoatPluginCatalogEntry *islands
         = boat_plugin_catalog_default(BOAT_PLUGIN_KIND_FREE, "archipelago");
     CHECK(islands && !strcmp(islands->id, BOAT_PLUGIN_DEFAULT_ARCHIPELAGO_FREE));
+    boat_plugin_revision_release(&r);
     CHECK(boat_plugin_catalog_decode(islands, &r, &d));
     CHECK(r.free.digest == 0 && !r.free.has_scene && !r.free.marks.count);
     CHECK(!boat_plugin_catalog_default(BOAT_PLUGIN_KIND_MATCH, "archipelago"));
@@ -154,12 +157,14 @@ static int defaults_match_compiled(void)
         const BoatPluginCatalogEntry *match
             = boat_plugin_catalog_default(BOAT_PLUGIN_KIND_MATCH, name);
         CHECK(match && !strcmp(match->id, "proteus.deathmatch"));
+        boat_plugin_revision_release(&r);
         CHECK(boat_plugin_catalog_decode(match, &r, &d));
         BoatMatchRules rules = boat_fixture_match_default_rules;
         BoatCombatRules combat = boat_fixture_combat_default_rules;
         CHECK(boat_plugin_match_digest(&r.match.rules, &r.match.combat)
             == boat_plugin_match_digest(&rules, &combat));
     }
+    boat_plugin_revision_release(&r);
     CHECK(!boat_plugin_catalog_default(BOAT_PLUGIN_KIND_COURSE, "river"));
     return 0;
 }
@@ -178,6 +183,7 @@ static int work_defaults(void)
     CHECK(site->preset == BOAT_SCENE_WORK_SERVICE_PLATFORM && !site->hidden);
     CHECK(r.free.scene.work_boat == BOAT_SCENE_WORKBOAT_FLAT_DECK);
     CHECK(!r.free.manifest.objective);
+    boat_plugin_revision_release(&r);
     const BoatPluginCatalogEntry *outer = boat_plugin_catalog_work_default("outer");
     CHECK(outer && !strcmp(outer->id, "proteus.outer-work"));
     CHECK(!boat_plugin_catalog_work_default("nope"));

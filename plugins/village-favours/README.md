@@ -6,10 +6,13 @@ press **E** and somebody has something to say.
 The game runs this package by itself in every solo session of a generated world. `--plugin` refuses it, and the browser
 version leaves it out.
 
+**The words are in `texts/`**, a file for each language: `en.txt` is the original and `sv.txt` the Swedish translation. The modules below
+have only the names of the lines, such as `"people.saltvika.hello"`: which line belongs where, and who says it.
+
 - `modules/people.lua` has one person for each of Halvfem's villages: who they are, how they greet a stranger and a
   friend, and their news. `strangers` speak in every place without a line there; the same place always gets the same one.
-  News may be told by somebody else there: `{ "HIS WIFE", "..." }`. `later` has what takes the place of all that once
-  what a story carries has been fetched. `looks` finish "Look for ...", and `pip`, `known` and `friendly` are the radio's words, up to 64 characters.
+  News may be told by somebody else there: `{ "who.wife", "..." }`. `later` has what takes the place of all that once
+  what a story carries has been fetched. `looks` finish "Look for ...", and `pip`, `known` and `friendly` are the radio's words, up to 64 bytes.
 - `modules/favours.lua` has what they ask. `stories` are told once, where their villages exist; `small` ones never end.
   `never` names a village that one of the small ones has nothing to do with. A story's `after` is what each village says of it the next time you call, and `pip` the radio's remark on arrival.
   `since` gives other words, in a small favour too, once some other story has been told. `never_after` names a story that makes the question pointless.
@@ -25,24 +28,39 @@ version leaves it out.
   one that speaks in `people.lua`. The cod in Nordvåg is part of the world: `hooks` has `clears`, which hides it while it is away.
 - `modules/chairs.lua` has the good chairs and what else chapter 7 leaves on the quays, with their `when`, and `modules/boxes.lua` the colours, wharves
   and shapes that both are put together from. Somebody who sits down or falls asleep is a second, hidden person with the same `name`.
-- `modules/tale.lua` has the rules of the long story, link by link, and `modules/chapters.lua` its words. It goes on beside
+- `modules/tale.lua` has the rules of the long story, link by link, and `modules/chapters.lua` which lines go with it. It goes on beside
   the favours, only where all its villages have people, and has a row of the menu and a line of the notebook of its own. Each
   link that is closed is in `done`, as a story is, so that `later`, `after` and `when` can go by it.
 - `modules/known.lua` takes over from `tale.lua` when the postman has been found: which link opens which, in two strands that do not wait
-  for each other. `modules/letters.lua` has its words: a panel for each row, notes, hints and greetings. `modules/changed.lua` has the news that go with it,
+  for each other. `modules/letters.lua` has a panel for each row, notes, hints and greetings. `modules/changed.lua` has the news that go with it,
   as more `later`. All seven letters read and everything told is `done.ready`.
 - `modules/party.lua` has the rules of the second party, from `done.ready` to `done.party`: which villages are fetched, how far the evening has come,
-  and what waits meanwhile. `modules/feast.lua` has its words and hours, and `modules/guests.lua` who and what is on the quays, aboard and at the table,
+  and what waits meanwhile. `modules/feast.lua` has its lines and hours, and `modules/guests.lua` who and what is on the quays, aboard and at the table,
   with their `when`, and `sails`, what each boat does.
 - After the party, `party` entries in `changed.lua` have the news, and `since = { story = "party", ... }` or `never_after` in `favours.lua` what is asked instead. A small favour with
   `after` waits for a story, and `from` and `to` say where it can go. `party.lua` also has next year's letters: when the harbour master asks, and the round.
-- `modules/renamed.lua` gives saves from before the Norwegian names of the villages the new ones.
+- `modules/renamed.lua` gives saves from before the Norwegian names of the villages the new ones. Saves from before `texts/` had sentences where there are names now; `name_lines` in `main.lua` finds the names.
 - `main.lua` has the rules: what a favour needs, what late and broken mean, regard, directions, and who gets the boat (`EARNED`, `GIVER`).
 - A place without residents has a note on its door.
 
 To add a story, copy one that carries, asks or makes rounds, and give it an `id` of its own. A saved game remembers
 stories by `id`, so renaming one lets it be told again. Rebuild to see it: the game holds a copy of the package.
 
-Text is printable ASCII and letters such as Å, Æ and Ø, up to 160 characters; a row's label has up to 23. A longer one stops the package, and
-`validate_boat_calls` goes through the news and every story to catch that. The contract is in
-[the plugin API](../../docs/PLUGIN_API.md#places-and-the-quay-menu).
+## Words and languages
+
+Every line has a name that says where it belongs: `people.nordvag.news2`, `favour.cod.done`. To change what somebody says, change it in
+`en.txt` and then in the translations. The rules of the files are in
+[the plugin API](../../docs/PLUGIN_API.md#texts-and-languages); the ones to remember:
+
+- What is said has up to 160 bytes and an answer 23, and a letter such as å or æ is two. The number in brackets after a name in `en.txt` is the limit of that line, in every language. A
+  longer one stops the build.
+- `{1}` and `{2}` are filled in: a village, a wind, or directions. The heading of each part says which.
+- The topics that can be asked about go by the English words (`hear` in `main.lua`), and so does nothing else.
+- `who.*` are the speakers. The names in `cast.lua` and `guests.lua` stay English; the portraits go by them.
+
+**To translate**, copy `en.txt` without the numbers to `texts/xx.txt`, translate as much as you like, add `"xx"` to `languages` in `plugin.json`, and
+add the language to `apps/wake_velocity/wake_language.h`. What is missing is shown in English. The names of the villages are not translated.
+Letters that the menu fonts lack are added in `tools/generate_menu_fonts.py`; `ctest -R plugin_texts` finds them.
+
+The contract is in [the plugin API](../../docs/PLUGIN_API.md#places-and-the-quay-menu). `validate_boat_calls` and `validate_village_party` go through the news and
+every story, in both languages.

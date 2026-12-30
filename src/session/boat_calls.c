@@ -45,7 +45,7 @@ static bool step(BoatCalls *calls, BoatPluginTransition transition, BoatPluginDi
     }
     return boat_plugin_objective_step_places(&calls->objective, calls->revision->source,
                calls->revision->source_size, transition, tick, calls->events, calls->event_count,
-               calls->places, calls->place_count, d)
+               calls->places, calls->place_count, calls->revision->texts, d)
         == BOAT_PLUGIN_OK;
 }
 
@@ -166,8 +166,9 @@ bool boat_calls_decode(BoatCalls *calls, const unsigned char *bytes, size_t size
     BoatPluginDiagnostic d = { 0 };
     if (next.state_version != version
         && (next.state_version > version || next.generation == UINT32_MAX
-            || boat_plugin_objective_migrate(&next, calls->revision->source,
-                   calls->revision->source_size, version, next.generation + 1, false, next.tick, &d)
+            || boat_plugin_objective_migrate_texts(&next, calls->revision->source,
+                   calls->revision->source_size, version, next.generation + 1, false, next.tick,
+                   calls->revision->texts, &d)
                 != BOAT_PLUGIN_OK))
         return false;
     next.quarantined = false; // An error lasts for the session that had it.
@@ -503,6 +504,12 @@ const BoatPluginQuay *boat_calls_quay(const BoatCalls *calls)
 {
     const BoatPluginQuay *quay = &calls->objective.quay;
     return calls->revision && calls->at >= 0 && quay->text[0] ? quay : NULL;
+}
+
+const char *boat_calls_language(const BoatCalls *calls)
+{
+    const BoatPluginTexts *texts = calls->revision ? calls->revision->texts : NULL;
+    return texts ? boat_plugin_texts_language(texts) : "en";
 }
 
 const char *boat_calls_place(const BoatCalls *calls)

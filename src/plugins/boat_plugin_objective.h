@@ -55,6 +55,7 @@ typedef struct {
 // What is said on a quay and what can be answered. Empty TEXT and no rows: nothing.
 typedef struct {
     char who[BOAT_PLUGIN_TEXT], text[BOAT_PLUGIN_QUAY_TEXT];
+    char face[BOAT_PLUGIN_TEXT]; // The name in the cast of whoever says it, when WHO is another.
     unsigned regard; // How well the speaker thinks of the player, 0..BOAT_PLUGIN_REGARD.
     struct {
         char id[BOAT_PLUGIN_TEXT], label[BOAT_PLUGIN_TEXT];

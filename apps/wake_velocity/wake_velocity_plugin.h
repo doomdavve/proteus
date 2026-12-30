@@ -67,16 +67,11 @@ typedef struct {
 } WakePlugin;
 
 // Persistent native owner (all revision slots, file buffers, state/pending output, events,
-// diagnostics and traces) plus one 2 MiB Lua heap. C stack and native world/view are separate.
-// Marina M4 raised the cap from 1 MiB to 1.25 MiB: vessels and services add ~1.2 KB to each of
-// the ten revision-slot scene copies. G1b-3 raised it to 1.5 MiB: native open paths hold up to
-// BOAT_ROUTE_PATH_PIECES (48) pieces for the archipelago voyages, 88 bytes in each of the eight
-// route actors of those ten copies (the plugin wire still carries four). G4a raised it to 2 MiB:
-// 128 berths (88 bytes each) and 72 pieces for a multi-stop ferry run (1.56 MiB in all); G4b: 96
-// pieces and 6 vessels, still within it. LS2 raised it to 4.5 MiB: three times the source, and a
-// cast of up to 1,536 boxes (49 KB), in each of the ten. LS5a raised it to 5.5 MiB: a third more
-// source, and a cast with boats and more people.
-_Static_assert(sizeof(WakePlugin) <= (11u << 19), "plugin native owner exceeds 5.5 MiB");
+// diagnostics and traces). The slots' sources are allocated beside it, each as large as it is and
+// once for all that share it, as is one 2 MiB Lua heap. C stack and native world/view are separate.
+// Most of it is ten revision slots of 184 KB, each with room for a scene and a village cast, and
+// the buffer that a package is read into, which has room for the largest source.
+_Static_assert(sizeof(WakePlugin) <= (5u << 19), "plugin native owner exceeds 2.5 MiB");
 
 // The location DIRECTORY's manifest names, or NULL with the reason printed.
 const BoatWorldDefinition *wake_plugin_location(const char *directory);

@@ -18,6 +18,8 @@
         }                                                                                          \
     } while (0)
 
+#include "support/village_twin.h"
+
 // East is -X. NORDVÅG lies 3 km north-east of HAVNHOLMEN; HOLMEN is a made-up name; BADEHUS is
 // empty.
 static const BoatArchipelagoPlace places[]
@@ -669,8 +671,29 @@ static void check_carried(void)
 
 // Saves from the version before the villagers all had a face: they lack what is newer, at any point
 // of the story.
+static bool kept(const char *text)
+{
+    static unsigned char bytes[BOAT_CALLS_BYTES];
+    const size_t size = boat_calls_encode(&calls, bytes, sizeof(bytes)), n = strlen(text);
+    for (size_t i = 0; i + n <= size; ++i)
+        if (!memcmp(bytes + i, text, n))
+            return true;
+    return false;
+}
+
 static void check_unmarked(void)
 {
+    // Version 2 kept sentences. One that no line has any more is said as it is.
+    open_old("{ heard = {}, count = 30, regard = {}, fleet = true, done = {},"
+             "after = { GRASS = true, SOUP = true },"
+             "recall = { SALTVIKA = { 'HIS WIFE', 'This was said long ago.' } } }",
+        2);
+    CHECK(kept("favour.bulky.grass.label") && kept("favour.small.soup.label") && !kept("GRASS"));
+    CHECK(kept("who.wife") && !kept("HIS WIFE"));
+    go(SALTVIKA);
+    CHECK(!strcmp(calls.objective.quay.text, "This was said long ago."));
+    CHECK(!strcmp(calls.objective.quay.who, "HIS WIFE") && !strcmp(twin_quay.who, "HANS FRU"));
+
     // Told whole; told broken, with the word still waiting; and carrying it.
     open_old("{ heard = {}, count = 9, regard = { ['NORDVÅG'] = 5 }, fleet = true,"
              "done = { exhibition = true }, out = { bell = true }, shown = {} }",
@@ -683,6 +706,7 @@ static void check_unmarked(void)
     CHECK(cod_is("broken"));
     go(NORDVAAG);
     CHECK(strstr(calls.objective.quay.text, "glue"));
+    CHECK(strstr(twin_quay.text, "Jag har lim.")); // The sentence has become the name of a line.
     sleep_on_it();
     CHECK(cod_is("broken"));
     open_old("{ heard = {}, count = 4, regard = {}, fleet = true, boat = 'plan_b', done = {},"
@@ -1538,7 +1562,7 @@ static void check_renamed(void)
     CHECK(boat_calls_decode(&calls, bytes, size));
     boat_calls_begin(&calls);
     calls.eager = true;
-    CHECK(calls.revision && calls.objective.state_version == 2);
+    CHECK(calls.revision && calls.objective.state_version == 3);
     CHECK(standing(NORDVAAG).regard == 3 && standing(SALTVIKA).regard == 5);
     CHECK(!strcmp(note("seek"), "LOOK FOR SKJ\xc3\x86RVIK") && !note("way")[0]);
     go(KIRKEVIK);
@@ -1596,7 +1620,9 @@ int main(int argc, char **argv)
     const BoatPluginCatalogEntry *entry = boat_plugin_catalog_find("proteus.village-favours");
     CHECK(entry && boat_plugin_catalog_decode(entry, &revision, &d));
     CHECK(boat_explored_init(&explored, (BoatRect) { -8000, -8000, 16000, 16000 }));
+    twin_open();
     const int result = test_cases_main(cases, TEST_CASE_COUNT(cases), argc - 1, argv + 1);
+    twin_close();
     boat_plugin_revision_release(&revision);
     if (argc == 2 && !result)
         puts("calls: lying still, leaving, the talk, the story, favours and their file passed");

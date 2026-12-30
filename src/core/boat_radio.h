@@ -22,6 +22,7 @@ typedef struct {
     unsigned coalesce_key; // Zero disables deduplication. 1..32 are reserved for named places.
     double min_cooldown;
     char text[BOAT_RADIO_TEXT], spoken_text[BOAT_RADIO_TEXT];
+    bool silent; // Only to be read: the voice cannot say it.
 } BoatRadioMessage;
 
 // Zero-initialize per trip. Times are caller-supplied seconds. Rewinding clears the trip.
@@ -39,6 +40,8 @@ typedef struct {
     unsigned arrivals, reports, antics; // Calls of each sort so far, which vary their words.
     bool capsized, airborne; // At the last look, with when it left the water.
     double left_water;
+    bool foreign; // Set by the caller: a package's words are not in English, which is all that the
+                  // voice can read.
 } BoatRadio;
 
 // Copies the message. Equal priorities keep FIFO order. Full queues reject new messages

@@ -67,7 +67,7 @@ its own long hull and a camera pulled back to see it); timed courses use the sta
 | P or Escape | Open the menu |
 | ? | Show controls |
 | E | Go ashore, when lying still at a village in a generated world |
-| N | Cycle corner minimap, full chart and off on mapped locations. In generated worlds the [chart is live](BOAT_HUD.md#cartoon-chart) |
+| N | Cycle corner minimap, full chart and off on mapped locations. In generated worlds the [chart is live](BOAT_HUD.md#cartoon-chart), and a close-up round the boat comes after it |
 | J | Open or fold the notebook, where villages have favours |
 | H | Hide or show the instruments and everything else on the picture |
 | + / − | Move camera closer / farther |
@@ -191,6 +191,10 @@ favour. Villages need a keyboard, and the browser version does not have them.
 seconds. You keep your cargo and return to your last safe landing, or to the launch if there
 is none. The game also resumes there unless you choose a start. If your boat cannot fit,
 the game tries the default launch and nearby clear water. Press **E** to visit again.
+
+**In Swedish.** **SETTINGS → VILLAGERS** chooses what people speak: ENGLISH or SVENSKA. That is the talk, the answers, the
+notebook and what Pip says of the villages; the rest of the game is in English. You can change it at any time and go on where you
+were. Pip's voice only knows English, so in Swedish he is read, not heard, when it is about the villages.
 
 **Get a bigger boat.** After five favours, word goes round that the harbour master in Gjestehavn has a boat for you; in
 worlds without a Gjestehavn, ask where you have friends. PLAN B carries heavy loads:

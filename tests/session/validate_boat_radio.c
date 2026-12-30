@@ -121,6 +121,13 @@ static void said(void)
     assert(m && !strcmp(m->text, "In Skj\xc3\xa6rvik?") && !strcmp(m->spoken_text, "In Shairvik?"));
     assert(!boat_radio_say(&r, "Three.", 39) && boat_radio_say(&r, "Four.", 41));
     assert(!boat_radio_say(&r, "", 60));
+
+    // In a language that the voice cannot read it is only shown, now and when heard again.
+    r = (BoatRadio) { .foreign = true };
+    assert(boat_radio_say(&r, "Vad ska en fisk med ett frim\xc3\xa4rke till?", 0));
+    m = boat_radio_update(&r, 0);
+    assert(m && m->silent && strstr(m->text, "fisk") && !m->spoken_text[0]);
+    assert(boat_radio_replay(&r, 1) && r.current.silent);
 }
 
 static void norwegian(void)

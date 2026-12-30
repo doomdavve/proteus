@@ -14,6 +14,8 @@ typedef struct {
     const unsigned char *wire; // BoatPluginDecoded after evaluation and full validation.
     size_t wire_size;
     uint64_t digest; // Gameplay digest of the decoded definition.
+    const BoatPluginTextFile *texts; // By language, in the manifest's order; checked.
+    unsigned text_count;
 } BoatPluginCatalogEntry;
 
 extern const BoatPluginCatalogEntry boat_plugin_catalog_table[];
@@ -42,5 +44,9 @@ const BoatPluginCatalogEntry *boat_plugin_catalog_work_default(const char *locat
 // validated it against the compiled maps; this is the same receipt, decoded in this build.
 bool boat_plugin_catalog_decode(const BoatPluginCatalogEntry *entry, BoatPluginRevision *revision,
     BoatPluginDiagnostic *diagnostic);
+// Give REVISION, decoded from ENTRY, its texts in LANGUAGE. A decode gives those of the first one.
+// False, changing nothing, when ENTRY has no such language.
+bool boat_plugin_catalog_language(
+    const BoatPluginCatalogEntry *entry, BoatPluginRevision *revision, const char *language);
 
 #endif

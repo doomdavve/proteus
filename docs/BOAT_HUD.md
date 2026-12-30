@@ -30,7 +30,7 @@ show and how big it is, the layout decides, and only then is anything drawn. A n
 | Talk | Top, middle | While ashore. Only the instruments stay with it |
 | Mirror | Top, middle | Deathmatch, `V` |
 | Notice, one line at a time: capsized, paused or a place reached when the radio is off | Top left | When there is one. It may lie over the chart, so nothing moves for it |
-| Map, small or large | Top right | `N` |
+| Map, small, large or close | Top right | `N` |
 | Sign, **E GO ASHORE** | Bottom left | When somebody is there |
 | Mouse hint | Top left | While the mouse steers and has to be clicked to be caught |
 | Notebook | Left, below the notice | When something is written in it; `J` folds it |
@@ -105,7 +105,10 @@ Generated worlds, such as Lofoten, Skerry Reach and the worlds you make, have a 
   names neither cover each other nor move. It sits at the
   top right, clear of the radio's caption and beside the notebook. The widest water is worth watching.
 
-`--map corner|chart` starts with the map open. To review a chart without a window:
+- After the large chart, `N` shows a **close-up** of the same size: four times as large, with the boat in the middle, so that
+  the narrow land between two waters can be seen. It has the same parchment, craft and names, and stops at the edge of the world.
+
+`--map corner|chart|close` starts with the map open. To review a chart without a window:
 
 ```sh
 ./build/validate_boat_minimap --world-pack assets/worlds/lofoten/world.pack --mode chart --time 300 --clock 14 --screenshot build/chart.png --scale 3
@@ -114,6 +117,13 @@ Generated worlds, such as Lofoten, Skerry Reach and the worlds you make, have a 
 `--time` places the craft and `--clock` runs the surf and the rest. Code:
 [`boat_minimap_cartoon.c`](../src/render/boat_minimap_cartoon.c). The review shows a chart
 with nothing hidden. The [cartoon world](CARTOON_WORLD_PLAN.md) and [ladder](CITIZEN_LADDER_PLAN.md) plans own status.
+
+The close-up was added on 2026-12-30, after the user, half-way through the story: "I think we need a higher res map, or zoom
+functionality." In Lofoten a pixel is about 57 m on the large chart and 14 m close up. Checked on macOS (Debug): the `ci` and `quick` tests and those
+of the charts, worlds and GPU drawing; and a CPU review and a GPU capture in the game were looked at. It makes a world
+load about 0.07 s slower. The user played with it the same day: "Love the new zoom level!", and it scrolled smoothly.
+Not checked: touch, Windows, Linux and the browser build. The paper chart of
+Gothenburg has no close-up.
 
 ### Chart conventions (2026-10-28)
 
