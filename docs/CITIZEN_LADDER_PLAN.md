@@ -877,3 +877,5 @@ The user: "moving out strings could also allow translations so I like that too",
   difference is a made-up name that is too long for the notebook, which is cut two bytes earlier. Each step of those tests is
   also played in Swedish, with the same outcome.
 - **Not done.** Nobody has read the Swedish in play. The authoring tools' bundles do not carry texts.
+- **Dropped.** Voices for the villagers: five of them were tried outside the game with the SoLoud synth of `prototypes/marine_voice`, reading
+  their lines and babbling. The user found that it sounded horrible and would not lift the game (2026-12-30).
