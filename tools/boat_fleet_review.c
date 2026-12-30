@@ -60,8 +60,8 @@ static void formation(Formation *f, bool waves, float seconds)
         boat_fleet_step(&f->fleet, inputs);
         BoatWorld world = boat_fleet_world(&f->fleet);
         for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i)
-            boat_presentation_step(&f->presentations[i], &f->fleet.state.slots[i].boat, &world,
-                boat_fleet_time(&f->fleet));
+            boat_presentation_step(&f->presentations[i], &f->fleet.state.slots[i].boat, NULL,
+                &world, boat_fleet_time(&f->fleet));
     }
 }
 

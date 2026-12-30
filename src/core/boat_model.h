@@ -32,7 +32,7 @@ typedef struct {
     char name[BOAT_MODEL_NAME_BYTES]; // Empty omits lettering; see boat_model_name_valid.
 } BoatModelSpec;
 
-#define BOAT_MODEL_MAX_TRIANGLES 3072
+#define BOAT_MODEL_MAX_TRIANGLES 4096 // A crewed boat, its flag and another boat beside it.
 // Caller-owned fixed storage. No allocation or random state; rebuild after changing a recipe.
 // Do not copy an initialized model: its Mesh3D view points into its own arrays.
 typedef struct {

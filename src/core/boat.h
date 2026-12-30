@@ -84,6 +84,7 @@ typedef struct {
     bool moored;
     BoatVec2 moor_position;
     float moor_heading;
+    bool moor_seated; // Hold the pin exactly: the crew stepped into a boat that already lay there.
 } BoatHandling;
 extern const BoatHandling boat_handling_speedboat;
 extern const BoatHandling boat_handling_explorer;

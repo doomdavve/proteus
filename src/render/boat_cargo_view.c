@@ -427,6 +427,22 @@ void boat_cargo_view_fishing(BoatModel *m, const Boat *boat, double time, bool p
         tied_parcel(m, boat, (BoatVec3) { .34f, .81f, 2.26f }, 1);
 }
 
+void boat_cargo_view_moored(BoatModel *m, const Boat *boat, const BoatCargoWorkboat *workboat)
+{
+    static BoatModel hull; // Large; view evaluation is single-threaded.
+    static BoatModelSpec made;
+    if (!hull.mesh.triangle_count || !boat_model_spec_equal(&made, &workboat->visual)) {
+        boat_model_generate(&hull, workboat->visual);
+        made = workboat->visual;
+    }
+    for (size_t i = 0; i < hull.mesh.triangle_count; ++i) {
+        const Triangle3D t = hull.mesh.triangles[i];
+        boat_model_triangle(m, boat_pose_attachment(boat, hull.vertices[t.vertices[0]]),
+            boat_pose_attachment(boat, hull.vertices[t.vertices[1]]),
+            boat_pose_attachment(boat, hull.vertices[t.vertices[2]]), t.color);
+    }
+}
+
 void boat_cargo_view_boat(
     BoatModel *m, const Boat *boat, const BoatCargoWorkboat *workboat, bool parcel)
 {
@@ -434,18 +450,7 @@ void boat_cargo_view_boat(
     float size = 1;
     boat_model_begin(m);
     if (workboat) {
-        static BoatModel hull; // Large; view evaluation is single-threaded.
-        static BoatModelSpec made;
-        if (!hull.mesh.triangle_count || !boat_model_spec_equal(&made, &workboat->visual)) {
-            boat_model_generate(&hull, workboat->visual);
-            made = workboat->visual;
-        }
-        for (size_t i = 0; i < hull.mesh.triangle_count; ++i) {
-            const Triangle3D t = hull.mesh.triangles[i];
-            boat_model_triangle(m, boat_pose_attachment(boat, hull.vertices[t.vertices[0]]),
-                boat_pose_attachment(boat, hull.vertices[t.vertices[1]]),
-                boat_pose_attachment(boat, hull.vertices[t.vertices[2]]), t.color);
-        }
+        boat_cargo_view_moored(m, boat, workboat);
         size = workboat->visual.beam / 1.5f; // As much more as there is room for.
         at = (BoatVec3) { 0, workboat->visual.freeboard + .22f * size,
             workboat->visual.length * .28f };

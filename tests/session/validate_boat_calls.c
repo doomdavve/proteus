@@ -1248,8 +1248,10 @@ static int letters_since(void)
     snprintf(state, sizeof(state), OLD_FRIEND, WITH_LETTER ", letters = true", TALE);
     open_old(state, 2);
     go(Y);
-    if (offered("boat") && boat_calls_boat(&calls))
-        choose("boat"); // Small ones are asked of whoever comes in their own boat.
+    CHECK(offered("call_host") && !offered("boat") && boat_calls_boat(&calls));
+    choose("call_host");
+    choose("boat"); // Small ones are asked of whoever comes in their own boat.
+    CHECK(!boat_calls_boat(&calls));
     for (int n = 0, seen = 0; seen < 3; ++n) {
         CHECK(n < 60);
         take(Y);

@@ -47,8 +47,11 @@ static void water_emit(
     }
 }
 
-static void water_step(
-    BoatPresentation *presentation, const Boat *boat, const BoatWorld *world, double time)
+// Where spray leaves a hull of HALF_BEAM: OUT is the distance that suits the 1.5 m wide boats.
+static float spray_side(float out, float half_beam) { return out + (half_beam - .75f); }
+
+static void water_step(BoatPresentation *presentation, const Boat *boat, float half_beam,
+    const BoatWorld *world, double time)
 {
     for (int i = 0; i < BOAT_WATER_PARTICLES; ++i) {
         BoatWaterParticle *p = &presentation->water[i];
@@ -144,10 +147,9 @@ static void water_step(
             float variation = (float)((++presentation->emission * 37u) % 101u) / 100;
             for (int side = first_side; side <= last_side; side += 2) {
                 BoatVec2 out = boat_vec2_scale(right, (float)side);
-                BoatVec3 origin
-                    = boat_pose_attachment(boat, (BoatVec3) { -side * 1.05f, .25f, -.4f });
-                BoatPoseMotion motion
-                    = boat_pose_motion(boat, (BoatVec3) { -side * 1.05f, .25f, -.4f });
+                BoatVec3 local = { -side * spray_side(1.05f, half_beam), .25f, -.4f };
+                BoatVec3 origin = boat_pose_attachment(boat, local);
+                BoatPoseMotion motion = boat_pose_motion(boat, local);
                 water_emit(presentation, world, time,
                     (BoatWaterParticle) { .position = { -origin.x, origin.z },
                         .velocity = boat_vec2_add(boat_vec2_scale(boat->velocity, 0.25f),
@@ -184,8 +186,8 @@ static float landing_variation(unsigned serial, unsigned index)
 }
 
 // Thrown sheets along both sides and a foam ring that spreads from the hull.
-static void landing_splash(
-    BoatPresentation *presentation, const Boat *boat, const BoatWorld *world, double time)
+static void landing_splash(BoatPresentation *presentation, const Boat *boat, float half_beam,
+    const BoatWorld *world, double time)
 {
     float strength = presentation->landing_strength;
     BoatVec2 right = { cosf(boat->heading), sinf(boat->heading) };
@@ -196,7 +198,8 @@ static void landing_splash(
             float v
                 = landing_variation(presentation->landing_serial, (unsigned)(2 * i + (side > 0)));
             float along = ((float)i + .5f) / (float)sheets * 3.0f - 1.6f;
-            BoatVec3 origin = boat_pose_attachment(boat, (BoatVec3) { -side * .8f, .1f, -along });
+            BoatVec3 origin = boat_pose_attachment(
+                boat, (BoatVec3) { -side * spray_side(.8f, half_beam), .1f, -along });
             BoatVec2 out = boat_vec2_scale(right, (float)side);
             water_emit(presentation, world, time,
                 (BoatWaterParticle) { .position = { -origin.x, origin.z },
@@ -232,8 +235,8 @@ static void landing_splash(
     }
 }
 
-static void landing_step(
-    BoatPresentation *presentation, const Boat *boat, const BoatWorld *world, double time)
+static void landing_step(BoatPresentation *presentation, const Boat *boat, float half_beam,
+    const BoatWorld *world, double time)
 {
     presentation->landing_age = fminf(presentation->landing_age + BOAT_STEP, 10);
     if (presentation->seen_landings && boat->landings + 1 != presentation->seen_landings) {
@@ -244,7 +247,7 @@ static void landing_step(
             presentation->landing_strength = strength;
             presentation->landing_age = 0;
             ++presentation->landing_serial;
-            landing_splash(presentation, boat, world, time);
+            landing_splash(presentation, boat, half_beam, world, time);
         }
     }
     presentation->seen_landings = boat->landings + 1;
@@ -417,14 +420,15 @@ static void coast_splash_step(
         }
 }
 
-void boat_presentation_step(
-    BoatPresentation *presentation, const Boat *boat, const BoatWorld *world, double now)
+void boat_presentation_step(BoatPresentation *presentation, const Boat *boat,
+    const BoatHandling *handling, const BoatWorld *world, double now)
 {
+    const float half_beam = handling && handling->hull ? handling->hull->half_beam : .75f;
     // Heading is final once contacts resolve; buoyancy and the cloth leave it unchanged.
     presentation->camera_heading = boat_camera_follow(presentation->camera_heading, boat->heading);
     presentation->flag.breeze = boat_archipelago_breeze(world->definition);
     boat_presentation_step_flag(&presentation->flag, boat, now);
-    water_step(presentation, boat, world, now);
-    landing_step(presentation, boat, world, now);
+    water_step(presentation, boat, half_beam, world, now);
+    landing_step(presentation, boat, half_beam, world, now);
     coast_splash_step(presentation, boat, world, now);
 }

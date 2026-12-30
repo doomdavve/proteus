@@ -285,6 +285,14 @@ static void fishing_transfer(void)
         const float z1 = mid_z_sum / yellow_cnt;
         const float z2 = end_z_sum / yellow_cnt;
         assert(z0 > z1 + 1.0f && z1 > z2 + 1.0f);
+
+        // One boat outside the other: they step across and never touch the quay.
+        tv.new_boat.position = (BoatVec2) { -13.5f, 54.5f };
+        tv.progress = 0.5f;
+        boat_transfer_mesh(&xfer_mid, &tv, 5.2, true);
+        for (size_t i = 0; i < xfer_mid.mesh.triangle_count; ++i)
+            assert(memcmp(&xfer_mid.triangles[i].color, &oilskin_yellow, sizeof(BoatColor))
+                || xfer_mid.vertices[3 * i].x < 17.0f);
     }
 }
 

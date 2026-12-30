@@ -4,7 +4,7 @@
 **Open** — Loaded sailing and transfer review, deferred damage and flooding, beach run-up, overturning breakers, world-clock weather/forecasts/night/story windows, and Windows/Linux/browser playback.
 **Done when** — Sailing rewards reading the sea, rescue protects every favour, and the player can
 take a battered dinghy through to the night gathering in a fleet they helped equip.
-**Next** — [Life between the villages](LIFE_BETWEEN_VILLAGES_PLAN.md) starts with physical mooring after the opening playtest.
+**Next** — [Life between the villages](LIFE_BETWEEN_VILLAGES_PLAN.md) awaits a hands-on playthrough of the opening round trip.
 
 ## What makes a good crossing
 
@@ -339,7 +339,8 @@ HALV FEM time for the crossing on a direct run. Cold soup still counts.
 On 2026-12-30 on macOS, the native route search on the shipped mesh used coordinates
 scaled by three for a finer grid, with about 5 m of shore clearance. Distances run
 centre to centre using the Saltvika launch. Times assume constant speed and exclude
-docking, dialogue and time lost to waves. These are estimates, pending a playthrough.
+docking, dialogue and time lost to waves. See the
+[automated round trip](LIFE_BETWEEN_VILLAGES_PLAN.md#verification-log) for measured opening times.
 
 | Leg | Distance | Estimate |
 | --- | ---: | ---: |
@@ -359,7 +360,7 @@ older saves and loan changes. Muted Lofoten captures on CPU (1 s) and Metal (60 
 showed the starting dinghy and a saved HALV FEM with and without soup. The wider chase
 view kept the skipper and Pip visible with the parcel aft. Metal also showed the parcel
 icon. A separate muted 120-frame windowed demo ran. The saves came from test calls.
-Sailing the routes with cargo and watching the handover in play remain open.
+Sailing the routes with cargo by hand and watching the handover in play remain open.
 
 ### Stern flags · 2026-12-30
 

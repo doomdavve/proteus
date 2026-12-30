@@ -18,6 +18,9 @@ typedef struct {
     float height; // Height above the water, 4..36 (dinghy minimum 2.65).
     bool fixed_fov; // Disable the modest speed lens for a constant 55-degree vertical view.
     bool dinghy; // Short arm and a closer aim, following the small boat over crests.
+    BoatVec2
+        aside; // Simulation metres from the boat to look at instead, while the crew changes boat.
+    float unsettled; // 1..0 while DINGHY has just changed: how much of the other view is left.
     bool rear_view; // Stern-mounted, level aft view; independent of chase-camera smoothing.
 } BoatCamera;
 

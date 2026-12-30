@@ -45,9 +45,10 @@ static inline float boat_camera_follow(float camera_heading, float heading)
 }
 
 void boat_presentation_reset(BoatPresentation *presentation);
-// Follow BOAT after its physics tick ending at NOW. Reads BOAT and WORLD; writes neither.
-void boat_presentation_step(
-    BoatPresentation *presentation, const Boat *boat, const BoatWorld *world, double now);
+// Follow BOAT after its physics tick ending at NOW. Reads BOAT and WORLD; writes neither. Spray
+// leaves the side of HANDLING's hull; NULL is the speedboat.
+void boat_presentation_step(BoatPresentation *presentation, const Boat *boat,
+    const BoatHandling *handling, const BoatWorld *world, double now);
 // Advance only the cloth; replay views rebuild it from sampled poses.
 void boat_presentation_step_flag(BoatFlag *flag, const Boat *boat, double time);
 

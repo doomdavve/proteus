@@ -483,7 +483,7 @@ On updates, `context.story` is true in the local HALVFEM session with rescue, in
 | Command | Fields besides `kind` and `generation` | Meaning |
 | --- | --- | --- |
 | `quay.say` | `who` (1–23 characters), `text` (1–160), optional `regard` (0–5) and `face` (1–23) | What is said, once in a batch, and how well the speaker thinks of the player. `face` is the speaker's `name` in the cast, for their portrait, when `who` is a translation of it |
-| `quay.row` | `id`, `label` (1–23 each) | An answer, up to 6, in order; IDs differ |
+| `quay.row` | `id`, `label` (1–23 each), optional `boat` | An answer, up to 6, in order; IDs differ. `boat` is the one that the answer offers, named as in `boat.take`: at a visitors' quay it lies [beside the player's](#beside) while they make up their mind |
 | `quay.close` | None | Nobody is there; the batch's only quay command |
 | `place.set` | `id` (one of `context.places`), optional `regard` (0–5) and `radio` (1–64 characters) | How that place stands to the player, replacing what was set for it. Better regard makes its residents wave and hop sooner; `radio` is what [Pip](RADIO.md#small-talk) says on the way in, instead of words of his own |
 | `boat.take` | `id`: one of `free.boats`, or `own` for the boat the player came in; once in a batch | The boat the player sails from now on. See below |
@@ -506,6 +506,14 @@ entry has the fields, ranges and validation of [`scene.work.boats`](#work-sites-
 the boat makes more than 1.5 m/s, is not afloat, or when the new hull would touch something there. The player then
 stays in the boat they had. The change is hull, handling, look and camera distance; the package decides who may have
 which boat, and when. The bundled package asks for it only at a quay with nothing aboard.
+
+<a id="beside"></a>
+Tied up at a visitors' quay, the player moves over to another boat instead. The one that the selected `quay.row` offers
+in `boat`, or else the first on offer, lies beside theirs: ahead, or else astern, or else outside it, clear of land,
+the timetable and the cast's berths. After `boat.take` the skipper carries Pip across in 3.6 s with the camera, the menu
+closes, and the old boat stays where it was left until the player is 250 m away. A player who comes back before that
+ties up next to it. These boats are to look at: nothing hits them, and they are not saved. Without room for two, or
+when either boat is the ordinary speedboat, the hull changes in place. An unknown `boat` shows nothing.
 
 **Cast.** `free = { version = 1, cast = { people = { ... }, things = { ... }, flags = { ... }, boats = { ... } } }` puts up to 80 people, 80 things, 12 flags and
 32 boats into the scene, made of up to 1536 boxes together. They are only drawn in a world where a place called `place` lies within 350 m of

@@ -405,6 +405,19 @@ local function hand_back(t)
   carry(t)
 end
 
+-- At a quay where the children answer, the lender stays on the radio for the handover.
+local function lender(t, boat)
+  if person(t.s, t.c.places, t.s.at)[1] == "who.children" then
+    return boat == BIG and "who.host" or "who.tore"
+  end
+end
+
+-- The boat that lies beside the player's while this answer can be given, if it is for one.
+local function offers(s, id)
+  local boat = id == "fishing" and FISHING or (id == "boat" or id == "take") and BIG or nil
+  return boat and (s.boat == boat and "own" or boat)
+end
+
 -- WHO is somebody else there than the one who usually answers.
 local function say(t, line, rows, who)
   local s, g = t.s, t.c.generation
@@ -416,7 +429,14 @@ local function say(t, line, rows, who)
   t.menu = { { kind = "quay.say", generation = g, who = shown_as(t.c, who, 23), face = face,
                text = shown_as(t.c, line, 160), regard = s.regard[s.at] or 0 } }
   local function row(id, label)
-    t.menu[#t.menu + 1] = { kind = "quay.row", generation = g, id = id, label = shown_as(t.c, label, 23) }
+    -- Both the main menu and the overflow under questions route through the lender.
+    if id == "fishing" and who ~= "who.tore" and lender(t, FISHING) then
+      id, label = "call_tore", "row.call_tore"
+    elseif id == "boat" and who ~= "who.host" and lender(t, BIG) then
+      id, label = "call_host", "row.call_host"
+    end
+    t.menu[#t.menu + 1] = { kind = "quay.row", generation = g, id = id, label = shown_as(t.c, label, 23),
+                            boat = offers(s, id) }
   end
   if rows then
     for _, r in ipairs(rows) do row(r.id, r.label) end
@@ -500,7 +520,8 @@ local function finish(t, line, regard, told)
   for name, much in pairs(regard) do please(s, name, much) end
   local fresh_fishing = s.count == EARLY - 1 and not s.boat and not s.fleet and not s.party
   s.count = s.count + 1
-  if fresh_fishing then
+  -- The children still need to offer the trip back. Give Tore the refusal row on his call.
+  if fresh_fishing and not lender(t, FISHING) then
     say(t, line, {
       { id = "fishing", label = "row.fishing" },
       { id = "keep_dinghy", label = "row.keep_dinghy" },
@@ -637,7 +658,7 @@ local function change_boat(t, id, text, rows, who)
   s.before = s.boat
   s.boat = id
   t.out[#t.out + 1] = { kind = "boat.take", generation = t.c.generation, id = id or "own" }
-  say(t, text, rows, who)
+  say(t, text, rows, who or lender(t, id or s.before))
 end
 
 -- The row ID of the long story. False when it is none of its rows.
@@ -840,7 +861,8 @@ end
 local function about_a_boat(t)
   if not t.s.fleet then
     if not boat_here(t) then return end
-    say(t, "main.boat.offer", { { id = "take", label = "row.take_boat" }, { id = "no", label = "row.no" } })
+    say(t, "main.boat.offer",
+      { { id = "take", label = "row.take_boat" }, { id = "no", label = "row.no" } }, lender(t, BIG))
   elseif t.s.job then
     return
   elseif t.s.party then -- In the middle of it: see modules/party.lua.
@@ -929,8 +951,19 @@ local function selected(t, id)
     else
       say(t, "main.tore.bucket")
     end
+  elseif id == "call_host" and not s.fleet then
+    about_a_boat(t)
+  elseif id == "call_tore" and fishing(s) or id == "call_host" and not s.job then
+    local big = id == "call_host"
+    local back = s.boat == (big and BIG or FISHING)
+    local label = back and "row.old_boat" or big and "row.big_boat" or "row.fishing"
+    local rows = { { id = big and "boat" or "fishing", label = label } }
+    if not big and not s.boat then rows[#rows + 1] = { id = "keep_dinghy", label = "row.keep_dinghy" } end
+    rows[#rows + 1] = { id = "bye", label = "row.bye" }
+    local line = back and "main.boat.old_waiting" or big and "main.boat.host" or "main.boat.tore"
+    say(t, line, rows, big and "who.host" or "who.tore")
   elseif id == "keep_dinghy" and fishing(s) then
-    say(t, "main.boat.keep_dinghy")
+    say(t, "main.boat.keep_dinghy", nil, lender(t, FISHING))
   elseif id == "fishing" and fishing(s) then
     if s.boat == FISHING then
       t.out[#t.out + 1] = { kind = "radio.say", generation = c.generation,
@@ -1102,7 +1135,7 @@ return {
         if s.party and s.party.taking then s.party = nil end
         hand_back(t)
         if s.party then write_tale(t) end
-        say(t, "main.boat.no_room")
+        say(t, "main.boat.no_room", nil, lender(t, e.id == "own" and s.boat or e.id))
       elseif e.kind == "boat.near" then
         passing(t, e.id)
       elseif e.kind == "place.left" then

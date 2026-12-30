@@ -292,7 +292,7 @@ static void quay_command(
             && !(say
                 && (!strcmp(key, "who") || !strcmp(key, "face") || !strcmp(key, "text")
                     || !strcmp(key, "regard")))
-            && !(row && (!strcmp(key, "id") || !strcmp(key, "label"))))
+            && !(row && (!strcmp(key, "id") || !strcmp(key, "label") || !strcmp(key, "boat"))))
             invalid_field(L, t, path, "unknown command field");
     }
     if (say) {
@@ -312,6 +312,10 @@ static void quay_command(
         const unsigned at = quay->row_count;
         command_text(L, t, command, "id", quay->rows[at].id);
         command_text(L, t, command, "label", quay->rows[at].label);
+        lua_getfield(L, command, "boat");
+        if (!lua_isnil(L, -1))
+            command_text(L, t, command, "boat", quay->rows[at].boat);
+        lua_pop(L, 1);
         for (unsigned i = 0; i < at; ++i)
             if (!strcmp(quay->rows[i].id, quay->rows[at].id))
                 invalid_field(L, t, path, "conflicting commands for one resource id");

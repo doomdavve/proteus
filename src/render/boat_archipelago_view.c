@@ -829,6 +829,45 @@ static void sign_letter(WaterfrontSceneFrame *frame, BoatVec3 origin, float head
     }
 }
 
+// Bow and stern lines from BOAT's cleats to the bollards of Q. HULL is beam, freeboard and length.
+static void moor_lines(
+    WaterfrontSceneFrame *frame, const BoatVisitorQuay *q, const Boat *boat, BoatVec3 hull)
+{
+    const BoatVec3 ties[2] = {
+        { -q->bollards[0].x, q->bollards[0].y + 0.44f, q->bollards[0].z },
+        { -q->bollards[1].x, q->bollards[1].y + 0.44f, q->bollards[1].z },
+    };
+    const BoatVec3 quay_mid = boat_vec3_lerp(ties[0], ties[1], 0.5f);
+    const BoatVec3 centre = { -boat->position.x, boat->height, boat->position.y };
+    // Determine which side of the boat (local +X or -X in boat pose) faces the quay.
+    const BoatVec3 rel_q = boat_vec3_sub(quay_mid, centre);
+    const BoatVec3 local_q = boat_vec3_transform(rel_q, boat_mat4_rotate_y(-boat->heading));
+    const float gunwale_x = copysignf(hull.x * 0.45f, local_q.x);
+    const BoatVec3 cleats[2] = {
+        boat_pose_attachment(boat, (BoatVec3) { gunwale_x, hull.y, -hull.z * 0.34f }),
+        boat_pose_attachment(boat, (BoatVec3) { gunwale_x, hull.y, hull.z * 0.34f }),
+    };
+    // Pair bow with the nearer bollard so the two ropes never cross in either mooring direction.
+    const bool swap
+        = boat_vec3_dist_sqr(cleats[0], ties[1]) < boat_vec3_dist_sqr(cleats[0], ties[0]);
+    // One of two boats in line shares the bollard between them, clear of the other's deck.
+    const int nearer
+        = boat_vec3_dist_sqr(centre, ties[1]) < boat_vec3_dist_sqr(centre, ties[0]) ? 1 : 0;
+    const bool shared = fabsf(local_q.z) > 2.5f;
+    for (int end = 0; end < 2 && frame->harbor.line_count < WATERFRONT_HARBOR_LINES; ++end) {
+        const BoatVec3 tie = ties[shared ? nearer : swap ? 1 - end : end];
+        const BoatVec3 delta = boat_vec3_sub(tie, cleats[end]);
+        const float length = boat_vec3_len(delta);
+        if (length > 0.05f && length < 20.0f) {
+            frame->harbor.lines[frame->harbor.line_count++]
+                = (Transform3D) { .position = boat_vec3_lerp(cleats[end], tie, 0.5f),
+                      .rotation
+                      = { atan2f(-delta.y, delta.z), atan2f(delta.x, hypotf(delta.y, delta.z)), 0 },
+                      .scale = { 0.055f, 0.055f, length } };
+        }
+    }
+}
+
 void boat_archipelago_moorings_evaluate(const BoatMooringView *mooring, const BoatCastView *cast,
     const Boat *player_boat, double time, WaterfrontSceneFrame *frame)
 {
@@ -918,6 +957,13 @@ void boat_archipelago_moorings_evaluate(const BoatMooringView *mooring, const Bo
         }
     }
 
+    if (mooring->beside_length > 0 && mooring->beside_quay >= 0
+        && (unsigned)mooring->beside_quay < mooring->quay_count
+        && mooring->quays[mooring->beside_quay].valid)
+        moor_lines(frame, &mooring->quays[mooring->beside_quay], &mooring->beside,
+            (BoatVec3) { mooring->beside_beam, fmaxf(.35f, mooring->beside_beam * .24f),
+                mooring->beside_length });
+
     // Active mooring lines and walking greeter at the moored visitor quay.
     if (!mooring->moored || mooring->moored_quay < 0
         || (unsigned)mooring->moored_quay >= mooring->quay_count)
@@ -926,36 +972,8 @@ void boat_archipelago_moorings_evaluate(const BoatMooringView *mooring, const Bo
     if (!q->valid)
         return;
 
-    // Two mooring lines (bow and stern) from the player's actual hull cleats to the bollards.
-    const BoatVec3 ties[2] = {
-        { -q->bollards[0].x, q->bollards[0].y + 0.44f, q->bollards[0].z },
-        { -q->bollards[1].x, q->bollards[1].y + 0.44f, q->bollards[1].z },
-    };
-    const BoatVec3 quay_mid = boat_vec3_lerp(ties[0], ties[1], 0.5f);
-    // Determine which side of the boat (local +X or -X in boat pose) faces the quay.
-    const BoatVec3 rel_q = boat_vec3_sub(quay_mid, player);
-    const BoatVec3 local_q = boat_vec3_transform(rel_q, boat_mat4_rotate_y(-player_boat->heading));
-    const float gunwale_x = copysignf(mooring->hull_beam * 0.45f, local_q.x);
-    const BoatVec3 bow_cleat = boat_pose_attachment(player_boat,
-        (BoatVec3) { gunwale_x, mooring->hull_freeboard, -mooring->hull_length * 0.34f });
-    const BoatVec3 stern_cleat = boat_pose_attachment(player_boat,
-        (BoatVec3) { gunwale_x, mooring->hull_freeboard, mooring->hull_length * 0.34f });
-    // Pair bow with the nearer bollard so the two ropes never cross in either mooring direction.
-    const bool swap
-        = boat_vec3_dist_sqr(bow_cleat, ties[1]) < boat_vec3_dist_sqr(bow_cleat, ties[0]);
-    const BoatVec3 cleats[2] = { bow_cleat, stern_cleat };
-    for (int end = 0; end < 2 && frame->harbor.line_count < WATERFRONT_HARBOR_LINES; ++end) {
-        const BoatVec3 tie = ties[swap ? 1 - end : end];
-        const BoatVec3 delta = boat_vec3_sub(tie, cleats[end]);
-        const float length = boat_vec3_len(delta);
-        if (length > 0.05f && length < 20.0f) {
-            frame->harbor.lines[frame->harbor.line_count++]
-                = (Transform3D) { .position = boat_vec3_lerp(cleats[end], tie, 0.5f),
-                      .rotation
-                      = { atan2f(-delta.y, delta.z), atan2f(delta.x, hypotf(delta.y, delta.z)), 0 },
-                      .scale = { 0.055f, 0.055f, length } };
-        }
-    }
+    moor_lines(frame, q, player_boat,
+        (BoatVec3) { mooring->hull_beam, mooring->hull_freeboard, mooring->hull_length });
 
     // Walking / greeting villager on the quay beside the boat.
     if (!mooring->greeter_active)

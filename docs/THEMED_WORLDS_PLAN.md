@@ -37,7 +37,8 @@ A world is a seed plus a recipe file. An absent or empty recipe changes nothing.
 - **Settlement rules and names** — quotas and gates per world; today's are global.
 - **Landmarks** — placed models with protected sightlines and nearby starts.
 
-Ground heights are u16 centimetres (655 m at most), land cells are 16 m and the far plane is 4.5 km.
+Ground heights are u16 centimetres (655 m at most), land cells are 16 m and the far plane is 4.5 km
+(since 2026-12-30 the map's diagonal, 10.5 km, in the Lofoten world and in worlds that players make, where peaks came and went at 4.5 km).
 Keep the 700k-triangle budget. Pack format changes need their own step and a version decision.
 
 **Skyline measure.** From fixed open-water camera points, and from the starts as their own set, the

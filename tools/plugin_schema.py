@@ -383,6 +383,7 @@ def schema():
                               "radio.say": ["text"]}},
                 "command_constraints": ["Generation must equal context.generation",
                     "Quay commands require objective.places; quay.say and quay.close take no id",
+                    "quay.row takes an optional boat: the one of free.boats, or own, that it offers",
                     "radio.say requires objective.places; text 1..64 characters, once per batch, no id",
                     "boat.take requires objective.places; id is one of free.boats, or own",
                     "thing.show and thing.hide require objective.places; id is one of free.cast.things,",

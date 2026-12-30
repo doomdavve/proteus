@@ -130,11 +130,12 @@ bool wake_work_review_pose(WakeWork *work, BoatSession *game, const char *pose, 
         boat_work_hook_action(s);
         if (s->sandbox.cargo.state != BOAT_CARGO_HANGING)
             return false;
+        const BoatHandling handling = boat_cargo_handling(&s->sandbox.boat);
         for (int i = 0; i < 360; ++i) {
             boat_work_session_tick(s, .7f, .5f, 1, (BoatInput) { 0 });
             if (game->presentation_enabled)
-                boat_presentation_step(
-                    &game->presentation, &s->boat, &s->world, boat_tick_seconds(s->tick));
+                boat_presentation_step(&game->presentation, &s->boat, &handling, &s->world,
+                    boat_tick_seconds(s->tick));
         }
         ok = true;
     } else if (!strcmp(pose, "deck")) {
@@ -161,9 +162,10 @@ bool wake_work_review_pose(WakeWork *work, BoatSession *game, const char *pose, 
 static void present_tick(void *context, const BoatWorkSession *view)
 {
     BoatSession *game = context;
+    const BoatHandling handling = boat_cargo_handling(&view->sandbox.boat);
     if (game->presentation_enabled)
-        boat_presentation_step(
-            &game->presentation, &view->boat, &view->world, boat_tick_seconds(view->tick));
+        boat_presentation_step(&game->presentation, &view->boat, &handling, &view->world,
+            boat_tick_seconds(view->tick));
 }
 
 bool wake_work_frame(

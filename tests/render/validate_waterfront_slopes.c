@@ -78,6 +78,15 @@ int main(void)
     CHECK(boat_world_pack_load(&pack, "assets/worlds/lofoten/world.pack", NULL));
     const BoatMapDescription *drawn = boat_scenery_of(&pack.map);
     CHECK(drawn && pack.map.ocean);
+    // No peak may lie past the far plane, from the farthest that a boat can get from it.
+    const BoatGeneratedGround *g = &pack.world.ground;
+    const BoatOceanLimit *limit = pack.map.ocean;
+    for (int k = 0; k < 64; ++k) {
+        const BoatVec2 p = boat_ocean_point(limit, boat_ocean_length(limit) * (float)k / 64);
+        const float x = fmaxf(p.x - g->x0, g->x0 + g->step * (float)g->columns - p.x);
+        const float z = fmaxf(p.y - g->z0, g->z0 + g->step * (float)g->rows - p.y);
+        CHECK(hypotf(x, z) < pack.definition.far_plane);
+    }
     int failed = check_woods() || check_map(drawn);
     CHECK(boat_world_pack_leave(&pack));
     if (failed)

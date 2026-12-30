@@ -59,6 +59,7 @@ typedef struct {
     unsigned regard; // How well the speaker thinks of the player, 0..BOAT_PLUGIN_REGARD.
     struct {
         char id[BOAT_PLUGIN_TEXT], label[BOAT_PLUGIN_TEXT];
+        char boat[BOAT_PLUGIN_TEXT]; // The boat it offers, as boat.take names it, or "".
     } rows[BOAT_PLUGIN_QUAY_ROWS];
     unsigned row_count;
 } BoatPluginQuay;
@@ -109,7 +110,7 @@ typedef struct {
     // batch, and keeps the previous checkpoint if it cannot.
     bool work_enabled;
     // Host grant (objective.places): context.places, and quay.say {who, text, regard?}, quay.row
-    // {id, label} and quay.close {}. A batch with any of them replaces QUAY whole. QUAY is
+    // {id, label, boat?} and quay.close {}. A batch with any of them replaces QUAY whole. QUAY is
     // presentation: it is in the digest but not in the byte codec, since a boat that resumes calls
     // anew. The same goes for STANDINGS, by place.set {id, regard?, radio?}, each of which replaces
     // what was set for that place.

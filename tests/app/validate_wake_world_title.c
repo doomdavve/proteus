@@ -80,6 +80,52 @@ static int launches(const char *directory)
     return 0;
 }
 
+// Use the title's START path all the way through the map check and local simulation.
+// The active hull fits alongside the quay even when a free launch's 2.5 m circle would not.
+static int moored_launches(const char *directory)
+{
+    char path[1100];
+    CHECK(boat_file_make_directories(directory));
+    CHECK(boat_world_file(directory, "lofoten", false, BOAT_MADE_FAVOURS, path, sizeof(path)));
+    CHECK(boat_file_remove_save(path));
+    snprintf(shot, sizeof(shot), "%s/moored.png", directory);
+    BoatTitleSettings settings;
+    boat_title_defaults(&settings);
+    settings.data_dir = directory;
+    settings.worlds = registry();
+    CHECK(boat_title_select_world(&settings, "lofoten"));
+    CHECK(!start(&settings, NULL, NULL));
+
+    // The title reuses these hosts between launches. Save a landing in Saltvika's circle.
+    WakePlay play = bind_play(&(WakeLaunchOptions) { 0 }, NULL, NULL);
+    BoatCalls *calls = play.calls;
+    CHECK(calls->rescue && !calls->anchored && calls->quay_count);
+    const char *boats[] = { "", "fishing", "plan_b" };
+    for (unsigned i = 0; i < sizeof(boats) / sizeof(*boats); ++i) {
+        calls->anchored = true;
+        calls->anchor = calls->circles[0].position;
+        // The script keeps the loan in its own state and reissues boat.take on world.opened.
+        if (boats[i][0]) {
+            char source[256];
+            snprintf(source, sizeof(source),
+                "return { init = function() return {}, {} end, "
+                "update = function(c, s) s.boat = '%s' return s, {} end }",
+                boats[i]);
+            BoatPluginDiagnostic d = { 0 };
+            CHECK(boat_plugin_objective_step(&calls->objective, source, strlen(source),
+                      BOAT_PLUGIN_OBJECTIVE_UPDATE, calls->objective.tick + 12, NULL, 0, NULL, &d)
+                == BOAT_PLUGIN_OK);
+        }
+        ++calls->changes;
+        boat_calls_keep(play.calls_save, calls);
+        CHECK(!play.calls_save->failed && !start(&settings, NULL, NULL));
+        CHECK(calls->returned && boat_calls_moored(calls) && calls->anchor_place == 0);
+        const BoatCargoWorkboat *shown = wake_village_boat_shown(play.village_boat);
+        CHECK(shown && !strcmp(shown->id, boats[i]));
+    }
+    return 0;
+}
+
 // Exercise launch defaults and borrowed strings without opening a world or starting a server.
 static int launch_options(void)
 {
@@ -141,7 +187,8 @@ static int launch_options(void)
     options.camera_settings.height = 9;
     adjust_boat_camera(&play, offset);
     CHECK(options.camera_default.dinghy && options.camera_settings.dinghy
-        && options.camera_default.height == BOAT_DINGHY_HEIGHT && options.camera_settings.height == 9);
+        && options.camera_default.height == BOAT_DINGHY_HEIGHT
+        && options.camera_settings.height == 9);
 
     char *trial[] = { "game", "--world", "lofoten", "--wave-trial", "A" };
     CHECK(wake_launch_parse(&options, 5, trial) == WAKE_LAUNCH_SESSION);
@@ -410,8 +457,8 @@ static int wave_turns(void)
     float max_splash_h = 0;
     for (int tick = 1; tick <= 600; ++tick) {
         double now = boat_tick_seconds((uint64_t)tick);
-        boat_presentation_step(&pres_a, &probe_boat, &worldD, now);
-        boat_presentation_step(&pres_b, &probe_boat, &worldD, now);
+        boat_presentation_step(&pres_a, &probe_boat, NULL, &worldD, now);
+        boat_presentation_step(&pres_b, &probe_boat, NULL, &worldD, now);
         int live = 0;
         for (int i = 0; i < BOAT_COAST_SPLASH_PARTICLES; ++i)
             if (pres_a.coast_splash[i].lifetime > 0) {
@@ -438,7 +485,7 @@ static int wave_turns(void)
         boat_presentation_reset(&dry_pres);
         for (int tick = 1; tick <= 600; ++tick) {
             boat_presentation_step(
-                &dry_pres, &dry_boat, &worldD, boat_tick_seconds((uint64_t)tick));
+                &dry_pres, &dry_boat, NULL, &worldD, boat_tick_seconds((uint64_t)tick));
             for (int i = 0; i < BOAT_COAST_SPLASH_PARTICLES; ++i)
                 CHECK(dry_pres.coast_splash[i].lifetime <= 0);
         }
@@ -453,7 +500,7 @@ static int wave_turns(void)
         boat_presentation_reset(&off_pres);
         for (int tick = 1; tick <= 360; ++tick) {
             boat_presentation_step(
-                &off_pres, &probe_boat, off_worlds[w_i], boat_tick_seconds((uint64_t)tick));
+                &off_pres, &probe_boat, NULL, off_worlds[w_i], boat_tick_seconds((uint64_t)tick));
             for (int i = 0; i < BOAT_COAST_SPLASH_PARTICLES; ++i)
                 CHECK(off_pres.coast_splash[i].lifetime <= 0);
         }
@@ -521,7 +568,7 @@ static int wave_turns(void)
     int pre_near = 0, post_near = 0;
     for (int tick = 1; tick <= 1200; ++tick) {
         double now = boat_tick_seconds((uint64_t)tick);
-        boat_presentation_step(&shift_pres, &probe_boat, &world_shift, now);
+        boat_presentation_step(&shift_pres, &probe_boat, NULL, &world_shift, now);
         int near_live = 0;
         for (int i = 0; i < BOAT_COAST_SPLASH_PARTICLES; ++i)
             if (shift_pres.coast_splash[i].lifetime > 0
@@ -624,6 +671,8 @@ int main(int argc, char **argv)
     if (argc == 2 && !strcmp(argv[1], "--options"))
         return launch_options();
     session_no_audio = true;
+    if (argc == 3 && !strcmp(argv[1], "--moored"))
+        return moored_launches(argv[2]);
     if (argc != 2 || launches(argv[1]))
         return 1;
     printf("wake_world_title=ok\n");

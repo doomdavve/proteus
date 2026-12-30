@@ -112,7 +112,7 @@ void boat_calls_return(BoatCalls *calls, Boat *boat, const BoatWorld *world,
 bool boat_calls_moored(const BoatCalls *calls);
 // Write CALLS' mooring pin state into HANDLING (shared by local authority and prediction).
 void boat_calls_sync_handling(const BoatCalls *calls, BoatHandling *handling);
-// Re-seat a moored boat cleanly after a hull swap (updating pin and saved landing).
+// After a successful hull swap, dismiss the talk panel and update the pin and saved landing.
 void boat_calls_reseat(BoatCalls *calls, BoatVec2 position, float heading);
 // Note that the player pressed throttle while moored (briefly highlights CAST OFF).
 void boat_calls_note_throttle(BoatCalls *calls);
