@@ -1,0 +1,93 @@
+# Life between the villages
+
+**State** — Design agreed 2026-12-30 after the player's first two favours. Planning only.
+**Next** — LV1. Prove a physical visitor berth at Saltvika and Båtvik before gating every landing.
+**Open** — Mooring, reward presentation, overnight stays, encounters and a complete playthrough.
+**Done when** — The player enjoys a calm out-and-back, understands the boat offer and can retry in daylight without losing progress. Verify the rest of the story remains reachable.
+
+## Resume here
+
+Continue locally in `/private/tmp/proteus-progression` on `feat/halvfem-progression`.
+The base story sailing PR #291 merged. This worktree also contains the **unmerged** opening,
+HALV FEM, flag and shelter changes through `47ae7912`. Check Git status and history first.
+Main alone lacks those changes. No push or PR requested. Follow AGENTS.md and the plan-coordinator
+skill. The user paused for usage limits. No LV implementation or plugin extension has been agreed
+in technical detail. The user welcomes extending the plugin system if useful.
+
+From the worktree root, use a fresh, unused data directory for a new playthrough.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --data-dir build/life-first-run
+```
+
+Omit `--demo` and `--wave-trial` for actual story play. Preserve the player's saves.
+See [Playing](PLAYING.md), [Dangerous waters](DANGEROUS_WATERS_PLAN.md),
+[Citizen ladder](CITIZEN_LADDER_PLAN.md) and [Plugin API](PLUGIN_API.md).
+From the [open loops](README.md#open-loops), keep damage, flooding, pirates, further hulls
+and broader weather work deferred. The priority is making peaceful crossings enjoyable.
+
+## What the player reported
+
+The opening was boring despite a capsize. Taller waves are explicitly ruled out as a fix.
+They missed how to claim the fishing boat, found talking from anywhere nearby impersonal,
+and had to try again at night. They want a mixture of seamanship and things happening around
+them, weighted toward the latter. Keep the calmer inshore water and offshore danger.
+
+## Agreed sequence
+
+1. **LV1 — Arrive and tie up.** Give each inhabited village a recognisable visitors' quay,
+   bollard, fenders and a readable sign. Approach slowly alongside with generous position
+   and angle tolerances. Show **E MOOR** when ready. Stop the engine, show a rope, have
+   someone approach and greet the player, then allow conversation. Make casting off explicit.
+   Make the initial Saltvika spawn and rescue returns inviting and usable. A nearby passing
+   boat must not trigger talk, deliveries or a new rescue checkpoint. Keep discovery and
+   passing remarks distinct from landing. Check both directions, poor approaches, backing
+   away, save/reload and all three hulls. Never strand a player after a loan swap.
+2. **LV2 — Tore and the reward.** Keep the clock sent to Båtvik and the key returned to
+   Saltvika. Tore takes pity and is almost ashamed to be seen with that dinghy. Suggested
+   joke when asked if he means the boat, “I was hoping it was the bucket.” On return,
+   “People here know me. They've seen me talking to you.” Show HALV FEM tied up before
+   it is earned. Offer **TAKE HALV FEM** directly alongside a fond refusal. Let the player
+   change their mind later. Show the skipper and physical Pip transferring. Give Pip a
+   dry remark. Write both English and Swedish. Keep any two favours eligible, PLAN B
+   after five in Gjestehavn, and heavy cargo and party rights exclusive to PLAN B.
+3. **LV3 — Give the day a rhythm.** Offer **STAY THE NIGHT** at a moored village, with a
+   rorbu, short transition and a morning greeting. Let players sail at night by choice.
+   Make night quieter, with lit windows and fewer activities. After rescue, start next
+   morning at the last safe quay, launch fallback, cargo and progress intact. Today's
+   rescue waits three active seconds and preserves the clock. Check authored light holds,
+   especially the party, before advancing time. Decide how sleep treats hot soup. Avoid
+   silently spoiling cargo on rescue. Tune daylight for several favours, no fixed duration yet.
+4. **LV4 — Bring the passage to life.** Handcraft the Saltvika–Båtvik trip first. A local
+   overtakes and waves, Pip comments, gulls hint at porpoises, a fisherman hauling nets
+   invites a small course change. On return the fisherman has moved, and the overtaker
+   might be tied up. Pick a few, leave quiet stretches, and allow missed encounters.
+   Give recurring boats identities. No steering interruptions or obligatory collectibles.
+   Make hazards avoidable. Let world time and story state prevent repetition after reload.
+5. **LV5 — Play both legs.** Check actual steering, berth discovery, visible handover,
+   daytime retry, voluntary night sailing and repeat encounters. Compare with the prior
+   estimate of about 2½ minutes each way at 9 knots. Test English and Swedish, old saves,
+   refusal and later pickup, and party access. Update the specs and record unverified
+   items before closing. Ask the player to judge the feel after hands-on playback.
+
+## Implementation leads
+
+- Start at `src/session/boat_calls.c` (`outside`, `boat_calls_update`), its save companion,
+  `src/render/boat_quay_view.c` (GO ASHORE), and the calls update, input and rescue paths in
+  `apps/wake_velocity/wake_velocity.c`. Check `wake_velocity_local.c` for authority and
+  prediction. Pinning only the rendered boat would leave the simulation moving.
+- Audit the shipped pack's visitor berths against inhabited places. Some named places have
+  no matching visitor berth. The initial pack audit found no empty berth for Nordvåg,
+  Grytholmen or Skjærvik. See `world->life->berths[].empty` and the surveyed wharf
+  origins and headings in `plugins/village-favours/modules/boxes.lua`. Check for scheduled
+  boats sharing berths. Investigate `calls->rescue` as the story gate, `frame_ashore`
+  for E, `active_ticks` for physics and `boat_calls_land` for checkpoints. Verify clearance and actual quay geometry before requiring
+  mooring. Preserve other generated worlds, trials, networking and existing FAV saves.
+- Village logic lives in `plugins/village-favours/main.lua`, `modules/` and `texts/`.
+  Keep physical validation in C and authored choices in Lua. If the boundary needs
+  new data or events, check old packages, event fallthrough, six-row menus, serialization
+  and API docs. The current fishing switch can hide under **I WANTED TO ASK...**.
+- For local checks build affected targets and run focused CTest cases matching
+  `boat_calls|boat_quay_view|village_boat|village_party|story_dinghy` as applicable.
+  Inspect muted CPU and Metal frames and a windowed run for visual or motion changes.
+  Full preset once before an approved PR. Previous passing tests did not sail both legs.

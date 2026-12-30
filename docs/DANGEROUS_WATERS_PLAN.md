@@ -4,7 +4,7 @@
 **Open** — Loaded sailing and transfer review, deferred damage and flooding, beach run-up, overturning breakers, world-clock weather/forecasts/night/story windows, and Windows/Linux/browser playback.
 **Done when** — Sailing rewards reading the sea, rescue protects every favour, and the player can
 take a battered dinghy through to the night gathering in a fleet they helped equip.
-**Next** — Sail the [opening pair and soup run](#dw5-crossings) with cargo, then play the [crest encounter](#reading-a-breaking-crest). See [coastal progress](#coastal-handoff).
+**Next** — [Life between the villages](LIFE_BETWEEN_VILLAGES_PLAN.md) starts with physical mooring after the opening playtest.
 
 ## What makes a good crossing
 
