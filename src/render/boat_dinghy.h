@@ -1,0 +1,10 @@
+#ifndef PROTEUS_BOAT_DINGHY_H
+#define PROTEUS_BOAT_DINGHY_H
+
+#include "core/boat.h"
+#include "core/boat_model.h"
+
+// Trial skiff, occupants and gear, posed in world space for both renderers.
+void boat_dinghy(BoatModel *model, const Boat *boat, double time);
+
+#endif

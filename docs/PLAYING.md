@@ -164,6 +164,13 @@ on **DAY** (the default) to watch the sky change from noon onward. Other lightin
 choices fix the sky while the clock and the crew’s schedule keep running.
 Look for the two rows of stilt cabins, drying racks and the lane up to the hillside homes.
 
+**Read the water.** In HALVFEM's solo story you start in a wooden dinghy with the skipper at
+the tiller and Pip on the bow bench. Look for a long white lip on approaching waves. Ease off
+and turn the bow towards it before it hits your side. Islands shelter the water behind them.
+Press **C** to restore the current boat's chase view. For calm crossings set **WAVES** to **OFF**
+on the single-player screen. The separate [wave trials](COMMAND_LINE.md#halvfem-wave-trials)
+off Badehus disable village calls and chart saving.
+
 **Call on people.** In Halvfem, Skerry Reach and your own worlds, lie still at a village and a sign shows who you can
 visit. Press **E** to go ashore, choose with the arrows and **Enter**, and leave with **Escape** or by sailing off.
 Any of the village's quays will do.
@@ -173,19 +180,24 @@ again when something has happened. What you do for people can be seen on their q
 
 **Do a favour.** Ask **CAN I HELP?** and somebody has something to be fetched, carried or found out. They tell you the
 village and roughly which way it lies; finding it is up to you. The notebook (**J**), on the left beside the chart (**N**), has what you carry or
-promised, and a parcel lies in the boat. Some things go cold and some must not jump the waves. **WHERE WAS I GOING?**, in any village,
+promised, and a parcel lies in the boat. Some things go cold. Outside Halvfem, a leap can also break fragile parcels. **WHERE WAS I GOING?**, in any village,
 points the way from there and tells you what to look for. The notebook keeps the latest directions, such as NORTH-EAST
 OF SALTVIKA, so ask in a second village and you have two bearings on the same place. You have one favour at a time, and whoever asked can take it back. The studs on the talk's
 frame show how well a village likes you. Where they know you, people wave from farther off, Pip says so on the way in,
 they tell you how your last favour turned out, and friends also know which village is next to the one you seek. Everything is remembered by itself, and there is always another
 favour. Villages need a keyboard, and the browser version does not have them.
 
+**Rescue in HALVFEM.** In the solo story, a capsize brings rescue after three
+seconds. You keep your cargo and return to your last safe landing, or to the launch if there
+is none. The game also resumes there unless you choose a start. If your boat cannot fit,
+the game tries the default launch and nearby clear water. Press **E** to visit again.
+
 **In Swedish.** **SETTINGS → VILLAGERS** chooses what people speak: ENGLISH or SVENSKA. That is the talk, the answers, the
 notebook and what Pip says of the villages; the rest of the game is in English. You can change it at any time and go on where you
 were. Pip's voice only knows English, so in Swedish he is read, not heard, when it is about the villages.
 
 **Get a bigger boat.** After five favours, word goes round that the harbour master in Gjestehavn has a boat for you; in
-worlds without a Gjestehavn, ask where you have friends. PLAN B is slower than the speedboat and carries what it cannot:
+worlds without a Gjestehavn, ask where you have friends. PLAN B carries heavy loads:
 people have been saving things up. In any village, **MY OLD BOAT, PLEASE** and **MY BIG BOAT, PLEASE** change boats, when
 you have nothing aboard and there is room where you lie. The game remembers which one you are in.
 

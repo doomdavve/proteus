@@ -152,6 +152,96 @@ stops the launch. Omit the patch on the original pack to see the old skyline.
 ./build/wake_velocity --no-audio --world-pack build/lofoten-base/world.pack --terrain-patch build/ng8.terrain --demo --frames 120
 ```
 
+### HALVFEM story sailing
+
+Native solo `--world lofoten` with village calls uses the crewed dinghy and coastal swell
+from trial D at scale 1. The title's **WAVES** switch can calm this sea. Explicit command-line
+`--skin`, `--waves`, `--current` or `--crossing-wake` keeps the standard free-boating setup
+without story rescue. Harbour inspection and `--demo` also keep their own setup.
+
+To try rescue in a separate save, launch from exposed water and hold full throttle on course.
+After a capsize wait three seconds for rescue. Before the first landing the crew returns to
+the launch. Land at a village to set a new return point.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --data-dir "$(mktemp -d)" --start 5170,-1850,-70
+```
+
+### HALVFEM wave trials
+
+Use `--world lofoten --wave-trial A|B|C|D` to drive toward Badehus in a wooden dinghy.
+The trial runs the usual solo physics with village calls and chart persistence disabled.
+Hold Backspace for one second to restart the comparison. Omit the trial switches to play
+normally. Other worlds, skins, shore visits, harbour inspection and separate water settings
+cannot be combined with a trial.
+
+- **A** puts the fully developed Långedrag storm at the launch point. Its 700 m patch
+  includes rain and a dark sky. **B** gives the whole world a single 40 m swell with a
+  five-second period. **C** adds a second swell and short chop, making groups of larger crests.
+- **D** combines ten components from 5 to 56 m. The long waves overtake the short ones.
+  The fine ripples follow the main swell with a small spread. Whitecaps form high on steep
+  advancing faces. The GPU leaves drifting foam behind them while water history is active.
+  The CPU renderer shows the current crests only. In D, islands shelter the water downwind,
+  exposed rocky banks reflect a weak counter-swell, shoaling crests carry surf foam and
+  windward rock splash, and swells plus local wakes subside to mean water level at the shore.
+  B and C retain their open-water settings everywhere.
+- `--trial-boat dinghy|plan-b` switches between the 3.2 m dinghy with the skipper and Pip
+  and a 9.4 m workboat. The dinghy starts with the camera 5.85 m behind and 2.65 m up.
+  It follows the hull over the swell and keeps the horizon level. The usual camera
+  overrides still apply. Press **C** to restore the close view. PLAN B keeps its longer arm.
+- `--trial-scale 0.75` multiplies all component heights without changing timing (0.25–2,
+  default 1). The default start is `5170,-1850,-140` into the waves. Use
+  `--start 5170,-1850,-50` for waves on the beam or `--start 5170,-1850,40` to follow them.
+- `--trial-wind DEG` sets Trial D's swell travel bearing in degrees (`-360`–`360`, where `0`
+  faces `−Z`, matching `--start`; default follows the baseline Trial D heading). Requires
+  `--wave-trial D`.
+- `--trial-wind-shift TO,START,DUR` smoothly turns Trial D's wind and swell toward `TO`
+  degrees (`-360`–`360`) starting at `START` seconds (`0`–`900`) over `DUR` seconds (`1`–`300`),
+  crossfading the coastal shelter field, swell, surf foam, ripples and rock splash. Requires
+  `--wave-trial D`.
+- In **D** the dinghy can capsize by default. Watch for a long white lip on a tall
+  advancing wave. Turn the bow into it before it reaches your side. For a repeatable
+  encounter, start with the command below and advance to full throttle immediately.
+  During a scripted straight drive the crest appears to port around 10 seconds and
+  strikes around 13 seconds. Hold Backspace for one second to restart.
+- `--trial-capsize` enables exposed sides in A–C. Try C at
+  scale 1.5 with `--start 5170,-1850,-50`. Holding a straight course at speed across the
+  swell can capsize the boat. Try again at lower throttle or turn the bow
+  towards the oncoming waves. After sustained inversion the engine cuts out. Hold Backspace
+  for one second to restart. PLAN B keeps its roll protection.
+- `--demo` and `--screenshot` drive straight at full throttle by default. Add
+  `--trial-turn port|starboard` for full steering input from 4 to 7 seconds, then release.
+  The turn and throttle switches require a non-idle scripted run. Use `--trial-throttle 0.4`
+  for a slower drive (0–1) or `--demo-idle` for a neutral helm. The script does not
+  steer around land.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --wave-trial D --start 5170,-1850,-70
+./build/wake_velocity --no-audio --world lofoten --wave-trial D --trial-wind 180 --trial-wind-shift 270,2,10 --demo --frames 480 --frame-capture build/verify-wind-shift.png
+./build/wake_velocity --no-audio --world lofoten --wave-trial C --demo --frames 360
+./build/wake_velocity --no-audio --world lofoten --wave-trial A --trial-boat plan-b --renderer cpu --screenshot build/final-A.png --time 12
+```
+
+For a short 4× approach to Badehus in the evening, run
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --wave-trial D --trial-scale 1.0 --trial-capsize --start 4887,-1513,-140 --clock 188 --time-scale 4 --demo --frames 480 --frame-capture build/badehus-coast.png
+```
+
+Compare the same turn at full and reduced throttle on the simulation clock.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --wave-trial C --trial-scale 1.5 --trial-capsize --trial-turn starboard --renderer cpu --screenshot build/beam-fast.png --time 12
+./build/wake_velocity --no-audio --world lofoten --wave-trial C --trial-scale 1.5 --trial-capsize --trial-turn starboard --trial-throttle 0.4 --renderer cpu --screenshot build/beam-slow.png --time 12
+```
+
+At reset or exit, the `wave_trial=` line on stderr gives the final position and speed,
+peak absolute roll, total airborne time, landings and maximum downward speed just before
+contact. The mean crest interval counts local peaks above 0.25 m at the moving boat, excluding
+its wake. Chop can add peaks. Zero means fewer than two peaks. Recovery is the longest
+completed time from landing to waterborne within 10° of level roll. `recovering=1` marks
+an unfinished recovery and `capsized=1` an overturned boat.
+
 ### Saltvik replay and inspection
 
 For a native [Saltvik replay](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds), use `--world lofoten` with

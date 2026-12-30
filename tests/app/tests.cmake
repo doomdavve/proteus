@@ -182,6 +182,13 @@ target_link_libraries(validate_village_boat PRIVATE proteus_local_drive proteus_
   proteus_boat_session proteus_boat_deflate proteus_calls proteus_plugin_catalog)
 target_compile_options(validate_village_boat PRIVATE ${PROTEUS_WARNINGS})
 proteus_add_case_tests(village_boat validate_village_boat LABELS core cpu)
+add_executable(validate_story_dinghy tests/app/validate_story_dinghy.c
+  apps/wake_velocity/wake_village_boat.c apps/wake_velocity/wake_wave_trial.c)
+target_link_libraries(validate_story_dinghy PRIVATE proteus_local_drive proteus_scene
+  proteus_boat_session proteus_boat_deflate proteus_calls)
+target_compile_options(validate_story_dinghy PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME story_dinghy COMMAND validate_story_dinghy)
+set_tests_properties(story_dinghy PROPERTIES LABELS "cpu;quick")
 # Every PLACE the title offers opens its package through the title's own arguments.
 foreach(place_package
     "basin=proteus.basin-free" "outer-standard=proteus.langedrag"
@@ -489,6 +496,8 @@ if(Python3_FOUND)
     endif()
   endforeach()
   add_dependencies(validate_wake_world_title proteus_assets)
+  add_test(NAME wake_wave_turns COMMAND validate_wake_world_title --wave-turns)
+  set_tests_properties(wake_wave_turns PROPERTIES LABELS "cpu")
   add_test(NAME wake_launch_options COMMAND validate_wake_world_title --options)
   set_tests_properties(wake_launch_options PROPERTIES LABELS "cpu;quick")
   if(PROTEUS_GPU_TESTS)

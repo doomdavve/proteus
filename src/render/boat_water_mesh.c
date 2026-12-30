@@ -578,11 +578,30 @@ const Mesh3D *boat_water_surface_visible(BoatWaterMeshCache *cache, const BoatMa
         BoatStormSample storm = boat_water_storm_query(water.storm, point, time);
         BoatVesselWakeSample vessel = boat_vessel_wake_query(water.vessel, point, time);
         float wake_height = q.height - storm.height - vessel.height;
+        float swell_foam = 0;
+        float object_foam = 0;
+        if (water.swell_scale > 0) {
+            float wake_scale = 1;
+            if (water.coast || water.coast_next) {
+                float adv = boat_water_coast_sample(&water, point, time).advance;
+                float s_w = boat_clamp(4 * (1 - adv / 5), 0, 1);
+                wake_scale = s_w * s_w * (3 - 2 * s_w);
+            }
+            if (water.objects)
+                object_foam
+                    += wake_scale * boat_wake_objects_query(water.objects, point).crest_foam;
+            if (water.traffic_objects)
+                object_foam += wake_scale
+                    * boat_wake_objects_query(water.traffic_objects, point).crest_foam;
+            swell_foam = boat_clamp(q.crest_foam - object_foam, 0, 1);
+        }
         float crest = 0;
-        if (water.objects || water.traffic_objects)
-            crest = .65f * boat_clamp(q.crest_foam - boat_clamp(storm.height / .8f, 0, 1), 0, 1)
-                * boat_clamp(wake_height / .3f, 0, 1);
-        else if (water.wake_amplitude > 0 || water.player_wake_enabled)
+        if (water.objects || water.traffic_objects) {
+            float wake_foam = water.swell_scale > 0
+                ? object_foam
+                : boat_clamp(q.crest_foam - boat_clamp(storm.height / .8f, 0, 1), 0, 1);
+            crest = .65f * boat_clamp(wake_foam, 0, 1) * boat_clamp(wake_height / .3f, 0, 1);
+        } else if (water.wake_amplitude > 0 || water.player_wake_enabled) {
             crest = .65f
                 * boat_clamp((q.height - vessel.height
                                  - boat_water_query_borrowed(
@@ -590,6 +609,7 @@ const Mesh3D *boat_water_surface_visible(BoatWaterMeshCache *cache, const BoatMa
                                      .height)
                         / .38f,
                     0, 1);
+        }
         crest = fmaxf(crest, .28f * wave_crest_foam(storm.height, storm.gradient, .42f));
         if (water.radial)
             for (unsigned k = 0; k < BOAT_RADIAL_WAVES; ++k) {
@@ -601,9 +621,15 @@ const Mesh3D *boat_water_surface_visible(BoatWaterMeshCache *cache, const BoatMa
                 .38f
                     * wave_crest_foam(
                         vessel.height, vessel.gradient, 2 * BOAT_PI / water.vessel.wavelength));
-        s->triangles[i].color = (BoatColor) { (uint8_t)boat_lerp(base.r * light, 166, crest),
-            (uint8_t)boat_lerp(base.g * light, 199, crest),
-            (uint8_t)boat_lerp(base.b * light, 204, crest), 255 };
+        float r = boat_lerp(base.r * light, 166, crest);
+        float g = boat_lerp(base.g * light, 199, crest);
+        float b = boat_lerp(base.b * light, 204, crest);
+        if (swell_foam > 0) {
+            r = boat_lerp(r, 230, swell_foam);
+            g = boat_lerp(g, 250, swell_foam);
+            b = boat_lerp(b, 255, swell_foam);
+        }
+        s->triangles[i].color = (BoatColor) { (uint8_t)r, (uint8_t)g, (uint8_t)b, 255 };
     }
     s->mesh = (Mesh3D) { s->vertices, s->triangles, s->count };
     return &s->mesh;

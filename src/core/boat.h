@@ -79,6 +79,7 @@ typedef struct {
     float precision_speed; // S4 hook: optional forward speed cap (m/s); 0 -> inactive.
     bool displacement; // True disables planing (rowing skiffs, heavy workboats, barges).
     bool precision_active; // S4 hook: when true and precision_speed > 0, caps forward speed.
+    bool open_rail; // Let a steep rising sea roll this hull past the arcade turn guard.
 } BoatHandling;
 extern const BoatHandling boat_handling_speedboat;
 extern const BoatHandling boat_handling_explorer;

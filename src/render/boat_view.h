@@ -9,12 +9,15 @@
 #include "render/waterfront_harbor_view.h"
 #include "render/waterfront_scene.h"
 
+#define BOAT_DINGHY_DISTANCE 5.85f
+#define BOAT_DINGHY_HEIGHT 2.65f
 #define BOAT_CAMERA_DEFAULT ((BoatCamera) { .distance = 20, .height = 14 })
 
 typedef struct {
-    float distance; // Horizontal distance behind the boat, 8..48 world units.
-    float height; // Height above the water, 4..36 world units.
+    float distance; // Horizontal distance behind the boat, 8..48 (dinghy minimum 5.85).
+    float height; // Height above the water, 4..36 (dinghy minimum 2.65).
     bool fixed_fov; // Disable the modest speed lens for a constant 55-degree vertical view.
+    bool dinghy; // Short arm and a closer aim, following the small boat over crests.
     bool rear_view; // Stern-mounted, level aft view; independent of chase-camera smoothing.
 } BoatCamera;
 
@@ -33,11 +36,12 @@ bool boat_view_lighting_clock(const BoatViewState *view, float *hour, double *gl
 // The sky's cloud and rain for WORLD's weather patch at TIME; none for the race's squall.
 WaterfrontSquall boat_view_squall(const BoatWorld *world, double time);
 
-// The scene's camera for BOAT: the stern view, or the chase camera behind PRESENTATION's camera
-// heading, kept under canal bridge decks (GH2) and in front of a generated world's land (TW4b). A
-// function of the pose alone, so replays and seeking give the same view.
+// The scene's camera for BOAT at TIME: the stern view, or the chase camera behind PRESENTATION's
+// camera heading, kept under canal bridge decks (GH2), in front of a generated world's land (TW4b)
+// and above the local displaced water surface. A function of pose and time alone, so replays and
+// seeking give the same view.
 View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
-    const BoatWorld *world, BoatCamera settings);
+    const BoatWorld *world, double time, BoatCamera settings);
 // Project a world point with the same camera as the scene. False behind the near plane.
 bool boat_view_project(const BoatViewState *view, const BoatPresentation *presentation,
     const BoatWorld *world, BoatCamera settings, BoatVec3 point, int width, int height,

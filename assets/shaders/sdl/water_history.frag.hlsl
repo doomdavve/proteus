@@ -20,7 +20,12 @@ cbuffer WaterHistoryFsUniforms : register(b0, space3)
     float4 rain;               // xy: world XZ, z: radius, w: drop chance per texel per substep
     float4 sources[16];        // xy: world XZ, z: radius, w: height impulse
     float4 hulls[8];           // xy: world XZ, z: radius, w: pad
+    float4 waveParameters[10];
+    float4 coastRect;
+    uint4 coastNodes[288];
 };
+
+#include "water_swell.hlsli"
 
 struct FsIn
 {
@@ -131,6 +136,39 @@ float4 main(FsIn input) : SV_Target0
     // Foam: drift and decay what was there, then keep the larger of it and this frame's crests.
     float foam = previousFoam(float2(texel) + 0.5 - foamCoefficients.zw, historySize, historySizeF)
         * foamCoefficients.x;
+    if (dot(waveParameters[0].xy, waveParameters[0].xy) > 0.0) {
+        float3 sw = naturalSwell(world);
+        // fillValue.xy carries unwrapped from/to render wind angles during step mode.
+        foam = max(foam, coastalWhitecap(sw, world, fillValue.xy));
+        if (coastRect.z > 0.0) {
+            float2 wind = swellWind();
+            float2 side = float2(-wind.y, wind.x);
+            bool landNear = closedAt(texel + int2(round(wind * 2.0)), historySize, historySizeF)
+                || closedAt(texel + int2(round(wind * 4.0)), historySize, historySizeF)
+                || closedAt(
+                    texel + int2(round(wind * 2.0 + side * 2.0)), historySize, historySizeF)
+                || closedAt(
+                    texel + int2(round(wind * 2.0 - side * 2.0)), historySize, historySizeF);
+            bool landBand = landNear
+                || closedAt(texel + int2(round(wind * 8.0)), historySize, historySizeF)
+                || closedAt(texel + int2(round(wind * 13.0)), historySize, historySizeF);
+            bool waterUpwind
+                = !closedAt(texel - int2(round(wind * 4.0)), historySize, historySizeF)
+                && !closedAt(texel - int2(round(wind * 10.0)), historySize, historySizeF);
+            if (landBand && waterUpwind) {
+                float exposed = coastExposure(world, wind);
+                if (exposed > 0.01) {
+                    float2 cf;
+                    float3 raw = naturalSwellIncident(world, cf);
+                    float n
+                        = 0.6 * shoreNoise(world * 0.55) + 0.4 * shoreNoise(world * 1.9 + 11.3);
+                    float pulse = smoothstep(-0.35, 0.50, raw.x + 0.30 * (n - 0.5));
+                    float band = landNear ? (0.30 + 0.70 * pulse) : (0.85 * pulse);
+                    foam = max(foam, band * exposed * smoothstep(0.22, 0.70, n));
+                }
+            }
+        }
+    }
     float stampCrest = 0.0;
     if (stampRect.z > 0.0) {
         float2 uv = (world - stampRect.xy) * stampRect.z;

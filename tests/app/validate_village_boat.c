@@ -81,6 +81,7 @@ static int change(void)
             && !boat_handling_clear(&session.boat, &session.world, &handling, 0);
     }
     CHECK(tight);
+    const BoatVec2 narrow = session.boat.position;
     want("plan_b");
     CHECK(!wake_village_boat_update(&village, &calls, &session) && calls.sequence == told + 3);
     session.boat = start;
@@ -125,6 +126,64 @@ static int change(void)
     CHECK(wake_village_boat_update(&village, &calls, &session));
     CHECK(!wake_village_boat_shown(&village) && !session.handling->hull);
     CHECK(session.handling->thrust == boat_handling_speedboat.thrust);
+    // A wreck before the first call uses the launch. Later, both endpoints resume at the quay.
+    calls.rescue = true;
+    boat_session_respawn(&session);
+    boat_calls_return(&calls, &session.boat, &session.world, session.handling, 0);
+    CHECK(!calls.returned && session.boat.position.x == start.position.x);
+    CHECK(calls.place_count > 0);
+    session.boat.position = calls.circles[0].position;
+    session.boat.heading = .75f;
+    for (int i = 0; i < 15; ++i)
+        boat_calls_update(&calls, session.boat.position, 0, BOAT_WATERBORNE, NULL, .1);
+    CHECK(calls.at >= 0);
+    boat_calls_land(&calls, &session.boat, &session.world, session.handling, 0);
+    CHECK(calls.anchored && calls.heading == .75f);
+    boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 9, BOAT_WATERBORNE, NULL, .1);
+    boat_calls_update(&calls, start.position, 0, BOAT_CAPSIZED, NULL, BOAT_CALLS_RESCUE_SECONDS);
+    const int64_t seq = calls.sequence;
+    boat_session_respawn(&session);
+    boat_calls_return(
+        &calls, &session.boat, &session.world, session.handling, boat_session_time(&session));
+    CHECK(calls.returned && !calls.wreck && session.boat.heading == .75f);
+    local.start_tick = session.tick;
+    CHECK(wake_local_restart(&local, &session, &objects, now));
+    CHECK(drive(1, 0) && session.tick == local.start_tick + BOAT_TICK_HZ);
+    CHECK(boat_vec2_len(boat_vec2_sub(session.boat.position, calls.anchor)) < .1f);
+    for (int i = 0; i < 15; ++i)
+        boat_calls_update(&calls, session.boat.position, 0, BOAT_WATERBORNE, NULL, .1);
+    CHECK(calls.sequence == seq && calls.at < 0);
+    CHECK(boat_calls_input(&calls, (BoatCallsInput) { .toggle = true }));
+    boat_calls_update(&calls, session.boat.position, 0, BOAT_WATERBORNE, NULL, .1);
+    CHECK(calls.at >= 0 && calls.sequence == seq + 1);
+    calls.anchor = (BoatVec2) { 1e5f, 1e5f };
+    boat_session_respawn(&session);
+    boat_calls_return(&calls, &session.boat, &session.world, session.handling, 0);
+    CHECK(!calls.returned && session.boat.position.x == start.position.x);
+    // Reload with both the landing and default spawn too narrow for the saved loan.
+    // Even a pending party must not receive boat.refused on the way back in.
+    BoatMapDescription map = *resources->definition->map;
+    BoatGeneratedWorld generated = *boat_generated_world(resources->definition->map);
+    generated.spawn = narrow;
+    generated.map = &map;
+    map.generated = &generated;
+    BoatWorldDefinition definition = *resources->definition;
+    definition.map = &map;
+    session.world.definition = &definition;
+    boat_session_respawn(&session);
+    want("plan_b");
+    const int64_t saved = calls.sequence;
+    calls.anchor = narrow;
+    calls.heading = session.boat.heading;
+    wake_village_boat_resume(&village, &session, &calls);
+    CHECK(boat_handling_clear(&session.boat, &session.world, &village.own, 0));
+    CHECK(!boat_handling_clear(&session.boat, &session.world, session.handling, 0));
+    boat_calls_return(&calls, &session.boat, &session.world, session.handling, 0);
+    CHECK(!calls.returned && !wake_village_boat_update(&village, &calls, &session));
+    CHECK(wake_village_boat_launch(&session, 0));
+    CHECK(boat_handling_clear(&session.boat, &session.world, session.handling, 0));
+    CHECK(calls.sequence == saved && !strcmp(calls.objective.boat, "plan_b") && village.lent);
+    session.world.definition = resources->definition;
     calls.revision = NULL; // A package that has stopped changes nothing.
     want("plan_b");
     CHECK(!wake_village_boat_update(&village, &calls, &session));

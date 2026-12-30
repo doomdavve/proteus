@@ -9,6 +9,68 @@ void wake_village_boat_open(WakeVillageBoat *v, BoatSession *session)
     session->handling = &v->handling;
 }
 
+void wake_village_boat_open_dinghy(WakeVillageBoat *v, BoatSession *session)
+{
+    // This is the player's own hull. Keep its package ID empty even while a loan is active.
+    const BoatSceneWorkBoat dinghy = { .model = BOAT_SCENE_WORK_MODEL_SKIFF,
+        .length = 3.2f,
+        .beam = 1.5f,
+        .engines = 1,
+        .thrust = 1.65f,
+        .support_fore = 1,
+        .support_across = .48f,
+        .pitch_inertia = 1.3f,
+        .roll_inertia = .32f,
+        .engine_arm = 1.45f,
+        .wake_scale = .35f,
+        .planing_mode = BOAT_SCENE_PLANING_DISPLACEMENT };
+    wake_village_boat_open(v, session);
+    v->dinghy = boat_cargo_workboat_from(&dinghy);
+    v->own = boat_cargo_handling(&v->dinghy);
+    v->own.open_rail = true;
+    v->handling = v->own;
+}
+
+void wake_village_boat_resume(WakeVillageBoat *v, BoatSession *session, const BoatCalls *calls)
+{
+    wake_village_boat_open_dinghy(v, session);
+    const BoatSceneWorkBoat *entry = boat_calls_boat(calls);
+    if (entry) {
+        v->boat = boat_cargo_workboat_from(entry);
+        v->handling = boat_cargo_handling(&v->boat);
+        v->lent = true;
+    }
+}
+
+bool wake_village_boat_launch(BoatSession *session, double time)
+{
+    Boat *boat = &session->boat;
+    if (boat_handling_clear(boat, &session->world, session->handling, time))
+        return true;
+    session->launch_set = false;
+    boat_session_respawn(session);
+    if (boat_handling_clear(boat, &session->world, session->handling, time))
+        return true;
+
+    // A spawn clear for the dinghy can be too narrow for PLAN B. Try nearby water.
+    const BoatVec2 spawn = boat->position;
+    for (int radius = 4; radius <= 64; radius += 4)
+        for (int i = 0; i < 16; ++i) {
+            const float a = i * (360.f / 16) * BOAT_DEG2RAD;
+            boat->position = (BoatVec2) { spawn.x + radius * cosf(a), spawn.y + radius * sinf(a) };
+            if (boat_map_water(&session->world.resources->map, boat->position, 2.5f)
+                && boat_handling_clear(boat, &session->world, session->handling, time))
+                return true;
+        }
+    boat->position = spawn;
+    return false;
+}
+
+bool wake_village_boat_is_dinghy(const WakeVillageBoat *v)
+{
+    return v->open && !v->lent && v->own.hull == &v->dinghy.hull;
+}
+
 bool wake_village_boat_update(WakeVillageBoat *v, BoatCalls *calls, const BoatSession *session)
 {
     if (!v->open || !calls->revision) // When the package has stopped, the boat stays.
@@ -38,6 +100,8 @@ bool wake_village_boat_update(WakeVillageBoat *v, BoatCalls *calls, const BoatSe
 
 const BoatCargoWorkboat *wake_village_boat_shown(const WakeVillageBoat *v)
 {
+    if (wake_village_boat_is_dinghy(v))
+        return &v->dinghy;
     return v->open && v->lent ? &v->boat : NULL;
 }
 

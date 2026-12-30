@@ -12,6 +12,7 @@
 #define BOAT_CALLS_PLACES 32
 #define BOAT_CALLS_STILL 1.0f // Metres a second or less...
 #define BOAT_CALLS_SECONDS 1.0 // ...for this long.
+#define BOAT_CALLS_RESCUE_SECONDS 3.0
 #define BOAT_CALLS_LEAP .4 // Seconds clear of the water that a parcel notices.
 #define BOAT_CALLS_ABOARD "aboard" // The HUD row of what lies in the boat.
 #define BOAT_CALLS_BYTES (BOAT_PLUGIN_STATE_BYTES + 4096)
@@ -37,6 +38,11 @@ typedef struct {
     double seconds, still; // Played, and lain still beside NEAR.
     double air; // Seconds since the boat left the water; negative once told.
     bool capsized;
+    bool rescue, anchored, returned; // Local story, a safe landing, and waiting to sail again.
+    bool call_again; // Explicit request to go ashore after returning.
+    BoatVec2 anchor;
+    float heading;
+    double wreck; // Active seconds since capsize.
     char radio[BOAT_PLUGIN_RADIO_TEXT]; // Said, and not yet taken by boat_calls_radio.
     unsigned changes; // Advances when there is something new to keep.
     int near, at; // The place beside the boat and the one called at, or -1.
@@ -52,8 +58,8 @@ bool boat_calls_start(BoatCalls *calls, const BoatPluginRevision *revision,
 // Once after the start or boat_calls_decode: the package tells what the world shows of the player's
 // standing, which no record keeps.
 void boat_calls_begin(BoatCalls *calls);
-// Everything that outlives the session: the package's state, its notebook and its clock. Zero when
-// OUT is too small.
+// Everything that outlives the session: the package's state, its notebook, its clock and optional
+// safe landing. Zero when OUT is too small.
 size_t boat_calls_encode(const BoatCalls *calls, unsigned char *out, size_t capacity);
 // Take such a record over after boat_calls_start, through the package's migrate when it has a newer
 // state version. False, changing nothing, when that cannot be done.
@@ -61,6 +67,12 @@ bool boat_calls_decode(BoatCalls *calls, const unsigned char *bytes, size_t size
 // SECONDS of play with the boat at POSITION. EXPLORED may be NULL: then everything is seen.
 void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMotionState motion,
     const BoatExplored *explored, double seconds);
+// On a new call, keep a safe landing. On load or rescue, try it with the requested hull.
+// BOAT already holds the reset launch to keep if the quay is no longer clear.
+void boat_calls_land(BoatCalls *calls, const Boat *boat, const BoatWorld *world,
+    const BoatHandling *handling, double time);
+void boat_calls_return(BoatCalls *calls, Boat *boat, const BoatWorld *world,
+    const BoatHandling *handling, double time);
 // What lies in the boat, or NULL.
 const BoatPluginHud *boat_calls_aboard(const BoatCalls *calls);
 // The boat the package wants the player in, or NULL for the player's own.

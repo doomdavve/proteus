@@ -37,6 +37,32 @@ static const float CAMERA_RISE = .5f;
 // (narrower near the boat), sampled every CAMERA_ARM_STEP and refined at each shore it crosses.
 static const float CAMERA_LAND_MARGIN = 1.0f, CAMERA_LAND_BAND = 4.0f, CAMERA_LAND_PAD = 1.0f;
 static const float CAMERA_NEAREST = 3.0f, CAMERA_ARM_WIDTH = 1.0f, CAMERA_ARM_STEP = 1.0f;
+// Keep the eye and near plane above local wave crests, easing smoothly into the lift so a rising
+// wave face does not snap the vertical velocity.
+static const float CAMERA_WATER_CLEARANCE = .75f, CAMERA_WATER_BLEND = .50f;
+
+static float smooth_max(float a, float b, float band)
+{
+    float d = fabsf(a - b);
+    if (d >= band)
+        return fmaxf(a, b);
+    float t = (band - d) / band;
+    return fmaxf(a, b) + .25f * band * t * t;
+}
+
+static float camera_water_floor(const BoatWorld *world, BoatVec3 eye, BoatVec3 forward, double time)
+{
+    if (!boat_world_displaced(world))
+        return -INFINITY;
+    float h = boat_water_query_borrowed(&world->water, (BoatVec2) { -eye.x, eye.z }, time).height;
+    const float offsets[] = { .35f, .75f };
+    for (int i = 0; i < 2; ++i) {
+        BoatVec3 p = boat_vec3_add(eye, boat_vec3_scale(forward, offsets[i]));
+        h = fmaxf(
+            h, boat_water_query_borrowed(&world->water, (BoatVec2) { -p.x, p.z }, time).height);
+    }
+    return h + CAMERA_WATER_CLEARANCE;
+}
 
 void boat_player_pose(
     const BoatViewState *view, const BoatFlag *flag, WaterfrontPlayerState *player)
@@ -131,13 +157,16 @@ static float terrain_arm(
 }
 
 View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
-    const BoatWorld *world, BoatCamera camera_settings)
+    const BoatWorld *world, double time, BoatCamera camera_settings)
 {
     const BoatWorldDefinition *definition = world->definition;
     if (camera_settings.rear_view) {
         BoatVec3 aft = { sinf(boat->heading), 0, cosf(boat->heading) };
         BoatVec3 eye = { -boat->position.x + aft.x * 2.4f, boat->height + 2.4f,
             boat->position.y + aft.z * 2.4f };
+        float water_floor = camera_water_floor(world, eye, aft, time);
+        if (isfinite(water_floor))
+            eye.y = smooth_max(eye.y, water_floor, CAMERA_WATER_BLEND);
         BoatVec3 target = boat_vec3_add(eye, boat_vec3_scale(aft, 40));
         target.y = boat->height + .3f;
         return (View3D) { .position = eye,
@@ -178,19 +207,35 @@ View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
     // The bounds come from the pose alone, so the view needs no history.
     WaterfrontOverhead overhead = waterfront_overhead(definition->map);
     float reach = camera_settings.distance + camera_settings.height / CAMERA_RISE;
+    float deck_ceiling = INFINITY;
     for (float b = .5f; overhead && b <= reach; b += .5f) {
         BoatVec3 p = boat_vec3_sub(boat_position, boat_vec3_scale(follow, b));
         float under = overhead(p.x, p.z) - CAMERA_DECK_MARGIN;
         if (!isfinite(under))
             continue;
-        eye.y = fminf(eye.y,
-            b <= camera_settings.distance
-                ? CAMERA_BOAT_SIGHT + (under - CAMERA_BOAT_SIGHT) * camera_settings.distance / b
-                : under + (b - camera_settings.distance) * CAMERA_RISE);
+        float bound = b <= camera_settings.distance
+            ? CAMERA_BOAT_SIGHT + (under - CAMERA_BOAT_SIGHT) * camera_settings.distance / b
+            : under + (b - camera_settings.distance) * CAMERA_RISE;
+        deck_ceiling = fminf(deck_ceiling, bound);
     }
+    eye.y = fminf(eye.y, deck_ceiling);
     eye.y = fmaxf(eye.y, CAMERA_LOWEST);
     BoatVec3 look_at = boat_vec3_add(boat_position, boat_vec3_scale(follow, 5));
     look_at.y = 0.6f;
+    if (camera_settings.dinghy) {
+        // Keep the horizon level. The eye follows some heave and the aim follows the
+        // crew, so a climb out of a trough cannot carry the boat behind the gauges.
+        eye.y = fmaxf(CAMERA_LOWEST, eye.y + .68f * boat->height);
+        look_at = boat_vec3_add(boat_position, boat_vec3_scale(follow, 1.0f));
+        look_at.y = boat->height + .16f;
+    }
+    float water_floor = camera_water_floor(world, eye, follow, time);
+    if (isfinite(water_floor)) {
+        float lifted = smooth_max(eye.y, water_floor, CAMERA_WATER_BLEND);
+        if (isfinite(deck_ceiling))
+            lifted = fminf(lifted, fmaxf(deck_ceiling, fmaxf(eye.y, water_floor)));
+        eye.y = lifted;
+    }
     return (View3D) { .position = eye,
         .target = look_at,
         .up = { 0, 1, 0 },
@@ -203,7 +248,7 @@ bool boat_view_project(const BoatViewState *view, const BoatPresentation *presen
     const BoatWorld *world, BoatCamera settings, BoatVec3 point, int width, int height,
     BoatVec2 *screen)
 {
-    View3D camera = boat_view_camera(&view->boat, presentation, world, settings);
+    View3D camera = boat_view_camera(&view->boat, presentation, world, view->time, settings);
     BoatVec3 forward = boat_vec3_norm(boat_vec3_sub(camera.target, camera.position));
     BoatVec3 right = boat_vec3_norm(boat_vec3_cross(camera.up, forward));
     BoatVec3 up = boat_vec3_cross(forward, right);
@@ -226,6 +271,22 @@ static float water_particle_size(const BoatWaterParticle *water)
     if (water->wash)
         return (water->size + water->age * .9f) * (1 - .85f * life * life);
     return (water->size + water->age * .22f) * (1 - .45f * life * life);
+}
+
+static float coast_splash_size(const BoatWaterParticle *water)
+{
+    float life = boat_clamp(water->age / water->lifetime, 0, 1);
+    float grow = boat_clamp(life * 5.f, .45f, 1.f);
+    float shrink = 1.f - .65f * life * life;
+    return water->size * grow * shrink;
+}
+
+static BoatColor coast_splash_color(const BoatWaterParticle *water)
+{
+    float life = boat_clamp(water->age / water->lifetime, 0, 1);
+    float bright = 1.f - .16f * life * life;
+    return (BoatColor) { (uint8_t)(242 * bright), (uint8_t)(249 * bright), (uint8_t)(253 * bright),
+        255 };
 }
 
 static BoatColor water_particle_color(
@@ -789,7 +850,7 @@ static void basin_scenery(
 
 // Live water particles of PRESENTATION as render pieces, at most CAPACITY.
 static int pose_particles(const BoatPresentation *presentation, const BoatWorld *world, double time,
-    WaterfrontPlayerParticle *out, int capacity)
+    bool include_coast, WaterfrontPlayerParticle *out, int capacity)
 {
     int count = 0;
     for (int i = 0; i < BOAT_WATER_PARTICLES && count < capacity; ++i) {
@@ -803,6 +864,18 @@ static int pose_particles(const BoatPresentation *presentation, const BoatWorld 
             = water_particle_pose(time, world, water, size),
             .color = water_particle_color(world->definition, water),
             .spray = water->spray };
+    }
+    if (!include_coast)
+        return count;
+    for (int i = 0; i < BOAT_COAST_SPLASH_PARTICLES && count < capacity; ++i) {
+        const BoatWaterParticle *splash = &presentation->coast_splash[i];
+        if (splash->lifetime <= 0)
+            continue;
+        float size = coast_splash_size(splash);
+        out[count++] = (WaterfrontPlayerParticle) { .transform
+            = water_particle_pose(time, world, splash, size),
+            .color = coast_splash_color(splash),
+            .spray = true };
     }
     return count;
 }
@@ -833,7 +906,9 @@ void boat_scene_frame(const BoatViewState *view, const BoatPresentation *present
 {
     const Boat *boat = &view->boat;
     double time = view->time;
-    _Static_assert(BOAT_WATER_PARTICLES <= WATERFRONT_PLAYER_PARTICLES, "Player particle capacity");
+    _Static_assert(
+        BOAT_WATER_PARTICLES + BOAT_COAST_SPLASH_PARTICLES <= WATERFRONT_PLAYER_PARTICLES,
+        "Player particle capacity");
     bool map_only
         = world->definition->mapped && !waterfront_map_has_river_kit(world->definition->map);
     if (map_only)
@@ -843,7 +918,7 @@ void boat_scene_frame(const BoatViewState *view, const BoatPresentation *present
     else
         waterfront_scene_evaluate_ground_scene(
             view->scene, time, world->water, waterfront_kit_ground(world->definition->map), frame);
-    frame->camera = boat_view_camera(boat, presentation, world, camera);
+    frame->camera = boat_view_camera(boat, presentation, world, time, camera);
     frame->player_active = true;
     frame->hide_player = view->props && view->props->hide_player;
     if (!world->definition->mapped)
@@ -866,8 +941,8 @@ void boat_scene_frame(const BoatViewState *view, const BoatPresentation *present
             view->standings, &view->cast, frame);
     const BoatCastView cast = cast_in(view, camera.rear_view);
     boat_cast_evaluate(&cast, world->water, time, boat, frame);
-    p->particle_count
-        = pose_particles(presentation, world, time, p->particles, WATERFRONT_PLAYER_PARTICLES);
+    p->particle_count = pose_particles(
+        presentation, world, time, true, p->particles, WATERFRONT_PLAYER_PARTICLES);
 }
 
 static int pose_rivals(const BoatRivals *rivals, const BoatWorld *world, double time,
@@ -887,7 +962,7 @@ static int pose_rivals(const BoatRivals *rivals, const BoatWorld *world, double 
         r->flag = pose.flag;
         if (rival->presentation)
             r->particle_count = pose_particles(
-                rival->presentation, world, time, r->particles, WATERFRONT_RIVAL_PARTICLES);
+                rival->presentation, world, time, false, r->particles, WATERFRONT_RIVAL_PARTICLES);
     }
     return count;
 }
@@ -1139,6 +1214,13 @@ static void draw_cpu_water_particles(
         renderer3d_draw_box(renderer, water_particle_pose(time, world, p, water_particle_size(p)),
             water_particle_color(world->definition, p));
     }
+    for (int i = 0; i < BOAT_COAST_SPLASH_PARTICLES; ++i) {
+        const BoatWaterParticle *p = &presentation->coast_splash[i];
+        if (p->lifetime <= 0)
+            continue;
+        renderer3d_draw_box(renderer, water_particle_pose(time, world, p, coast_splash_size(p)),
+            coast_splash_color(p));
+    }
 }
 
 static void draw_cpu_basin_walls(Renderer3D *renderer, BoatVec2 half, bool course_enabled)
@@ -1214,7 +1296,7 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, BoatColor *pixels, 
     double time = view->time;
     for (int i = 0; i < width * height; ++i)
         pixels[i] = (BoatColor) { 21, 36, 48, 255 };
-    View3D camera = boat_view_camera(boat, presentation, world, camera_settings);
+    View3D camera = boat_view_camera(boat, presentation, world, time, camera_settings);
     WaterfrontLighting lighting = cpu_lighting(cpu, view);
     WaterfrontClearing clearings[WATERFRONT_CLEARINGS];
     cpu->scenery.clearing_count = boat_cast_clearings(&view->cast, clearings);

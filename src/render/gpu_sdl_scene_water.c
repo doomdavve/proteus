@@ -36,7 +36,7 @@ typedef struct WaterVsUniforms {
     float wake_params[4]; // x: wakeAmplitude, y: crossingWakeTime, zw: wakeOffset
     float object_lives[4]; // x: objectWakeLife, y: objectWakeTrafficLife, z/w: pad
     float wave_patch[4];
-    float wave_parameters[3][4];
+    float wave_parameters[BOAT_SWELL_COUNT][4];
     float radial_origin[4][4];
     float radial_motion[4][4];
     float storm_area[4];
@@ -45,6 +45,7 @@ typedef struct WaterVsUniforms {
     float vessel_origin[4];
     float vessel_motion[4];
     float vessel_shape[4];
+    BoatCoastWindow coast;
 } WaterVsUniforms;
 
 typedef struct WaterLegacyWakesUniforms {
@@ -85,7 +86,7 @@ typedef struct WaterFsUniforms {
     int32_t flags_d[4];
     int32_t flags_e[4];
 
-    float wave_parameters[3][4];
+    float wave_parameters[BOAT_SWELL_COUNT][4];
     float radial_origin[4][4];
     float radial_motion[4][4];
     float storm_area[4];
@@ -97,6 +98,7 @@ typedef struct WaterFsUniforms {
     float gust_waves[GPU_SDL_GUST_WAVES][4];
     float glitter_waves[GPU_SDL_GLITTER_WAVES][4];
     float terrain_rect[4];
+    BoatCoastWindow coast;
 } WaterFsUniforms;
 
 bool gpu_sdl_scene_create_reflection_targets(GpuSdlScene *scene, int width, int height)
@@ -325,6 +327,11 @@ bool gpu_sdl_scene_advance_water_sim(GpuSdlScene *scene, SDL_GPUCommandBuffer *c
     if (history_active) {
         GpuSdlWaterHistoryInput h_in = {
             .time = frame->time,
+            .swell_scale = frame->player_water.swell_scale,
+            .coast = frame->player_water.coast,
+            .coast_next = frame->player_water.coast_next,
+            .coast_blend = frame->player_water.coast_blend,
+            .swell_wind = frame->player_water.swell_wind,
             .content = scene->scenery_content_key + (frame->boating_basin ? 1u : 0u),
             .centre = { frame->player.hull.position.x, frame->player.hull.position.z },
             .rain = { frame->squall.centre.x, frame->squall.centre.y, frame->squall.radius,
@@ -442,8 +449,13 @@ static void set_water_waves(
     BoatWater water = frame->player_water;
     bool physical_waves = frame->player_active && boat_water_displaced(water);
 
-    float wave_params[12] = { 0 };
-    if (physical_waves) {
+    float wave_params[BOAT_SWELL_COUNT * 4] = { 0 };
+    bool natural = physical_waves && water.swell_scale > 0;
+    float render_angles[3] = { 0 };
+    if (natural) {
+        boat_water_swell_water_uniforms(&water, frame->time, wave_params);
+        boat_water_swell_wind(&water, frame->time, render_angles);
+    } else if (physical_waves) {
         boat_water_wave_uniforms(water, frame->time, wave_params);
     }
     float radial[32] = { 0 };
@@ -459,9 +471,17 @@ static void set_water_waves(
     gpu_sdl_mat4_pack_column_major(passes->vp, vsu->view_projection);
     gpu_sdl_mat4_pack_column_major(identity, vsu->mat_model);
     gpu_sdl_mat4_pack_column_major(identity, vsu->mat_normal);
-    vsu->wave_flags[0] = physical_waves ? 1 : 0;
+    vsu->wave_flags[0] = natural ? 2 : physical_waves ? 1 : 0;
     vsu->wave_patch[0] = frame->player.hull.position.x;
     vsu->wave_patch[1] = frame->player.hull.position.z;
+    boat_water_coast_window(&vsu->coast, physical_waves ? &water : NULL,
+        (BoatVec2) { vsu->wave_patch[0], vsu->wave_patch[1] }, frame->time);
+    if (natural) {
+        vsu->coast.rect[3] = render_angles[2];
+        fsu->history_decode[2] = render_angles[0];
+        fsu->history_decode[3] = render_angles[1];
+    }
+    fsu->coast = vsu->coast;
     vsu->wave_patch[2] = BOAT_WATER_PATCH_FULL;
     vsu->wave_patch[3] = BOAT_WATER_PATCH_RADIUS;
     memcpy(vsu->wave_parameters, wave_params, sizeof(vsu->wave_parameters));
@@ -476,7 +496,7 @@ static void set_water_waves(
     memcpy(vsu->vessel_motion, vessel + 4, 4 * sizeof(float));
     memcpy(vsu->vessel_shape, vessel + 8, 4 * sizeof(float));
 
-    fsu->flags_a[0] = physical_waves ? 1 : 0;
+    fsu->flags_a[0] = vsu->wave_flags[0];
     memcpy(fsu->wave_patch, vsu->wave_patch, sizeof(fsu->wave_patch));
     memcpy(fsu->wave_parameters, wave_params, sizeof(fsu->wave_parameters));
     memcpy(fsu->radial_origin, vsu->radial_origin, sizeof(fsu->radial_origin));

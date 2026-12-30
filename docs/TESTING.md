@@ -287,10 +287,13 @@ mirror, and checks that the matching passes ran. Then:
 - `lifecycle`: a new window, device and scene reproduce the river frame exactly.
 
 They check state, counts and repeatability, not accuracy. `gpu_sdl_sea` (`validate_gpu_sdl_sea`, `gpu`,
-about 1 s) checks accuracy for the ambient sea: it draws 25 grids of 4,096 points through the game's
+about 1 s) checks the ambient sea. It draws 29 grids of 4,096 points through the game's
 own water pass and vertex shader, with a probe shader that includes the shipped fragment shader, and
 requires the drawn height and slope to match `boat_water_query` within 0.15 mm (and 0.00015 of slope)
-from 0 to 24 hours, around each wave's phase wrap and 2 km from the origin. After changing
+from 0 to 24 hours, around each wave's phase wrap and 2 km from the origin. Two of the grids check natural swell,
+one near the origin and one near Badehus after a simulated day. The latter allows 1 mm and
+0.001 of slope for the longer coordinates. Two further grids test overlapping windows
+of a synthetic coastal field, including phase and amplitude gradients. After changing `water_swell.hlsli` or
 `water.frag.hlsl`, rerun `tools/compile_sdl_shaders.py`, which also rebuilds the probe. Not checked on
 the GPU: that wakes, storms and radial waves match the CPU, instanced against scalar drawing, and the
 uploaded water of run-time worlds (`boat_world_agreement` checks their CPU meshes).

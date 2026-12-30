@@ -1,6 +1,7 @@
 #include "render/boat_cargo_view.h"
 #include "core/boat_cargo.h"
 #include "core/boat_math.h"
+#include "render/boat_dinghy.h"
 #include "render/boat_water_mesh.h"
 #include "render/waterfront.h"
 
@@ -403,10 +404,25 @@ BoatColor boat_cargo_view_lit(
     return color;
 }
 
+static void tied_parcel(BoatModel *m, const Boat *boat, BoatVec3 at, float size)
+{
+    const BoatColor string = { 112, 72, 38, 255 };
+    boat_box(m, boat, at, (BoatVec3) { .62f * size, .44f * size, .52f * size },
+        (BoatColor) { 205, 152, 86, 255 });
+    boat_box(m, boat, at, (BoatVec3) { .64f * size, .46f * size, .07f * size }, string);
+    boat_box(m, boat, at, (BoatVec3) { .07f * size, .46f * size, .54f * size }, string);
+}
+
+void boat_cargo_view_dinghy(BoatModel *m, const Boat *boat, double time, bool parcel)
+{
+    boat_dinghy(m, boat, time);
+    if (parcel) // On the forward bench beside Pip, clear of the stowed oar.
+        tied_parcel(m, boat, (BoatVec3) { .29f, .53f, -.82f }, .56f);
+}
+
 void boat_cargo_view_boat(
     BoatModel *m, const Boat *boat, const BoatCargoWorkboat *workboat, bool parcel)
 {
-    const BoatColor string = { 112, 72, 38, 255 };
     BoatVec3 at = { 0, .95f, .75f };
     float size = 1;
     boat_model_begin(m);
@@ -427,10 +443,6 @@ void boat_cargo_view_boat(
         at = (BoatVec3) { 0, workboat->visual.freeboard + .22f * size,
             workboat->visual.length * .28f };
     }
-    if (!parcel)
-        return;
-    boat_box(m, boat, at, (BoatVec3) { .62f * size, .44f * size, .52f * size },
-        (BoatColor) { 205, 152, 86, 255 });
-    boat_box(m, boat, at, (BoatVec3) { .64f * size, .46f * size, .07f * size }, string);
-    boat_box(m, boat, at, (BoatVec3) { .07f * size, .46f * size, .54f * size }, string);
+    if (parcel)
+        tied_parcel(m, boat, at, size);
 }

@@ -145,6 +145,278 @@ static int water(void)
         CHECK(still.height == 0 && boat_vec3_equals(still.normal, (BoatVec3) { 0, 1, 0 }));
     }
     CHECK(boat_water_displaced(waves) && !boat_water_displaced(flat));
+    // Deep-water dispersion, with the short components close to the dominant bearing.
+    BoatWater swell = { .swell_scale = 1.25f };
+    float start[4 * BOAT_SWELL_COUNT], later[4 * BOAT_SWELL_COUNT];
+    boat_water_swell_uniforms(swell.swell_scale, 0, start);
+    boat_water_swell_uniforms(swell.swell_scale, .5, later);
+    float longest = 0, shortest = 100;
+    for (int i = 0; i < BOAT_SWELL_COUNT * 4; i += 4) {
+        float k = hypotf(start[i], start[i + 1]);
+        float omega = 2 * (later[i + 3] - start[i + 3]);
+        CHECK(k > 0 && start[i + 2] > 0 && fabsf(omega * omega - 9.81f * k) < .0001f);
+        float alignment
+            = (start[0] * start[i] + start[1] * start[i + 1]) / (hypotf(start[0], start[1]) * k);
+        CHECK(alignment > .97f);
+        longest = fmaxf(longest, 2 * BOAT_PI / k);
+        shortest = fminf(shortest, 2 * BOAT_PI / k);
+    }
+    CHECK(shortest < 6 && longest > 50);
+    // Check the derivatives that drive buoyancy, including the sharper crest term.
+    for (int i = 0; i < 32; ++i) {
+        BoatVec2 p = { 2.5f * i, -i * .5f };
+        double t = i * .79;
+        float d = .005f;
+        BoatWaterSample q = boat_water_query(swell, p, t);
+        float vy
+            = (boat_water_query(swell, p, t + d).height - boat_water_query(swell, p, t - d).height)
+            / (2 * d);
+        CHECK(fabsf(q.velocity.y - vy) < .001f);
+        float dx = (boat_water_query(swell, (BoatVec2) { p.x + d, p.y }, t).height
+                       - boat_water_query(swell, (BoatVec2) { p.x - d, p.y }, t).height)
+            / (2 * d);
+        CHECK(fabsf(q.normal.x / q.normal.y + dx) < .001f);
+    }
+    // Coastal shoreline wake taper: zero at the bank (advance == 5 m), full strength offshore
+    // (advance <= 3.75 m) even in sheltered water (gain == 0), with matching derivatives.
+    uint16_t coast_nodes[16 * 16];
+    for (int z = 0; z < 16; ++z)
+        for (int x = 0; x < 16; ++x) {
+            int adv = x <= 6 ? 255 : x >= 10 ? 0 : 255 - (x - 6) * 32;
+            coast_nodes[z * 16 + x]
+                = (uint16_t)(adv << 8); // Zero swell gain everywhere (sheltered).
+        }
+    BoatCoast coast = { { -32, -32 }, 16, 16, coast_nodes, NULL };
+    BoatWater coastal_wake = { .wake_amplitude = .6f, .coast = &coast };
+    BoatWater open_wake = { .wake_amplitude = .6f };
+    // Sim X = 12 (render X = -12, cell x = 5, advance = 5 m): open wake is active, coastal is zero.
+    BoatWaterSample shore_open = boat_water_query(open_wake, (BoatVec2) { 12, 0 }, 12.0);
+    BoatWaterSample shore_w = boat_water_query(coastal_wake, (BoatVec2) { 12, 0 }, 12.0);
+    CHECK(fabsf(shore_open.height) > .1f && shore_w.height == 0 && shore_w.velocity.y == 0
+        && boat_vec3_equals(shore_w.normal, (BoatVec3) { 0, 1, 0 }));
+    // Sim X = -12 (render X = 12, cell x = 11, advance = 0 m, gain = 0): full wake in sheltered
+    // bay.
+    BoatWaterSample open_ref = boat_water_query(open_wake, (BoatVec2) { -12, 0 }, 6.0);
+    BoatWaterSample bay_w = boat_water_query(coastal_wake, (BoatVec2) { -12, 0 }, 6.0);
+    CHECK(fabsf(open_ref.height) > .1f && fabsf(bay_w.height - open_ref.height) < 1e-6f);
+    // Sim X = 3 (render X = -3, cell x = 7.25, inside the taper band): check analytic derivatives.
+    BoatVec2 tp = { 3, 0 };
+    double tt = 9.75;
+    float dd = .005f;
+    BoatWaterSample tq = boat_water_query(coastal_wake, tp, tt);
+    BoatWaterSample topen = boat_water_query(open_wake, tp, tt);
+    float tdx = (boat_water_query(coastal_wake, (BoatVec2) { tp.x + dd, tp.y }, tt).height
+                    - boat_water_query(coastal_wake, (BoatVec2) { tp.x - dd, tp.y }, tt).height)
+        / (2 * dd);
+    float tdz = (boat_water_query(coastal_wake, (BoatVec2) { tp.x, tp.y + dd }, tt).height
+                    - boat_water_query(coastal_wake, (BoatVec2) { tp.x, tp.y - dd }, tt).height)
+        / (2 * dd);
+    float tvy = (boat_water_query(coastal_wake, tp, tt + dd).height
+                    - boat_water_query(coastal_wake, tp, tt - dd).height)
+        / (2 * dd);
+    CHECK(fabsf(tq.height) > .01f && fabsf(tq.height) < fabsf(topen.height)
+        && fabsf(tq.normal.x / tq.normal.y + tdx) < .002f
+        && fabsf(tq.normal.z / tq.normal.y + tdz) < .002f && fabsf(tq.velocity.y - tvy) < .002f);
+    // Coastal breaking/surf foam reacts to exposure while leaving sheltered banks calm and
+    // preserving exact zero height at the shoreline.
+    uint8_t exp_high[16 * 16], exp_zero[16 * 16];
+    for (int i = 0; i < 16 * 16; ++i) {
+        exp_high[i] = 255;
+        exp_zero[i] = 0;
+    }
+    BoatCoast exposed_coast = { { -32, -32 }, 16, 16, coast_nodes, exp_high };
+    BoatCoast sheltered_coast = { { -32, -32 }, 16, 16, coast_nodes, exp_zero };
+    BoatWater swell_exposed = { .swell_scale = 1.f, .coast = &exposed_coast };
+    BoatWater swell_sheltered = { .swell_scale = 1.f, .coast = &sheltered_coast };
+    float peak_exposed = 0, peak_sheltered = 0;
+    for (int step = 0; step < 32; ++step) {
+        double t = step * .25;
+        BoatWaterSample se = boat_water_query(swell_exposed, (BoatVec2) { 12, 0 }, t);
+        BoatWaterSample ss = boat_water_query(swell_sheltered, (BoatVec2) { 12, 0 }, t);
+        CHECK(se.height == 0 && ss.height == 0 && boat_vec3_equals(se.normal, ss.normal));
+        peak_exposed = fmaxf(peak_exposed, se.crest_foam);
+        peak_sheltered = fmaxf(peak_sheltered, ss.crest_foam);
+    }
+    CHECK(peak_exposed > .5f && peak_sheltered == 0);
+    // Coastal reflected swell: zero in open water (advance == 0), zero at shore (gain == 0),
+    // zero in sheltered lees (gain <= 0.20), active in exposed shoaling zones, with exact
+    // analytic spatial and time derivatives across both envelope ramps.
+    uint16_t refl_nodes[16 * 16];
+    for (int z = 0; z < 16; ++z)
+        for (int x = 0; x < 16; ++x) {
+            int g = x <= 2 ? 0
+                : x <= 5   ? 46 // gain ~ 0.18 (sheltered lee)
+                : x <= 11  ? 46 + (x - 5) * 34 // ramps through 0.20..0.68..0.98
+                           : 255;
+            int a = x <= 3 ? 255
+                : x <= 6   ? 128 // advance ~ 2.5 m
+                : x <= 11  ? 128 - (x - 6) * 25 // ramps down through 2.5..0 m
+                           : 0;
+            refl_nodes[z * 16 + x] = (uint16_t)((g > 255 ? 255 : g) | ((a < 0 ? 0 : a) << 8));
+        }
+    BoatCoast refl_coast = { { -32, -32 }, 16, 16, refl_nodes, NULL };
+    BoatWater swell_open = { .swell_scale = 1.f };
+    BoatWater swell_refl = { .swell_scale = 1.f, .coast = &refl_coast };
+    // Open water (render X = 20 -> cell x = 13: gain = 1, advance = 0): matches uncoasted swell.
+    for (int step = 0; step < 8; ++step) {
+        double t = 1.2 + step * .6;
+        BoatWaterSample o = boat_water_query(swell_open, (BoatVec2) { -20, 4 }, t);
+        BoatWaterSample c = boat_water_query(swell_refl, (BoatVec2) { -20, 4 }, t);
+        CHECK(fabsf(o.height - c.height) < 1e-6f && fabsf(o.velocity.y - c.velocity.y) < 1e-6f
+            && boat_vec3_equals(o.normal, c.normal));
+    }
+    // Shore edge (render X = -28 -> cell x = 1: gain = 0, advance = 5): strictly flat y = 0.
+    for (int step = 0; step < 8; ++step) {
+        BoatWaterSample sh = boat_water_query(swell_refl, (BoatVec2) { 28, 4 }, 1.2 + step * .6);
+        CHECK(sh.height == 0 && sh.velocity.y == 0
+            && boat_vec3_equals(sh.normal, (BoatVec3) { 0, 1, 0 }));
+    }
+    // Sheltered lee (render X = -16 -> cell x = 4: uniform gain = 46/255 ~ 0.18, adv = 128*5/255):
+    // reflection is strictly off, so height equals gain * phase-warped incident swell.
+    BoatVec2 wind_dir = boat_vec2_norm((BoatVec2) { -start[0], start[1] });
+    float lee_gain = 46.f / 255.f, lee_adv = 128.f * 5.f / 255.f;
+    for (int step = 0; step < 8; ++step) {
+        double t = 1.2 + step * .6;
+        BoatVec2 p = { 16, 4 };
+        BoatWaterSample lee = boat_water_query(swell_refl, p, t);
+        BoatWaterSample inc
+            = boat_water_query(swell_open, boat_vec2_add(p, boat_vec2_scale(wind_dir, lee_adv)), t);
+        CHECK(fabsf(lee.height - lee_gain * inc.height) < 1e-5f);
+    }
+    // Exposed shoaling band (render X = 0 -> cell x = 8, where gain ~ 0.58 and advance ~ 1.53 m
+    // both vary across the cell): reflection adds measurable rebound and derivatives match FD.
+    float max_refl_diff = 0;
+    for (int step = 0; step < 16; ++step) {
+        double t = .5 + step * .45;
+        BoatVec2 p = { -1.5f, 3.25f }; // Render X = 1.5 -> cell x = 8.375 (interior of cell 8).
+        BoatCoastSample cs = boat_coast_sample(&refl_coast, p);
+        BoatWaterSample q = boat_water_query(swell_refl, p, t);
+        BoatWaterSample inc = boat_water_query(
+            swell_open, boat_vec2_add(p, boat_vec2_scale(wind_dir, cs.advance)), t);
+        max_refl_diff = fmaxf(max_refl_diff, fabsf(q.height - cs.gain * inc.height));
+        float rdx = (boat_water_query(swell_refl, (BoatVec2) { p.x + dd, p.y }, t).height
+                        - boat_water_query(swell_refl, (BoatVec2) { p.x - dd, p.y }, t).height)
+            / (2 * dd);
+        float rdz = (boat_water_query(swell_refl, (BoatVec2) { p.x, p.y + dd }, t).height
+                        - boat_water_query(swell_refl, (BoatVec2) { p.x, p.y - dd }, t).height)
+            / (2 * dd);
+        float rvy = (boat_water_query(swell_refl, p, t + dd).height
+                        - boat_water_query(swell_refl, p, t - dd).height)
+            / (2 * dd);
+        CHECK(fabsf(q.normal.x / q.normal.y + rdx) < .002f
+            && fabsf(q.normal.z / q.normal.y + rdz) < .002f && fabsf(q.velocity.y - rvy) < .002f);
+    }
+    CHECK(max_refl_diff > .12f);
+    // Paired coastal field crossfade: exact node parity with BoatCoastWindow and analytic
+    // spatial gradients, plus staggered swell wind shift with zero phase whipping at 5.5 km.
+    uint16_t nodes_b[16 * 16];
+    uint8_t exp_b[16 * 16];
+    for (int z = 0; z < 16; ++z)
+        for (int x = 0; x < 16; ++x) {
+            int g = 255 - x * 14;
+            int a = z * 16;
+            nodes_b[z * 16 + x] = (uint16_t)((g < 0 ? 0 : g) | ((a > 255 ? 255 : a) << 8));
+            exp_b[z * 16 + x] = (uint8_t)(255 - z * 15);
+        }
+    BoatCoast coast_a = { { -32, -32 }, 16, 16, refl_nodes, exp_high };
+    BoatCoast coast_b = { { -32, -32 }, 16, 16, nodes_b, exp_b };
+    const float blends[] = { 0.f, .37f, .73f, 1.f };
+    for (unsigned bi = 0; bi < 4; ++bi) {
+        float bl = blends[bi];
+        BoatCoastWindow win;
+        boat_coast_window_blend(&win, &coast_a, &coast_b, bl, (BoatVec2) { 0, 0 });
+        BoatVec2 p = { -1.5f, 3.25f }; // Render X = 1.5, Z = 3.25 (inside one 4 m cell).
+        BoatCoastSample sb = boat_coast_sample_blend(&coast_a, &coast_b, bl, p);
+        float gx = (-p.x - win.rect[0]) * win.rect[2], gz = (p.y - win.rect[1]) * win.rect[2];
+        int ci = (int)floorf(gx), cj = (int)floorf(gz);
+        float fx = gx - ci, fz = gz - cj;
+        uint16_t wn[4];
+        for (int dj = 0; dj < 2; ++dj)
+            for (int di = 0; di < 2; ++di) {
+                unsigned idx = (unsigned)((cj + dj) * 48 + (ci + di));
+                uint32_t pair = win.nodes[idx / 2];
+                wn[dj * 2 + di] = (uint16_t)(pair >> (16u * (idx % 2u)));
+            }
+        float wg = boat_lerp(boat_lerp((wn[0] & 255) / 255.f, (wn[1] & 255) / 255.f, fx),
+            boat_lerp((wn[2] & 255) / 255.f, (wn[3] & 255) / 255.f, fx), fz);
+        float wa = boat_lerp(boat_lerp((wn[0] >> 8) * 5.f / 255.f, (wn[1] >> 8) * 5.f / 255.f, fx),
+            boat_lerp((wn[2] >> 8) * 5.f / 255.f, (wn[3] >> 8) * 5.f / 255.f, fx), fz);
+        CHECK(fabsf(sb.gain - wg) < 1e-6f && fabsf(sb.advance - wa) < 1e-6f);
+        float sdx
+            = (boat_coast_sample_blend(&coast_a, &coast_b, bl, (BoatVec2) { p.x + dd, p.y }).gain
+                  - boat_coast_sample_blend(&coast_a, &coast_b, bl, (BoatVec2) { p.x - dd, p.y })
+                      .gain)
+            / (2 * dd);
+        float sdz
+            = (boat_coast_sample_blend(&coast_a, &coast_b, bl, (BoatVec2) { p.x, p.y + dd }).gain
+                  - boat_coast_sample_blend(&coast_a, &coast_b, bl, (BoatVec2) { p.x, p.y - dd })
+                      .gain)
+            / (2 * dd);
+        CHECK(fabsf(sb.gain_gradient.x - sdx) < 1e-4f && fabsf(sb.gain_gradient.y - sdz) < 1e-4f);
+        if (bl == 0.f)
+            CHECK(fabsf(sb.exposure - 1.f) < 1e-5f);
+        else if (bl == 1.f)
+            CHECK(sb.exposure < .8f);
+    }
+    // Rotated steady wind and staggered crossfade across zero-amplitude component flip.
+    BoatWater shifted = { .swell_scale = 1.f };
+    boat_water_set_swell_wind(&shifted, (BoatVec2) { -1, 0 });
+    float rot_params[4 * BOAT_SWELL_COUNT];
+    boat_water_swell_water_uniforms(&shifted, 1.5, rot_params);
+    for (int i = 0; i < BOAT_SWELL_COUNT * 4; i += 4) {
+        float k = hypotf(rot_params[i], rot_params[i + 1]);
+        // Render direction for sim (-1, 0) is (+1, 0).
+        CHECK(k > 0 && rot_params[i] / k > .97f);
+    }
+    // Static mid-shift right at waveParameters[0].z == 0 (shift = 0.60) and at 0.37:
+    // continuous height across the flip, healthy crossing sea energy, and exact FD derivatives.
+    BoatWater cross = { .swell_scale = 1.f, .coast = &coast_a, .coast_next = &coast_b };
+    boat_water_set_swell_wind_shift(
+        &cross, (BoatVec2) { .27f, -.32f }, (BoatVec2) { -.27f, .32f }, 0, 0, .60f);
+    cross.coast_blend = .60f;
+    boat_water_swell_water_uniforms(&cross, 4.25, rot_params);
+    CHECK(rot_params[2] == 0.f && rot_params[4 + 2] > .5f);
+    BoatVec2 far_p = { 5170, -1850 };
+    BoatWater cross_minus = cross, cross_plus = cross;
+    cross_minus.coast = cross_plus.coast = cross_minus.coast_next = cross_plus.coast_next = NULL;
+    cross_minus.swell_wind.shift = .59999f;
+    cross_plus.swell_wind.shift = .60001f;
+    CHECK(fabsf(boat_water_query(cross_minus, far_p, 4.25).height
+              - boat_water_query(cross_plus, far_p, 4.25).height)
+        < 1e-4f);
+    BoatVec2 cp = { -1.5f, 3.25f };
+    BoatWaterSample cq = boat_water_query(cross, cp, 4.25);
+    float cdx = (boat_water_query(cross, (BoatVec2) { cp.x + dd, cp.y }, 4.25).height
+                    - boat_water_query(cross, (BoatVec2) { cp.x - dd, cp.y }, 4.25).height)
+        / (2 * dd);
+    float cdz = (boat_water_query(cross, (BoatVec2) { cp.x, cp.y + dd }, 4.25).height
+                    - boat_water_query(cross, (BoatVec2) { cp.x, cp.y - dd }, 4.25).height)
+        / (2 * dd);
+    float cvy = (boat_water_query(cross, cp, 4.25 + dd).height
+                    - boat_water_query(cross, cp, 4.25 - dd).height)
+        / (2 * dd);
+    CHECK(fabsf(cq.normal.x / cq.normal.y + cdx) < .002f
+        && fabsf(cq.normal.z / cq.normal.y + cdz) < .002f && fabsf(cq.velocity.y - cvy) < .002f);
+    // Active time-varying wind shift: exact analytic dh/dt near origin and zero phase whipping
+    // at 5.5 km from origin (where continuous k(t) rotation would produce >100 m/s velocity error).
+    BoatWater live_shift = { .swell_scale = 1.f };
+    boat_water_set_swell_wind_shift(
+        &live_shift, (BoatVec2) { .27f, -.32f }, (BoatVec2) { -.27f, .32f }, 2.0, 20.0f, 0);
+    BoatVec2 near_p = { 48.f, -21.f };
+    for (int step = 0; step < 8; ++step) {
+        double t = 4.5 + step * 2.1;
+        BoatWaterSample nq = boat_water_query(live_shift, near_p, t);
+        float nvy = (boat_water_query(live_shift, near_p, t + dd).height
+                        - boat_water_query(live_shift, near_p, t - dd).height)
+            / (2 * dd);
+        CHECK(fabsf(nq.velocity.y - nvy) < .002f);
+        BoatWaterSample lq = boat_water_query(live_shift, far_p, t);
+        float ldt = .02f;
+        float lvy = (boat_water_query(live_shift, far_p, t + ldt).height
+                        - boat_water_query(live_shift, far_p, t - ldt).height)
+            / (2 * ldt);
+        CHECK(fabsf(lq.velocity.y - lvy) < .02f);
+    }
     puts("water=ok");
     return 0;
 }

@@ -5,7 +5,9 @@
 // and 512^2 RGBA16F (or RGBA8 encoded fallback) state targets for proteus_gpu_sdl (RE3.3b).
 // Keeps <SDL3/SDL.h> out of public headers.
 
+#include "core/boat_coast.h"
 #include "core/boat_types.h"
+#include "core/boat_water.h"
 #include "render/gpu_sdl_device.h"
 #include "render/gpu_sdl_mesh.h"
 #include "render/gpu_sdl_wake_stamp.h"
@@ -56,6 +58,11 @@ typedef struct GpuSdlWaterHistoryInput {
     const GpuSdlMesh *map_water; // NULL keeps every texel open (e.g. basin).
     const GpuSdlWakeStamp *stamp; // Optional active wake stamp seeding crest foam.
     float shore_foam;
+    float swell_scale;
+    const BoatCoast *coast;
+    const BoatCoast *coast_next;
+    float coast_blend;
+    BoatSwellWind swell_wind;
 } GpuSdlWaterHistoryInput;
 
 typedef struct GpuSdlWaterHistory GpuSdlWaterHistory;

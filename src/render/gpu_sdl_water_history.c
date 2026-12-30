@@ -1,6 +1,7 @@
 #include "render/gpu_sdl_water_history.h"
 
 #include "core/boat_math.h"
+#include "core/boat_water.h"
 #include "render/gpu_sdl_internal.h"
 #include "render/gpu_sdl_math.h"
 #include "render/gpu_sdl_shaders_gen.h"
@@ -24,6 +25,8 @@ typedef struct WaterHistoryFsUniforms {
     float rain[4];
     float sources[GPU_SDL_WATER_HISTORY_SOURCES][4];
     float hulls[GPU_SDL_WATER_HISTORY_HULLS][4];
+    float wave_parameters[BOAT_SWELL_COUNT * 4];
+    BoatCoastWindow coast;
 } WaterHistoryFsUniforms;
 
 struct GpuSdlWaterHistory {
@@ -545,6 +548,31 @@ static bool substep_cmd(GpuSdlWaterHistory *history, SDL_GPUCommandBuffer *cmd,
             gpu_sdl_wake_stamp_rect(input->stamp, fsu.stamp_rect);
         }
     }
+    double substep_time = (double)history->step / GPU_SDL_WATER_HISTORY_HZ;
+    BoatWater swell_water = {
+        .swell_scale = input->swell_scale,
+        .coast = input->coast,
+        .coast_next = input->coast_next,
+        .coast_blend = input->coast_blend,
+        .swell_wind = input->swell_wind,
+    };
+    if (input->coast || input->coast_next)
+        boat_water_coast_window(&fsu.coast, &swell_water, input->centre, substep_time);
+    BoatVec2 drift = t->foam_drift;
+    if (input->swell_scale > 0) {
+        float render_angles[3];
+        boat_water_swell_water_uniforms(&swell_water, substep_time, fsu.wave_parameters);
+        boat_water_swell_wind(&swell_water, substep_time, render_angles);
+        fsu.coast.rect[3] = render_angles[2];
+        // fill_value is unused in step mode (historyParams.x == 0); carry unwrapped wind angles.
+        fsu.fill_value[0] = render_angles[0];
+        fsu.fill_value[1] = render_angles[1];
+        float default_angle = atan2f(-0.32f, -0.27f);
+        float rot = render_angles[2] - default_angle;
+        float cs = cosf(rot), sn = sinf(rot);
+        drift = (BoatVec2) { cs * t->foam_drift.x - sn * t->foam_drift.y,
+            sn * t->foam_drift.x + cs * t->foam_drift.y };
+    }
     fsu.history_origin[0] = (float)history->origin_x * spacing;
     fsu.history_origin[1] = (float)history->origin_z * spacing;
     fsu.history_origin[2] = spacing;
@@ -561,8 +589,8 @@ static bool substep_cmd(GpuSdlWaterHistory *history, SDL_GPUCommandBuffer *cmd,
 
     fsu.foam_coefficients[0] = powf(0.5f, dt / fmaxf(t->foam_half_life, dt));
     fsu.foam_coefficients[1] = t->foam_seed_gain;
-    fsu.foam_coefficients[2] = t->foam_drift.x * dt / spacing;
-    fsu.foam_coefficients[3] = t->foam_drift.y * dt / spacing;
+    fsu.foam_coefficients[2] = drift.x * dt / spacing;
+    fsu.foam_coefficients[3] = drift.y * dt / spacing;
 
     float courant = t->ripple_speed * dt / spacing;
     fsu.ripple_coefficients[0] = courant * courant;
