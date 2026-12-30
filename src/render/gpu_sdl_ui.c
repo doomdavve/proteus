@@ -14,6 +14,7 @@
 
 enum {
     GPU_SDL_UI_SCISSOR_MAX = 16,
+    GPU_SDL_UI_LAYERS_MAX = 4,
     GPU_SDL_UI_INIT_VERTEX_BYTES = 64 * 1024,
     GPU_SDL_UI_INIT_INDEX_BYTES = 32 * 1024,
 };
@@ -37,6 +38,16 @@ typedef struct GpuSdlUiRun {
     BoatRect blur_src;
     BoatRect blur_dst;
 } GpuSdlUiRun;
+
+// What one target gets: a clear, perhaps, and runs [first_run, end_run).
+typedef struct GpuSdlUiLayer {
+    SDL_GPUTexture *target;
+    int width, height;
+    bool is_swapchain;
+    bool clear;
+    BoatColor clear_color;
+    uint32_t first_run, end_run;
+} GpuSdlUiLayer;
 
 typedef struct FixtureVsUniforms {
     float mvp[16];
@@ -90,7 +101,7 @@ struct GpuSdlUi {
     SDL_GPUTransferBuffer *upload_tb;
     uint32_t upload_tb_bytes;
 
-    // CPU recording buffers for the active UI pass.
+    // CPU recording buffers for every layer that is not drawn yet.
     BoatUiQuadVertex *vertices;
     uint32_t vertex_count;
     uint32_t vertex_capacity;
@@ -104,15 +115,16 @@ struct GpuSdlUi {
     BoatUiScissorRect scissor_stack[GPU_SDL_UI_SCISSOR_MAX];
     int scissor_depth;
 
-    bool pass_active;
-    bool pass_is_swapchain;
-    bool pass_clear;
-    BoatColor pass_clear_color;
+    // Finished layers wait here, so that all of them are uploaded in one copy pass.
+    GpuSdlUiLayer layers[GPU_SDL_UI_LAYERS_MAX];
+    int layer_count;
+    uint64_t layer_frame; // The device's frame_serial the layers belong to.
+    bool pass_active; // The last layer is being recorded.
     GpuSdlUiBlendMode pass_blend;
-    SDL_GPUTexture *pass_target;
     int pass_width;
     int pass_height;
     BoatUiCanvas canvas;
+    GpuSdlUiStats stats;
 
     // Per-frame cached swapchain texture (SDL_GPU allows one acquire per command buffer).
     uint64_t swap_frame; // The device's frame_serial the drawable below belongs to.
@@ -386,7 +398,7 @@ static bool append_triangles(GpuSdlUi *ui, SDL_GPUTexture *texture, int tex_w, i
     ui->vertex_count += vcount;
     ui->index_count += icount;
 
-    if (ui->run_count > 0) {
+    if (ui->run_count > ui->layers[ui->layer_count - 1].first_run) {
         GpuSdlUiRun *last = &ui->runs[ui->run_count - 1];
         if (last->kind == GPU_SDL_UI_RUN_TRIANGLES && last->texture == tex
             && last->bilinear == bilinear && last->blend == blend && last->has_scissor == has_sc
@@ -725,100 +737,79 @@ static bool ensure_gpu_buffers(GpuSdlUi *ui, uint32_t vbytes, uint32_t ibytes)
     return true;
 }
 
-static void reset_pass_recording(GpuSdlUi *ui)
+static void drop_layers(GpuSdlUi *ui)
 {
     ui->vertex_count = 0;
     ui->index_count = 0;
     ui->run_count = 0;
+    ui->layer_count = 0;
     ui->scissor_depth = 0;
+    ui->pass_active = false;
 }
 
-static BoatUiCanvas *begin_pass_internal(GpuSdlUi *ui, SDL_GPUTexture *target, int width,
-    int height, bool is_swapchain, bool clear, BoatColor clear_color, GpuSdlUiBlendMode blend)
+// Uploads what every layer recorded, in one copy pass.
+static bool upload_layers(GpuSdlUi *ui)
 {
-    if (!ui || !ui->device || !ui->device->frame_cmd || ui->pass_active || !target || width <= 0
-        || height <= 0) {
-        return NULL;
+    GpuSdlDevice *dev = ui->device;
+    if (ui->vertex_count == 0 || ui->index_count == 0) {
+        return true;
     }
-    reset_pass_recording(ui);
-    ui->pass_active = true;
-    ui->pass_is_swapchain = is_swapchain;
-    ui->pass_clear = clear;
-    ui->pass_clear_color = clear_color;
-    ui->pass_blend = blend;
-    ui->pass_target = target;
-    ui->pass_width = width;
-    ui->pass_height = height;
-    ui->canvas = (BoatUiCanvas) {
-        .ops = &sdl_ui_canvas_ops,
-        .ctx = ui,
-        .width = width,
-        .height = height,
-        .fonts = &ui->active_fonts,
-    };
-    return &ui->canvas;
-}
-
-static bool flush_pass(GpuSdlUi *ui)
-{
-    if (!ui || !ui->pass_active || !ui->device || !ui->device->frame_cmd) {
+    uint64_t vbytes64 = (uint64_t)ui->vertex_count * sizeof(BoatUiQuadVertex);
+    uint64_t ibytes64 = (uint64_t)ui->index_count * sizeof(uint32_t);
+    if (vbytes64 + ibytes64 > UINT32_MAX) {
         return false;
     }
-    ui->pass_active = false;
+    uint32_t vbytes = (uint32_t)vbytes64;
+    uint32_t ibytes = (uint32_t)ibytes64;
+    if (!ensure_gpu_buffers(ui, vbytes, ibytes)) {
+        return false;
+    }
+    uint8_t *mapped = SDL_MapGPUTransferBuffer(dev->gpu, ui->upload_tb, true);
+    if (!mapped) {
+        gpu_sdl_device_set_error(dev, "map UI upload transfer buffer");
+        return false;
+    }
+    memcpy(mapped, ui->vertices, vbytes);
+    memcpy(mapped + vbytes, ui->indices, ibytes);
+    SDL_UnmapGPUTransferBuffer(dev->gpu, ui->upload_tb);
+
+    SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(dev->frame_cmd);
+    if (!copy) {
+        gpu_sdl_device_set_error(dev, "begin UI geometry copy pass");
+        return false;
+    }
+    SDL_UploadToGPUBuffer(copy,
+        &(SDL_GPUTransferBufferLocation) { .transfer_buffer = ui->upload_tb, .offset = 0 },
+        &(SDL_GPUBufferRegion) { .buffer = ui->vertex_buf, .offset = 0, .size = vbytes }, true);
+    SDL_UploadToGPUBuffer(copy,
+        &(SDL_GPUTransferBufferLocation) { .transfer_buffer = ui->upload_tb, .offset = vbytes },
+        &(SDL_GPUBufferRegion) { .buffer = ui->index_buf, .offset = 0, .size = ibytes }, true);
+    SDL_EndGPUCopyPass(copy);
+    ++ui->stats.uploads;
+    return true;
+}
+
+static bool draw_layer(GpuSdlUi *ui, const GpuSdlUiLayer *layer)
+{
     GpuSdlDevice *dev = ui->device;
     SDL_GPUCommandBuffer *cmd = dev->frame_cmd;
 
-    // 1. Upload recorded UI geometry (single copy pass before any render pass).
-    if (ui->vertex_count > 0 && ui->index_count > 0) {
-        uint64_t vbytes64 = (uint64_t)ui->vertex_count * sizeof(BoatUiQuadVertex);
-        uint64_t ibytes64 = (uint64_t)ui->index_count * sizeof(uint32_t);
-        if (vbytes64 + ibytes64 > UINT32_MAX) {
-            return false;
-        }
-        uint32_t vbytes = (uint32_t)vbytes64;
-        uint32_t ibytes = (uint32_t)ibytes64;
-        if (!ensure_gpu_buffers(ui, vbytes, ibytes)) {
-            return false;
-        }
-        uint8_t *mapped = SDL_MapGPUTransferBuffer(dev->gpu, ui->upload_tb, true);
-        if (!mapped) {
-            gpu_sdl_device_set_error(dev, "map UI upload transfer buffer");
-            return false;
-        }
-        memcpy(mapped, ui->vertices, vbytes);
-        memcpy(mapped + vbytes, ui->indices, ibytes);
-        SDL_UnmapGPUTransferBuffer(dev->gpu, ui->upload_tb);
-
-        SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
-        if (!copy) {
-            gpu_sdl_device_set_error(dev, "begin UI geometry copy pass");
-            return false;
-        }
-        SDL_UploadToGPUBuffer(copy,
-            &(SDL_GPUTransferBufferLocation) { .transfer_buffer = ui->upload_tb, .offset = 0 },
-            &(SDL_GPUBufferRegion) { .buffer = ui->vertex_buf, .offset = 0, .size = vbytes }, true);
-        SDL_UploadToGPUBuffer(copy,
-            &(SDL_GPUTransferBufferLocation) { .transfer_buffer = ui->upload_tb, .offset = vbytes },
-            &(SDL_GPUBufferRegion) { .buffer = ui->index_buf, .offset = 0, .size = ibytes }, true);
-        SDL_EndGPUCopyPass(copy);
-    }
-
-    // 2. Prepare 2D orthographic MVP mapping [0, W] x [0, H] -> [-1, 1] x [1, -1].
-    BoatMat4 ortho = gpu_sdl_mat4_ortho_zo(
-        0.0f, (float)ui->pass_width, (float)ui->pass_height, 0.0f, -1.0f, 1.0f);
+    // Prepare 2D orthographic MVP mapping [0, W] x [0, H] -> [-1, 1] x [1, -1].
+    BoatMat4 ortho
+        = gpu_sdl_mat4_ortho_zo(0.0f, (float)layer->width, (float)layer->height, 0.0f, -1.0f, 1.0f);
     FixtureVsUniforms vs_u;
     gpu_sdl_mat4_pack_column_major(ortho, vs_u.mvp);
     FixtureFsUniforms fs_u = { .col_diffuse = { 1.0f, 1.0f, 1.0f, 1.0f } };
 
     SDL_GPUGraphicsPipeline **fix_pipes
-        = ui->pass_is_swapchain ? ui->fixture_swap : ui->fixture_color;
-    SDL_GPUGraphicsPipeline **blur_pipes = ui->pass_is_swapchain ? ui->blur_swap : ui->blur_color;
+        = layer->is_swapchain ? ui->fixture_swap : ui->fixture_color;
+    SDL_GPUGraphicsPipeline **blur_pipes = layer->is_swapchain ? ui->blur_swap : ui->blur_color;
 
     SDL_GPUViewport vp = {
         .x = 0.0f,
         .y = 0.0f,
-        .w = (float)ui->pass_width,
-        .h = (float)ui->pass_height,
+        .w = (float)layer->width,
+        .h = (float)layer->height,
         .min_depth = 0.0f,
         .max_depth = 1.0f,
     };
@@ -827,18 +818,18 @@ static bool flush_pass(GpuSdlUi *ui)
     bool cleared = false;
 
     // Helper to open/reopen the render pass lazily.
-    uint32_t run_idx = 0;
+    uint32_t run_idx = layer->first_run;
     do {
-        bool need_self_copy = run_idx < ui->run_count
+        bool need_self_copy = run_idx < layer->end_run
             && ui->runs[run_idx].kind == GPU_SDL_UI_RUN_CONSOLE_BLUR
-            && ui->runs[run_idx].texture == ui->pass_target;
+            && ui->runs[run_idx].texture == layer->target;
         if (need_self_copy) {
             if (pass) {
                 SDL_EndGPURenderPass(pass);
                 pass = NULL;
             }
             if (!ensure_target_texture(dev, &ui->blur_scratch_tex, &ui->blur_scratch_width,
-                    &ui->blur_scratch_height, ui->pass_width, ui->pass_height,
+                    &ui->blur_scratch_height, layer->width, layer->height,
                     SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
                 return false;
             }
@@ -848,20 +839,19 @@ static bool flush_pass(GpuSdlUi *ui)
                 return false;
             }
             SDL_CopyGPUTextureToTexture(copy,
-                &(SDL_GPUTextureLocation) { .texture = ui->pass_target },
-                &(SDL_GPUTextureLocation) { .texture = ui->blur_scratch_tex },
-                (Uint32)ui->pass_width, (Uint32)ui->pass_height, 1, true);
+                &(SDL_GPUTextureLocation) { .texture = layer->target },
+                &(SDL_GPUTextureLocation) { .texture = ui->blur_scratch_tex }, (Uint32)layer->width,
+                (Uint32)layer->height, 1, true);
             SDL_EndGPUCopyPass(copy);
         }
 
         if (!pass) {
             SDL_GPUColorTargetInfo target = {
-                .texture = ui->pass_target,
-                .clear_color = { (float)ui->pass_clear_color.r / 255.0f,
-                    (float)ui->pass_clear_color.g / 255.0f, (float)ui->pass_clear_color.b / 255.0f,
-                    (float)ui->pass_clear_color.a / 255.0f },
-                .load_op
-                = (ui->pass_clear && !cleared) ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD,
+                .texture = layer->target,
+                .clear_color
+                = { (float)layer->clear_color.r / 255.0f, (float)layer->clear_color.g / 255.0f,
+                    (float)layer->clear_color.b / 255.0f, (float)layer->clear_color.a / 255.0f },
+                .load_op = (layer->clear && !cleared) ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD,
                 .store_op = SDL_GPU_STOREOP_STORE,
             };
             pass = SDL_BeginGPURenderPass(cmd, &target, 1, NULL);
@@ -870,17 +860,18 @@ static bool flush_pass(GpuSdlUi *ui)
                 return false;
             }
             cleared = true;
+            ++ui->stats.render_passes;
             SDL_SetGPUViewport(pass, &vp);
         }
 
-        if (run_idx >= ui->run_count) {
+        if (run_idx >= layer->end_run) {
             break;
         }
         const GpuSdlUiRun *run = &ui->runs[run_idx];
 
         SDL_Rect sc_rect = run->has_scissor
             ? (SDL_Rect) { run->scissor.x, run->scissor.y, run->scissor.width, run->scissor.height }
-            : (SDL_Rect) { 0, 0, ui->pass_width, ui->pass_height };
+            : (SDL_Rect) { 0, 0, layer->width, layer->height };
         SDL_SetGPUScissor(pass, &sc_rect);
 
         if (run->kind == GPU_SDL_UI_RUN_TRIANGLES) {
@@ -933,7 +924,7 @@ static bool flush_pass(GpuSdlUi *ui)
                 = { run->blur_dst.x, run->blur_dst.y, run->blur_dst.width, run->blur_dst.height },
                 .uv_rect = { u0, v0, u_span, v_span },
                 .target_inv_size
-                = { 1.0f / (float)ui->pass_width, 1.0f / (float)ui->pass_height, 0.0f, 0.0f },
+                = { 1.0f / (float)layer->width, 1.0f / (float)layer->height, 0.0f, 0.0f },
             };
             ConsoleBlurFsUniforms bfs = {
                 .texel_size = { inv_sw, inv_sh, 0.0f, 0.0f },
@@ -951,12 +942,106 @@ static bool flush_pass(GpuSdlUi *ui)
             SDL_DrawGPUPrimitives(pass, 4, 1, 0, 0);
         }
         ++run_idx;
-    } while (run_idx < ui->run_count);
+    } while (run_idx < layer->end_run);
 
     if (pass) {
         SDL_EndGPURenderPass(pass);
     }
     return true;
+}
+
+// Forgets what an earlier frame left undrawn; its command buffer is gone.
+static void enter_frame(GpuSdlUi *ui)
+{
+    if (ui->layer_frame != ui->device->frame_serial) {
+        ui->layer_frame = ui->device->frame_serial;
+        ui->stats = (GpuSdlUiStats) { 0 };
+        drop_layers(ui);
+    }
+}
+
+// Draws the finished layers, in the order they were recorded.
+static bool draw_layers(GpuSdlUi *ui)
+{
+    if (!ui || !ui->device || !ui->device->frame_cmd) {
+        return false;
+    }
+    enter_frame(ui);
+    if (ui->pass_active) {
+        return false;
+    }
+    bool ok = ui->layer_count == 0 || upload_layers(ui);
+    for (int i = 0; ok && i < ui->layer_count; ++i) {
+        ok = draw_layer(ui, &ui->layers[i]);
+    }
+    drop_layers(ui);
+    return ok;
+}
+
+// Leaves the layer for the next draw_layers().
+static bool end_layer(GpuSdlUi *ui)
+{
+    if (!ui || !ui->pass_active || !ui->device || !ui->device->frame_cmd) {
+        return false;
+    }
+    ui->layers[ui->layer_count - 1].end_run = ui->run_count;
+    ui->pass_active = false;
+    return true;
+}
+
+static bool end_layer_and_draw(GpuSdlUi *ui) { return end_layer(ui) && draw_layers(ui); }
+
+static BoatUiCanvas *begin_layer(GpuSdlUi *ui, SDL_GPUTexture *target, int width, int height,
+    bool is_swapchain, bool clear, BoatColor clear_color, GpuSdlUiBlendMode blend)
+{
+    if (!ui || !ui->device || !ui->device->frame_cmd || !target || width <= 0 || height <= 0) {
+        return NULL;
+    }
+    enter_frame(ui);
+    if (ui->pass_active) {
+        return NULL;
+    }
+    // Drawing on top of the last layer goes on in its render pass.
+    const GpuSdlUiLayer *last = ui->layer_count > 0 ? &ui->layers[ui->layer_count - 1] : NULL;
+    if (clear || !last || last->target != target) {
+        if (ui->layer_count == GPU_SDL_UI_LAYERS_MAX && !draw_layers(ui)) {
+            return NULL;
+        }
+        ui->layers[ui->layer_count++] = (GpuSdlUiLayer) {
+            .target = target,
+            .width = width,
+            .height = height,
+            .is_swapchain = is_swapchain,
+            .clear = clear,
+            .clear_color = clear_color,
+            .first_run = ui->run_count,
+        };
+    }
+    ui->scissor_depth = 0;
+    ui->pass_active = true;
+    ui->pass_blend = blend;
+    ui->pass_width = width;
+    ui->pass_height = height;
+    ui->canvas = (BoatUiCanvas) {
+        .ops = &sdl_ui_canvas_ops,
+        .ctx = ui,
+        .width = width,
+        .height = height,
+        .fonts = &ui->active_fonts,
+    };
+    return &ui->canvas;
+}
+
+// A target of another size replaces the texture, which waiting layers may still use.
+static bool ensure_layer_target(
+    GpuSdlUi *ui, SDL_GPUTexture **slot, int *slot_w, int *slot_h, int width, int height)
+{
+    if (*slot && (*slot_w != width || *slot_h != height) && ui->layer_count > 0
+        && ui->device->frame_cmd && !draw_layers(ui)) {
+        return false;
+    }
+    return ensure_target_texture(ui->device, slot, slot_w, slot_h, width, height,
+        SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
 }
 
 static bool acquire_swapchain_once(GpuSdlUi *ui)
@@ -1269,9 +1354,8 @@ BoatUiCanvas *gpu_sdl_ui_begin_overlay(GpuSdlUi *ui, int overlay_width, int over
     if (!ui || !ui->device) {
         return NULL;
     }
-    if (!ensure_target_texture(ui->device, &ui->overlay_tex, &ui->overlay_width,
-            &ui->overlay_height, overlay_width, overlay_height,
-            SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
+    if (!ensure_layer_target(ui, &ui->overlay_tex, &ui->overlay_width, &ui->overlay_height,
+            overlay_width, overlay_height)) {
         return NULL;
     }
     ui->overlay_view = (GpuSdlTexture) {
@@ -1281,11 +1365,11 @@ BoatUiCanvas *gpu_sdl_ui_begin_overlay(GpuSdlUi *ui, int overlay_width, int over
         .repeat = false,
         .rgba32f = false,
     };
-    return begin_pass_internal(ui, ui->overlay_tex, ui->overlay_width, ui->overlay_height, false,
-        true, (BoatColor) { 0, 0, 0, 0 }, GPU_SDL_UI_BLEND_PREMUL_ACCUM);
+    return begin_layer(ui, ui->overlay_tex, ui->overlay_width, ui->overlay_height, false, true,
+        (BoatColor) { 0, 0, 0, 0 }, GPU_SDL_UI_BLEND_PREMUL_ACCUM);
 }
 
-bool gpu_sdl_ui_end_overlay(GpuSdlUi *ui) { return flush_pass(ui); }
+bool gpu_sdl_ui_end_overlay(GpuSdlUi *ui) { return end_layer(ui); }
 
 BoatUiCanvas *gpu_sdl_ui_begin_composite(GpuSdlUi *ui, int width, int height, bool clear,
     BoatColor clear_color, GpuSdlUiBlendMode blend_mode)
@@ -1293,9 +1377,8 @@ BoatUiCanvas *gpu_sdl_ui_begin_composite(GpuSdlUi *ui, int width, int height, bo
     if (!ui || !ui->device) {
         return NULL;
     }
-    if (!ensure_target_texture(ui->device, &ui->composite_tex, &ui->composite_width,
-            &ui->composite_height, width, height,
-            SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
+    if (!ensure_layer_target(
+            ui, &ui->composite_tex, &ui->composite_width, &ui->composite_height, width, height)) {
         return NULL;
     }
     ui->composite_view = (GpuSdlTexture) {
@@ -1305,17 +1388,17 @@ BoatUiCanvas *gpu_sdl_ui_begin_composite(GpuSdlUi *ui, int width, int height, bo
         .repeat = false,
         .rgba32f = false,
     };
-    return begin_pass_internal(ui, ui->composite_tex, ui->composite_width, ui->composite_height,
-        false, clear, clear_color, blend_mode);
+    return begin_layer(ui, ui->composite_tex, ui->composite_width, ui->composite_height, false,
+        clear, clear_color, blend_mode);
 }
 
-bool gpu_sdl_ui_end_composite(GpuSdlUi *ui) { return flush_pass(ui); }
+bool gpu_sdl_ui_end_composite(GpuSdlUi *ui) { return end_layer_and_draw(ui); }
 
 static bool compose_into_target(GpuSdlUi *ui, SDL_GPUTexture *target, int target_w, int target_h,
     bool is_swapchain, BoatRect destination, bool scene_flip_x, bool scene_filtered,
     bool draw_overlay, BoatColor clear_color)
 {
-    if (!begin_pass_internal(ui, target, target_w, target_h, is_swapchain, true, clear_color,
+    if (!begin_layer(ui, target, target_w, target_h, is_swapchain, true, clear_color,
             GPU_SDL_UI_BLEND_OPAQUE)) {
         return false;
     }
@@ -1350,7 +1433,7 @@ static bool compose_into_target(GpuSdlUi *ui, SDL_GPUTexture *target, int target
         }
     }
 
-    return flush_pass(ui);
+    return end_layer(ui);
 }
 
 bool gpu_sdl_ui_compose_scene_and_overlay(GpuSdlUi *ui, int target_width, int target_height,
@@ -1360,9 +1443,8 @@ bool gpu_sdl_ui_compose_scene_and_overlay(GpuSdlUi *ui, int target_width, int ta
     if (!ui || !ui->device) {
         return false;
     }
-    if (!ensure_target_texture(ui->device, &ui->composite_tex, &ui->composite_width,
-            &ui->composite_height, target_width, target_height,
-            SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
+    if (!ensure_layer_target(ui, &ui->composite_tex, &ui->composite_width, &ui->composite_height,
+            target_width, target_height)) {
         return false;
     }
     ui->composite_view = (GpuSdlTexture) {
@@ -1413,11 +1495,16 @@ BoatUiCanvas *gpu_sdl_ui_begin_swapchain(
     if (out_height) {
         *out_height = ui->swap_height;
     }
-    return begin_pass_internal(ui, ui->swap_tex, ui->swap_width, ui->swap_height, true, clear,
-        clear_color, GPU_SDL_UI_BLEND_ALPHA);
+    return begin_layer(ui, ui->swap_tex, ui->swap_width, ui->swap_height, true, clear, clear_color,
+        GPU_SDL_UI_BLEND_ALPHA);
 }
 
-bool gpu_sdl_ui_end_swapchain(GpuSdlUi *ui) { return flush_pass(ui); }
+bool gpu_sdl_ui_end_swapchain(GpuSdlUi *ui) { return end_layer_and_draw(ui); }
+
+GpuSdlUiStats gpu_sdl_ui_stats(const GpuSdlUi *ui)
+{
+    return ui ? ui->stats : (GpuSdlUiStats) { 0 };
+}
 
 void gpu_sdl_ui_draw_console_blur(
     BoatUiCanvas *canvas, BoatUiTexture source, BoatRect src, BoatRect dst)
@@ -1430,8 +1517,10 @@ bool gpu_sdl_ui_end_frame_readback_composite(GpuSdlUi *ui, BoatImage *out_image)
     if (!ui || !ui->device || !ui->composite_tex) {
         return false;
     }
+    bool drawn = draw_layers(ui); // The frame ends either way.
     return gpu_sdl_device_readback_texture_end_frame(
-        ui->device, ui->composite_tex, ui->composite_width, ui->composite_height, out_image);
+               ui->device, ui->composite_tex, ui->composite_width, ui->composite_height, out_image)
+        && drawn;
 }
 
 bool gpu_sdl_ui_readback_composite(GpuSdlUi *ui, BoatImage *out_image)

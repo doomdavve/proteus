@@ -25,6 +25,12 @@ typedef enum GpuSdlUiBlendMode {
     GPU_SDL_UI_BLEND_COUNT = 4,
 } GpuSdlUiBlendMode;
 
+// What the UI recorded into the latest frame's command buffer.
+typedef struct GpuSdlUiStats {
+    unsigned uploads; // Copy passes with geometry.
+    unsigned render_passes;
+} GpuSdlUiStats;
+
 // Create/destroy the 2D/UI renderer on DEVICE (DEVICE must outlive UI).
 // Automatically uploads a 1x1 white texture and the 96x48 5x7 fallback bitmap font atlas.
 GpuSdlUi *gpu_sdl_ui_create(GpuSdlDevice *device);
@@ -57,6 +63,10 @@ void gpu_sdl_ui_set_fonts(GpuSdlUi *ui, const BoatUiFonts *fonts);
 
 // --- Premultiplied HUD overlay target (320x200 or 640x400 cleared to transparent) ---
 // Must be called between gpu_sdl_device_begin_frame() and gpu_sdl_device_end_frame[_readback]().
+// The overlay and the two functions that take scene and overlay only record. All of it is uploaded
+// and drawn together, in order, by the frame's next gpu_sdl_ui_end_composite(),
+// gpu_sdl_ui_end_swapchain() or gpu_sdl_ui_end_frame_readback_composite(). Until then, keep the
+// textures it uses and don't change them; without one of those calls nothing is drawn.
 BoatUiCanvas *gpu_sdl_ui_begin_overlay(GpuSdlUi *ui, int overlay_width, int overlay_height);
 bool gpu_sdl_ui_end_overlay(GpuSdlUi *ui);
 
@@ -82,6 +92,8 @@ bool gpu_sdl_ui_present_scene_and_overlay(GpuSdlUi *ui, const BoatScreenMetrics 
 BoatUiCanvas *gpu_sdl_ui_begin_swapchain(
     GpuSdlUi *ui, bool clear, BoatColor clear_color, int *out_width, int *out_height);
 bool gpu_sdl_ui_end_swapchain(GpuSdlUi *ui);
+
+GpuSdlUiStats gpu_sdl_ui_stats(const GpuSdlUi *ui);
 
 // Convenience: draw 9-tap console backdrop blur on an active BoatUiCanvas via
 // GPU_SDL_SHADER_CONSOLE_BLUR (automatically copies to a scratch texture if SOURCE == target).

@@ -319,6 +319,8 @@ neither is the HUD.
 
 `gpu_sdl_window` also sails the outer map to two places. Windows must be built ahead in slices of fewer than
 32,768 vertices with none left for the frame that shows them, and the view must match arriving there at once.
+It checks too that the HUD, the composition and what is drawn on top take one upload, and that waiting layers are
+drawn before a new overlay size replaces their texture.
 
 The original HUD/control worktree checks below remain legacy numerical fixtures; live pedal
 controls are verified in [the current controls section](#pedal-controls-verification).

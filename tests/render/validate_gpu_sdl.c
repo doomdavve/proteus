@@ -1815,6 +1815,8 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
         boat_ui_canvas_fallback_text(
             comp, "BLUR 5X7", 10, 40, 10, (BoatColor) { 218, 223, 202, 255 });
         CHECK(gpu_sdl_ui_end_composite(ui));
+        // Everything in one upload; the composite's pass opens again only for the blur's copy.
+        CHECK(gpu_sdl_ui_stats(ui).uploads == 1 && gpu_sdl_ui_stats(ui).render_passes == 3);
 
         CHECK(gpu_sdl_ui_end_frame_readback_composite(ui, pass == 0 ? &img_hud1x : &img_hud1x_rep));
     }
@@ -1832,6 +1834,44 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
         const uint8_t *outside = &img_hud1x.pixels[(22 * 320 + 60) * 4];
         CHECK(inside[0] > 240 && inside[1] < 70 && inside[2] > 175);
         CHECK(!(outside[0] > 240 && outside[1] < 70 && outside[2] > 175));
+    }
+
+    // A new overlay size replaces the texture that waiting layers draw into and from: those are
+    // drawn first. What a frame never draws does not reach the next one.
+    {
+        const BoatColor red = { 255, 0, 0, 255 }, green = { 0, 255, 0, 255 };
+        BoatImage image = { 0 };
+        for (int pass = 0; pass < 2; ++pass) {
+            CHECK(gpu_sdl_device_begin_frame(device));
+            BoatUiCanvas *layer = gpu_sdl_ui_begin_overlay(ui, 320, 200);
+            CHECK(layer != NULL);
+            boat_ui_canvas_fill_rect_i(layer, 0, 0, 320, 200, red);
+            CHECK(gpu_sdl_ui_end_overlay(ui));
+            if (pass == 0) {
+                CHECK(gpu_sdl_device_end_frame(device));
+                continue;
+            }
+            CHECK(gpu_sdl_ui_compose_scene_and_overlay(
+                ui, 320, 200, (BoatRect) { 0, 0, 160, 200 }, true, false, true, clear_bg));
+            CHECK(gpu_sdl_ui_stats(ui).uploads == 0);
+            layer = gpu_sdl_ui_begin_overlay(ui, 160, 100);
+            CHECK(layer != NULL && gpu_sdl_ui_stats(ui).uploads == 1);
+            boat_ui_canvas_fill_rect_i(layer, 0, 0, 160, 100, green);
+            CHECK(gpu_sdl_ui_end_overlay(ui));
+            layer
+                = gpu_sdl_ui_begin_composite(ui, 320, 200, false, clear_bg, GPU_SDL_UI_BLEND_ALPHA);
+            CHECK(layer != NULL);
+            boat_ui_canvas_draw_texture(layer, gpu_sdl_ui_overlay_texture(ui),
+                (BoatRect) { 0, 0, 160, 100 }, (BoatRect) { 160, 0, 160, 200 },
+                (BoatColor) { 255, 255, 255, 255 }, false);
+            CHECK(gpu_sdl_ui_end_composite(ui));
+            CHECK(gpu_sdl_ui_stats(ui).uploads == 2 && gpu_sdl_ui_stats(ui).render_passes == 4);
+            CHECK(gpu_sdl_ui_end_frame_readback_composite(ui, &image));
+        }
+        const uint8_t *left = &image.pixels[(100 * 320 + 80) * 4];
+        const uint8_t *right = &image.pixels[(100 * 320 + 240) * 4];
+        CHECK(left[0] == 255 && left[1] == 0 && right[0] == 0 && right[1] == 255);
+        boat_image_free(&image);
     }
 
     // 5b. 2x (640x400 scene + crisp 320x200 HUD scaled 2x via premultiplied overlay + profiler
