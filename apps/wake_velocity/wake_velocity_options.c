@@ -87,7 +87,7 @@ static void usage(void)
         "With --world lofoten, compare storm, swell, sets and natural swell");
     cli_usage_line(stdout, "--trial-boat dinghy|plan-b", "Handling profile (default dinghy)");
     cli_usage_line(stdout, "--trial-scale N", "Wave amplitude multiplier (0.25..2, default 1)");
-    cli_usage_line(stdout, "--trial-capsize", "Test exposed sides on the trial dinghy");
+    cli_usage_line(stdout, "--trial-capsize", "Expose dinghy sides to waves (default in D)");
     cli_usage_line(stdout, "--trial-turn port|starboard", "Script a hard turn from 4 to 7 seconds");
     cli_usage_line(stdout, "--trial-throttle N", "Scripted trial throttle (0..1, default 1)");
     cli_usage_line(stdout, "--trial-wind DEG",

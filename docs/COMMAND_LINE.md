@@ -184,11 +184,16 @@ cannot be combined with a trial.
   degrees (`-360`–`360`) starting at `START` seconds (`0`–`900`) over `DUR` seconds (`1`–`300`),
   crossfading the coastal shelter field, swell, surf foam, ripples and rock splash. Requires
   `--wave-trial D`.
-- `--trial-capsize` lets a rising wave push the trial dinghy over from the side. Try C at
+- In **D** the dinghy can capsize by default. Watch for a long white lip on a tall
+  advancing wave. Turn the bow into it before it reaches your side. For a repeatable
+  encounter, start with the command below and advance to full throttle immediately.
+  During a scripted straight drive the crest appears to port around 10 seconds and
+  strikes around 13 seconds. Hold Backspace for one second to restart.
+- `--trial-capsize` enables exposed sides in A–C. Try C at
   scale 1.5 with `--start 5170,-1850,-50`. Holding a straight course at speed across the
   swell can capsize the boat. Try again at lower throttle or turn the bow
   towards the oncoming waves. After sustained inversion the engine cuts out. Hold Backspace
-  for one second to restart. PLAN B and the original trial handling keep their roll protection.
+  for one second to restart. PLAN B keeps its roll protection.
 - `--demo` and `--screenshot` drive straight at full throttle by default. Add
   `--trial-turn port|starboard` for full steering input from 4 to 7 seconds, then release.
   The turn and throttle switches require a non-idle scripted run. Use `--trial-throttle 0.4`
@@ -196,7 +201,7 @@ cannot be combined with a trial.
   steer around land.
 
 ```sh
-./build/wake_velocity --no-audio --world lofoten --wave-trial D --trial-scale 1.25 --trial-capsize
+./build/wake_velocity --no-audio --world lofoten --wave-trial D --start 5170,-1850,-70
 ./build/wake_velocity --no-audio --world lofoten --wave-trial D --trial-wind 180 --trial-wind-shift 270,2,10 --demo --frames 480 --frame-capture build/verify-wind-shift.png
 ./build/wake_velocity --no-audio --world lofoten --wave-trial C --demo --frames 360
 ./build/wake_velocity --no-audio --world lofoten --wave-trial A --trial-boat plan-b --renderer cpu --screenshot build/final-A.png --time 12

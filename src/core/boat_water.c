@@ -764,6 +764,11 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
         float face = -boat_vec2_dot(gradient, wind);
         sample.crest_foam = boat_clamp((face - .17f) / .22f, 0, 1)
             * boat_clamp((sample.height - .6f) / 1.1f, 0, 1);
+        // Match whitecap() in water_swell.hlsli. Only the tallest incoming faces
+        // carry a continuous lip. Ordinary whitecaps and wake foam stay harmless.
+        sample.breaking_lip = smooth_ramp(1.45f, 2.25f, sample.height)
+            * smooth_ramp(.06f, .22f, face);
+        sample.crest_foam = fmaxf(sample.crest_foam, smooth_ramp(0, .15f, sample.breaking_lip));
         if (has_coast && coast.advance > .25f) {
             // Exposed banks shoal and break into surf bands; sheltered lee water stays calm.
             float exposed = smooth_ramp(.32f, .78f, coast.exposure);

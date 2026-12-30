@@ -498,8 +498,6 @@ static int wave_turns(void)
     }
     CHECK(pre_near >= 1 && post_near == 0);
     boat_coast_destroy(&coast_opp);
-    boat_coast_destroy(&coast);
-
     static WakeLocal local;
     static BoatSession s;
     BoatWakeObjects wakes;
@@ -548,6 +546,37 @@ static int wave_turns(void)
         else if (runs[i].turn && runs[i].throttle < 1)
             CHECK(!log.recovering);
     }
+    // A foaming lip about 39 m from the dinghy at t=10 travels onto its
+    // port beam at t=13.25. Turning two seconds after the cue still saves it.
+    BoatWaterSample cue = boat_water_query(waterD, (BoatVec2) { 5100.1f, -1840.8f }, 10);
+    CHECK(cue.breaking_lip > .1f && cue.crest_foam > .8f);
+    for (int dodge = 0; dodge <= 1; ++dodge) {
+        WakeLaunchOptions options
+            = { .trial = { .sea = 'D', .scale = 1, .coast = &coast, .throttle = 1 } };
+        waterD.objects = &wakes;
+        boat_session_init(&s, &wake_world()->resources, waterD);
+        WakeVillageBoat village;
+        wake_wave_boat(&village, &s, options.trial);
+        s.boat.position = (BoatVec2) { 5170, -1850 };
+        s.boat.heading = -70 * BOAT_DEG2RAD;
+        WakeWaveLog log;
+        wake_wave_begin(&log, &local, &options, &s);
+        for (uint64_t tick = 1; tick <= 20 * BOAT_TICK_HZ; ++tick) {
+            BoatInput input = local.script->command(local.script->context, &s.boat, tick);
+            if (dodge && tick > 12 * BOAT_TICK_HZ && tick <= 15 * BOAT_TICK_HZ)
+                input.steering_rate = -1;
+            boat_session_set_tick(&s, tick);
+            boat_step_handling(&s.boat, &s.world, boat_session_time(&s), input, s.handling);
+            local.traced(local.traced_context, &s, NULL);
+            if (tick == 12 * BOAT_TICK_HZ)
+                CHECK(log.peak_roll < 30);
+            if (!dodge && tick == 13 * BOAT_TICK_HZ + BOAT_TICK_HZ / 4)
+                CHECK(boat_water_query(waterD, s.boat.position, 13.25).breaking_lip > .5f);
+        }
+        CHECK((s.boat.motion_state == BOAT_CAPSIZED) == !dodge);
+        CHECK(dodge ? log.peak_roll < 45 : log.peak_roll > 150);
+    }
+    boat_coast_destroy(&coast);
     CHECK(wake_world_leave());
     return 0;
 }

@@ -1,10 +1,10 @@
 # Dangerous waters in HALVFEM
 
-**State** — DW2 dinghy in progress; DW4 coastal Trial D milestones implemented and verified (shore sealing, surf foam, rock splash, weak reflected swell, 360° wind sweeps, paired field crossfading, and wind shifts).
+**State** — Trial D dinghy can capsize on high, foaming crests by default. DW2 in progress. DW4 coastal Trial D milestones implemented and verified (shore sealing, surf foam, rock splash, weak reflected swell, 360° wind sweeps, paired field crossfading, and wind shifts).
 **Open** — Dinghy review, larger boats/transfers, damage/rescue, beach run-up, overturning breakers, world-clock weather/forecasts/night/story windows, non-trial Lofoten integration, and Windows/Linux/browser playback.
 **Done when** — Sailing rewards reading the sea, rescue protects every favour, and the player can
 take a battered dinghy through to the night gathering in a fleet they helped equip.
-**Next** — Resume DW2/DW3 and non-trial Lofoten integration. See [coastal progress](#coastal-handoff).
+**Next** — Play the [crest encounter](#reading-a-breaking-crest), then reconcile story cargo and quay rescue in DW3. See [coastal progress](#coastal-handoff).
 
 ## What makes a good crossing
 
@@ -153,7 +153,7 @@ tile bands and two detail ripples also had their own fixed directions. Keep C fo
 40 m swell. Each uses its own initial phase and deep-water dispersion (ω² = gk).
 A second harmonic sharpens each crest. The hull uses the matching surface slope and
 vertical velocity. The shader takes its fine ripple directions from the main component,
-including the reflection of simulation X into render space. The capsize response is unchanged.
+including the reflection of simulation X into render space. This version preceded the breaking crest response below.
 
 Whitecaps mark high, steep forward faces. The GPU seeds the existing 60 Hz foam history
 so patches drift and fade as crests pass. These are visual breakers. The waves keep
@@ -192,11 +192,33 @@ Player review remains open. Heavy roll can hide Pip behind the skipper. Pip's di
 uses the scene lighting. PLAN B still uses the trial workboat mesh. Transferring Pip,
 cargo stowage, the larger crewed boats and story integration remain to do.
 
+## Reading a breaking crest
+
+On 2026-12-30 the Trial D dinghy gained exposed sides by default. Its tallest advancing
+faces carry a solid white lip. The same height and slope measurement drives a roll
+moment across the beam before local wakes are added. Foam brightens early so the player
+can spot a growing crest. Turning into the swell reduces the leverage. The usual wet
+inversion timer decides the outcome. PLAN B and trials A–C retain their previous defaults.
+
+In the [trial drive](COMMAND_LINE.md#halvfem-wave-trials) from `5170,-1850,-70` at
+scale 1 and full throttle, look left at 10 s. The lip is about 39 m away. Holding course
+rolls the dinghy around 13.5 s. Steering hard to port from 12 to 15 s limits peak roll
+to about 36° over 20 s. The `wake_wave_turns` regression checks both responses and the
+early foam signal. On macOS Debug the muted Metal demo confirmed capsize, and the 10 s
+capture showed the white band to port. The Metal sea probe passed 131,072 samples and
+the shader manifest passed. All 727 full-preset tests passed.
+Player judgement of visibility and timing is still open.
+A beam wave can approach outside the camera view.
+
+Story integration remains separate. The merged story's `CITIZEN_LADDER_PLAN.md`
+records that airborne time or capsize can break gentle parcels and there is no quay
+rescue yet. Protect favour progress and cargo on retry before enabling this in story.
+
 ## Coastal handoff
 
 DW4 started early on 2026-12-29 after the player saw a peach-coloured opening near the
-red houses. Keep work on this local branch. The separate story branch lands first.
-Reconcile weather and story events after that merge. No story files or saves changed here.
+red houses. Keep work on this local branch. Story merged on origin/main at `46ee5127`.
+Weather and story event integration is pending. No story files or saves changed here.
 
 - [boat_coast.c](../src/core/boat_coast.c) builds 4 m grids from unshared collision-water
   edges at Trial D startup (`boat_coast_init_wind` generalizes upwind sweeps across 360°

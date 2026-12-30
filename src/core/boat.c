@@ -607,11 +607,19 @@ static void buoyancy_step(Boat *boat, const BoatHull *hull, const BoatHandling *
             / face.normal.y;
         float steepness = boat_clamp((fabsf(slope) - .25f) / .35f, 0, 1);
         float rise = boat_clamp(face.velocity.y / 3, 0, 1);
+        float moment = copysignf(16 * steepness * rise, slope);
+        if (face.breaking_lip > 0) {
+            // The lip strikes the windward rail. Turning the bow or stern into
+            // the swell removes its leverage, even at full throttle.
+            BoatVec2 wind = boat_water_swell_wind(&world->water, time, NULL);
+            float beam = wind.x * cosf(boat->heading) + wind.y * sinf(boat->heading);
+            float leverage = boat_clamp((fabsf(beam) - .55f) / .35f, 0, 1);
+            moment += copysignf(26 * face.breaking_lip * leverage, beam);
+        }
         // Keep the wet and airborne recovery below. The wave can overcome it, but only
         // sustained inverted contact in motion_step can actually latch a capsize.
         guard = 0;
-        turn_moment
-            += copysignf(16 * steepness * rise, slope) * boat_clamp(boat_pose_up(boat) + .4f, 0, 1);
+        turn_moment += moment * boat_clamp(boat_pose_up(boat) + .4f, 0, 1);
     }
     float acceleration = -GRAVITY, pitch_torque = 0, roll_torque = turn_moment + guard;
     if (world->water.objects && boat->motion_state != BOAT_CAPSIZED) {

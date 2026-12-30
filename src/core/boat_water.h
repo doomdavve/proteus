@@ -95,6 +95,7 @@ typedef struct {
 typedef struct {
     float height;
     float crest_foam;
+    float breaking_lip; // High advancing swell face, before adding local wakes (0..1).
     BoatVec3 normal, velocity; // Y-up, simulation X/Z; velocity is local surface motion.
 } BoatWaterSample;
 

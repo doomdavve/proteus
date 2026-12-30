@@ -158,7 +158,10 @@ float whitecap(float3 surface, float2 world, float2 windFromTo)
     swellClumpNoise(world, windFromTo, float2(0.7, 0.37), float2(3.1, 1.8), clump, flecks);
     float steep = smoothstep(0.17, 0.39, face + 0.18 * (clump - 0.5));
     float lace = smoothstep(0.30, 0.78, 0.55 * clump + 0.45 * flecks);
-    return smoothstep(0.6, 1.7, surface.x) * steep * lace;
+    // Match BoatWaterSample.breaking_lip. Keep a solid white line on the
+    // dangerous faces even where the ordinary whitecap pattern has holes.
+    float lip = smoothstep(1.45, 2.25, surface.x) * smoothstep(0.06, 0.22, face);
+    return max(smoothstep(0.0, 0.15, lip), smoothstep(0.6, 1.7, surface.x) * steep * lace);
 }
 
 // Incoming swell exposure (0..1) from the coast window without extra uniforms.

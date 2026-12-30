@@ -94,7 +94,7 @@ void wake_wave_boat(WakeVillageBoat *v, BoatSession *session, WakeWaveTrial tria
     v->lent = true;
     v->boat = boat_cargo_workboat_from(trial.plan_b ? &work : &dinghy);
     v->handling = boat_cargo_handling(&v->boat);
-    v->handling.open_rail = trial.capsize;
+    v->handling.open_rail = trial.capsize || (trial.sea == 'D' && !trial.plan_b);
 }
 
 static BoatInput drive(void *context, const Boat *boat, uint64_t tick)
