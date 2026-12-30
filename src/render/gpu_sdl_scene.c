@@ -623,9 +623,7 @@ void gpu_sdl_scene_destroy(GpuSdlScene *scene)
         if (scene->instance_buffer) {
             SDL_ReleaseGPUBuffer(dev->gpu, scene->instance_buffer);
         }
-        if (scene->instance_transfer) {
-            SDL_ReleaseGPUTransferBuffer(dev->gpu, scene->instance_transfer);
-        }
+        gpu_sdl_uploads_destroy(dev, &scene->uploads);
         if (scene->reflection_color_tex) {
             SDL_ReleaseGPUTexture(dev->gpu, scene->reflection_color_tex);
         }

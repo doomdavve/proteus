@@ -111,30 +111,48 @@ static int check_window_field(const BoatMapDescription *map, const BoatMapTiles 
     float mid_z = grid.origin.y + ((float)(cell / (size_t)grid.columns) + 0.5f) * grid.cell;
     static const struct {
         float distance;
-        bool ready, always;
-        WaterfrontWindowChange change;
+        WaterfrontCellState state;
+        bool always;
+        WaterfrontCellChange change;
     } STEPS[] = {
-        { 520.0f, false, false, WATERFRONT_WINDOWS_EXPAND },
-        { 535.0f, false, false, WATERFRONT_WINDOWS_KEEP },
-        { 535.0f, false, true, WATERFRONT_WINDOWS_EXPAND },
-        { 850.0f, true, false, WATERFRONT_WINDOWS_KEEP },
-        { 870.0f, true, false, WATERFRONT_WINDOWS_RELEASE },
-        { 870.0f, true, true, WATERFRONT_WINDOWS_KEEP },
+        { 535.0f, WATERFRONT_CELL_EMPTY, false, WATERFRONT_CELL_KEEP },
+        { 520.0f, WATERFRONT_CELL_EMPTY, false, WATERFRONT_CELL_PREPARE },
+        { 425.0f, WATERFRONT_CELL_EMPTY, false, WATERFRONT_CELL_EXPAND },
+        { 535.0f, WATERFRONT_CELL_EMPTY, true, WATERFRONT_CELL_EXPAND },
+        // Started, it goes on while the boat turns away, until the release distance.
+        { 435.0f, WATERFRONT_CELL_STREAMING, false, WATERFRONT_CELL_PREPARE },
+        { 850.0f, WATERFRONT_CELL_STREAMING, false, WATERFRONT_CELL_PREPARE },
+        { 870.0f, WATERFRONT_CELL_STREAMING, false, WATERFRONT_CELL_RELEASE },
+        { 425.0f, WATERFRONT_CELL_STREAMING, false, WATERFRONT_CELL_EXPAND },
+        { 850.0f, WATERFRONT_CELL_READY, false, WATERFRONT_CELL_KEEP },
+        { 870.0f, WATERFRONT_CELL_READY, false, WATERFRONT_CELL_RELEASE },
+        { 870.0f, WATERFRONT_CELL_READY, true, WATERFRONT_CELL_KEEP },
     };
     for (size_t i = 0; i < sizeof(STEPS) / sizeof(STEPS[0]); ++i) {
-        field.ready[cell] = STEPS[i].ready;
+        field.state[cell] = (unsigned char)STEPS[i].state;
         CHECK(waterfront_window_field_change(&field, cell,
-                  (BoatVec3) { low_x - STEPS[i].distance, 0.0f, mid_z }, STEPS[i].always)
+                  (BoatVec3) { low_x - field.cell_overhang[cell] - STEPS[i].distance, 0.0f, mid_z },
+                  STEPS[i].always)
             == STEPS[i].change);
     }
 
-    size_t panes = 0;
-    for (unsigned k = field.cell_start[cell]; k < field.cell_start[cell + 1]; ++k) {
-        panes += building_window_count(&facades[field.cell_facades[k]]);
+    // No wall of any cell is nearer than its cell is taken to be.
+    bool overhangs = false;
+    for (size_t c = 0; c < cells; ++c) {
+        overhangs = overhangs || field.cell_overhang[c] > 1.0f;
+        for (unsigned k = field.cell_start[c]; k < field.cell_start[c + 1]; ++k) {
+            BuildingWall wall;
+            CHECK(building_wall(map->mesh, &facades[field.cell_facades[k]], &wall));
+            CHECK(waterfront_detail_distance(&grid, c, wall.origin) <= field.cell_overhang[c]);
+            CHECK(waterfront_detail_distance(&grid, c, wall.end) <= field.cell_overhang[c]);
+        }
     }
+    CHECK(overhangs);
+    // Meshes are sized by the count before the faces are made, so it is exact on the whole map.
     FaceTotals pane_faces = { 0 };
-    waterfront_window_field_cell(&field, cell, total_face, &pane_faces);
-    CHECK(pane_faces.faces >= panes && pane_faces.faces <= panes * BUILDING_WINDOW_FACES_MAX);
+    waterfront_window_field_panes(&field, 0, (unsigned)count, total_face, &pane_faces);
+    CHECK(
+        (size_t)pane_faces.faces == waterfront_window_field_pane_count(&field, 0, (unsigned)count));
     CHECK(pane_faces.lit);
 
     // Relief starts 40 m from a wall and stays until 60 m.

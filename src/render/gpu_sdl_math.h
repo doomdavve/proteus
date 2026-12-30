@@ -172,6 +172,11 @@ bool gpu_sdl_pack_facade_data(const BoatSceneryFacade *facades, size_t facade_co
 bool gpu_sdl_pack_mesh3d(const Mesh3D *source, const unsigned int *triangle_indices,
     size_t triangle_count, GpuSdlNormalMode normal_mode, GpuSdlPackedMesh *out);
 
+// Pack all of a non-empty SOURCE, flat shaded, into the caller's 3 * triangle_count vertices and
+// indices. Only writes to them, in order, so they may be mapped GPU memory.
+BoatBoundingBox gpu_sdl_pack_flat_into(
+    const Mesh3D *source, GpuSdlVertex *vertices, uint32_t *indices);
+
 // Pack canonical unit cube [-0.5, 0.5]^3 (CCW outward winding) or unit XZ plane [-0.5, 0.5].
 bool gpu_sdl_pack_unit_cube(GpuSdlPackedMesh *out);
 bool gpu_sdl_pack_unit_plane(GpuSdlPackedMesh *out);

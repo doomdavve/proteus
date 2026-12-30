@@ -101,7 +101,7 @@ typedef struct {
 // The window pane in the plane of the wall, as 4 faces: the glass, and an impression of the
 // reveal drawn on it, a dark band under the lintel, a mid band along the left jamb and a light
 // sill (shares of the window, shaded from its glass; assets/shaders/sdl/city.frag.hlsl draws the
-// same bands beyond the quads). Returns the face count, at most BUILDING_WINDOW_FACES_MAX.
+// same bands beyond the quads). Returns the face count, BUILDING_WINDOW_FACES_MAX.
 #define BUILDING_WINDOW_FACES_MAX 4
 size_t building_window_faces(const BuildingWindow *window, BuildingWindowFace faces[4]);
 // The relief of a window within BUILDING_WINDOW_DEEP_RANGE: sill, lintel and jamb returns, a frame

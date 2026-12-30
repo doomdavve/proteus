@@ -427,7 +427,20 @@ static int check_controls(ProteusSdlShell *shell)
     CHECK(proteus_sdl_shell_toggle_fullscreen(shell) && !proteus_sdl_shell_fullscreen(shell));
     proteus_sdl_shell_poll_events(shell, NULL, &events);
     CHECK(events.logical_width == 400 && events.logical_height == 260);
-    CHECK(proteus_sdl_shell_refresh_rate(shell) >= 0);
+
+    // The rate is read again only when an event may have changed it.
+    const int rate = proteus_sdl_shell_refresh_rate(shell);
+    CHECK(rate >= 0);
+    const SDL_EventType changes[]
+        = { SDL_EVENT_WINDOW_DISPLAY_CHANGED, SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED };
+    for (int i = 0; i < 2; ++i) {
+        shell->refresh_rate = -1;
+        proteus_sdl_shell_poll_events(shell, NULL, &events);
+        CHECK(proteus_sdl_shell_refresh_rate(shell) == -1);
+        push_window(shell, changes[i]);
+        proteus_sdl_shell_poll_events(shell, NULL, &events);
+        CHECK(proteus_sdl_shell_refresh_rate(shell) == rate);
+    }
     return 0;
 }
 

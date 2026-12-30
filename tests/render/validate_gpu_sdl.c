@@ -1305,6 +1305,51 @@ static int check_live_resize(ProteusSdlShell *shell, GpuSdlDevice *device, GpuSd
     return 0;
 }
 
+static int draw_at(GpuSdlDevice *device, GpuSdlScene *scene, WaterfrontSceneFrame *frame, float x,
+    GpuSdlSceneStats *stats, BoatImage *image)
+{
+    frame->camera.target = (BoatVec3) { x, 2.0f, 0.0f };
+    frame->camera.position = (BoatVec3) { x + 20.0f, 12.0f, 20.0f };
+    CHECK(gpu_sdl_device_begin_frame(device));
+    CHECK(gpu_sdl_scene_render(scene, frame, NULL, stats));
+    CHECK(gpu_sdl_device_end_frame_readback(device, image));
+    return 0;
+}
+
+// Sails the outer map to two places. Windows are built ahead in bounded slices, none are left for
+// the frame that shows them, and the view is the one that arriving at once gives.
+static int check_window_streaming(
+    GpuSdlDevice *device, GpuSdlScene *scene, WaterfrontSceneFrame *frame)
+{
+    static const float ends[] = { -600.0f, 0.0f };
+    GpuSdlSceneStats stats = { 0 };
+    BoatImage sailed = { 0 }, arrived = { 0 };
+    uint32_t streamed = 0, finished = 0;
+    for (int i = 0; i < 2; ++i) {
+        CHECK(draw_at(device, scene, frame, 50000.0f, &stats, &sailed) == 0);
+        CHECK(stats.window_cells == 0);
+        // The jump here builds what this place shows.
+        CHECK(draw_at(device, scene, frame, ends[i] - 700.0f, &stats, &sailed) == 0);
+        for (float x = ends[i] - 698.0f; x <= ends[i]; x += 2.0f) {
+            CHECK(draw_at(device, scene, frame, x, &stats, &sailed) == 0);
+            streamed += stats.window_vertices_streamed;
+            finished += stats.window_cells_expanded;
+            CHECK(stats.window_vertices_streamed < 32768u);
+            CHECK(stats.window_cells_expanded == 0 || stats.window_vertices_streamed > 0);
+        }
+        CHECK(draw_at(device, scene, frame, 50000.0f, &stats, &arrived) == 0);
+        CHECK(draw_at(device, scene, frame, ends[i], &stats, &arrived) == 0);
+        CHECK(stats.window_cells_expanded > 0);
+        CHECK(
+            memcmp(sailed.pixels, arrived.pixels, (size_t)sailed.width * (size_t)sailed.height * 4u)
+            == 0);
+    }
+    CHECK(streamed > 100000u && finished > 0);
+    boat_image_free(&sailed);
+    boat_image_free(&arrived);
+    return 0;
+}
+
 static int test_live_metal_window(const char *screenshot_path, const char *aa_screenshot_path,
     const char *rv_screenshot_path, const char *hud_1x_path, const char *hud_2x_path)
 {
@@ -2020,6 +2065,7 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
         CHECK(leave.window_cells == 0 && leave.window_cells_released == arrive.window_cells);
         CHECK(arrive.detail_far_cells > 0 && leave.detail_far_cells > arrive.detail_far_cells);
         CHECK(full.detail_far_cells == 0 && full.shadow_triangles > stay.shadow_triangles);
+        CHECK(check_window_streaming(device, scene, &ferry_frame) == 0);
         // What a clearing holds is gone while it lasts, and back to the last pixel after it.
         BoatImage standing = { 0 }, cleared = { 0 }, back = { 0 };
         BoatImage *const clearings[] = { &standing, &cleared, &back };

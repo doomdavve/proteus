@@ -154,6 +154,12 @@ void proteus_sdl_shell_state_apply_minimized(
     }
 }
 
+static int display_refresh_rate(SDL_Window *window)
+{
+    const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
+    return mode && mode->refresh_rate > 0 ? (int)lroundf(mode->refresh_rate) : 0;
+}
+
 static void refresh_window_metrics(
     SDL_Window *window, int *logical_w, int *logical_h, int *pixel_w, int *pixel_h, float *scale)
 {
@@ -247,6 +253,7 @@ bool proteus_sdl_shell_open(ProteusSdlShell *shell, const ProteusSdlWindowConfig
     bool minimized = (current_flags & SDL_WINDOW_MINIMIZED) != 0;
 
     proteus_sdl_shell_state_init(&shell->state, lw, lh, pw, ph, scale, focused, minimized);
+    shell->refresh_rate = display_refresh_rate(window);
     return true;
 }
 
@@ -567,6 +574,10 @@ bool proteus_sdl_shell_poll_events(
             proteus_sdl_shell_state_apply_quit(&shell->state, &events);
             continue;
         }
+        if (event.type >= SDL_EVENT_DISPLAY_FIRST && event.type <= SDL_EVENT_DISPLAY_LAST) {
+            shell->refresh_rate = display_refresh_rate(shell->window);
+            continue;
+        }
         if (event.type < SDL_EVENT_WINDOW_FIRST || event.type > SDL_EVENT_WINDOW_LAST) {
             continue;
         }
@@ -581,6 +592,7 @@ bool proteus_sdl_shell_poll_events(
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
         case SDL_EVENT_WINDOW_DISPLAY_CHANGED: {
+            shell->refresh_rate = display_refresh_rate(shell->window);
             int lw = -1;
             int lh = -1;
             int pw = -1;
@@ -672,11 +684,7 @@ bool proteus_sdl_shell_set_min_size(ProteusSdlShell *shell, int width, int heigh
         "SDL_SetWindowMinimumSize failed");
 }
 
-int proteus_sdl_shell_refresh_rate(const ProteusSdlShell *shell)
-{
-    const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(shell->window));
-    return mode && mode->refresh_rate > 0 ? (int)lroundf(mode->refresh_rate) : 0;
-}
+int proteus_sdl_shell_refresh_rate(const ProteusSdlShell *shell) { return shell->refresh_rate; }
 
 bool proteus_sdl_clipboard_get(char *buffer, size_t capacity)
 {

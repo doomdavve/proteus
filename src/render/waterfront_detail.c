@@ -67,6 +67,23 @@ size_t waterfront_detail_select(const WaterfrontDetailGrid *grid, unsigned char 
     return count;
 }
 
+WaterfrontCellChange waterfront_cell_change(
+    WaterfrontCellState state, float distance, float near, float prefetch)
+{
+    if (state != WATERFRONT_CELL_EMPTY && distance > 2.0f * near) {
+        return WATERFRONT_CELL_RELEASE;
+    }
+    if (state == WATERFRONT_CELL_READY) {
+        return WATERFRONT_CELL_KEEP;
+    }
+    if (distance <= near) {
+        return WATERFRONT_CELL_EXPAND;
+    }
+    return state == WATERFRONT_CELL_STREAMING || distance <= near + prefetch
+        ? WATERFRONT_CELL_PREPARE
+        : WATERFRONT_CELL_KEEP;
+}
+
 typedef struct {
     BoatVec3 low, high;
     float area;
@@ -190,11 +207,12 @@ bool waterfront_window_field_init(
     unsigned *fill = calloc(cells, sizeof(*fill));
     field->cell_start = calloc(cells + 1, sizeof(*field->cell_start));
     field->cell_facades = malloc(count * sizeof(*field->cell_facades));
+    field->cell_overhang = calloc(cells, sizeof(*field->cell_overhang));
     field->cell_reveals = calloc(cells, sizeof(*field->cell_reveals));
-    field->ready = calloc(cells, 1);
+    field->state = calloc(cells, 1);
     field->reveal = calloc(count, 1);
-    bool ok = cell_of && fill && field->cell_start && field->cell_facades && field->cell_reveals
-        && field->ready && field->reveal;
+    bool ok = cell_of && fill && field->cell_start && field->cell_facades && field->cell_overhang
+        && field->cell_reveals && field->state && field->reveal;
     for (size_t i = 0; ok && i < count; ++i) {
         BuildingWall wall;
         ok = building_wall(map->mesh, &facades[i], &wall);
@@ -202,6 +220,10 @@ bool waterfront_window_field_init(
             BoatVec3 middle = boat_vec3_scale(boat_vec3_add(wall.origin, wall.end), 0.5f);
             cell_of[i] = (unsigned)waterfront_detail_cell_of(grid, middle);
             ++field->cell_start[cell_of[i] + 1];
+            // A wall is a line, so an end is its farthest point from the square.
+            float *overhang = &field->cell_overhang[cell_of[i]];
+            *overhang = fmaxf(*overhang, waterfront_detail_distance(grid, cell_of[i], wall.origin));
+            *overhang = fmaxf(*overhang, waterfront_detail_distance(grid, cell_of[i], wall.end));
         }
     }
     if (ok) {
@@ -226,26 +248,27 @@ void waterfront_window_field_destroy(WaterfrontWindowField *field)
 {
     free(field->cell_start);
     free(field->cell_facades);
+    free(field->cell_overhang);
     free(field->cell_reveals);
-    free(field->ready);
+    free(field->state);
     free(field->reveal);
     *field = (WaterfrontWindowField) { 0 };
 }
 
-WaterfrontWindowChange waterfront_window_field_change(
+WaterfrontCellChange waterfront_window_field_change(
     const WaterfrontWindowField *field, size_t cell, BoatVec3 anchor, bool always)
 {
     if (!field->map || field->cell_start[cell] == field->cell_start[cell + 1]) {
-        return WATERFRONT_WINDOWS_KEEP;
+        return WATERFRONT_CELL_KEEP;
     }
-    float distance = waterfront_detail_distance(&field->grid, cell, anchor);
-    if (!field->ready[cell]) {
-        return always || distance <= BUILDING_WINDOW_NEAR_RANGE + WATERFRONT_WINDOW_PREFETCH
-            ? WATERFRONT_WINDOWS_EXPAND
-            : WATERFRONT_WINDOWS_KEEP;
+    WaterfrontCellState state = (WaterfrontCellState)field->state[cell];
+    if (always) {
+        return state == WATERFRONT_CELL_READY ? WATERFRONT_CELL_KEEP : WATERFRONT_CELL_EXPAND;
     }
-    return !always && distance > 2.0f * BUILDING_WINDOW_NEAR_RANGE ? WATERFRONT_WINDOWS_RELEASE
-                                                                   : WATERFRONT_WINDOWS_KEEP;
+    float distance = fmaxf(
+        0.0f, waterfront_detail_distance(&field->grid, cell, anchor) - field->cell_overhang[cell]);
+    return waterfront_cell_change(
+        state, distance, BUILDING_WINDOW_NEAR_RANGE, WATERFRONT_WINDOW_PREFETCH);
 }
 
 static float wall_distance(const BuildingWall *wall, BoatVec3 anchor)
@@ -333,10 +356,22 @@ static void emit_facade(const WaterfrontWindowField *field, size_t index, Buildi
     }
 }
 
-void waterfront_window_field_cell(
-    const WaterfrontWindowField *field, size_t cell, WaterfrontWindowFaceFn fn, void *user)
+size_t waterfront_window_field_pane_count(
+    const WaterfrontWindowField *field, unsigned first, unsigned end)
 {
-    for (unsigned k = field->cell_start[cell]; k < field->cell_start[cell + 1]; ++k) {
+    size_t count = 0;
+    const BoatSceneryFacade *facades = boat_scenery_facades(field->map, &count);
+    size_t windows = 0;
+    for (unsigned k = first; k < end; ++k) {
+        windows += building_window_count(&facades[field->cell_facades[k]]);
+    }
+    return windows * BUILDING_WINDOW_FACES_MAX;
+}
+
+void waterfront_window_field_panes(const WaterfrontWindowField *field, unsigned first, unsigned end,
+    WaterfrontWindowFaceFn fn, void *user)
+{
+    for (unsigned k = first; k < end; ++k) {
         emit_facade(field, field->cell_facades[k], emit_pane, fn, user);
     }
 }

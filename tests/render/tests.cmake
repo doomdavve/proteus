@@ -214,6 +214,18 @@ add_executable(validate_gpu_sdl_sea tests/render/validate_gpu_sdl_sea.c)
 target_link_libraries(validate_gpu_sdl_sea PRIVATE proteus_gpu_sdl proteus_sdl_shell
   SDL3::SDL3-static)
 target_compile_options(validate_gpu_sdl_sea PRIVATE ${PROTEUS_WARNINGS})
+# Counts through macOS malloc zones, so only there.
+if(APPLE)
+  add_executable(validate_gpu_sdl_allocations tests/render/validate_gpu_sdl_allocations.c)
+  target_link_libraries(validate_gpu_sdl_allocations PRIVATE proteus_gpu_sdl proteus_sdl_shell)
+  target_compile_options(validate_gpu_sdl_allocations PRIVATE ${PROTEUS_WARNINGS} -fno-builtin)
+  if(PROTEUS_GPU_TESTS)
+    add_test(NAME gpu_sdl_allocations COMMAND validate_gpu_sdl_allocations)
+    set_tests_properties(gpu_sdl_allocations PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 30
+      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+      PASS_REGULAR_EXPRESSION "gpu_sdl_allocations=ok")
+  endif()
+endif()
 if(PROTEUS_GPU_TESTS)
   add_test(NAME gpu_sdl_sea COMMAND validate_gpu_sdl_sea)
   set_tests_properties(gpu_sdl_sea PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 30
