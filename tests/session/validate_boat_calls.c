@@ -296,6 +296,34 @@ static void check_favours(void)
     choose("business");
     CHECK(strstr(quay->text, "bungalow"));
 
+    // With quay rescue even a full leap followed by a wreck and reload keeps one intact cake.
+    CHECK(boat_calls_start(&calls, &revision, &all, NULL));
+    calls.rescue = calls.eager = true;
+    take(KIRKEVIK);
+    calls.anchored = true;
+    calls.anchor = every[KIRKEVIK].position;
+    calls.heading = 1.25f;
+    const BoatVec2 away = { 0, 5000 };
+    boat_calls_update(&calls, away, 9, BOAT_WATERBORNE, NULL, .1);
+    const int64_t left = calls.sequence;
+    boat_calls_update(&calls, away, 9, BOAT_AIRBORNE, NULL, .7);
+    boat_calls_update(&calls, every[HAVNHOLMEN].position, 0, BOAT_CAPSIZED, NULL, 2);
+    boat_calls_update(&calls, every[HAVNHOLMEN].position, 0, BOAT_CAPSIZED, NULL, 1);
+    CHECK(calls.wreck == BOAT_CALLS_RESCUE_SECONDS && calls.sequence == left && calls.at < 0);
+    CHECK(!strcmp(aboard(), "WEDDING CAKE"));
+    sleep_on_it();
+    CHECK(calls.anchored && calls.anchor.x == every[KIRKEVIK].position.x && calls.heading == 1.25f);
+    CHECK(!strcmp(aboard(), "WEDDING CAKE") && calls.wreck == 0);
+    static unsigned char record[BOAT_CALLS_BYTES];
+    const size_t size = boat_calls_encode(&calls, record, sizeof(record));
+    CHECK(size > 16 && !memcmp(record, "FAV2", 4));
+    memset(record + 4, 255, 4); // Non-finite position. Only the landing is lost.
+    CHECK(boat_calls_decode(&calls, record, size) && !calls.anchored);
+    CHECK(!strcmp(aboard(), "WEDDING CAKE"));
+    go(HAVNHOLMEN);
+    choose("business");
+    CHECK(!aboard()[0] && !strstr(quay->text, "bungalow"));
+
     // Ask, and come home with an answer. A lie pays better.
     for (int lie_to_her = 0; lie_to_her < 2; ++lie_to_her) {
         CHECK(boat_calls_start(&calls, &revision, &all, NULL));

@@ -1,10 +1,10 @@
 # Dangerous waters in HALVFEM
 
-**State** — Trial D dinghy can capsize on high, foaming crests by default. DW2 in progress. DW4 coastal Trial D milestones implemented and verified (shore sealing, surf foam, rock splash, weak reflected swell, 360° wind sweeps, paired field crossfading, and wind shifts).
-**Open** — Dinghy review, larger boats/transfers, damage/rescue, beach run-up, overturning breakers, world-clock weather/forecasts/night/story windows, non-trial Lofoten integration, and Windows/Linux/browser playback.
+**State** — Trial D dinghy can capsize on high, foaming crests by default. DW2 in progress. DW3 quay rescue implemented. DW4 coastal Trial D milestones implemented and verified (shore sealing, surf foam, rock splash, weak reflected swell, 360° wind sweeps, paired field crossfading, and wind shifts).
+**Open** — Dinghy review, larger boats/transfers, damage/flooding, beach run-up, overturning breakers, world-clock weather/forecasts/night/story windows, non-trial Lofoten integration, and Windows/Linux/browser playback.
 **Done when** — Sailing rewards reading the sea, rescue protects every favour, and the player can
 take a battered dinghy through to the night gathering in a fleet they helped equip.
-**Next** — Play the [crest encounter](#reading-a-breaking-crest), then reconcile story cargo and quay rescue in DW3. See [coastal progress](#coastal-handoff).
+**Next** — Connect the story dinghy and coastal swell, then play the [crest encounter](#reading-a-breaking-crest). See [coastal progress](#coastal-handoff).
 
 ## What makes a good crossing
 
@@ -210,15 +210,24 @@ the shader manifest passed. All 727 full-preset tests passed.
 Player judgement of visibility and timing is still open.
 A beam wave can approach outside the camera view.
 
-Story integration remains separate. The merged story's `CITIZEN_LADDER_PLAN.md`
-records that airborne time or capsize can break gentle parcels and there is no quay
-rescue yet. Protect favour progress and cargo on retry before enabling this in story.
+### DW3 quay rescue · 2026-12-30
+
+In local HALVFEM with village calls, three active seconds upside down after capsize
+trigger rescue. Both endpoints restart at the last clear landing, preserving the clock,
+loan and cargo. Without a usable landing the launch stands. FAV2 adds position and heading
+to FAV1 saves when a landing is recorded. Loading checks the village and hull clearance.
+An explicit start overrides the saved position on load. Press E to visit after returning.
+The host suppresses leap and capsize events here so gentle deliveries stay intact.
+
+On macOS Debug the 19 boat_calls and village_boat cases passed, including a wedding cake
+through a wreck and reload, a corrupt position, launch fallback and both local endpoints.
+Manual playback, damage and flooding remain open.
 
 ## Coastal handoff
 
 DW4 started early on 2026-12-29 after the player saw a peach-coloured opening near the
 red houses. Keep work on this local branch. Story merged on origin/main at `46ee5127`.
-Weather and story event integration is pending. No story files or saves changed here.
+Weather and story event integration is pending. The original coastal trial left story saves unchanged.
 
 - [boat_coast.c](../src/core/boat_coast.c) builds 4 m grids from unshared collision-water
   edges at Trial D startup (`boat_coast_init_wind` generalizes upwind sweeps across 360°

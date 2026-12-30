@@ -1304,11 +1304,20 @@ static bool restart_session(WakePlay *play, WakeControls *controls, WakeFrame *f
     WakePlugin *plugin = play->plugin;
 #ifdef PROTEUS_BOAT_NET
     WakeLocal *local = play->local;
+    const uint64_t start_tick = local->start_tick;
 #endif
     frame->thrust_target = 0;
     if (options->trial.sea)
         wake_wave_report(&play->wave_log, session, options->trial);
-    boat_session_restart(session, session_water(options));
+    if (play->calls->rescue && session->boat.motion_state == BOAT_CAPSIZED) {
+        boat_session_respawn(session);
+        boat_calls_return(play->calls, &session->boat, &session->world, session->handling,
+            boat_session_time(session));
+#ifdef PROTEUS_BOAT_NET
+        local->start_tick = session->tick;
+#endif
+    } else
+        boat_session_restart(session, session_water(options));
     if (options->trial.sea)
         wake_wave_begin(&play->wave_log, play->local, options, session);
     if (options->course && frame->plugin_restart) {
@@ -1356,6 +1365,7 @@ static bool restart_session(WakePlay *play, WakeControls *controls, WakeFrame *f
             return authority_error("Single player could not start", local->local.failure);
         }
     }
+    local->start_tick = start_tick;
 #endif
     play->demo_tick = 0;
     controls->replay_dragging = false;
@@ -1522,6 +1532,9 @@ static void flush_session(WakePlay *play, const WakeControls *controls, WakeFram
 
 static bool update_frame(WakePlay *play, WakeControls *controls, WakeFrame *frame)
 {
+    if (frame->active && play->session->boat.motion_state == BOAT_CAPSIZED
+        && play->calls->wreck >= BOAT_CALLS_RESCUE_SECONDS)
+        frame->reset_requested = true;
     if (!plugin_input(play, controls, frame))
         return false;
 
@@ -1982,6 +1995,8 @@ static const char *hud_notice(WakePlay *play, const WakeControls *controls, Wake
         return NULL;
 #endif
     *urgent = true;
+    if (view->boat.motion_state == BOAT_CAPSIZED && play->calls->rescue)
+        return "CAPSIZED / RESCUE ON THE WAY";
     if (view->boat.motion_state == BOAT_CAPSIZED)
         return touch_screen ? "CAPSIZED / RECOVER IN MENU" : "CAPSIZED / HOLD BACKSPACE 1s";
     if (!play->networked && !app_window.focused && !controls->menu.open)
@@ -2021,11 +2036,15 @@ static bool render_hud(
     display->minimap.room_marks = scene->live.marks;
     if (display->minimap.explored)
         boat_chart_look(&display->chart, view->boat.position, wake_app_now());
+    const int previous_call = play->calls->at;
     if (frame->active)
         boat_calls_update(play->calls, view->boat.position,
             hypotf(view->boat.velocity.x, view->boat.velocity.y), view->boat.motion_state,
             display->minimap.explored, fminf(app_window.frame_time, .1f));
     follow_village_boat(play);
+    if (previous_call < 0 && play->calls->at >= 0)
+        boat_calls_land(play->calls, &view->boat, &play->session->world, play->session->handling,
+            view->time);
     boat_calls_keep(play->calls_save, play->calls);
     display->minimap.time = view->time;
     display->minimap.clock += frame->active ? fminf(app_window.frame_time, .1f) : 0;
@@ -2616,6 +2635,8 @@ static void open_calls(WakePlay *play)
     if (!decoded || !boat_calls_open(play->calls_save, play->calls, &revision, world, path, &d))
         fprintf(stderr, "Nobody to call on: %s\n", d.message);
     play->calls->eager = play->options->ashore;
+    play->calls->rescue = play->calls->revision && play->options->world_id
+        && !strcmp(play->options->world_id, "lofoten");
 }
 
 static bool open_scenario(WakePlay *play, WakeProfiling *profile)
@@ -2703,6 +2724,9 @@ static bool configure_play(WakePlay *play)
         adjust_boat_camera(play, (BoatVec2) { 0 });
     } else if (play->calls->revision) {
         wake_village_boat_open(play->village_boat, session);
+        if (!options->start_set)
+            boat_calls_return(play->calls, &session->boat, &session->world, session->handling,
+                boat_session_time(session));
         follow_village_boat(play); // The one they had the last time.
     }
     if (play->objects)

@@ -463,7 +463,7 @@ farther out.
 | `boat.capsized` | `aboard`: the boat went over |
 | `boat.refused` | The `id` of the `boat.take` that was not possible |
 
-`boat.leapt` and `boat.capsized` only come while something lies aboard. Unlike a job or a voyage, the package is only called when
+`boat.leapt` and `boat.capsized` only come while something lies aboard. Local HALVFEM rescue suppresses both events. Unlike a job or a voyage, the package is only called when
 one of these happens, on the next multiple of 12 ticks. `context.tick` counts play in this world, over all sessions.
 
 `context.places` lists up to 32 places as `{ name, east, north, people, seen }`: whole metres, how many residents live

@@ -1,5 +1,7 @@
 #include "session/boat_calls.h"
 
+#include "core/boat_cargo.h"
+
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -112,26 +114,53 @@ bool boat_calls_start(BoatCalls *calls, const BoatPluginRevision *revision,
     return true;
 }
 
-static const unsigned char magic[4] = { 'F', 'A', 'V', '1' };
+static float outside(const BoatCalls *calls, int place, BoatVec2 position);
+
+// FAV2 adds three little-endian binary32 values ahead of the same objective as FAV1.
+static void put_float(unsigned char *out, float value)
+{
+    uint32_t bits;
+    memcpy(&bits, &value, sizeof(bits));
+    for (unsigned i = 0; i < 4; ++i)
+        out[i] = (unsigned char)(bits >> (8 * i));
+}
+
+static float get_float(const unsigned char *in)
+{
+    uint32_t bits = 0;
+    for (unsigned i = 0; i < 4; ++i)
+        bits |= (uint32_t)in[i] << (8 * i);
+    float value;
+    memcpy(&value, &bits, sizeof(value));
+    return value;
+}
 
 size_t boat_calls_encode(const BoatCalls *calls, unsigned char *out, size_t capacity)
 {
+    const size_t header = calls->anchored ? 16 : 4;
     size_t size = 0;
-    if (!calls->revision || capacity < sizeof(magic)
-        || !boat_plugin_objective_encode(
-            &calls->objective, out + sizeof(magic), capacity - sizeof(magic), &size))
+    if (!calls->revision || capacity < header
+        || !boat_plugin_objective_encode(&calls->objective, out + header, capacity - header, &size))
         return 0;
-    memcpy(out, magic, sizeof(magic));
-    return sizeof(magic) + size;
+    memcpy(out, calls->anchored ? "FAV2" : "FAV1", 4);
+    if (calls->anchored) {
+        put_float(out + 4, calls->anchor.x);
+        put_float(out + 8, calls->anchor.y);
+        put_float(out + 12, calls->heading);
+    }
+    return header + size;
 }
 
 bool boat_calls_decode(BoatCalls *calls, const unsigned char *bytes, size_t size)
 {
     static BoatPluginObjective next; // Large.
     const int64_t most = INT64_C(1) << 50;
-    if (!calls->revision || size <= sizeof(magic) || memcmp(bytes, magic, sizeof(magic))
-        || !boat_plugin_objective_decode(bytes + sizeof(magic), size - sizeof(magic), &next)
-        || !next.initialized || !next.places_enabled || next.timers_enabled || next.work_enabled
+    if (!calls->revision || size < 4)
+        return false;
+    const size_t header = !memcmp(bytes, "FAV2", 4) ? 16 : 4;
+    if (size <= header || (header == 4 && memcmp(bytes, "FAV1", 4))
+        || !boat_plugin_objective_decode(bytes + header, size - header, &next) || !next.initialized
+        || !next.places_enabled || next.timers_enabled || next.work_enabled
         || next.music_control_enabled || next.tick < 0 || next.tick > most || next.acknowledged < 0
         || next.acknowledged > most || !next.rng || !next.generation)
         return false;
@@ -144,6 +173,20 @@ bool boat_calls_decode(BoatCalls *calls, const unsigned char *bytes, size_t size
                 != BOAT_PLUGIN_OK))
         return false;
     next.quarantined = false; // An error lasts for the session that had it.
+    // A changed shoreline or a damaged pose must never cost a favour.
+    calls->anchored = false;
+    if (header == 16) {
+        const BoatVec2 p = { get_float(bytes + 4), get_float(bytes + 8) };
+        const float heading = get_float(bytes + 12);
+        if (isfinite(p.x) && isfinite(p.y) && isfinite(heading))
+            for (unsigned i = 0; i < calls->place_count; ++i)
+                if (outside(calls, (int)i, p) <= 0) {
+                    calls->anchored = true;
+                    calls->anchor = p;
+                    calls->heading = heading;
+                    break;
+                }
+    }
     calls->objective = next;
     calls->sequence = next.acknowledged;
     calls->seconds = (double)next.tick / TICKS;
@@ -343,6 +386,56 @@ const BoatPluginHud *boat_calls_aboard(const BoatCalls *calls)
     return NULL;
 }
 
+static bool clear_landing(
+    const Boat *boat, const BoatWorld *world, const BoatHandling *handling, double time)
+{
+    return boat_map_water(&world->resources->map, boat->position, 2.5f)
+        && boat_handling_clear(boat, world, handling, time);
+}
+
+void boat_calls_land(BoatCalls *calls, const Boat *boat, const BoatWorld *world,
+    const BoatHandling *handling, double time)
+{
+    if (!calls->rescue || calls->at < 0 || boat->motion_state != BOAT_WATERBORNE
+        || !clear_landing(boat, world, handling, time))
+        return;
+    calls->anchor = boat->position;
+    calls->heading = boat->heading;
+    calls->anchored = true;
+    ++calls->changes;
+}
+
+void boat_calls_return(
+    BoatCalls *calls, Boat *boat, const BoatWorld *world, const BoatHandling *handling, double time)
+{
+    if (!calls->rescue)
+        return;
+    if (calls->revision && calls->at >= 0)
+        dispatch(calls, "place.left", calls->places[calls->at].name);
+    calls->wreck = calls->still = 0;
+    calls->call_again = false;
+    calls->near = calls->at = -1;
+    calls->open = calls->returned = false;
+    if (!calls->anchored)
+        return;
+    Boat candidate = *boat;
+    candidate.position = calls->anchor;
+    candidate.heading = calls->heading;
+    // At load the village has requested its loan but the session still has the player's hull.
+    const BoatSceneWorkBoat *entry = boat_calls_boat(calls);
+    BoatCargoWorkboat loan;
+    BoatHandling lent;
+    if (entry) {
+        loan = boat_cargo_workboat_from(entry);
+        lent = boat_cargo_handling(&loan);
+        handling = &lent;
+    }
+    if (clear_landing(&candidate, world, handling, time)) {
+        *boat = candidate;
+        calls->returned = true;
+    }
+}
+
 // What the boat does to a parcel. Without one nobody asks.
 static void handle(BoatCalls *calls, BoatMotionState motion, double seconds)
 {
@@ -359,10 +452,27 @@ static void handle(BoatCalls *calls, BoatMotionState motion, double seconds)
 void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMotionState motion,
     const BoatExplored *explored, double seconds)
 {
-    if (!calls->revision || !(seconds > 0) || !isfinite(position.x) || !isfinite(position.y))
+    if (!(seconds > 0) || !isfinite(position.x) || !isfinite(position.y))
+        return;
+    if (calls->rescue)
+        calls->wreck = motion == BOAT_CAPSIZED ? calls->wreck + seconds : 0;
+    if (!calls->revision)
         return;
     calls->seconds += seconds;
-    handle(calls, motion, seconds);
+    const bool again = calls->call_again;
+    calls->call_again = false;
+    if (calls->rescue) {
+        if (motion != BOAT_WATERBORNE) {
+            calls->still = 0;
+            return;
+        }
+        // Returning is not a new visit. Sail away or press E to call again.
+        if (calls->returned && !again && speed <= BOAT_CALLS_STILL
+            && hypotf(position.x - calls->anchor.x, position.y - calls->anchor.y) < 5)
+            return;
+        calls->returned = false;
+    } else
+        handle(calls, motion, seconds);
     if (!calls->revision)
         return;
     if (calls->at >= 0) {
@@ -387,7 +497,7 @@ void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMot
         ? calls->still + seconds
         : 0;
     calls->near = near;
-    if (near < 0 || calls->still < BOAT_CALLS_SECONDS)
+    if (near < 0 || (!again && calls->still < BOAT_CALLS_SECONDS))
         return;
     for (unsigned i = 0; i < calls->place_count; ++i)
         calls->places[i].seen
@@ -396,7 +506,7 @@ void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMot
     calls->still = 0;
     calls->selected = 0;
     dispatch(calls, "place.called", calls->places[near].name);
-    calls->open = calls->eager && boat_calls_quay(calls);
+    calls->open = (again || calls->eager) && boat_calls_quay(calls);
 }
 
 const BoatPluginQuay *boat_calls_quay(const BoatCalls *calls)
@@ -413,6 +523,10 @@ const char *boat_calls_place(const BoatCalls *calls)
 // The row called "bye" closes the menu by itself; so does a choice that leaves nothing to say.
 bool boat_calls_input(BoatCalls *calls, BoatCallsInput input)
 {
+    if (calls->returned && input.toggle) {
+        calls->call_again = true;
+        return true;
+    }
     const BoatPluginQuay *quay = boat_calls_quay(calls);
     if (!quay) {
         calls->open = false;
