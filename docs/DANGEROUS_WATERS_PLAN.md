@@ -354,6 +354,13 @@ Wider routes can take much longer. Check loaded approaches and the remaining sto
 destinations by hand. The boat skin checks passed. In `village_boat.fishing`, HALV FEM
 reached 15.98 knots after 15 seconds at full throttle.
 
+On 2026-12-30 on macOS Debug, all 769 tests in `ctest --preset full` passed, including
+older saves and loan changes. Muted Lofoten captures on CPU (1 s) and Metal (60 frames)
+showed the starting dinghy and a saved HALV FEM with and without soup. The wider chase
+view kept the skipper and Pip visible with the parcel aft. Metal also showed the parcel
+icon. A separate muted 120-frame windowed demo ran. The saves came from test calls.
+Sailing the routes with cargo and watching the handover in play remain open.
+
 ### Further work
 
 Give the skipper a yellow raincoat and Pip a physical place aboard every hull. Pip has no arms.
