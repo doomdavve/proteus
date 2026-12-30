@@ -1,5 +1,6 @@
 #include "core/boat_math.h"
 #include "core/boat_pose.h"
+#include "render/boat_cargo_view.h"
 #include "render/boat_dinghy.h"
 #include "render/boat_flag.h"
 #include "render/boat_skin.h"
@@ -159,9 +160,42 @@ static void dinghy(void)
     assert(skipper && pip && engine);
 }
 
+static void fishing(void)
+{
+    static BoatModel local, posed;
+    Boat b = { .wheel = .8f };
+    boat_cargo_view_fishing(&local, &b, 23, false);
+    assert(!local.overflow);
+    size_t empty = local.mesh.triangle_count;
+    boat_cargo_view_fishing(&local, &b, 23, true);
+    b.heading = .9f;
+    b.position = (BoatVec2) { 845, -518 };
+    b.height = .7f;
+    boat_cargo_view_fishing(&posed, &b, 23, true);
+    assert(!local.overflow && !posed.overflow);
+    assert(local.mesh.triangle_count > empty
+        && local.mesh.triangle_count == posed.mesh.triangle_count);
+    bool bow = false, stern = false;
+    for (size_t i = 0; i < local.mesh.triangle_count; ++i) {
+        const BoatVec3 *v = &local.vertices[3 * i];
+        assert(boat_vec3_len(boat_vec3_cross(boat_vec3_sub(v[1], v[0]), boat_vec3_sub(v[2], v[0])))
+            > .000001f);
+        for (int j = 0; j < 3; ++j) {
+            assert(
+                boat_vec3_dist(boat_pose_attachment(&b, v[j]), posed.vertices[3 * i + j]) < .001f);
+            bow |= v[j].z <= -2.75f && v[j].y > 1;
+            stern |= v[j].z >= 2.75f && v[j].y < .8f;
+            if (i >= empty)
+                assert(v[j].z > 1.9f && v[j].y > .55f);
+        }
+    }
+    assert(bow && stern);
+}
+
 int main(void)
 {
     dinghy();
+    fishing();
     cabin_waterline();
     twin_outboards();
     flags();

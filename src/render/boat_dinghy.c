@@ -40,36 +40,32 @@ static void taper(BoatModel *m, BoatVec3 base, BoatVec3 top, BoatColor color)
     }
 }
 
-static void hull(BoatModel *m)
+typedef struct {
+    float z, beam, top;
+} Station;
+
+static void planking(BoatModel *m, const Station *station, size_t count, const BoatColor paint[5],
+    BoatColor seam, bool patched)
 {
-    // Stem to transom, with the gunwales sweeping up at both ends.
-    static const struct {
-        float z, beam, top;
-    } station[] = { { -1.60f, .05f, .63f }, { -1.33f, .38f, .54f }, { -.96f, .59f, .46f },
-        { -.48f, .72f, .41f }, { .14f, .75f, .39f }, { .80f, .70f, .40f }, { 1.30f, .61f, .43f },
-        { 1.60f, .54f, .45f } };
-    static const BoatColor paint[] = { { 27, 55, 66, 255 }, { 31, 98, 122, 255 },
-        { 44, 141, 156, 255 }, { 42, 116, 144, 255 }, { 250, 236, 196, 255 } };
-    const BoatColor blue = { 37, 105, 127, 255 };
     for (int side = -1; side <= 1; side += 2) {
         BoatVec3 prev[6];
-        for (size_t i = 0; i < sizeof(station) / sizeof(*station); ++i) {
+        for (size_t i = 0; i < count; ++i) {
             float x = side * station[i].beam, z = station[i].z, y = station[i].top;
             BoatVec3 p[] = { { 0, -.26f, z }, { .69f * x, -.13f, z }, { .83f * x, .06f, z },
                 { .93f * x, y - .21f, z }, { .98f * x, y - .075f, z }, { x, y, z } };
             if (i) {
                 for (int j = 0; j < 5; ++j) {
                     BoatColor plank = paint[j];
-                    if (i == 5 && j == 3 && side == 1)
+                    if (patched && i == 5 && j == 3 && side == 1)
                         plank = oak; // One replacement plank, still unpainted.
                     int a = side > 0 ? j : j + 1, b = 2 * j + 1 - a;
                     boat_model_quad(m, prev[a], prev[b], p[b], p[a], plank);
                     boat_model_quad(m, p[a], p[b], prev[b], prev[a], j % 2 ? oak : tar);
                 }
                 boat_model_beam(m, prev[5], p[5], .065f, honey);
-                boat_model_beam(m, prev[3], p[3], .02f, blue);
+                boat_model_beam(m, prev[3], p[3], .02f, seam);
             }
-            if (i == 0 || z == 1.6f) {
+            if (i == 0 || i + 1 == count) {
                 for (int j = 0; j < 5; ++j) {
                     BoatVec3 a = { 0, p[j].y, z }, b = { 0, p[j + 1].y, z };
                     if (j) {
@@ -83,6 +79,20 @@ static void hull(BoatModel *m)
             for (int j = 0; j < 6; ++j)
                 prev[j] = p[j];
         }
+    }
+}
+
+static void hull(BoatModel *m)
+{
+    // Stem to transom, with the gunwales sweeping up at both ends.
+    static const Station station[] = { { -1.60f, .05f, .63f }, { -1.33f, .38f, .54f },
+        { -.96f, .59f, .46f }, { -.48f, .72f, .41f }, { .14f, .75f, .39f }, { .80f, .70f, .40f },
+        { 1.30f, .61f, .43f }, { 1.60f, .54f, .45f } };
+    static const BoatColor paint[] = { { 27, 55, 66, 255 }, { 31, 98, 122, 255 },
+        { 44, 141, 156, 255 }, { 42, 116, 144, 255 }, { 250, 236, 196, 255 } };
+    const BoatColor blue = { 37, 105, 127, 255 };
+    planking(m, station, sizeof(station) / sizeof(*station), paint, blue, true);
+    for (int side = -1; side <= 1; side += 2) {
         // Two oars stowed along the rails, leathers inside the rowlocks.
         float x = side * .56f;
         boat_model_beam(
@@ -141,7 +151,7 @@ static void arm(BoatModel *m, BoatVec3 shoulder, BoatVec3 hand, float side)
     boat_model_box(m, hand, (BoatVec3) { .13f, .14f, .15f }, black);
 }
 
-static void skipper(BoatModel *m, const Boat *boat, BoatVec3 grip)
+static void skipper(BoatModel *m, const Boat *boat, BoatVec3 left, BoatVec3 right)
 {
     const BoatColor navy = { 38, 54, 92, 255 }, skin = { 226, 176, 146, 255 };
     const BoatVec3 hip = { .235f, .43f, .88f };
@@ -178,7 +188,7 @@ static void skipper(BoatModel *m, const Boat *boat, BoatVec3 grip)
     for (int side = -1; side <= 1; side += 2) {
         BoatVec3 shoulder
             = boat_vec3_add(hip, boat_vec3_transform((BoatVec3) { .225f * side, .46f, 0 }, body));
-        arm(m, shoulder, side < 0 ? grip : (BoatVec3) { .62f, .485f, .60f }, side);
+        arm(m, shoulder, side < 0 ? left : right, side);
     }
 }
 
@@ -231,9 +241,90 @@ void boat_dinghy(BoatModel *m, const Boat *boat, double time)
 {
     boat_model_begin(m);
     hull(m);
-    skipper(m, boat, outboard(m, boat->engine_angle));
+    skipper(m, boat, outboard(m, boat->engine_angle), (BoatVec3) { .62f, .485f, .60f });
     pip(m, boat, time);
     ensign(m, time, fabsf(boat->engine_response));
+    pose(m, 0, boat_pose_rotation(boat),
+        (BoatVec3) { -boat->position.x, boat->height, boat->position.y });
+}
+
+// A low, open-backed canvas hood stretched across two curved hoops.
+static void shelter(BoatModel *m)
+{
+    const BoatColor canvas = { 39, 133, 122, 255 };
+    for (int side = -1; side <= 1; side += 2) {
+        BoatVec3 front[] = { { .75f * side, .86f, -1.84f }, { .53f * side, 1.12f, -1.61f },
+            { 0, 1.2f, -1.61f } };
+        BoatVec3 rear[]
+            = { { 1.01f * side, .66f, -.65f }, { .78f * side, 1.21f, -.65f }, { 0, 1.34f, -.65f } };
+        for (int i = 0; i < 2; ++i) {
+            boat_model_quad(m, front[i], front[i + 1], rear[i + 1], rear[i], canvas);
+            boat_model_quad(m, front[i], rear[i], rear[i + 1], front[i + 1], canvas);
+            boat_model_beam(m, rear[i], rear[i + 1], .05f, cream);
+            boat_model_beam(m, front[i], front[i + 1], .04f, cream);
+        }
+        BoatVec3 foot = { 0, .86f, -1.84f };
+        boat_model_quad(m, foot, front[0], front[1], front[2], canvas);
+        boat_model_quad(m, foot, front[2], front[1], front[0], canvas);
+    }
+}
+
+static void helm(BoatModel *m, const Boat *boat)
+{
+    box(m, .235f, .46f, .1f, .45f, .70f, .31f, oak);
+    box(m, .235f, .76f, .31f, .10f, .10f, .26f, iron);
+    const BoatVec3 hub = { .235f, .76f, .43f };
+    BoatMat4 turn = boat_mat4_rotate_z(-.65f * boat->wheel);
+    size_t first = m->mesh.triangle_count;
+    BoatVec3 rim[] = { { .21f, 0, 0 }, { .15f, .15f, 0 }, { 0, .21f, 0 }, { -.15f, .15f, 0 },
+        { -.21f, 0, 0 }, { -.15f, -.15f, 0 }, { 0, -.21f, 0 }, { .15f, -.15f, 0 } };
+    for (int i = 0; i < 8; ++i) {
+        boat_model_beam(m, rim[i], rim[(i + 1) % 8], .045f, tar);
+        if (i % 2 == 0)
+            boat_model_beam(m, (BoatVec3) { 0 }, rim[i], .035f, iron);
+    }
+    pose(m, first, turn, hub);
+    skipper(m, boat, boat_vec3_add(hub, boat_vec3_transform(rim[4], turn)),
+        boat_vec3_add(hub, boat_vec3_transform(rim[0], turn)));
+}
+
+void boat_fishing(BoatModel *m, const Boat *boat, double time)
+{
+    static const Station station[] = { { -2.75f, .055f, 1.16f }, { -2.42f, .42f, 1.02f },
+        { -1.84f, .75f, .86f }, { -.65f, 1.01f, .66f }, { .22f, 1.05f, .61f }, { 1.36f, 1, .59f },
+        { 2.28f, .88f, .63f }, { 2.75f, .76f, .69f } };
+    static const BoatColor paint[] = { { 60, 42, 35, 255 }, { 133, 61, 34, 255 },
+        { 186, 94, 43, 255 }, { 223, 146, 70, 255 }, { 250, 236, 196, 255 } };
+    boat_model_begin(m);
+    planking(m, station, sizeof(station) / sizeof(*station), paint, tar, false);
+    shelter(m);
+    for (int i = -4; i <= 4; ++i)
+        box(m, .17f * i, .095f, .48f, .168f, .07f, (i == -4 || i == 4) ? 2.86f : 3.75f,
+            i % 2 ? honey : oak);
+    box(m, 0, .31f, .90f, 1.84f, .09f, .33f, honey);
+    box(m, 0, .36f, 2.26f, 1.43f, .46f, .72f, oak);
+    box(m, 0, .555f, 2.26f, 1.46f, .07f, .74f, honey);
+    box(m, 0, .69f, 2.73f, 1.53f, .08f, .12f, honey);
+    // Red and white net floats hung from the gunwales.
+    for (int side = -1; side <= 1; side += 2) {
+        for (int i = 0; i < 3; ++i) {
+            float z = .57f + .36f * i;
+            BoatVec3 at = { side * 1.115f, .34f, z };
+            boat_model_beam(m, at, (BoatVec3) { side * 1.01f, .62f, z }, .035f, tar);
+            size_t first = m->mesh.triangle_count;
+            taper(m, (BoatVec3) { .08f, -.15f, .08f }, (BoatVec3) { .145f, 0, .145f }, cream);
+            taper(m, (BoatVec3) { .145f, 0, .145f }, (BoatVec3) { .075f, .15f, .075f }, red);
+            pose(m, first, boat_mat4_identity(), at);
+        }
+    }
+    helm(m, boat);
+    box(m, -.42f, .385f, -.11f, .67f, .51f, .36f, oak);
+    size_t radio = m->mesh.triangle_count;
+    pip(m, boat, time);
+    pose(m, radio, boat_mat4_identity(), (BoatVec3) { -.17f, .24f, .71f });
+    size_t flag = m->mesh.triangle_count;
+    ensign(m, time, fabsf(boat->engine_response));
+    pose(m, flag, boat_mat4_identity(), (BoatVec3) { -.08f, .28f, 1.18f });
     pose(m, 0, boat_pose_rotation(boat),
         (BoatVec3) { -boat->position.x, boat->height, boat->position.y });
 }

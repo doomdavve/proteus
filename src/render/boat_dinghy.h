@@ -7,4 +7,7 @@
 // Trial skiff, occupants and gear, posed in world space for both renderers.
 void boat_dinghy(BoatModel *model, const Boat *boat, double time);
 
+// Wooden fishing boat with the same crew at the wheel.
+void boat_fishing(BoatModel *model, const Boat *boat, double time);
+
 #endif
