@@ -12,13 +12,17 @@
   },
   "includes": [
     {
+      "path": "assets/shaders/sdl/object_wake.hlsli",
+      "sha256": "0f5ae7a50e5cbffe138853c92affda6daa19c9d1307e3fbb69e81ec34c5914bc"
+    },
+    {
       "path": "assets/shaders/sdl/water_swell.hlsli",
       "sha256": "dc9f580aeb1f95307ae1fbeb1d0b43508d2c4a178f174fb3d75854a2df2bdf52"
     }
   ],
   "c_bundle": {
     "header": "src/render/gpu_sdl_shaders_gen.h",
-    "header_sha256": "ae585034bde7c9b8acf7043122a120b5f5b046bdc276bf7051d9ef10e6455ab6"
+    "header_sha256": "592f60787183005e0bee12770da3ab90cad808f74d4b72949669756d4f796237"
   },
   "shaders": [
     {
@@ -394,7 +398,7 @@
       "enum_id": "GPU_SDL_SHADER_WATER_VERT",
       "stage": "vertex",
       "source": "assets/shaders/sdl/water.vert.hlsl",
-      "source_sha256": "de916f1de2ce1835fbe67e5cf1b18d2a02e2c13d14dc2d4c27f88b7b54cdb6b0",
+      "source_sha256": "652a57600ed9f9acb002089c8d172f3a11a0d7a97f8a37e337c754efbdfb2f4a",
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
@@ -402,7 +406,7 @@
         "wgsl": "main"
       },
       "reflection": {
-        "samplers": 1,
+        "samplers": 2,
         "storage_textures": 0,
         "storage_buffers": 0,
         "uniform_buffers": 2
@@ -410,28 +414,28 @@
       "outputs": {
         "msl": {
           "path": "assets/shaders/sdl/generated/water.vert.msl",
-          "size": 27016,
-          "sha256": "b60683cc2f7209dab5321fd7a3e03c098165bcdffae26af08c519fd2dd647b0c"
+          "size": 28408,
+          "sha256": "a82ba08f73c5dfaaa0a3425d4a5b193e991b1a8a033fee4b22e7a60cfe776b1a"
         },
         "spirv": {
           "path": "assets/shaders/sdl/generated/water.vert.spv",
-          "size": 27356,
-          "sha256": "48ecf99d0f53e2267eddd65f3112d88db4b7d5cf122b7097aa074b53999250d5"
+          "size": 28324,
+          "sha256": "48bab88e2ce7a1ca4d233d59f0b3abc1ad9240d9cb2854a8cb7938a85498b53c"
         },
         "dxil": {
           "path": "assets/shaders/sdl/generated/water.vert.dxil",
-          "size": 14372,
-          "sha256": "a050b67fa459623042fc24d649b42933e5d07bdd15718d0c04ebc6b55d418c55"
+          "size": 14768,
+          "sha256": "d738152fee37f19f6f066fac9f8326a192e12630b4e3de05119bed6f3ab83e44"
         },
         "json": {
           "path": "assets/shaders/sdl/generated/water.vert.json",
           "size": 634,
-          "sha256": "97ef5e779c33cc0e79eb9eecd1a7830516c9b37194858dac9c81254f5e1942ea"
+          "sha256": "565ce139f6341c92c7655a065a97dabba5ad64e8c26e7b77bf7a0e08bf04135e"
         },
         "wgsl": {
           "path": "assets/shaders/sdl/generated/water.vert.wgsl",
-          "size": 26247,
-          "sha256": "c7a60a0e2023a604b9ee926b3d6a6b9c5b88aec63af7af36fb42adb2b2a5e90c"
+          "size": 27527,
+          "sha256": "4728404c800b44e1100a69663f22a02011795245f0b8ef1b465c6c7bcf8f8e7d"
         }
       }
     },
@@ -532,7 +536,7 @@
       "enum_id": "GPU_SDL_SHADER_WAKE_STAMP_FRAG",
       "stage": "fragment",
       "source": "assets/shaders/sdl/wake_stamp.frag.hlsl",
-      "source_sha256": "d0666ba10daf7b5bf101c9f6b8716249178a69e003e0b33c96155cdd1c0042ff",
+      "source_sha256": "9cae19c1ee577e740aa19c68d451273e88f71d32d2a5046e22159c009705be2d",
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
@@ -570,6 +574,98 @@
           "path": "assets/shaders/sdl/generated/wake_stamp.frag.wgsl",
           "size": 5214,
           "sha256": "7e105be2c0d0c85293c417a602e4276e41bc472534c3c488ef87b6488ffabd20"
+        }
+      }
+    },
+    {
+      "id": "wake_crowd.vert",
+      "enum_id": "GPU_SDL_SHADER_WAKE_CROWD_VERT",
+      "stage": "vertex",
+      "source": "assets/shaders/sdl/wake_crowd.vert.hlsl",
+      "source_sha256": "6abd88a7dc0022e5aeb04fbb6b3106dbdb6a338ef9c54faabb6d3a17438f2e71",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main",
+        "wgsl": "main"
+      },
+      "reflection": {
+        "samplers": 0,
+        "storage_textures": 0,
+        "storage_buffers": 1,
+        "uniform_buffers": 1
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/wake_crowd.vert.msl",
+          "size": 3265,
+          "sha256": "d588ce81b54b8e7d503e8ca9b997dda509d490c0d73578225d411d02e22d7e61"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/wake_crowd.vert.spv",
+          "size": 3212,
+          "sha256": "b05bc03d894876d847ab0f1dc628d4bf61cf742b1424a9106be99b1f02aa75ea"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/wake_crowd.vert.dxil",
+          "size": 5372,
+          "sha256": "20102697b48ecab0c26413f9c4a13e4bfe3893d11eb275b8f9517b4fa4c20349"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/wake_crowd.vert.json",
+          "size": 376,
+          "sha256": "fc6d6b392c982039eba72c27540bb696794ba0610dbbf2726b36c1c1d1af9b89"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/wake_crowd.vert.wgsl",
+          "size": 2231,
+          "sha256": "c6cc864d201037bb68ccdbcec1abfa4da5db010a357add371a326e1724dd4712"
+        }
+      }
+    },
+    {
+      "id": "wake_crowd.frag",
+      "enum_id": "GPU_SDL_SHADER_WAKE_CROWD_FRAG",
+      "stage": "fragment",
+      "source": "assets/shaders/sdl/wake_crowd.frag.hlsl",
+      "source_sha256": "ba877c98882c8d2eaaa7473142a87101becb741f338f51e82f9db5627b77c657",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main",
+        "wgsl": "main"
+      },
+      "reflection": {
+        "samplers": 0,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 1
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/wake_crowd.frag.msl",
+          "size": 3825,
+          "sha256": "fc6f0551f83956eef504d1fdfaddb9501763e186022a38458ee76f42649d2fae"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/wake_crowd.frag.spv",
+          "size": 5116,
+          "sha256": "98f3b2625009c96bdbc65aec58203991f095e1f8b3ff0b0d85872df6852fe9cd"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/wake_crowd.frag.dxil",
+          "size": 5268,
+          "sha256": "20d3fb43f2b30585d25bffc9bac40221e5edba22b4d5f7863be2e927194f20e4"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/wake_crowd.frag.json",
+          "size": 437,
+          "sha256": "3e5fc5929158d8e5cd1db45b59f6e48bf9d8a6553a08a4ec40fc09a989925465"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/wake_crowd.frag.wgsl",
+          "size": 3382,
+          "sha256": "850a496d39937983701bec37988e082aa15cce07bc0a6f21186551502b81bed6"
         }
       }
     },

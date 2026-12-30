@@ -32,9 +32,10 @@ typedef struct WaterVsUniforms {
     float mat_normal[16];
     int32_t wave_flags[4]; // x: physicalWaves, y: waterPatchPass, z: playerWakeCount, w:
                            // objectWakeEnabled
-    int32_t object_flags[4]; // x: objectWakePlayerCount, y/z/w: pad
+    int32_t object_flags[4]; // x: objectWakePlayerCount, y: read the stamp, z/w: pad
     float wake_params[4]; // x: wakeAmplitude, y: crossingWakeTime, zw: wakeOffset
     float object_lives[4]; // x: objectWakeLife, y: objectWakeTrafficLife, z/w: pad
+    float stamp_rect[4];
     float wave_patch[4];
     float wave_parameters[BOAT_SWELL_COUNT][4];
     float radial_origin[4][4];
@@ -319,6 +320,7 @@ bool gpu_sdl_scene_advance_water_sim(GpuSdlScene *scene, SDL_GPUCommandBuffer *c
         }
         stats->wake_pieces = (uint32_t)gpu_sdl_wake_stamp_pieces(scene->wake_stamp);
         stats->wake_outside = (uint32_t)gpu_sdl_wake_stamp_outside(scene->wake_stamp);
+        stats->wake_crowd = (uint32_t)gpu_sdl_wake_stamp_crowd(scene->wake_stamp);
     }
 
     // Offscreen Pass 2: 60 Hz water history shore mask + ping-pong PDE.
@@ -515,7 +517,7 @@ static bool set_water_wakes(const GpuSdlScene *scene, const WaterfrontSceneFrame
     WaterVsUniforms *vsu, WaterFsUniforms *fsu, WaterLegacyWakesUniforms *legacy)
 {
     BoatWater water = frame->player_water;
-    bool objects = (water.objects != NULL || water.traffic_objects != NULL);
+    bool objects = water.objects || water.traffic_objects || water.crowd;
     float wake_amplitude = frame->player_active ? water.wake_amplitude : 0.0f;
     float crossing_clock = boat_water_crossing_clock(water, frame->time);
 
@@ -557,6 +559,9 @@ static bool set_water_wakes(const GpuSdlScene *scene, const WaterfrontSceneFrame
     fsu->object_lives_refl_texel[1] = object_traffic_life;
     if (stamp_for_water) {
         gpu_sdl_wake_stamp_rect(scene->wake_stamp, fsu->stamp_rect);
+        memcpy(vsu->stamp_rect, fsu->stamp_rect, sizeof(vsu->stamp_rect));
+        // Without a crowd the vertices go on adding up the few records there are.
+        vsu->object_flags[1] = gpu_sdl_wake_stamp_crowd(scene->wake_stamp) > 0;
     }
     fsu->flags_d[0] = (objects && frame->player_active) ? 1 : 0;
     fsu->flags_d[1] = wake_count;
@@ -754,8 +759,11 @@ static void bind_water_textures(const GpuSdlScene *scene, SDL_GPURenderPass *pas
         = scene->custom_nordic_tex ? scene->custom_nordic_tex : scene->default_nordic_tex;
     SDL_GPUTexture *nordic_t = nordic_obj ? nordic_obj->texture : white_t;
 
-    SDL_GPUTextureSamplerBinding vs_bind = { .texture = obj_wake_t, .sampler = dev->nearest_clamp };
-    SDL_BindGPUVertexSamplers(pass, 0, &vs_bind, 1);
+    SDL_GPUTextureSamplerBinding vs_binds[2] = {
+        { .texture = obj_wake_t, .sampler = dev->nearest_clamp },
+        { .texture = stamp_t, .sampler = dev->linear_clamp },
+    };
+    SDL_BindGPUVertexSamplers(pass, 0, vs_binds, 2);
 
     SDL_GPUTextureSamplerBinding fs_binds[11] = {
         { .texture = scene->terrain_heights ? scene->terrain_heights->texture : white_t,

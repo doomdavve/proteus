@@ -59,6 +59,8 @@ SHADER_ORDER = [
     "water.frag",
     "wake_stamp.vert",
     "wake_stamp.frag",
+    "wake_crowd.vert",
+    "wake_crowd.frag",
     "water_history.vert",
     "water_history.frag",
     "post.vert",
