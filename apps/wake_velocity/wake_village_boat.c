@@ -9,6 +9,33 @@ void wake_village_boat_open(WakeVillageBoat *v, BoatSession *session)
     session->handling = &v->handling;
 }
 
+void wake_village_boat_open_dinghy(WakeVillageBoat *v, BoatSession *session)
+{
+    // This is the player's own hull. Keep its package ID empty even while a loan is active.
+    const BoatSceneWorkBoat dinghy = { .model = BOAT_SCENE_WORK_MODEL_SKIFF,
+        .length = 3.2f,
+        .beam = 1.5f,
+        .engines = 1,
+        .thrust = 1.65f,
+        .support_fore = 1,
+        .support_across = .48f,
+        .pitch_inertia = 1.3f,
+        .roll_inertia = .32f,
+        .engine_arm = 1.45f,
+        .wake_scale = .35f,
+        .planing_mode = BOAT_SCENE_PLANING_DISPLACEMENT };
+    wake_village_boat_open(v, session);
+    v->dinghy = boat_cargo_workboat_from(&dinghy);
+    v->own = boat_cargo_handling(&v->dinghy);
+    v->own.open_rail = true;
+    v->handling = v->own;
+}
+
+bool wake_village_boat_is_dinghy(const WakeVillageBoat *v)
+{
+    return v->open && !v->lent && v->own.hull == &v->dinghy.hull;
+}
+
 bool wake_village_boat_update(WakeVillageBoat *v, BoatCalls *calls, const BoatSession *session)
 {
     if (!v->open || !calls->revision) // When the package has stopped, the boat stays.
@@ -38,6 +65,8 @@ bool wake_village_boat_update(WakeVillageBoat *v, BoatCalls *calls, const BoatSe
 
 const BoatCargoWorkboat *wake_village_boat_shown(const WakeVillageBoat *v)
 {
+    if (wake_village_boat_is_dinghy(v))
+        return &v->dinghy;
     return v->open && v->lent ? &v->boat : NULL;
 }
 

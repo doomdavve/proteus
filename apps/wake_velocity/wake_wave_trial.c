@@ -56,19 +56,11 @@ BoatWater wake_wave_water(WakeWaveTrial trial)
 void wake_wave_boat(WakeVillageBoat *v, BoatSession *session, WakeWaveTrial trial)
 {
     // Frozen test profiles so changes to the village package cannot alter the comparison.
-    const BoatSceneWorkBoat dinghy = { .id = "dinghy",
-        .model = BOAT_SCENE_WORK_MODEL_SKIFF,
-        .length = 3.2f,
-        .beam = 1.5f,
-        .engines = 1,
-        .thrust = 1.65f,
-        .support_fore = 1,
-        .support_across = .48f,
-        .pitch_inertia = 1.3f,
-        .roll_inertia = .32f,
-        .engine_arm = 1.45f,
-        .wake_scale = .35f,
-        .planing_mode = BOAT_SCENE_PLANING_DISPLACEMENT };
+    if (!trial.plan_b) {
+        wake_village_boat_open_dinghy(v, session);
+        v->handling.open_rail = trial.capsize || trial.sea == 'D';
+        return;
+    }
     const BoatSceneWorkBoat work = { .id = "plan_b",
         .name = "PLAN B",
         .model = BOAT_SCENE_WORK_MODEL_WORKBOAT,
@@ -92,9 +84,9 @@ void wake_wave_boat(WakeVillageBoat *v, BoatSession *session, WakeWaveTrial tria
         .planing_exit = 6 };
     wake_village_boat_open(v, session);
     v->lent = true;
-    v->boat = boat_cargo_workboat_from(trial.plan_b ? &work : &dinghy);
+    v->boat = boat_cargo_workboat_from(&work);
     v->handling = boat_cargo_handling(&v->boat);
-    v->handling.open_rail = trial.capsize || (trial.sea == 'D' && !trial.plan_b);
+    v->handling.open_rail = trial.capsize;
 }
 
 static BoatInput drive(void *context, const Boat *boat, uint64_t tick)
