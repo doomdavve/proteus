@@ -25,7 +25,9 @@ void gpu_sdl_uploads_end(GpuSdlDevice *device, GpuSdlUploads *uploads)
             SDL_UploadToGPUBuffer(uploads->pass,
                 &(SDL_GPUTransferBufferLocation) {
                     .transfer_buffer = uploads->buffer, .offset = piece->offset },
-                &(SDL_GPUBufferRegion) { .buffer = piece->buffer, .size = piece->size }, true);
+                &(SDL_GPUBufferRegion) {
+                    .buffer = piece->buffer, .offset = piece->at, .size = piece->size },
+                piece->at == 0);
         } else {
             SDL_UploadToGPUTexture(uploads->pass,
                 &(SDL_GPUTextureTransferInfo) { .transfer_buffer = uploads->buffer,
@@ -120,7 +122,8 @@ void *gpu_sdl_uploads_to_buffer(
 }
 
 bool gpu_sdl_uploads_to_mesh(GpuSdlDevice *device, GpuSdlUploads *uploads, GpuSdlMesh *mesh,
-    uint32_t vertex_count, uint32_t index_count, GpuSdlVertex **vertices, uint32_t **indices)
+    uint32_t first, uint32_t vertex_count, uint32_t index_count, GpuSdlVertex **vertices,
+    uint32_t **indices)
 {
     const uint64_t vertex_bytes = (uint64_t)vertex_count * sizeof(GpuSdlVertex);
     const uint64_t index_bytes = (uint64_t)index_count * sizeof(uint32_t);
@@ -131,9 +134,11 @@ bool gpu_sdl_uploads_to_mesh(GpuSdlDevice *device, GpuSdlUploads *uploads, GpuSd
         return false;
     }
     piece->buffer = mesh->vertex_buffer;
+    piece->at = first * (uint32_t)sizeof(GpuSdlVertex);
     piece->size = (uint32_t)vertex_bytes;
     uploads->pending[uploads->pending_count++] = (GpuSdlPendingUpload) {
         .buffer = mesh->index_buffer,
+        .at = first * (uint32_t)sizeof(uint32_t),
         .offset = piece->offset + (uint32_t)vertex_bytes,
         .size = (uint32_t)index_bytes,
     };

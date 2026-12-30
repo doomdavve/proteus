@@ -1,17 +1,25 @@
 #include "render/gpu_sdl_mesh.h"
 
+#include "core/boat_math.h"
 #include "render/gpu_sdl_internal.h"
 
 #include <stdlib.h>
 #include <string.h>
 
+// A mesh that outgrows its buffers changes often, so it gets room to grow again.
+static uint32_t grown(uint32_t capacity, uint32_t needed)
+{
+    return capacity && capacity <= UINT32_MAX / 2 && 2 * capacity > needed ? 2 * capacity : needed;
+}
+
 static bool ensure_mesh_buffers(
     GpuSdlDevice *device, GpuSdlMesh *mesh, uint32_t vbytes, uint32_t ibytes)
 {
     if (vbytes > mesh->vertex_capacity_bytes) {
+        const uint32_t bytes = grown(mesh->vertex_capacity_bytes, vbytes);
         SDL_GPUBufferCreateInfo vinfo = {
             .usage = SDL_GPU_BUFFERUSAGE_VERTEX,
-            .size = vbytes,
+            .size = bytes,
         };
         SDL_GPUBuffer *vbuf = SDL_CreateGPUBuffer(device->gpu, &vinfo);
         if (!vbuf) {
@@ -22,12 +30,13 @@ static bool ensure_mesh_buffers(
             SDL_ReleaseGPUBuffer(device->gpu, mesh->vertex_buffer);
         }
         mesh->vertex_buffer = vbuf;
-        mesh->vertex_capacity_bytes = vbytes;
+        mesh->vertex_capacity_bytes = bytes;
     }
     if (ibytes > mesh->index_capacity_bytes) {
+        const uint32_t bytes = grown(mesh->index_capacity_bytes, ibytes);
         SDL_GPUBufferCreateInfo iinfo = {
             .usage = SDL_GPU_BUFFERUSAGE_INDEX,
-            .size = ibytes,
+            .size = bytes,
         };
         SDL_GPUBuffer *ibuf = SDL_CreateGPUBuffer(device->gpu, &iinfo);
         if (!ibuf) {
@@ -38,7 +47,7 @@ static bool ensure_mesh_buffers(
             SDL_ReleaseGPUBuffer(device->gpu, mesh->index_buffer);
         }
         mesh->index_buffer = ibuf;
-        mesh->index_capacity_bytes = ibytes;
+        mesh->index_capacity_bytes = bytes;
     }
     return true;
 }
@@ -50,7 +59,7 @@ static bool reserve_mesh(GpuSdlDevice *device, GpuSdlUploads *uploads, GpuSdlMes
     const uint64_t ibytes = index_count * sizeof(uint32_t);
     return vbytes + ibytes <= UINT32_MAX
         && ensure_mesh_buffers(device, mesh, (uint32_t)vbytes, (uint32_t)ibytes)
-        && gpu_sdl_uploads_to_mesh(device, uploads, mesh, (uint32_t)vertex_count,
+        && gpu_sdl_uploads_to_mesh(device, uploads, mesh, 0, (uint32_t)vertex_count,
             (uint32_t)index_count, vertices, indices);
 }
 
@@ -77,6 +86,89 @@ bool gpu_sdl_mesh_upload_flat(
     mesh->index_count = count;
     mesh->bounds = bounds;
     return true;
+}
+
+bool gpu_sdl_mesh_upload_vertices(GpuSdlDevice *device, GpuSdlUploads *uploads, GpuSdlMesh *mesh,
+    const GpuSdlVertex *vertices, uint32_t count, BoatBoundingBox bounds)
+{
+    if (count > 0) {
+        GpuSdlVertex *room = NULL;
+        uint32_t *indices = NULL;
+        if (!reserve_mesh(device, uploads, mesh, count, count, &room, &indices)) {
+            return false;
+        }
+        memcpy(room, vertices, count * sizeof(*room));
+        for (uint32_t i = 0; i < count; ++i) {
+            indices[i] = i;
+        }
+    }
+    mesh->vertex_count = count;
+    mesh->index_count = count;
+    mesh->bounds = bounds;
+    return true;
+}
+
+bool gpu_sdl_mesh_stream_begin(GpuSdlDevice *device, GpuSdlMeshStream *stream, uint32_t vertices)
+{
+    gpu_sdl_mesh_stream_cancel(device, stream);
+    if (vertices == 0 || vertices > UINT32_MAX / sizeof(GpuSdlVertex)) {
+        return false;
+    }
+    GpuSdlMesh *mesh = calloc(1, sizeof(*mesh));
+    if (!mesh
+        || !ensure_mesh_buffers(device, mesh, vertices * (uint32_t)sizeof(GpuSdlVertex),
+            vertices * (uint32_t)sizeof(uint32_t))) {
+        gpu_sdl_mesh_destroy(device, mesh);
+        return false;
+    }
+    *stream = (GpuSdlMeshStream) { .mesh = mesh, .capacity = vertices };
+    return true;
+}
+
+GpuSdlVertex *gpu_sdl_mesh_stream_slice(
+    GpuSdlDevice *device, GpuSdlUploads *uploads, GpuSdlMeshStream *stream, uint32_t count)
+{
+    GpuSdlVertex *vertices = NULL;
+    uint32_t *indices = NULL;
+    if (!stream->mesh || count == 0 || count > stream->capacity - stream->filled
+        || !gpu_sdl_uploads_to_mesh(
+            device, uploads, stream->mesh, stream->filled, count, count, &vertices, &indices)) {
+        return NULL;
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        indices[i] = stream->filled + i;
+    }
+    stream->filled += count;
+    return vertices;
+}
+
+void gpu_sdl_mesh_stream_bound(GpuSdlMeshStream *stream, BoatBoundingBox slice)
+{
+    GpuSdlMesh *mesh = stream->mesh;
+    // The mesh has no vertices until it is taken; here they say that it has bounds.
+    mesh->bounds = mesh->vertex_count
+        ? (BoatBoundingBox) { boat_vec3_min(mesh->bounds.min, slice.min),
+              boat_vec3_max(mesh->bounds.max, slice.max) }
+        : slice;
+    mesh->vertex_count = stream->filled;
+}
+
+GpuSdlMesh *gpu_sdl_mesh_stream_take(GpuSdlMeshStream *stream)
+{
+    if (!stream->mesh || stream->filled < stream->capacity) {
+        return NULL;
+    }
+    GpuSdlMesh *mesh = stream->mesh;
+    mesh->vertex_count = stream->filled;
+    mesh->index_count = stream->filled;
+    *stream = (GpuSdlMeshStream) { 0 };
+    return mesh;
+}
+
+void gpu_sdl_mesh_stream_cancel(GpuSdlDevice *device, GpuSdlMeshStream *stream)
+{
+    gpu_sdl_mesh_destroy(device, stream->mesh);
+    *stream = (GpuSdlMeshStream) { 0 };
 }
 
 bool gpu_sdl_mesh_update_packed(

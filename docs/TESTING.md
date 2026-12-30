@@ -317,6 +317,9 @@ any heap allocation in the game's code or SDL's. It warms up for 60 frames and c
 flag and a fresh water mesh in each. What Metal and the system allocate for themselves is not counted, and
 neither is the HUD.
 
+`gpu_sdl_window` also sails the outer map to two places. Windows must be built ahead in slices of fewer than
+32,768 vertices with none left for the frame that shows them, and the view must match arriving there at once.
+
 The original HUD/control worktree checks below remain legacy numerical fixtures; live pedal
 controls are verified in [the current controls section](#pedal-controls-verification).
 It also checks all 49 transitions between the seven thrust detents

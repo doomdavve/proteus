@@ -202,6 +202,11 @@ ghosts. `render_frame` calls `render_scene`, `render_hud` and `render_screen` in
   horizon and near patch where present.
   Everything a frame uploads for the scene is packed straight into one reused transfer buffer
   ([`GpuSdlUploads`](../src/render/gpu_sdl_uploads.c)), so a steady frame allocates nothing of ours.
+  Content too large for one frame is built ahead of need. `waterfront_cell_change`
+  ([`waterfront_detail.h`](../src/render/waterfront_detail.h)) says when a detail cell should be prepared, finished
+  or released, and `GpuSdlMeshStream` ([`gpu_sdl_internal.h`](../src/render/gpu_sdl_internal.h)) fills a mesh of known
+  size a slice per frame and hands it over when it is whole. The windows of Gothenburg's buildings use both;
+  neither knows about windows, so another map's content can use them too.
 - **CPU.** [`boat_draw_scene`](../src/render/boat_view.c) draws the background, waves,
   scenery, props, particles, environment, course and boats, then blends overcast.
   `wake_sdl_renderer_cpu_scene` uploads the resulting pixels for windowed play.

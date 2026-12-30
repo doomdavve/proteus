@@ -15,8 +15,8 @@
 #define WATERFRONT_DETAIL_CELL 512.0f // Largest side of a detail cell, metres.
 // A far cell keeps only boxes at least this large in some direction, metres.
 #define WATERFRONT_DETAIL_SMALLEST_BOX 2.0f
-// A cell's windows are expanded this far outside the near range, so quads exist before the facade
-// mask stops drawing, and are released beyond twice the near range.
+// A cell's windows are prepared from this far outside the near range, a slice per frame, so quads
+// exist before the facade mask stops drawing.
 #define WATERFRONT_WINDOW_PREFETCH 96.0f
 
 // The detail cells subdivide the render tiles; cell (x, z) is z * columns + x.
@@ -40,6 +40,23 @@ float waterfront_detail_distance(const WaterfrontDetailGrid *grid, size_t cell, 
 size_t waterfront_detail_select(const WaterfrontDetailGrid *grid, unsigned char *far,
     BoatVec3 anchor, float vertical_fov, float view_height);
 
+// Streaming content by detail cell, whatever the content is.
+typedef enum {
+    WATERFRONT_CELL_EMPTY,
+    WATERFRONT_CELL_STREAMING, // Partly built, and not drawn.
+    WATERFRONT_CELL_READY,
+} WaterfrontCellState;
+typedef enum {
+    WATERFRONT_CELL_KEEP,
+    WATERFRONT_CELL_PREPARE, // Build it a slice per frame.
+    WATERFRONT_CELL_EXPAND, // This frame shows it, so finish it now.
+    WATERFRONT_CELL_RELEASE, // Free it, finished or not.
+} WaterfrontCellChange;
+// What a cell whose content starts at DISTANCE needs when it shows within NEAR. It prepares from
+// PREFETCH outside that, and is released beyond twice NEAR.
+WaterfrontCellChange waterfront_cell_change(
+    WaterfrontCellState state, float distance, float near, float prefetch);
+
 // One window face. SEED and PROFILE give its lighting schedule (building_window_lit).
 typedef void (*WaterfrontWindowFaceFn)(
     const BuildingWindowFace *face, uint32_t seed, unsigned profile, void *user);
@@ -56,29 +73,28 @@ typedef struct {
     size_t facade_count;
     unsigned *cell_start; // cells + 1 offsets into cell_facades.
     unsigned *cell_facades;
+    float *cell_overhang; // How far its walls reach outside the cell's square, metres.
     unsigned *cell_reveals; // Facades of the cell marked in reveal.
-    unsigned char *ready; // Per cell: its quads exist. The renderer sets it.
+    unsigned char *state; // Per cell: its quads, a WaterfrontCellState. The renderer sets it.
     unsigned char *reveal; // Per facade: it has relief.
 } WaterfrontWindowField;
-
-typedef enum {
-    WATERFRONT_WINDOWS_KEEP,
-    WATERFRONT_WINDOWS_EXPAND,
-    WATERFRONT_WINDOWS_RELEASE,
-} WaterfrontWindowChange;
 
 // False on a malformed pack or without memory; FIELD is then empty.
 bool waterfront_window_field_init(
     WaterfrontWindowField *field, const BoatMapDescription *map, const WaterfrontDetailGrid *grid);
 void waterfront_window_field_destroy(WaterfrontWindowField *field);
 // What the frame at ANCHOR needs of CELL. ALWAYS: no facade mask, so every cell holds quads.
-WaterfrontWindowChange waterfront_window_field_change(
+WaterfrontCellChange waterfront_window_field_change(
     const WaterfrontWindowField *field, size_t cell, BoatVec3 anchor, bool always);
 // Marks the facades within BUILDING_WINDOW_DEEP_RANGE of ANCHOR; true when the set changed.
 bool waterfront_window_field_select_reveals(WaterfrontWindowField *field, BoatVec3 anchor);
-// Every pane face in CELL, and every relief face of the marked facades.
-void waterfront_window_field_cell(
-    const WaterfrontWindowField *field, size_t cell, WaterfrontWindowFaceFn fn, void *user);
+// The number of pane faces of cell_facades FIRST up to END, and those faces. A cell is
+// cell_start[cell] up to cell_start[cell + 1], and may be taken in parts.
+size_t waterfront_window_field_pane_count(
+    const WaterfrontWindowField *field, unsigned first, unsigned end);
+void waterfront_window_field_panes(const WaterfrontWindowField *field, unsigned first, unsigned end,
+    WaterfrontWindowFaceFn fn, void *user);
+// Every relief face of the marked facades.
 void waterfront_window_field_reveals(
     const WaterfrontWindowField *field, WaterfrontWindowFaceFn fn, void *user);
 

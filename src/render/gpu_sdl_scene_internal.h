@@ -255,7 +255,16 @@ struct GpuSdlScene {
     size_t detail_cells;
     unsigned char *detail_far[GPU_SDL_DETAIL_VIEWS]; // Per cell: this view draws the far level.
     WaterfrontWindowField window_field;
+    // The cell whose windows are being built, and the next of its facades.
+    GpuSdlMeshStream window_stream;
+    BoatVec3 window_anchor; // Of the previous frame, once there is one.
+    bool window_anchored;
+    size_t window_stream_cell;
+    unsigned window_stream_facade;
     GpuSdlMesh *window_reveal;
+    GpuSdlVertex *window_reveal_scratch;
+    uint32_t window_reveal_capacity;
+    bool window_reveal_stale;
     GpuSdlMesh *basin_water; // The harbour basin's flat surface; its waves are the near patch.
     GpuSdlMesh *map_water;
     GpuSdlMesh *horizon_water;

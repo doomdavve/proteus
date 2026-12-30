@@ -61,6 +61,7 @@ typedef struct GpuSdlSceneStats {
     uint32_t detail_far_cells; // Cells the main view draws at the far level.
     uint32_t window_cells; // Cells holding the window quads of migrated buildings.
     uint32_t window_cells_expanded;
+    uint32_t window_vertices_streamed; // Built ahead this frame, for cells not yet needed.
     uint32_t window_cells_released;
     uint32_t window_reveal_triangles;
     uint32_t local_lights;

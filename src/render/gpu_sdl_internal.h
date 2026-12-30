@@ -89,6 +89,7 @@ typedef struct GpuSdlPendingUpload {
     SDL_GPUBuffer *buffer; // Or TEXTURE.
     SDL_GPUTexture *texture;
     uint32_t offset, size;
+    uint32_t at; // In BUFFER. From 0 the piece replaces everything the buffer held.
     uint32_t width, rows;
 } GpuSdlPendingUpload;
 typedef struct GpuSdlUploads {
@@ -104,9 +105,11 @@ void gpu_sdl_uploads_begin(GpuSdlUploads *uploads, SDL_GPUCopyPass *pass);
 // TEXTURE. The caller fills all of it before the next call. NULL or false on failure.
 void *gpu_sdl_uploads_to_buffer(
     GpuSdlDevice *device, GpuSdlUploads *uploads, SDL_GPUBuffer *buffer, uint64_t bytes);
-// Room for new contents of MESH, whose buffers are already large enough.
+// Room in MESH, whose buffers are already large enough, from vertex and index FIRST. With FIRST 0
+// it is for new contents; above that the rest stays, and no draw may use the mesh yet.
 bool gpu_sdl_uploads_to_mesh(GpuSdlDevice *device, GpuSdlUploads *uploads, GpuSdlMesh *mesh,
-    uint32_t vertex_count, uint32_t index_count, GpuSdlVertex **vertices, uint32_t **indices);
+    uint32_t first, uint32_t vertex_count, uint32_t index_count, GpuSdlVertex **vertices,
+    uint32_t **indices);
 void *gpu_sdl_uploads_to_texture(GpuSdlDevice *device, GpuSdlUploads *uploads,
     SDL_GPUTexture *texture, uint32_t width, uint32_t rows, uint32_t texel_bytes);
 void gpu_sdl_uploads_end(GpuSdlDevice *device, GpuSdlUploads *uploads);
@@ -115,6 +118,26 @@ void gpu_sdl_uploads_destroy(GpuSdlDevice *device, GpuSdlUploads *uploads);
 // Replace MESH with all of SOURCE, flat shaded, packed straight into UPLOADS.
 bool gpu_sdl_mesh_upload_flat(
     GpuSdlDevice *device, GpuSdlUploads *uploads, GpuSdlMesh *mesh, const Mesh3D *source);
+
+// Replace MESH with COUNT vertices, three per triangle in order.
+bool gpu_sdl_mesh_upload_vertices(GpuSdlDevice *device, GpuSdlUploads *uploads, GpuSdlMesh *mesh,
+    const GpuSdlVertex *vertices, uint32_t count, BoatBoundingBox bounds);
+
+// A mesh too large to build in one frame. The caller knows its size, fills it a slice per copy
+// pass from any source, and draws it once it is taken.
+typedef struct GpuSdlMeshStream {
+    GpuSdlMesh *mesh; // NULL while there is nothing to fill.
+    uint32_t capacity, filled; // Vertices, three per triangle in order.
+} GpuSdlMeshStream;
+bool gpu_sdl_mesh_stream_begin(GpuSdlDevice *device, GpuSdlMeshStream *stream, uint32_t vertices);
+// Room for the next COUNT vertices, all of which the caller writes before the next upload; it must
+// not read them back. NULL on failure or beyond the size.
+GpuSdlVertex *gpu_sdl_mesh_stream_slice(
+    GpuSdlDevice *device, GpuSdlUploads *uploads, GpuSdlMeshStream *stream, uint32_t count);
+void gpu_sdl_mesh_stream_bound(GpuSdlMeshStream *stream, BoatBoundingBox slice);
+// The filled mesh, now the caller's. NULL while a part is missing.
+GpuSdlMesh *gpu_sdl_mesh_stream_take(GpuSdlMeshStream *stream);
+void gpu_sdl_mesh_stream_cancel(GpuSdlDevice *device, GpuSdlMeshStream *stream);
 
 // Upload ROWS (<= texture->height) of RGBA32F float data.
 bool gpu_sdl_texture_upload_rgba32f_rows(GpuSdlDevice *device, GpuSdlUploads *uploads,

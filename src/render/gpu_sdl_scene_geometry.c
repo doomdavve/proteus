@@ -22,6 +22,7 @@ typedef struct VertexList {
     uint32_t count;
     uint32_t capacity;
     BoatBoundingBox bounds;
+    bool fixed; // The vertices are borrowed: mapped upload memory that cannot grow.
 } VertexList;
 
 typedef enum CitySurfaceClass {
@@ -92,6 +93,12 @@ void gpu_sdl_scene_clear_bound_scenery(GpuSdlScene *scene)
         scene->detail_far[view] = NULL;
     }
     waterfront_window_field_destroy(&scene->window_field);
+    gpu_sdl_mesh_stream_cancel(dev, &scene->window_stream);
+    free(scene->window_reveal_scratch);
+    scene->window_reveal_scratch = NULL;
+    scene->window_reveal_capacity = 0;
+    scene->window_reveal_stale = false;
+    scene->window_anchored = false;
     gpu_sdl_mesh_destroy(dev, scene->window_reveal);
     scene->window_reveal = NULL;
     gpu_sdl_texture_destroy(dev, scene->facade_data_tex);
@@ -141,6 +148,9 @@ static bool vlist_reserve(VertexList *list, uint32_t extra)
 {
     if (extra <= list->capacity - list->count) {
         return true;
+    }
+    if (list->fixed) {
+        return false;
     }
     uint32_t next_cap = list->capacity ? list->capacity : 256u;
     while (next_cap - list->count < extra) {
@@ -944,36 +954,158 @@ failed:
     return false;
 }
 
+// Vertices of windows built per frame ahead of need. The largest cell (404,000) then takes 25
+// frames, and a boat needs seconds to cross WATERFRONT_WINDOW_PREFETCH.
+enum { WINDOW_STREAM_VERTICES = 16384, VERTICES_PER_FACE = 6 };
+static const float WINDOW_JUMP = 64.0f; // Farther than this between frames is a new place, metres.
+
 // Rebuilds the relief of the marked facades as one mesh, so the pass costs one draw however many
 // facades are near.
-static bool rebuild_window_reveal(GpuSdlScene *scene)
+static bool upload_window_reveal(GpuSdlScene *scene, GpuSdlUploads *uploads)
 {
-    gpu_sdl_mesh_destroy(scene->device, scene->window_reveal);
-    scene->window_reveal = NULL;
-    VertexList list = { 0 };
+    if (!scene->window_reveal_stale) {
+        return true;
+    }
+    if (!scene->window_reveal) {
+        scene->window_reveal = calloc(1, sizeof(*scene->window_reveal));
+        if (!scene->window_reveal) {
+            return false;
+        }
+    }
+    VertexList list
+        = { .vertices = scene->window_reveal_scratch, .capacity = scene->window_reveal_capacity };
     WindowSink sink = { &list, true };
     waterfront_window_field_reveals(&scene->window_field, sink_reveal, &sink);
-    if (sink.ok && list.count > 0) {
-        scene->window_reveal = vlist_upload(scene->device, &list);
-        sink.ok = scene->window_reveal != NULL;
+    scene->window_reveal_scratch = list.vertices;
+    scene->window_reveal_capacity = list.capacity;
+    if (!sink.ok
+        || !gpu_sdl_mesh_upload_vertices(
+            scene->device, uploads, scene->window_reveal, list.vertices, list.count, list.bounds)) {
+        return false;
     }
-    vlist_destroy(&list);
-    return sink.ok;
+    scene->window_reveal_stale = false;
+    return true;
 }
 
-static bool expand_window_cell(GpuSdlScene *scene, size_t cell)
+static bool begin_window_cell(GpuSdlScene *scene, size_t cell)
 {
-    VertexList list = { 0 };
-    WindowSink sink = { &list, true };
-    waterfront_window_field_cell(&scene->window_field, cell, sink_window, &sink);
-    if (sink.ok && list.count > 0) {
-        GpuSdlMesh **mesh = &scene->map_meshes[cell_slot(scene, MAP_FACADE_WINDOWS, cell)];
-        *mesh = vlist_upload(scene->device, &list);
-        sink.ok = *mesh != NULL;
+    WaterfrontWindowField *field = &scene->window_field;
+    const unsigned first = field->cell_start[cell];
+    size_t faces = waterfront_window_field_pane_count(field, first, field->cell_start[cell + 1]);
+    if (faces > UINT32_MAX / VERTICES_PER_FACE
+        || !gpu_sdl_mesh_stream_begin(
+            scene->device, &scene->window_stream, (uint32_t)faces * VERTICES_PER_FACE)) {
+        return false;
     }
-    vlist_destroy(&list);
-    scene->window_field.ready[cell] = sink.ok;
-    return sink.ok;
+    scene->window_stream_cell = cell;
+    scene->window_stream_facade = first;
+    field->state[cell] = WATERFRONT_CELL_STREAMING;
+    return true;
+}
+
+static void cancel_window_cell(GpuSdlScene *scene)
+{
+    if (scene->window_stream.mesh) {
+        scene->window_field.state[scene->window_stream_cell] = WATERFRONT_CELL_EMPTY;
+        gpu_sdl_mesh_stream_cancel(scene->device, &scene->window_stream);
+    }
+}
+
+// Builds whole facades of the streaming cell, about VERTICES of them but at least one.
+static bool stream_window_cell(
+    GpuSdlScene *scene, GpuSdlUploads *uploads, size_t vertices, GpuSdlSceneStats *stats)
+{
+    WaterfrontWindowField *field = &scene->window_field;
+    GpuSdlMeshStream *stream = &scene->window_stream;
+    const size_t cell = scene->window_stream_cell;
+    const unsigned first = scene->window_stream_facade, last = field->cell_start[cell + 1];
+    unsigned end = first;
+    size_t count = 0;
+    while (end < last && count < vertices) {
+        count += waterfront_window_field_pane_count(field, end, end + 1) * VERTICES_PER_FACE;
+        ++end;
+    }
+    if (count > 0) {
+        GpuSdlVertex *slice
+            = gpu_sdl_mesh_stream_slice(scene->device, uploads, stream, (uint32_t)count);
+        if (!slice) {
+            return false;
+        }
+        VertexList list = { .vertices = slice, .capacity = (uint32_t)count, .fixed = true };
+        WindowSink sink = { &list, true };
+        waterfront_window_field_panes(field, first, end, sink_window, &sink);
+        // Every window has all its faces, so this only guards against drawing unwritten memory.
+        memset(slice + list.count, 0, (count - list.count) * sizeof(*slice));
+        gpu_sdl_mesh_stream_bound(stream, list.bounds);
+        if (!sink.ok) {
+            return false;
+        }
+    }
+    scene->window_stream_facade = end;
+    if (end == last) {
+        GpuSdlMesh *mesh = gpu_sdl_mesh_stream_take(stream);
+        if (!mesh) {
+            return false;
+        }
+        scene->map_meshes[cell_slot(scene, MAP_FACADE_WINDOWS, cell)] = mesh;
+        field->state[cell] = WATERFRONT_CELL_READY;
+        ++stats->window_cells_expanded;
+    }
+    return true;
+}
+
+// The frame shows CELL, so what is missing of it is built and submitted before the frame. Its
+// upload buffer can be as large as the cell, so the frame's own does not keep that size.
+static bool finish_window_cell(GpuSdlScene *scene, size_t cell, GpuSdlSceneStats *stats)
+{
+    GpuSdlDevice *dev = scene->device;
+    if (!scene->window_stream.mesh || scene->window_stream_cell != cell) {
+        cancel_window_cell(scene);
+        if (!begin_window_cell(scene, cell)) {
+            return false;
+        }
+    }
+    SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(dev->gpu);
+    SDL_GPUCopyPass *copy = cmd ? SDL_BeginGPUCopyPass(cmd) : NULL;
+    bool ok = copy != NULL;
+    if (copy) {
+        GpuSdlUploads uploads = { 0 };
+        gpu_sdl_uploads_begin(&uploads, copy);
+        ok = stream_window_cell(scene, &uploads, SIZE_MAX, stats);
+        gpu_sdl_uploads_end(dev, &uploads);
+        gpu_sdl_uploads_destroy(dev, &uploads);
+        SDL_EndGPUCopyPass(copy);
+    }
+    if (!cmd || !SDL_SubmitGPUCommandBuffer(cmd)) {
+        gpu_sdl_device_set_error(dev, "submit window upload");
+        return false;
+    }
+    return ok;
+}
+
+// What select_detail left for the frame's copy pass.
+static bool upload_windows(GpuSdlScene *scene, GpuSdlUploads *uploads, GpuSdlSceneStats *stats)
+{
+    if (!scene->window_field.map) {
+        return true;
+    }
+    if (!upload_window_reveal(scene, uploads)) {
+        return false;
+    }
+    if (scene->window_stream.mesh) {
+        const uint32_t before = scene->window_stream.filled, size = scene->window_stream.capacity;
+        if (!stream_window_cell(scene, uploads, WINDOW_STREAM_VERTICES, stats)) {
+            return false;
+        }
+        stats->window_vertices_streamed
+            = (scene->window_stream.mesh ? scene->window_stream.filled : size) - before;
+    }
+    stats->window_reveal_triangles
+        = scene->window_reveal ? scene->window_reveal->index_count / 3 : 0;
+    for (size_t cell = 0; cell < scene->detail_cells; ++cell) {
+        stats->window_cells += scene->window_field.state[cell] == WATERFRONT_CELL_READY;
+    }
+    return true;
 }
 
 bool gpu_sdl_scene_select_detail(GpuSdlScene *scene, const WaterfrontSceneFrame *frame,
@@ -995,30 +1127,57 @@ bool gpu_sdl_scene_select_detail(GpuSdlScene *scene, const WaterfrontSceneFrame 
     if (!scene->window_field.map) {
         return true;
     }
-    bool ok = !waterfront_window_field_select_reveals(&scene->window_field, anchor)
-        || rebuild_window_reveal(scene);
+    if (waterfront_window_field_select_reveals(&scene->window_field, anchor)) {
+        scene->window_reveal_stale = true;
+    }
+    bool ok = true;
     bool always = scene->facade_data_tex == NULL;
+    // A new place is complete in its first frame; there was no way there to build it on.
+    const bool jumped = !scene->window_anchored
+        || boat_vec3_len(boat_vec3_sub(anchor, scene->window_anchor)) > WINDOW_JUMP;
+    scene->window_anchor = anchor;
+    scene->window_anchored = true;
+    size_t next = scene->detail_cells;
+    float next_distance = INFINITY;
     for (size_t cell = 0; ok && cell < scene->detail_cells; ++cell) {
-        switch (waterfront_window_field_change(&scene->window_field, cell, anchor, always)) {
-        case WATERFRONT_WINDOWS_EXPAND:
-            ok = expand_window_cell(scene, cell);
-            ++stats->window_cells_expanded;
+        unsigned char *state = &scene->window_field.state[cell];
+        WaterfrontCellChange change
+            = waterfront_window_field_change(&scene->window_field, cell, anchor, always);
+        if (change == WATERFRONT_CELL_PREPARE && jumped) {
+            change = WATERFRONT_CELL_EXPAND;
+        }
+        switch (change) {
+        case WATERFRONT_CELL_EXPAND:
+            ok = finish_window_cell(scene, cell, stats);
             break;
-        case WATERFRONT_WINDOWS_RELEASE: {
+        case WATERFRONT_CELL_PREPARE: {
+            float distance = waterfront_detail_distance(grid, cell, anchor);
+            if (distance < next_distance) {
+                next = cell;
+                next_distance = distance;
+            }
+            break;
+        }
+        case WATERFRONT_CELL_RELEASE: {
+            if (*state == WATERFRONT_CELL_STREAMING) {
+                cancel_window_cell(scene);
+                break;
+            }
             GpuSdlMesh **mesh = &scene->map_meshes[cell_slot(scene, MAP_FACADE_WINDOWS, cell)];
             gpu_sdl_mesh_destroy(scene->device, *mesh);
             *mesh = NULL;
-            scene->window_field.ready[cell] = 0;
+            *state = WATERFRONT_CELL_EMPTY;
             ++stats->window_cells_released;
             break;
         }
-        case WATERFRONT_WINDOWS_KEEP:
+        case WATERFRONT_CELL_KEEP:
             break;
         }
-        stats->window_cells += scene->window_field.ready[cell];
     }
-    stats->window_reveal_triangles
-        = scene->window_reveal ? scene->window_reveal->index_count / 3 : 0;
+    // One cell at a time, the nearest first; the copy pass fills it.
+    if (ok && !scene->window_stream.mesh && next < scene->detail_cells) {
+        ok = begin_window_cell(scene, next);
+    }
     return ok;
 }
 
@@ -1726,6 +1885,7 @@ bool gpu_sdl_scene_prepare_and_upload_frame(GpuSdlScene *scene, SDL_GPUCommandBu
     gpu_sdl_uploads_begin(uploads, copy);
     SDL_GPUTransferBuffer *clearings = NULL; // Rare, and one copy per face.
     bool copy_ok = sync_clearings(scene, copy, frame, &clearings);
+    copy_ok = copy_ok && upload_windows(scene, uploads, stats);
     if (copy_ok && !frame->boating_basin && (!frame->map_only || frame->harbor.berth_count > 0)) {
         copy_ok = sync_harbor_custom_models(scene, &frame->harbor);
     }
