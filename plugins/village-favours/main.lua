@@ -412,6 +412,12 @@ local function lender(t, boat)
   end
 end
 
+-- The boat that lies beside the player's while this answer can be given, if it is for one.
+local function offers(s, id)
+  local boat = id == "fishing" and FISHING or (id == "boat" or id == "take") and BIG or nil
+  return boat and (s.boat == boat and "own" or boat)
+end
+
 -- WHO is somebody else there than the one who usually answers.
 local function say(t, line, rows, who)
   local s, g = t.s, t.c.generation
@@ -429,7 +435,8 @@ local function say(t, line, rows, who)
     elseif id == "boat" and who ~= "who.host" and lender(t, BIG) then
       id, label = "call_host", "row.call_host"
     end
-    t.menu[#t.menu + 1] = { kind = "quay.row", generation = g, id = id, label = shown_as(t.c, label, 23) }
+    t.menu[#t.menu + 1] = { kind = "quay.row", generation = g, id = id, label = shown_as(t.c, label, 23),
+                            boat = offers(s, id) }
   end
   if rows then
     for _, r in ipairs(rows) do row(r.id, r.label) end

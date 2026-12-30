@@ -367,6 +367,8 @@ uint64_t boat_plugin_objective_digest(const BoatPluginObjective *objective)
         for (unsigned i = 0; i < quay->row_count; ++i) {
             hash_bytes(&hash, quay->rows[i].id, sizeof(quay->rows[i].id));
             hash_bytes(&hash, quay->rows[i].label, sizeof(quay->rows[i].label));
+            if (quay->rows[i].boat[0])
+                hash_bytes(&hash, quay->rows[i].boat, sizeof(quay->rows[i].boat));
         }
         if (objective->standing_count > BOAT_PLUGIN_STANDINGS)
             return 0;

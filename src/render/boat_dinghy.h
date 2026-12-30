@@ -22,12 +22,13 @@ typedef enum {
 } BoatCrewHull;
 
 // Moored handover visual: uncrewed old and new hulls alongside a visitor quay while the skipper
-// visibly carries physical red-radio Pip from the old cockpit across the quay to the new helm.
+// visibly carries physical red-radio Pip from the old cockpit along the quay to the new helm, or
+// straight across when one boat lies outside the other. A NONE hull is the caller's to draw.
 typedef struct {
     BoatCrewHull from_hull, to_hull;
     Boat old_boat, new_boat;
     BoatVec2 quay_wall, quay_outward;
-    float quay_deck_y;
+    float quay_deck_y, quay_half_length;
     float progress; // 0..1 across the transfer.
     bool parcel;
 } BoatTransferVisual;
@@ -35,6 +36,9 @@ typedef struct {
 // Build (when RESET is true) or append the moored handover hulls and walking skipper carrying Pip.
 void boat_transfer_mesh(
     BoatModel *model, const BoatTransferVisual *transfer, double time, bool reset);
+
+// Append one of these hulls with nobody in it, moored at BOAT's pose, to what MODEL already holds.
+void boat_crew_hull_moored(BoatModel *model, BoatCrewHull hull, const Boat *boat);
 
 // Append the live Swedish cloth to the posed stern staff.
 void boat_crew_flag(BoatModel *model, const Boat *boat, const BoatFlagSurface *cloth, bool fishing);

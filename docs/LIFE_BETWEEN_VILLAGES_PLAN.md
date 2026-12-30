@@ -1,8 +1,8 @@
 # Life between the villages
 
-**State** — LV1–LV4 merged in #294. LV5 sails both legs in both languages. First play exposed a confusing handover. The lender and Pip's caption are addressed locally.
-**Next** — Show both boats and the skipper moving between them clearly enough to follow the switch.
-**Open** — Ask the player to try the revised handover. Review audio, daylight retry and sailing on at night, then review the specs and close LV5.
+**State** — LV1–LV4 merged in #294. LV5 sails both legs in both languages. First play exposed a confusing handover. The lender, Pip's caption and the move between two moored boats are addressed locally.
+**Next** — The player tries the revised handover by hand.
+**Open** — Review audio, daylight retry and sailing on at night, then review the specs and close LV5.
 **Done when** — The player enjoys a calm out-and-back, understands the boat offer and can retry in daylight without losing progress. Verify the rest of the story remains reachable.
 
 ## Resume here
@@ -155,3 +155,22 @@ them, weighted toward the latter. Keep the calmer inshore water and offshore dan
     captures from a temporary moored fixture showing Båtvik's children, Tore's offer
     and Pip's unobstructed English and Swedish captions. Audio, the physical transfer
     and player acceptance of the revised exchange remain open.
+
+- **2026-12-30 — LV5 visible handover, macOS arm64 Debug**
+  - The boat on offer is tied up beside the player's. Choosing it moves the skipper, Pip and
+    the camera across in 3.6 s. The old boat stays where it was left until the player is 250 m
+    away, and a player who returns before that ties up next to it. HALV FEM is no longer also
+    drawn at Tore's berth meanwhile. The package names the boat in `quay.row`.
+  - `village_boat.mooring` checks every pair of the three boats at all 12 quays in both
+    directions, clear of land, timetable and cast berths. HALV FEM lies ahead of the dinghy at
+    Saltvika and Båtvik. Where a cast berth is in the way, as for PLAN B at Saltvika, the boats
+    lie side by side and the skipper steps across. Both sailing cases end in the boat that was
+    seen beside the dinghy.
+  - Inspected windowed Metal captures of a temporary moored fixture: the dinghy to HALV FEM at
+    Saltvika and Båtvik, back again, and to and from PLAN B in line and side by side.
+  - `story_dinghy` found that a crewed HALV FEM beside the dinghy needed 3468 triangles against
+    a mesh limit of 3072, which dropped parts of the dinghy. The limit is now 4096. The stills
+    are from before that fix and do not show the dinghy after the walk.
+  - Limits: stills only, so the player judges the motion. The open conversation covers most of
+    the boat on offer. The moored boats do not collide, are not saved, and only appear once the
+    talk offers them.

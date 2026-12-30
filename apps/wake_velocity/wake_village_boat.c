@@ -1,5 +1,8 @@
 #include "wake_velocity/wake_village_boat.h"
 
+#include "core/boat_convoy.h"
+
+#include <stdio.h>
 #include <string.h>
 
 void wake_village_boat_open(WakeVillageBoat *v, BoatSession *session)
@@ -76,46 +79,86 @@ bool wake_village_boat_is_dinghy(const WakeVillageBoat *v)
     return v->open && !v->lent && v->own.hull == &v->dinghy.hull;
 }
 
-static WakeTransferHull current_transfer_hull(const WakeVillageBoat *v)
+WakeTransferHull wake_village_boat_hull(const WakeVillageBoat *v, const BoatCargoWorkboat *boat)
 {
-    if (wake_village_boat_is_fishing(v))
+    if (!strcmp(boat->id, "fishing"))
         return WAKE_TRANSFER_HULL_FISHING;
-    if (wake_village_boat_is_dinghy(v))
-        return WAKE_TRANSFER_HULL_DINGHY;
-    return WAKE_TRANSFER_HULL_NONE;
+    return !boat->id[0] && v->dinghy.hull.bow > 0 ? WAKE_TRANSFER_HULL_DINGHY
+                                                  : WAKE_TRANSFER_HULL_NONE;
 }
 
-static float transfer_hull_length(WakeTransferHull h)
+// The boat that ID names, or NULL: unknown, or the speedboat, which has no model of this kind.
+static bool named_boat(
+    const WakeVillageBoat *v, const BoatCalls *calls, const char *id, BoatCargoWorkboat *out)
 {
-    return h == WAKE_TRANSFER_HULL_FISHING ? 5.5f : h == WAKE_TRANSFER_HULL_DINGHY ? 3.2f : 9.4f;
-}
-
-static float transfer_hull_half_beam(WakeTransferHull h)
-{
-    return h == WAKE_TRANSFER_HULL_FISHING ? 1.05f : h == WAKE_TRANSFER_HULL_DINGHY ? 0.75f : 1.6f;
-}
-
-static BoatVec2 transfer_old_spot(const BoatVisitorQuay *q, const BoatWorld *world, BoatVec2 seated,
-    float seated_hdg, WakeTransferHull from_hull, WakeTransferHull to_hull)
-{
-    const float old_len = transfer_hull_length(from_hull);
-    const float new_len = transfer_hull_length(to_hull);
-    const float old_hb = transfer_hull_half_beam(from_hull);
-    const float new_hb = transfer_hull_half_beam(to_hull);
-    const BoatVec2 fwd = { sinf(seated_hdg), -cosf(seated_hdg) };
-    const float along_sep = 0.5f * (old_len + new_len) + 0.9f;
-    const float base_along = boat_vec2_dot(boat_vec2_sub(seated, q->wall), fwd);
-    const float old_out = old_hb + 0.75f;
-    for (int dir = 0; dir < 2; ++dir) {
-        const float sign = dir == 0 ? 1.0f : -1.0f;
-        const BoatVec2 candidate
-            = boat_vec2_add(boat_vec2_add(q->wall, boat_vec2_scale(q->outward, old_out)),
-                boat_vec2_scale(fwd, base_along + sign * along_sep));
-        if (world && world->resources
-            && boat_map_water(&world->resources->map, candidate, old_hb + 0.25f))
-            return candidate;
+    if (!id[0] || !strcmp(id, BOAT_PLUGIN_OWN_BOAT)) {
+        if (v->own.hull != &v->dinghy.hull)
+            return false;
+        *out = v->dinghy;
+        return true;
     }
-    return boat_vec2_add(seated, boat_vec2_scale(q->outward, new_hb + old_hb + 1.0f));
+    for (unsigned i = 0; i < calls->revision->free.boat_count; ++i)
+        if (!strcmp(calls->revision->free.boats[i].id, id)) {
+            *out = boat_cargo_workboat_from(&calls->revision->free.boats[i]);
+            return true;
+        }
+    return false;
+}
+
+// Moor BOAT beside the player's own at their quay. False, with nothing there, without room.
+static bool moor_beside(WakeVillageBoat *v, const BoatCalls *calls, const BoatSession *session,
+    const BoatCargoWorkboat *boat)
+{
+    v->alongside = (WakeMooredBoat) {
+        .boat = *boat, .quay = calls->moored_quay, .heading = calls->moor_heading
+    };
+    const BoatHandling handling = boat_cargo_handling(&v->alongside.boat);
+    return v->alongside.active = boat_quay_beside_pose(&calls->quays[calls->moored_quay],
+               &session->world, calls->cast.cast, &handling, &v->handling, calls->moor_pos,
+               calls->moor_heading, boat_session_time(session), &v->alongside.position);
+}
+
+// The player's boat and the one beside it change places. False when that cannot be.
+static bool step_over(WakeVillageBoat *v, BoatCalls *calls, const BoatSession *session,
+    const BoatSceneWorkBoat *entry, const char *wanted)
+{
+    BoatCargoWorkboat next, last;
+    if (!wake_village_boat_shown(v) || !named_boat(v, calls, wanted, &next))
+        return false;
+    last = *wake_village_boat_shown(v);
+    const bool there = v->alongside.active && v->alongside.quay == calls->moored_quay
+        && !strcmp(v->alongside.boat.id, next.id);
+    if (!there && !moor_beside(v, calls, session, &next))
+        return false;
+    const WakeMooredBoat to = v->alongside;
+    const Boat seat = { .position = to.position, .heading = to.heading };
+    const BoatHandling handling = boat_cargo_handling(&next);
+    if (!boat_handling_clear(&seat, &session->world, &handling, boat_session_time(session)))
+        return false;
+    const BoatVisitorQuay *q = &calls->quays[calls->moored_quay];
+    v->alongside = (WakeMooredBoat) { .active = true,
+        .boat = last,
+        .quay = calls->moored_quay,
+        .position = calls->moor_pos,
+        .heading = calls->moor_heading };
+    v->transfer = (WakeBoatTransfer) { .active = true,
+        .from_hull = wake_village_boat_hull(v, &last),
+        .to_hull = wake_village_boat_hull(v, &next),
+        .duration = WAKE_TRANSFER_SECONDS,
+        .from = calls->moor_pos,
+        .to = to.position,
+        .quay_wall = q->wall,
+        .quay_outward = q->outward,
+        .quay_deck_y = q->deck_y,
+        .quay_half_length = q->half_length };
+    v->lent = entry;
+    if (entry)
+        v->boat = next;
+    v->handling = entry ? boat_cargo_handling(&v->boat) : v->own;
+    v->handling.moor_seated = true; // Until the crew has settled in.
+    boat_calls_reseat(calls, to.position, to.heading);
+    boat_calls_sync_handling(calls, &v->handling);
+    return true;
 }
 
 bool wake_village_boat_update(WakeVillageBoat *v, BoatCalls *calls, const BoatSession *session)
@@ -139,6 +182,8 @@ bool wake_village_boat_update(WakeVillageBoat *v, BoatCalls *calls, const BoatSe
     }
     if (boat_calls_moored(calls)) {
         const BoatVisitorQuay *q = &calls->quays[calls->moored_quay];
+        if (b->motion_state == BOAT_WATERBORNE && step_over(v, calls, session, entry, wanted))
+            return true;
         BoatVec2 seated = { 0 };
         float seated_hdg = calls->moor_heading;
         if (b->motion_state != BOAT_WATERBORNE
@@ -147,30 +192,13 @@ bool wake_village_boat_update(WakeVillageBoat *v, BoatCalls *calls, const BoatSe
             boat_calls_refuse_boat(calls, now);
             return false;
         }
-        const WakeTransferHull from_hull = current_transfer_hull(v);
         v->lent = entry;
         v->boat = boat;
         v->handling = entry ? boat_cargo_handling(&v->boat) : v->own;
-        const WakeTransferHull to_hull = current_transfer_hull(v);
+        v->alongside = (WakeMooredBoat) { 0 };
+        v->transfer = (WakeBoatTransfer) { 0 };
         boat_calls_reseat(calls, seated, seated_hdg);
         boat_calls_sync_handling(calls, &v->handling);
-        if (from_hull != WAKE_TRANSFER_HULL_NONE || to_hull != WAKE_TRANSFER_HULL_NONE) {
-            v->transfer = (WakeBoatTransfer) {
-                .active = true,
-                .from_hull = from_hull,
-                .to_hull = to_hull,
-                .elapsed = 0.0f,
-                .duration = 2.4f,
-                .old_position
-                = transfer_old_spot(q, &session->world, seated, seated_hdg, from_hull, to_hull),
-                .old_heading = seated_hdg,
-                .quay_wall = q->wall,
-                .quay_outward = q->outward,
-                .quay_deck_y = q->deck_y,
-            };
-        } else {
-            v->transfer = (WakeBoatTransfer) { 0 };
-        }
         return true;
     }
     if (boat_vec2_len(b->velocity) > BOAT_CARGO_MOOR_SPEED || b->motion_state != BOAT_WATERBORNE
@@ -185,18 +213,75 @@ bool wake_village_boat_update(WakeVillageBoat *v, BoatCalls *calls, const BoatSe
     return true;
 }
 
+void wake_village_boat_offer(WakeVillageBoat *v, BoatCalls *calls, const BoatSession *session)
+{
+    WakeMooredBoat *beside = &v->alongside;
+    if (!v->open || !calls->revision) {
+        beside->active = false;
+        return;
+    }
+    if (beside->active
+        && boat_vec2_dist(session->boat.position, beside->position) > WAKE_MOORED_UNSEEN)
+        beside->active = false;
+    const BoatCargoWorkboat *mine = wake_village_boat_shown(v);
+    if (!mine || !boat_calls_moored(calls) || v->transfer.active)
+        return;
+    if (beside->active && beside->quay == calls->moored_quay
+        && boat_convoy_gap(calls->moor_pos, calls->moor_heading, mine->visual.length,
+               mine->visual.beam, beside->position, beside->heading, beside->boat.visual.length,
+               beside->boat.visual.beam)
+            < 0) {
+        // Back at the quay, where the berth is taken by the boat they left.
+        const BoatHandling other = boat_cargo_handling(&beside->boat);
+        BoatVec2 seat;
+        if (boat_quay_beside_pose(&calls->quays[calls->moored_quay], &session->world,
+                calls->cast.cast, &v->handling, &other, beside->position, calls->moor_heading,
+                boat_session_time(session), &seat))
+            boat_calls_reseat(calls, seat, calls->moor_heading);
+        else
+            beside->active = false;
+    }
+    const BoatPluginQuay *talk = calls->open ? boat_calls_quay(calls) : NULL;
+    const char *offered = NULL;
+    for (unsigned i = 0; talk && i < talk->row_count; ++i)
+        if (talk->rows[i].boat[0] && (!offered || i == calls->selected))
+            offered = talk->rows[i].boat;
+    // Moving between other answers does not move the boat that is there.
+    const bool chosen = offered && calls->selected < talk->row_count
+        && offered == talk->rows[calls->selected].boat;
+    BoatCargoWorkboat boat;
+    if (!offered || !named_boat(v, calls, offered, &boat) || !strcmp(boat.id, mine->id))
+        return;
+    if (beside->active && beside->quay == calls->moored_quay
+        && (!chosen || !strcmp(beside->boat.id, boat.id)))
+        return;
+    if (v->no_room_quay == calls->moored_quay + 1 && !strcmp(v->no_room, boat.id))
+        return; // Tried before.
+    if (!moor_beside(v, calls, session, &boat)) {
+        v->no_room_quay = calls->moored_quay + 1;
+        snprintf(v->no_room, sizeof(v->no_room), "%s", boat.id);
+    }
+}
+
+const WakeMooredBoat *wake_village_boat_alongside(const WakeVillageBoat *v)
+{
+    return v && v->open && v->alongside.active ? &v->alongside : NULL;
+}
+
+bool wake_village_boat_alongside_is_fishing(const WakeVillageBoat *v)
+{
+    const WakeMooredBoat *beside = wake_village_boat_alongside(v);
+    return beside && wake_village_boat_hull(v, &beside->boat) == WAKE_TRANSFER_HULL_FISHING;
+}
+
 void wake_village_boat_step_transfer(WakeVillageBoat *v, double dt, bool moored)
 {
     if (!v || !v->transfer.active)
         return;
-    if (!moored) {
-        v->transfer.active = false;
-        return;
-    }
     if (dt > 0)
         v->transfer.elapsed += (float)dt;
-    if (v->transfer.elapsed >= v->transfer.duration)
-        v->transfer.active = false;
+    if (!moored || v->transfer.elapsed >= v->transfer.duration)
+        v->transfer.active = v->handling.moor_seated = false;
 }
 
 bool wake_village_boat_transfer_active(const WakeVillageBoat *v) { return v && v->transfer.active; }
@@ -213,6 +298,14 @@ float wake_village_boat_transfer_progress(const WakeVillageBoat *v)
     if (!v || !v->transfer.active || !(v->transfer.duration > 0))
         return 1.0f;
     return boat_clamp(v->transfer.elapsed / v->transfer.duration, 0.0f, 1.0f);
+}
+
+BoatVec2 wake_village_boat_transfer_view(const WakeVillageBoat *v, float *left)
+{
+    const float p = wake_village_boat_transfer_progress(v);
+    const float gone = p * p * (3 - 2 * p);
+    *left = 1 - gone;
+    return boat_vec2_lerp(v->transfer.from, v->transfer.to, gone);
 }
 
 const BoatCargoWorkboat *wake_village_boat_shown(const WakeVillageBoat *v)

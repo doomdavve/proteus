@@ -46,7 +46,8 @@ have only the names of the lines, such as `"people.saltvika.hello"`: which line 
   After two favours (`EARLY`), any staffed quay lends HALV FEM between jobs. Five (`EARNED`) unlock PLAN B at
   Gjestehavn (`GIVER`) or, in worlds without it, at a friendly quay. PLAN B leads the party.
   Where the children answer, `call_tore` and `call_host` put the player through to the lender
-  before the usual boat choices appear.
+  before the usual boat choices appear. `offers` names the boat of such a choice, so that the game ties it up
+  beside the player's.
 - A place without residents has a note on its door.
 
 To add a story, copy one that carries, asks or makes rounds, and give it an `id` of its own. A saved game remembers

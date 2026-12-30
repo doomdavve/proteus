@@ -213,7 +213,9 @@ To switch, lie still with room for the boat and finish or return your current fa
 If the children greet you, choose **CALL TORE** for HALV FEM or **CALL HARBOUR MASTER**
 for PLAN B. Choose the boat once the lender answers. When you change boats at a
 visitors' quay, the conversation closes so you can see the handover and read Pip's
-captions. Press **E** to read the reply or **F** to cast off.
+captions. The next boat is tied up beside yours. You carry Pip over to it, and the boat you
+leave stays at the quay until you are well away. Press **E** to read the reply or **F** to
+cast off.
 **MY OLD BOAT, PLEASE** brings back your starting boat. **MY BIG BOAT, PLEASE** brings
 back PLAN B once earned. The game remembers your choice. During the party HALV FEM
 stays at the quay. When the menu fills up, look under **I WANTED TO ASK...** for

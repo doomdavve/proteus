@@ -911,6 +911,13 @@ static void integrate_velocity(Boat *boat, const BoatHull *hull, HullLoads loads
 static void move_hull(Boat *boat, const BoatHull *hull, const BoatHandling *handling,
     const BoatWorld *world, double time)
 {
+    if (handling && handling->moored && handling->moor_seated) {
+        boat->position = handling->moor_position;
+        boat->heading = handling->moor_heading;
+        boat->velocity = (BoatVec2) { 0 };
+        boat->yaw_velocity = 0;
+        return;
+    }
     if (handling && handling->moored) {
         const BoatVec2 delta = boat_vec2_sub(handling->moor_position, boat->position);
         const float dist = boat_vec2_len(delta);

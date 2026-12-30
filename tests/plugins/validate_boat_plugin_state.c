@@ -728,7 +728,7 @@ static int quay_menu(void)
           " if c.tick==12 then local p=c.places[2];"
           "  assert(#c.places==2 and p.name=='B' and p.east==-5 and p.north==7 and p.people==3"
           "   and p.seen and not c.places[1].seen);"
-          "  return s,{row('a'),say('Hm.'),row('b')} end;"
+          "  local b=row('b') b.boat='own' return s,{row('a'),say('Hm.'),b} end;"
           " if c.tick==24 then return s,{} end;"
           " if c.tick==36 then return s,{say(('x'):rep(160))} end;"
           " return s,{{kind='quay.close',generation=g}} end}";
@@ -745,6 +745,7 @@ static int quay_menu(void)
         if (tick <= 24) // It stays until something else is said.
             CHECK(o.quay.regard == 4 && !strcmp(o.quay.who, "AGDA") && !strcmp(o.quay.text, "Hm.")
                 && o.quay.row_count == 2 && !strcmp(o.quay.rows[1].id, "b")
+                && !o.quay.rows[0].boat[0] && !strcmp(o.quay.rows[1].boat, "own")
                 && boat_plugin_objective_digest(&o) != empty);
         else
             CHECK(!o.quay.row_count && strlen(o.quay.text) == (tick == 36 ? 160 : 0));
@@ -766,6 +767,8 @@ static int quay_menu(void)
         "{kind='quay.say',generation=c.generation,who='A',text='x',id='y'}",
         "{kind='quay.say',generation=c.generation+1,who='A',text='x'}",
         "{kind='quay.row',generation=c.generation,id='a'}",
+        "{kind='quay.row',generation=c.generation,id='a',label='A',boat=''}",
+        "{kind='quay.say',generation=c.generation,who='A',text='x',boat='b'}",
         "{kind='quay.row',generation=c.generation,id='a',label='A'},"
         "{kind='quay.row',generation=c.generation,id='a',label='B'}",
         "{kind='quay.close',generation=c.generation},"

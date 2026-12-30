@@ -239,6 +239,64 @@ static int fishing(void)
     return 0;
 }
 
+// Any two of the three boats have room at Q in both directions, clear of each other and of what
+// the cast moors there.
+static int two_boats(const BoatVisitorQuay *q, const BoatHandling *hulls[3], const char *name)
+{
+    static const float length[] = { 3.2f, 5.5f, 9.4f }, beam[] = { 1.5f, 2.1f, 3.2f };
+    for (int n = 0; n < 12; ++n) {
+        const int mine = n / 2 % 3, next = (mine + 1 + n / 6) % 3;
+        BoatVec2 at = { 0 }, to = { 0 };
+        float heading = 0;
+        CHECK(boat_quay_berth_pose(q, &session.world, hulls[mine],
+            remainderf(q->heading + (n & 1) * BOAT_PI, 2 * BOAT_PI), 0, &at, &heading));
+        CHECK(boat_quay_beside_pose(
+            q, &session.world, calls.cast.cast, hulls[next], hulls[mine], at, heading, 0, &to));
+        const float gap = boat_convoy_gap(
+            at, heading, length[mine], beam[mine], to, heading, length[next], beam[next]);
+        const BoatVec2 d = boat_vec2_sub(to, at);
+        printf("%s: hull %d beside %d, %+.1f m ahead, %+.1f m out, gap %.2f\n", name, next, mine,
+            d.x * sinf(heading) - d.y * cosf(heading), boat_vec2_dot(d, q->outward), gap);
+        CHECK(gap > .3f && gap < 1.6f);
+        for (unsigned c = 0; c < calls.cast.cast->boat_count; ++c) {
+            const BoatCastBoat *other = &calls.cast.cast->boats[c];
+            for (unsigned k = 0; k < other->berth_count; ++k)
+                CHECK(boat_convoy_gap(to, heading, length[next], beam[next],
+                          other->berths[k].position, other->berths[k].heading, other->look.length,
+                          other->look.beam)
+                    > .25f);
+        }
+    }
+    return 0;
+}
+
+// The dinghy stays at the quay after cast-off. Coming back, HALV FEM ties up next to it. Out of
+// sight it goes.
+static int return_to_taken_berth(const BoatVisitorQuay *q)
+{
+    wake_village_boat_offer(&village, &calls, &session);
+    const WakeMooredBoat *left = wake_village_boat_alongside(&village);
+    CHECK(left && !left->boat.id[0]);
+    const BoatCalls kept = calls;
+    const BoatVec2 dinghy = left->position, boat = session.boat.position;
+    calls.moor = BOAT_MOOR_TIED;
+    calls.moored_quay = (int)(q - calls.quays);
+    calls.moor_pos = dinghy; // As a boat that comes in is given the middle of the quay.
+    calls.moor_heading = left->heading;
+    wake_village_boat_offer(&village, &calls, &session);
+    CHECK(wake_village_boat_alongside(&village) == left);
+    CHECK(boat_vec2_dist(left->position, dinghy) == 0);
+    CHECK(boat_convoy_gap(
+              calls.moor_pos, calls.moor_heading, 5.5f, 2.1f, dinghy, left->heading, 3.2f, 1.5f)
+        > .3f);
+    calls = kept;
+    session.boat.position = boat_vec2_add(dinghy, (BoatVec2) { WAKE_MOORED_UNSEEN + 1, 0 });
+    wake_village_boat_offer(&village, &calls, &session);
+    CHECK(!wake_village_boat_alongside(&village));
+    session.boat.position = boat;
+    return 0;
+}
+
 static int mooring(void)
 {
     static BoatWorldPack pack;
@@ -274,6 +332,7 @@ static int mooring(void)
                 remainderf(q->heading + BOAT_PI, 2 * BOAT_PI), 0, &p1, &h1));
             CHECK(fabsf(remainderf(h1 - h0 - BOAT_PI, 2 * BOAT_PI)) < 0.05f);
         }
+        CHECK(two_boats(q, hulls, calls.places[i].name) == 0);
     }
 
     // 2. Initial Saltvika approach launch faces Saltvika's visitors' quay at a clear short
@@ -427,6 +486,8 @@ static int mooring(void)
     const char *swaps[] = { "fishing", "plan_b", "" };
     for (int s = 0; s < 3; ++s) {
         const int64_t before = calls.sequence;
+        const BoatVec2 left = calls.moor_pos;
+        const char *old = s ? swaps[s - 1] : "";
         calls.open = true;
         want(swaps[s]);
         CHECK(wake_village_boat_update(&village, &calls, &session));
@@ -434,11 +495,25 @@ static int mooring(void)
         CHECK(wake_village_boat_transfer_active(&village));
         CHECK(wake_village_boat_transfer_shows_fishing(&village) == (s != 2));
         CHECK(wake_village_boat_transfer_progress(&village) < 0.01f);
-        wake_village_boat_step_transfer(&village, 1.2, true);
-        CHECK(wake_village_boat_transfer_active(&village)
+        // The boat they leave stays exactly where it lay, and the next one is somewhere else. The
+        // view starts at the one and ends at the other.
+        const WakeMooredBoat *beside = wake_village_boat_alongside(&village);
+        CHECK(
+            beside && !strcmp(beside->boat.id, old) && boat_vec2_dist(beside->position, left) == 0);
+        CHECK(boat_vec2_dist(calls.moor_pos, left) > 2);
+        float rest;
+        CHECK(boat_vec2_dist(wake_village_boat_transfer_view(&village, &rest), left) < .01f);
+        CHECK(rest > .99f);
+        CHECK(drive(1. / 60, 0)); // One frame puts both endpoints there: no sliding through.
+        CHECK(boat_vec2_dist(session.boat.position, calls.moor_pos) < .001f);
+        wake_village_boat_step_transfer(&village, 1.8, true);
+        CHECK(wake_village_boat_transfer_active(&village) && session.handling->moor_seated
             && fabsf(wake_village_boat_transfer_progress(&village) - 0.5f) < 0.02f);
-        wake_village_boat_step_transfer(&village, 1.3, true);
-        CHECK(!wake_village_boat_transfer_active(&village));
+        wake_village_boat_step_transfer(&village, 1.9, true);
+        CHECK(!wake_village_boat_transfer_active(&village) && !session.handling->moor_seated);
+        CHECK(boat_vec2_dist(wake_village_boat_transfer_view(&village, &rest), calls.moor_pos)
+            < .01f);
+        CHECK(wake_village_boat_alongside(&village) == beside);
         CHECK(drive(0.8, 0));
         CHECK(boat_handling_clear(
             &session.boat, &session.world, session.handling, boat_session_time(&session)));
@@ -455,9 +530,10 @@ static int mooring(void)
     CHECK(boat_calls_input(&calls, (BoatCallsInput) { .cast_off = true }));
     CHECK(!boat_calls_moored(&calls));
     wake_village_boat_step_transfer(&village, 0.05, boat_calls_moored(&calls));
-    CHECK(!wake_village_boat_transfer_active(&village));
+    CHECK(!wake_village_boat_transfer_active(&village) && !session.handling->moor_seated);
     boat_calls_sync_handling(&calls, &village.handling);
     CHECK(!session.handling->moored);
+    CHECK(return_to_taken_berth(bv) == 0);
     // Save FAV3 (with world_tick + anchor), reload, and verify clean moored return at Båtvik.
     const size_t sz = boat_calls_encode(&calls, saved, sizeof(saved));
     CHECK(sz > 25 && !memcmp(saved, "FAV3", 4));
@@ -680,6 +756,7 @@ static int story_frame(float throttle, float wheel)
         ++meetings;
     }
     wake_village_boat_update(&village, &calls, &session);
+    wake_village_boat_offer(&village, &calls, &session);
     wake_village_boat_step_transfer(&village, 1. / 60, boat_calls_moored(&calls));
     if (before < 0 && calls.at >= 0)
         boat_calls_land(&calls, b, &session.world, session.handling, t);
@@ -806,13 +883,19 @@ static int round_trip(const char *language)
     CHECK(choose("keep_dinghy") == 0 && wake_village_boat_is_dinghy(&village));
     CHECK(start_story(&coast, true) == 0 && wake_village_boat_is_dinghy(&village));
     CHECK(boat_calls_input(&calls, (BoatCallsInput) { .toggle = true }) && story_frame(0, 0) == 0);
+    // Before the choice HALV FEM lies there to look at, and that is where the player ends up.
+    CHECK(wake_village_boat_alongside_is_fishing(&village));
+    const BoatVec2 dinghy = calls.moor_pos, seen = wake_village_boat_alongside(&village)->position;
+    CHECK(boat_vec2_dist(seen, dinghy) > 2);
     CHECK(choose("fishing") == 0 && wake_village_boat_is_fishing(&village));
+    CHECK(boat_vec2_dist(session.boat.position, seen) < .001f);
+    CHECK(boat_vec2_dist(wake_village_boat_alongside(&village)->position, dinghy) == 0);
     // The HUD reads Pip after the physical swap. The panel must be gone for the whole walk.
     CHECK(!calls.open && wake_village_boat_transfer_shows_fishing(&village));
     char line[BOAT_PLUGIN_RADIO_TEXT];
     BoatRadio radio = { .foreign = sv };
     CHECK(boat_calls_radio(&calls, line) && boat_radio_say(&radio, line, now));
-    for (int i = 0; i < 180; ++i) {
+    for (int i = 0; i < 230; ++i) {
         const BoatRadioMessage *message = boat_radio_update(&radio, now);
         CHECK(!calls.open && message && strstr(message->text, sv ? "ratt" : "wheel"));
         CHECK(story_frame(0, 0) == 0);

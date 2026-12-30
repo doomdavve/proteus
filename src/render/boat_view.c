@@ -185,7 +185,8 @@ View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
         ? 0
         : boat_clamp((speed - CAMERA_SPEED_START) / (CAMERA_SPEED_FULL - CAMERA_SPEED_START), 0, 1);
     travel = travel * travel * (3 - 2 * travel);
-    BoatVec3 boat_position = { -boat->position.x, 0, boat->position.y };
+    BoatVec3 boat_position = { -boat->position.x - camera_settings.aside.x, 0,
+        boat->position.y + camera_settings.aside.y };
     BoatVec3 follow
         = { -sinf(presentation->camera_heading), 0, -cosf(presentation->camera_heading) };
     // TW4b: in front of land the eye comes in over the water, losing height more slowly than
@@ -222,12 +223,20 @@ View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
     eye.y = fmaxf(eye.y, CAMERA_LOWEST);
     BoatVec3 look_at = boat_vec3_add(boat_position, boat_vec3_scale(follow, 5));
     look_at.y = 0.6f;
-    if (camera_settings.dinghy) {
+    const float close
+        = camera_settings.dinghy ? 1 - camera_settings.unsettled : camera_settings.unsettled;
+    if (close > 0) {
+        const float eye_y = eye.y;
+        const BoatVec3 aim = look_at;
         // Keep the horizon level. The eye follows some heave and the aim follows the
         // crew, so a climb out of a trough cannot carry the boat behind the gauges.
         eye.y = fmaxf(CAMERA_LOWEST, eye.y + .68f * boat->height);
         look_at = boat_vec3_add(boat_position, boat_vec3_scale(follow, 1.0f));
         look_at.y = boat->height + .16f;
+        if (close < 1) {
+            eye.y = boat_lerp(eye_y, eye.y, close);
+            look_at = boat_vec3_lerp(aim, look_at, close);
+        }
     }
     float water_floor = camera_water_floor(world, eye, follow, time);
     if (isfinite(water_floor)) {

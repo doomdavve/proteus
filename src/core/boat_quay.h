@@ -38,6 +38,11 @@ typedef struct {
     BoatVec2 pin_position; // Target moored centre (simulation X/Z).
     float pin_heading; // Target moored heading (radians).
     float hull_length, hull_beam, hull_freeboard; // Active player boat geometry for rope cleats.
+    // The boat next to the player's (WakeMooredBoat), which stays tied up at BESIDE_QUAY for a
+    // while after the player has left. BESIDE_LENGTH 0: none.
+    int beside_quay;
+    Boat beside;
+    float beside_length, beside_beam;
     bool greeter_active;
     float greeter_progress; // 0..1 walk from greet_start to greet_stand.
     int greeter_cast_index; // Index into BoatCast.people when a named person greets, else -1.
@@ -58,6 +63,13 @@ const BoatVisitorQuay *boat_quay_for_place(const BoatVisitorQuay *quays, unsigne
 bool boat_quay_berth_pose(const BoatVisitorQuay *quay, const BoatWorld *world,
     const BoatHandling *handling, float preferred_heading, double time, BoatVec2 *out_position,
     float *out_heading);
+
+// Where a boat of HANDLING can lie at QUAY next to one of BESIDE at AT: ahead of it, so that the
+// way out stays free, else astern, else outside it. Clear of land, of the whole timetable and of
+// every berth of CAST (or NULL). False, writing nothing, when there is no room.
+bool boat_quay_beside_pose(const BoatVisitorQuay *quay, const BoatWorld *world,
+    const BoatCast *cast, const BoatHandling *handling, const BoatHandling *beside, BoatVec2 at,
+    float heading, double time, BoatVec2 *out_position);
 
 // True when BOAT is approaching QUAY slowly alongside within generous position and angle
 // tolerances (in either direction) and the berth is dynamically clear at TIME. Writes the target

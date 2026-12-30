@@ -473,11 +473,25 @@ static void append_transfer_crew(
     pose(m, first, boat_mat4_rotate_y(heading), (BoatVec3) { feet.x, feet.y + bob, feet.z });
 }
 
-static BoatVec3 quay_deck_beside(BoatVec2 boat_pos, BoatVec2 wall, BoatVec2 outward, float deck_y)
+void boat_crew_hull_moored(BoatModel *model, BoatCrewHull hull, const Boat *boat)
 {
+    append_uncrewed_hull(model, hull, boat, false, true);
+}
+
+static float along_quay(const BoatTransferVisual *t, BoatVec2 position)
+{
+    const BoatVec2 tangent = { -t->quay_outward.y, t->quay_outward.x };
+    return boat_vec2_dot(boat_vec2_sub(position, t->quay_wall), tangent);
+}
+
+static BoatVec3 quay_deck_beside(const BoatTransferVisual *t, BoatVec2 boat_pos)
+{
+    const BoatVec2 wall = t->quay_wall, outward = t->quay_outward;
     const BoatVec2 tangent = { -outward.y, outward.x };
-    const BoatVec2 rel = boat_vec2_sub(boat_pos, wall);
-    const float along = boat_vec2_dot(rel, tangent);
+    const float deck_y = t->quay_deck_y;
+    float along = along_quay(t, boat_pos);
+    if (t->quay_half_length > 0) // A long boat may reach past the end of the deck.
+        along = boat_clamp(along, -t->quay_half_length, t->quay_half_length);
     const BoatVec2 on_deck = boat_vec2_sub(
         boat_vec2_add(wall, boat_vec2_scale(tangent, along)), boat_vec2_scale(outward, 0.92f));
     return (BoatVec3) { -on_deck.x, deck_y, on_deck.y };
@@ -499,16 +513,23 @@ void boat_transfer_mesh(
         = boat_pose_attachment(&transfer->old_boat, (BoatVec3) { .15f, .24f, .55f });
     const BoatVec3 new_cockpit
         = boat_pose_attachment(&transfer->new_boat, (BoatVec3) { .15f, .24f, .55f });
-    const BoatVec3 quay_from = quay_deck_beside(transfer->old_boat.position, transfer->quay_wall,
-        transfer->quay_outward, transfer->quay_deck_y);
-    const BoatVec3 quay_to = quay_deck_beside(transfer->new_boat.position, transfer->quay_wall,
-        transfer->quay_outward, transfer->quay_deck_y);
+    const BoatVec3 quay_from = quay_deck_beside(transfer, transfer->old_boat.position);
+    const BoatVec3 quay_to = quay_deck_beside(transfer, transfer->new_boat.position);
+    const bool across = fabsf(along_quay(transfer, transfer->old_boat.position)
+                            - along_quay(transfer, transfer->new_boat.position))
+        < 1;
 
     const float u = boat_clamp(transfer->progress, 0.0f, 1.0f);
     BoatVec3 feet = quay_from;
     BoatVec3 dir = boat_vec3_sub(quay_to, quay_from);
     float stride = 0.0f, bob = 0.0f;
-    if (u < .24f) {
+    if (across) { // Over the two gunwales.
+        const float p = smoothstep01(u);
+        feet = boat_vec3_lerp(old_cockpit, new_cockpit, p);
+        feet.y += .55f * sinf(BOAT_PI * p);
+        dir = boat_vec3_sub(new_cockpit, old_cockpit);
+        stride = .3f * sinf(p * BOAT_PI * 4.0f);
+    } else if (u < .24f) {
         const float p = smoothstep01(u / .24f);
         feet = boat_vec3_lerp(old_cockpit, quay_from, p);
         feet.y += .26f * sinf(BOAT_PI * p);

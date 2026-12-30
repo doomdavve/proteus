@@ -754,6 +754,7 @@ typedef struct {
     BoatCalls *calls; // Going ashore in a generated world.
     BoatCallsSave *calls_save;
     WakeVillageBoat *village_boat;
+    BoatCamera camera_left; // The view of the boat that the crew is leaving.
     WakeWaveLog wave_log;
     BoatConvoy *convoy; // The boats of the calls' package.
     BoatHourHold hour; // And its light.
@@ -818,7 +819,23 @@ static void follow_village_boat(WakePlay *play)
     const BoatVec2 before = wake_village_boat_camera(play->village_boat);
     if (!wake_village_boat_update(play->village_boat, play->calls, play->session))
         return;
+    play->camera_left = play->options->camera_settings;
     adjust_boat_camera(play, before);
+}
+
+// The player's camera, on its way over with the crew while they change boats.
+static BoatCamera view_camera(const WakePlay *play)
+{
+    BoatCamera camera = play->options->camera_settings;
+    if (!wake_village_boat_transfer_active(play->village_boat) || play->session->runs.playing)
+        return camera;
+    float left;
+    const BoatVec2 at = wake_village_boat_transfer_view(play->village_boat, &left);
+    camera.aside = boat_vec2_sub(at, play->session->boat.position);
+    camera.distance = boat_lerp(camera.distance, play->camera_left.distance, left);
+    camera.height = boat_lerp(camera.height, play->camera_left.height, left);
+    camera.unsettled = camera.dinghy != play->camera_left.dinghy ? left : 0;
+    return camera;
 }
 
 typedef struct {
@@ -1898,6 +1915,19 @@ static BoatCrewHull crew_hull_of(WakeTransferHull h)
     return BOAT_CREW_HULL_NONE;
 }
 
+// BESIDE on the water, moving with half of what the player's boat makes of the same waves.
+static Boat moored_pose(const WakePlay *play, const WakeMooredBoat *beside, const Boat *player)
+{
+    Boat boat = { .position = beside->position,
+        .heading = beside->heading,
+        .pitch = player->pitch * .5f,
+        .roll = player->roll * .5f };
+    boat.height = boat_water_query_borrowed(
+        &play->session->world.water, boat.position, boat_session_time(play->session))
+                      .height;
+    return boat;
+}
+
 static void show_village_boat(const WakePlay *play, WakeScene *scene)
 {
     const BoatCargoWorkboat *boat = wake_village_boat_shown(play->village_boat);
@@ -1909,48 +1939,52 @@ static void show_village_boat(const WakePlay *play, WakeScene *scene)
     Boat laden = scene->live.boat;
     laden.height -= boat_cast_sink(&scene->live.cast, scene->live.cast.sails);
     bool fishing = wake_village_boat_is_fishing(play->village_boat);
-    if (wake_village_boat_transfer_active(play->village_boat)) {
+    const bool crewed = fishing || wake_village_boat_is_dinghy(play->village_boat);
+    const WakeMooredBoat *beside = wake_village_boat_alongside(play->village_boat);
+    const Boat other = beside ? moored_pose(play, beside, &laden) : (Boat) { 0 };
+    const bool transfer = beside && wake_village_boat_transfer_active(play->village_boat);
+    if (transfer) {
         const WakeBoatTransfer *tr = &play->village_boat->transfer;
-        Boat old_boat = laden;
-        old_boat.position = tr->old_position;
-        old_boat.heading = tr->old_heading;
-        old_boat.wheel = old_boat.engine_angle = 0.0f;
-        old_boat.height = boat_water_query_borrowed(
-            &play->session->world.water, old_boat.position, scene->live.time)
-                              .height;
-        old_boat.pitch *= 0.5f;
-        old_boat.roll *= 0.5f;
+        laden.position = tr->to; // Already, in the frame before the authority has it there.
         const BoatTransferVisual tv = {
             .from_hull = crew_hull_of(tr->from_hull),
             .to_hull = crew_hull_of(tr->to_hull),
-            .old_boat = old_boat,
+            .old_boat = other,
             .new_boat = laden,
             .quay_wall = tr->quay_wall,
             .quay_outward = tr->quay_outward,
             .quay_deck_y = tr->quay_deck_y,
+            .quay_half_length = tr->quay_half_length,
             .progress = wake_village_boat_transfer_progress(play->village_boat),
             .parcel = aboard,
         };
-        if (fishing || wake_village_boat_is_dinghy(play->village_boat)) {
-            boat_transfer_mesh(&scene->aboard, &tv, scene->live.time, true);
-            const BoatFlag *flag = &play->session->presentation.flag;
-            BoatFlag rest;
-            if (!flag->initialized) {
-                rest.breeze = boat_archipelago_breeze(play->session->world.definition);
-                boat_flag_reset(
-                    &rest, boat_pose_hull(&laden), boat_pose_velocity(&laden), scene->live.time);
-                flag = &rest;
-            }
-            boat_crew_flag(&scene->aboard, &laden, &flag->surface, fishing);
-        } else {
+        if (!crewed)
             boat_cargo_view_boat(&scene->aboard, &laden, boat, aboard);
-            boat_transfer_mesh(&scene->aboard, &tv, scene->live.time, false);
-        }
-    } else if (fishing || wake_village_boat_is_dinghy(play->village_boat)) {
-        if (fishing)
-            boat_cargo_view_fishing(&scene->aboard, &laden, scene->live.time, aboard);
+        boat_transfer_mesh(&scene->aboard, &tv, scene->live.time, crewed);
+        if (tr->from_hull == WAKE_TRANSFER_HULL_NONE)
+            boat_cargo_view_moored(&scene->aboard, &other, &beside->boat);
+    } else if (fishing) {
+        boat_cargo_view_fishing(&scene->aboard, &laden, scene->live.time, aboard);
+    } else if (crewed) {
+        boat_cargo_view_dinghy(&scene->aboard, &laden, scene->live.time, aboard);
+    } else {
+        boat_cargo_view_boat(&scene->aboard, &laden, boat, aboard);
+    }
+    if (beside && !transfer) {
+        const BoatCrewHull hull
+            = crew_hull_of(wake_village_boat_hull(play->village_boat, &beside->boat));
+        if (hull == BOAT_CREW_HULL_NONE)
+            boat_cargo_view_moored(&scene->aboard, &other, &beside->boat);
         else
-            boat_cargo_view_dinghy(&scene->aboard, &laden, scene->live.time, aboard);
+            boat_crew_hull_moored(&scene->aboard, hull, &other);
+    }
+    if (beside) {
+        scene->live.mooring.beside_quay = beside->quay;
+        scene->live.mooring.beside = other;
+        scene->live.mooring.beside_length = beside->boat.visual.length;
+        scene->live.mooring.beside_beam = beside->boat.visual.beam;
+    }
+    if (crewed) {
         const BoatFlag *flag = &play->session->presentation.flag;
         BoatFlag rest;
         if (!flag->initialized) {
@@ -1960,8 +1994,6 @@ static void show_village_boat(const WakePlay *play, WakeScene *scene)
             flag = &rest;
         }
         boat_crew_flag(&scene->aboard, &laden, &flag->surface, fishing);
-    } else {
-        boat_cargo_view_boat(&scene->aboard, &laden, boat, aboard);
     }
     scene->archipelago_light.solids = &scene->aboard.mesh;
     scene->archipelago_light.hide_player = boat;
@@ -1974,8 +2006,10 @@ static void show_calls(WakePlay *play, WakeScene *scene)
     BoatViewState *live = &scene->live;
     live->standings = boat_calls_standings(play->calls);
     live->cast = boat_calls_cast(play->calls);
-    // Avoid showing parked HALV FEM while the moored handover still draws it beside the quay.
-    if (wake_village_boat_transfer_shows_fishing(play->village_boat) && live->cast.cast) {
+    // HALV FEM is in one place: not at home while it lies beside the player.
+    if ((wake_village_boat_transfer_shows_fishing(play->village_boat)
+            || wake_village_boat_alongside_is_fishing(play->village_boat))
+        && live->cast.cast) {
         for (unsigned i = 0; i < live->cast.cast->boat_count; ++i)
             if (!strcmp(live->cast.cast->boats[i].id, "halv fem"))
                 live->cast.orders[i].errand = BOAT_CAST_AWAY;
@@ -2102,7 +2136,7 @@ static bool render_scene(
     if (!options->gpu_enabled) {
         if (!boat_draw_scene(&display->renderer, &display->cpu_view, display->pixels,
                 display->width, display->height, view, view_presentation, view_world,
-                options->camera_settings, &scene->rivals, scene->ghost_view, scene->ghost_view_flag,
+                view_camera(play), &scene->rivals, scene->ghost_view, scene->ghost_view_flag,
                 scene->ghost_opacity)
             || (scene->mirror_visible
                 && !wake_cpu_mirror_update(
@@ -2113,7 +2147,7 @@ static bool render_scene(
         return false;
     if (options->gpu_enabled) {
         if (!wake_sdl_renderer_draw_scene(sdl, view, view_presentation, view_world,
-                options->camera_settings, &scene->rivals, scene->ghost_view, scene->ghost_view_flag,
+                view_camera(play), &scene->rivals, scene->ghost_view, scene->ghost_view_flag,
                 scene->ghost_opacity, scene->mirror_visible))
             return false;
     } else {
@@ -2762,6 +2796,7 @@ static void sync_calls_before_ticks(WakePlay *play, const WakeDisplay *display, 
     if (frame->active && play->convoy->cast == play->calls->cast.cast)
         boat_calls_meet(play->calls, &play->session->boat, play->convoy->shown);
     follow_village_boat(play);
+    wake_village_boat_offer(play->village_boat, play->calls, play->session);
     wake_village_boat_step_transfer(play->village_boat,
         frame->active ? fmin((double)app_window.frame_time, 0.1) : 0.0,
         boat_calls_moored(play->calls));

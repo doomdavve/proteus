@@ -52,6 +52,9 @@ void boat_cargo_view_dinghy(BoatModel *m, const Boat *boat, double time, bool pa
 // The fishing boat carries its parcel on the aft locker.
 void boat_cargo_view_fishing(BoatModel *m, const Boat *boat, double time, bool parcel);
 
+// Append WORKBOAT with nobody in it, moored at BOAT's pose, to what M already holds.
+void boat_cargo_view_moored(BoatModel *m, const Boat *boat, const BoatCargoWorkboat *workboat);
+
 // The WORKBOAT the player sails in place of their own boat (NULL: none), with a PARCEL tied behind
 // the cabin of either, as the whole mesh M in renderer coordinates.
 void boat_cargo_view_boat(

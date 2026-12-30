@@ -1,6 +1,7 @@
 #include "core/boat_quay.h"
 
 #include "core/boat_cargo.h"
+#include "core/boat_convoy.h"
 #include "core/boat_math.h"
 #include "core/boat_scene_definition.h"
 #include "core/waterfront_harbor.h"
@@ -17,6 +18,8 @@ static const float APPROACH_ANGLE = 40.0f * BOAT_DEG2RAD; // Either direction al
 static const float APPROACH_ALONG_SLACK = 3.5f; // Beyond quay->half_length.
 static const float APPROACH_OUT_MIN = 0.25f; // Beyond hull half-beam.
 static const float APPROACH_OUT_MAX = 7.0f; // Beyond hull half-beam.
+static const float BERTH_CAST_GAP = 0.3f; // To a boat of the cast in a berth of its own.
+static const float BESIDE_GAP = 0.9f; // Bow to stern between two boats at one quay.
 static const float BERTH_FENDER_GAP = 0.75f; // Wall-to-gunwale gap (exceeds 0.35 m clearance).
 
 // Standard story hull envelopes checked when validating every visitor quay.
@@ -642,6 +645,60 @@ bool boat_quay_berth_pose(const BoatVisitorQuay *quay, const BoatWorld *world,
         }
     }
     return false;
+}
+
+// Whether a boat of HANDLING can lie at POS for as long as it likes.
+static bool lies_clear(const BoatWorld *world, const BoatCast *cast, const BoatHandling *handling,
+    BoatVec2 pos, float heading, double time)
+{
+    const Boat boat = { .position = pos, .heading = heading };
+    if (!boat_map_water(&world->resources->map, pos, 1.2f)
+        || !boat_handling_clear(&boat, world, handling, time))
+        return false;
+    const float length = 2 * fmaxf(handling_bow(handling), handling_stern(handling));
+    for (unsigned i = 0; cast && i < cast->boat_count; ++i)
+        for (unsigned k = 0; k < cast->boats[i].berth_count; ++k) {
+            const BoatCastBerth *berth = &cast->boats[i].berths[k];
+            if (boat_convoy_gap(pos, heading, length, 2 * handling_half_beam(handling),
+                    berth->position, berth->heading, cast->boats[i].look.length,
+                    cast->boats[i].look.beam)
+                < BERTH_CAST_GAP)
+                return false;
+        }
+    for (int t = 0; t <= 2400; t += 4) // As quay_clear_all samples the timetable.
+        if (!traffic_free_at(world, pos, heading, handling, (double)t))
+            return false;
+    return true;
+}
+
+bool boat_quay_beside_pose(const BoatVisitorQuay *quay, const BoatWorld *world,
+    const BoatCast *cast, const BoatHandling *handling, const BoatHandling *beside, BoatVec2 at,
+    float heading, double time, BoatVec2 *out_position)
+{
+    if (!quay || !quay->valid || !world || !world->resources || !out_position)
+        return false;
+    const BoatVec2 forward = { sinf(heading), -cosf(heading) };
+    const float along = boat_vec2_dot(boat_vec2_sub(at, quay->wall), forward);
+    const float gap = handling_half_beam(handling) + BERTH_FENDER_GAP;
+    const float ends[] = { handling_bow(beside) + handling_stern(handling) + BESIDE_GAP,
+        -(handling_stern(beside) + handling_bow(handling) + BESIDE_GAP) };
+    for (int end = 0; end < 2; ++end)
+        for (float extra = 0; extra <= 1.2f; extra += .3f) {
+            const BoatVec2 pos = boat_vec2_add(
+                boat_vec2_add(quay->wall, boat_vec2_scale(forward, along + ends[end])),
+                boat_vec2_scale(quay->outward, gap + extra));
+            if (lies_clear(world, cast, handling, pos, heading, time)) {
+                *out_position = pos;
+                return true;
+            }
+        }
+    const BoatVec2 pos = boat_vec2_add(at,
+        boat_vec2_scale(quay->outward,
+            handling_half_beam(beside) + handling_half_beam(handling) + BESIDE_GAP * .5f));
+    if (!lies_clear(world, cast, handling, pos, heading, time))
+        return false;
+    *out_position = pos;
+    return true;
 }
 
 bool boat_quay_approach(const BoatVisitorQuay *quay, const BoatWorld *world, const Boat *boat,
