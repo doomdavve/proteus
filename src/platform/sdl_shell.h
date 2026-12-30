@@ -57,6 +57,7 @@ typedef struct ProteusSdlShell {
     bool video_initialized;
     bool text_input;
     ProteusSdlWindowState state;
+    int refresh_rate; // Of the window's display, read again when an event may have changed it.
     char error[PROTEUS_SDL_ERROR_MAX];
 } ProteusSdlShell;
 
