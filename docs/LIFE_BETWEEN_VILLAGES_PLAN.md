@@ -183,3 +183,4 @@ them, weighted toward the latter. Keep the calmer inshore water and offshore dan
   - `village_boat.spray` turns all three boats hard both ways and finds no spray inside a hull.
     Compared Metal stills of HALV FEM in a scripted turn, before and after.
   - Limits: stills only, so the player judges the motion.
+  - With #295 merged in, `ctest --preset full` passed 783/783 before the pull request.
