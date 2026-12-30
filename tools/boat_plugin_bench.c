@@ -136,7 +136,8 @@ int main(int argc, char **argv)
         memory.reserved_bytes, memory.retained_revisions, memory.retained_source_bytes,
         boat_plugin_default_limits.memory_bytes);
     printf("native_owner=%zu owned_ceiling=%zu preview_checkpoint=%zu\n", sizeof(WakePlugin),
-        sizeof(WakePlugin) + boat_plugin_default_limits.memory_bytes, sizeof(WakePluginPreview));
+        sizeof(WakePlugin) + memory.retained_source_bytes + boat_plugin_default_limits.memory_bytes,
+        sizeof(WakePluginPreview));
     if (manifest.objective) {
         const char *scripts[] = {
             files.source,

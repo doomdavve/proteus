@@ -1408,8 +1408,7 @@ static int objective_revision_failure(void)
     BoatPluginRevision *active = &p.host.slots[p.host.history[p.host.depth - 1]];
     const char bad[] = "return {init=function() return {},{} end, "
                        "update=function(c,s) c.random(); error('adapter failure') end}";
-    memcpy(active->source, bad, sizeof(bad) - 1);
-    active->source_size = sizeof(bad) - 1;
+    CHECK(boat_plugin_revision_set_source(active, bad, sizeof(bad) - 1));
     uint64_t before = boat_plugin_objective_digest(&p.run.objective);
     observe_objective(&p, &s, 12, s.voyage.route->arrival_centre);
     CHECK(s.voyage.arrived && p.run.objective.quarantined && !p.run.objective_pending);
@@ -1923,7 +1922,30 @@ static int memory_accounting(void)
     bundle.source_size = strlen(bundle.source);
     CHECK(!boat_plugin_host_stage(host, &bundle));
     CHECK(boat_plugin_host_memory(host).retained_revisions == BOAT_PLUGIN_UNDO);
+    boat_plugin_host_destroy(host);
     free(host);
+
+    // A source is kept once for all its owners, until the last one lets go of it.
+    BoatPluginRevision *r = calloc(3, sizeof(*r));
+    CHECK(r);
+    char text[] = "return {}";
+    CHECK(boat_plugin_revision_set_source(&r[0], text, sizeof(text) - 1));
+    text[0] = '!';
+    boat_plugin_revision_share(&r[1], &r[0]);
+    CHECK(r[1].source == r[0].source && r[1].source_size == sizeof(text) - 1);
+    boat_plugin_revision_share(&r[1], &r[1]);
+    CHECK(r[1].source == r[0].source && r[1].source_size == sizeof(text) - 1);
+    boat_plugin_revision_retain(&r[1]);
+    r[2] = r[1]; // As a preview checkpoint does.
+    boat_plugin_revision_release(&r[0]);
+    CHECK(!r[0].source && !r[0].source_size);
+    CHECK(boat_plugin_revision_set_source(&r[1], "other", 5));
+    CHECK(r[2].source_size == 9 && !memcmp(r[2].source, "return {}", 9));
+    CHECK(boat_plugin_revision_set_source(&r[1], NULL, 0) && !r[1].source_size);
+    boat_plugin_revision_release(&r[1]);
+    boat_plugin_revision_release(&r[2]);
+    boat_plugin_revision_release(NULL);
+    free(r);
     return 0;
 }
 
@@ -1951,6 +1973,7 @@ static int catalog_runtime(void)
     CHECK(!p.watching && !p.authoring);
     wake_plugin_close(&p, &s);
     CHECK(s.voyage_route == NULL && !s.world.scene);
+    boat_plugin_host_destroy(&p.host);
 
     // The selectable Harbor life entry binds its authored scene but still starts no Lua VM.
     const BoatPluginCatalogEntry *harbor = boat_plugin_catalog_find("proteus.harbor-life");
@@ -1963,6 +1986,7 @@ static int catalog_runtime(void)
     CHECK(s.world.scene->berth_count == 12);
     wake_plugin_close(&p, &s);
     CHECK(!s.world.scene);
+    boat_plugin_host_destroy(&p.host);
     boat_session_destroy(&s);
     return 0;
 }
@@ -1987,6 +2011,7 @@ static int default_sessions(void)
         CHECK(p.host.kind == BOAT_PLUGIN_KIND_FREE);
         CHECK(s.voyage_route == NULL && s.course_definition == NULL && s.world.scene == NULL);
         wake_plugin_close(&p, &s);
+        boat_plugin_host_destroy(&p.host);
         boat_session_destroy(&s);
     }
 
@@ -2002,6 +2027,7 @@ static int default_sessions(void)
         == boat_plugin_route_digest(&boat_fixture_voyage_outer));
     CHECK(s.world.scene == NULL);
     wake_plugin_close(&p, &s);
+    boat_plugin_host_destroy(&p.host);
     CHECK(s.voyage_route == NULL && s.world.scene == NULL);
     boat_session_destroy(&s);
 
@@ -2017,6 +2043,7 @@ static int default_sessions(void)
     boat_session_start_course(&s);
     CHECK(boat_vec2_equals(s.boat.position, boat_fixture_course_default.start));
     wake_plugin_close(&p, &s);
+    boat_plugin_host_destroy(&p.host);
     CHECK(s.course_definition == NULL);
     boat_session_destroy(&s);
 
@@ -2029,11 +2056,13 @@ static int default_sessions(void)
     CHECK(boat_plugin_match_digest(&revision.match.rules, &revision.match.combat)
         == boat_plugin_match_digest(
             &boat_fixture_match_default_rules, &boat_fixture_combat_default_rules));
+    boat_plugin_revision_release(&revision);
     const BoatPluginCatalogEntry *race
         = boat_plugin_catalog_default(BOAT_PLUGIN_KIND_RACE, "outer");
     CHECK(race && boat_plugin_catalog_decode(race, &revision, &diagnostic));
     CHECK(boat_plugin_race_digest(&revision.race.course, &revision.race.rules)
         == boat_plugin_race_digest(&boat_fixture_river_course, &boat_fixture_race_default_rules));
+    boat_plugin_revision_release(&revision);
 
     boat_world_resources_destroy(&basin);
     return 0;

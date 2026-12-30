@@ -5,6 +5,8 @@
 #include "plugins/boat_music_data.h"
 #include "plugins/boat_plugin.h"
 
+typedef struct BoatPluginText BoatPluginText; // Reference-counted bytes.
+
 typedef struct {
     BoatPluginManifest manifest; // Canonical copy; the kind-specific record repeats it.
     // Exactly one record is live, selected by MANIFEST.kind. A union keeps ten retained
@@ -16,7 +18,10 @@ typedef struct {
         BoatPluginCourse course; // Used by a time-trial host.
         BoatPluginMatch match; // Used by a room authority.
     };
-    char source[BOAT_PLUGIN_SOURCE_MAX];
+    // The source is immutable and shared by every copy of a revision, and takes the memory that it
+    // needs. NULL or "" with SIZE 0 when the revision keeps none.
+    BoatPluginText *text;
+    const char *source; // In TEXT.
     size_t source_size;
     // AM3.1: retained revisions hold an immutable ref-counted music/asset reference rather than
     // duplicating 8 KiB banks and 4096-note scores across all ten revision slots.
@@ -25,22 +30,16 @@ typedef struct {
     unsigned number; // 1 for the launch revision, then one more for each staged definition.
 } BoatPluginRevision;
 
-static inline void boat_plugin_revision_release(BoatPluginRevision *revision)
-{
-    if (!revision)
-        return;
-    boat_plugin_music_release(revision->music);
-    revision->music = NULL;
-    revision->has_music = false;
-}
+// Zero-initialize a revision before its first use, and release it before decoding into it again: a
+// decode starts from nothing. An ordinary assignment copies the references without counting them.
 
-static inline void boat_plugin_revision_copy_music(
-    BoatPluginRevision *destination, const BoatPluginRevision *source)
-{
-    BoatPluginMusic *next = boat_plugin_music_retain(source->music);
-    boat_plugin_music_release(destination->music);
-    destination->music = next;
-    destination->has_music = source->has_music;
-}
+// Keep a copy of SIZE bytes, and only of those. False without memory, changing nothing.
+bool boat_plugin_revision_set_source(BoatPluginRevision *revision, const char *source, size_t size);
+// Count one more owner of what REVISION refers to, for a struct that is about to be assigned.
+void boat_plugin_revision_retain(const BoatPluginRevision *revision);
+// Drop the source and the music. The rest of the revision holds no references. NULL is allowed.
+void boat_plugin_revision_release(BoatPluginRevision *revision);
+// DESTINATION lets go of its own source and music and shares SOURCE's.
+void boat_plugin_revision_share(BoatPluginRevision *destination, const BoatPluginRevision *source);
 
 #endif

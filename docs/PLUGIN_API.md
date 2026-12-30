@@ -1853,16 +1853,15 @@ when location validation fails. Every VM closes on success or failure.
 
 `boat_plugin_host_memory` reports the fixed native host reservation, reachable revision count
 and retained source payload. History and a distinct held candidate count once; held Undo is
-already in history. At most nine committed revisions plus one held candidate retain source:
-589,824 and 655,360 bytes respectively at full capacity. Discard/eviction makes payload
-unreachable; stale bytes still occupy fixed slots and remain included in the reservation.
-Payload is a subset of the reservation, so adding the two would double count it.
+already in history. A source is allocated to its size, outside the reservation, and shared by all copies of its revision,
+such as a preview checkpoint's. At most nine committed revisions plus one held candidate retain one, each at most 256 KiB.
+A discarded or evicted revision's source is freed when its slot is used again or the host is destroyed. The reservation
+and the retained source together are what the host holds.
 
 Native inspection and the benchmark report the complete `WakePlugin` reservation (all ten
 revision slots, files, state/pending output, events, diagnostics and trace) plus the single
 allowed Lua heap as `owned_ceiling`. A compile-time assertion keeps the native owner within
-5.5 MiB (raised from 1 MiB by Marina M4's vessel and service data, then from 1.25 MiB by the archipelago's 48-piece native paths, and to
-5.5 MiB by a source of 256 KiB and the villages' cast); Lua adds at most 2 MiB. This is owned storage, excluding allocator metadata, C stack,
+2.5 MiB, whatever the packages hold; the retained sources come beside it; Lua adds at most 2 MiB. This is owned storage, excluding allocator metadata, C stack,
 borrowed directory/map/world/view resources and process RSS. Stack scratch includes candidate
 revisions, transaction copies and recursive state decoding; the validators also run under a
 1 MiB stack limit. Preview checkpoints own another full plugin/session/wake copy; their

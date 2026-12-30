@@ -160,8 +160,6 @@ static bool evaluate(const char *directory, Entry *entry)
         return false;
     }
     entry->revision.manifest = entry->manifest;
-    entry->revision.source_size = files.source_size;
-    memcpy(entry->revision.source, files.source, files.source_size);
     switch (entry->kind) {
     case BOAT_PLUGIN_KIND_VOYAGE:
         entry->digest = entry->revision.voyage.digest;

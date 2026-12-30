@@ -481,8 +481,10 @@ static bool resume_check(BoatWorkSession *e, const char *scenario)
 // or a package without one refuses, leaving the session as it was. Memory only: no files.
 static bool migrate_check(BoatWorkSession *e, const unsigned char *bytes, size_t size)
 {
-    static BoatPluginRevision next;
+    BoatPluginRevision *next = calloc(1, sizeof(*next));
+    static char source[BOAT_PLUGIN_SOURCE_MAX];
     static BoatSandboxSave record;
+    RESUME_CHECK(next);
     RESUME_CHECK(boat_sandbox_save_decode(bytes, size, &record) == BOAT_SANDBOX_SAVE_OK);
     const BoatPluginRevision *original = e->revision;
     const char *callbacks[] = {
@@ -492,14 +494,19 @@ static bool migrate_check(BoatWorkSession *e, const unsigned char *bytes, size_t
     };
     const char *reason = "";
     for (unsigned i = 0; i < 3; ++i) {
-        next = *original;
-        next.free.manifest.state_version = 2;
-        next.free.migrates = i < 2;
-        next.source_size = (size_t)snprintf(next.source, sizeof(next.source),
+        boat_plugin_revision_release(next);
+        *next = *original;
+        next->text = NULL; // It gets a source of its own.
+        next->music = NULL;
+        next->has_music = false;
+        next->free.manifest.state_version = 2;
+        next->free.migrates = i < 2;
+        int length = snprintf(source, sizeof(source),
             "local base = (function() %.*s end)() %s return base", (int)original->source_size,
             original->source, callbacks[i]);
-        RESUME_CHECK(next.source_size < sizeof(next.source));
-        e->revision = &next;
+        RESUME_CHECK(length > 0 && (size_t)length < sizeof(source));
+        RESUME_CHECK(boat_plugin_revision_set_source(next, source, (size_t)length));
+        e->revision = next;
         uint64_t tick = e->tick;
         unsigned events = e->event_count;
         bool loaded = boat_work_session_load(e, bytes, size, &reason, NULL);
@@ -517,6 +524,8 @@ static bool migrate_check(BoatWorkSession *e, const unsigned char *bytes, size_t
         }
     }
     e->revision = original;
+    boat_plugin_revision_release(next);
+    free(next);
     printf("migrate check: format 1 loads at format 2 with a fresh generation; failures refuse\n");
     return true;
 }
