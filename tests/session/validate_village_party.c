@@ -1172,11 +1172,75 @@ static int trade(void)
     return 0;
 }
 
+static const char *hears(const char *id, bool wet)
+{
+    static char words[BOAT_PLUGIN_RADIO_TEXT];
+    const BoatRockedNews news = { id, wet };
+    words[0] = 0;
+    calls.radio[0] = 0;
+    boat_calls_rocked(&calls, &news, 1);
+    CHECK(calls.revision);
+    boat_calls_radio(&calls, words);
+    return words;
+}
+
+static int regard_of(const char *place)
+{
+    const BoatStandings all = boat_calls_standings(&calls);
+    for (unsigned i = 0; i < calls.place_count; ++i)
+        if (!strcmp(calls.places[i].name, place))
+            return (int)all.places[i].regard;
+    return -1;
+}
+
+static bool sore(void) { return has("Slow down") || has("my other ones") || has("biscuits"); }
+
+// What the villages make of the player's wake: Pip says it at once, and they at the next call.
+static int manners(void)
+{
+    begin("", ", boat = 'plan_b'");
+    go("SALTVIKA"); // What the story has to say there comes first.
+    CHECK(strstr(hears("the milk boat", true), "butter boat"));
+    open_again(); // It is remembered.
+    go("KIRKEVIK");
+    CHECK(!sore()); // Not theirs.
+    go("SALTVIKA");
+    CHECK(sore());
+    go("SALTVIKA");
+    CHECK(!sore()); // Once is enough.
+    const int before = regard_of("SALTVIKA");
+    for (int i = 0; i < 3; ++i)
+        CHECK(hears("the milk boat", false)[0]);
+    CHECK(!hears("the milk boat", false)[0]);
+    go("SALTVIKA");
+    CHECK((has("We noticed") || has("spilled any coffee") || has("small wave"))
+        && regard_of("SALTVIKA") == before + 1);
+    for (int i = 0; i < 3; ++i)
+        CHECK(!hears("the milk boat", false)[0]);
+    go("SALTVIKA");
+    CHECK(regard_of("SALTVIKA") == before + 1); // Not for sale.
+    // Everybody has something to say about it, and it fits.
+    const BoatCast *cast = &revision.free.cast;
+    for (unsigned i = 0; i < cast->boat_count; ++i)
+        CHECK(strlen(hears(cast->boats[i].id, true)) > 10);
+    CHECK(hears("tore", true)[0] && !hears("nobody", true)[0] && !hears("tore aboard", true)[0]);
+    // The dinghy raises no waves, so nobody thanks it.
+    begin("", "");
+    for (int i = 0; i < 4; ++i)
+        CHECK(!hears("the milk boat", false)[0]);
+    // In the party all of them follow the player, and do not mind.
+    begin("", ", boat = 'plan_b', broke = { exhibition = true }");
+    ring();
+    cast_off();
+    CHECK(!hears("the milk boat", true)[0]);
+    return 0;
+}
+
 static const TestCase cases[] = { TEST_CASE(rung), SLOW_CASE(orders), SLOW_CASE(little_boat),
     SLOW_CASE(in_hand), SLOW_CASE(remembers), SLOW_CASE(wander), SLOW_CASE(invitations),
     SLOW_CASE(ever_after), SLOW_CASE(ever_after_heavy), TEST_CASE(berths), TEST_CASE(routes),
-    TEST_CASE(trade), SLOW_CASE(traffic_all), SLOW_CASE(tour_nordvaag), SLOW_CASE(tour_skjaervik),
-    SLOW_CASE(tour_havnholmen) };
+    TEST_CASE(trade), TEST_CASE(manners), SLOW_CASE(traffic_all), SLOW_CASE(tour_nordvaag),
+    SLOW_CASE(tour_skjaervik), SLOW_CASE(tour_havnholmen) };
 
 int main(int argc, char **argv)
 {

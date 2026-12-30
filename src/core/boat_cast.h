@@ -11,7 +11,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define BOAT_CAST_PEOPLE 56 // At most 64: BoatCastView has a bit for each.
+#define BOAT_CAST_PEOPLE 80
 #define BOAT_CAST_THINGS 80
 #define BOAT_CAST_FLAGS 12
 #define BOAT_CAST_BOATS 32 // At most 32: BoatCastView has a bit for each.
@@ -164,7 +164,8 @@ typedef struct {
 // Who and what is there now, as bits by index. A zero view is empty.
 typedef struct {
     const BoatCast *cast; // Borrowed.
-    uint64_t people;
+    uint64_t people[(BOAT_CAST_PEOPLE + 63) / 64]; // See boat_cast_here.
+    uint64_t cross[(BOAT_CAST_PEOPLE + 63) / 64]; // Whom the player has rocked: boat_rocked.h.
     uint64_t things[(BOAT_CAST_THINGS + 63) / 64]; // See boat_cast_has.
     uint32_t flags;
     uint32_t here; // The boats whose places this world has.
@@ -172,6 +173,11 @@ typedef struct {
     const BoatCastAfloat *afloat; // One for each boat, borrowed from a BoatConvoy, or NULL.
     const char *sails; // The boat of free.boats that the player is in, borrowed, or NULL.
 } BoatCastView;
+
+static inline bool boat_cast_here(const BoatCastView *view, unsigned person)
+{
+    return view->people[person / 64] >> person % 64 & 1;
+}
 
 static inline bool boat_cast_has(const BoatCastView *view, unsigned thing)
 {

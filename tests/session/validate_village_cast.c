@@ -49,7 +49,7 @@ static void look(const BoatCastView *view, double time, BoatVec3 player, BoatVec
 static float top(const BoatCastPerson *p, double time, float away, float speed)
 {
     const BoatCast *cast = &revision.free.cast;
-    const BoatCastView view = { .cast = cast, .people = UINT64_C(1) << (p - cast->people) };
+    const BoatCastView view = { .cast = cast, .people = { UINT64_C(1) << (p - cast->people) } };
     const BoatVec3 ahead = { -sinf(p->spot.heading), 0, -cosf(p->spot.heading) };
     const BoatVec3 at = { -p->spot.x, p->spot.y, p->spot.z };
     look(&view, time, boat_vec3_add(at, boat_vec3_scale(ahead, away)),
@@ -261,13 +261,13 @@ static void check_story(void)
         boat_calls_update(&calls, (BoatVec2) { spot->x, spot->z }, 0, BOAT_WATERBORNE, NULL, .05);
     const BoatPluginQuay *quay = boat_calls_quay(&calls);
     CHECK(quay && !strcmp(quay->rows[0].id, "tale_postman"));
-    CHECK(calls.cast.people >> rod & 1 && !(calls.cast.people >> rested & 1));
+    CHECK(calls.cast.people[0] >> rod & 1 && !(calls.cast.people[0] >> rested & 1));
     calls.open = true;
     calls.selected = 0;
     boat_calls_input(&calls, (BoatCallsInput) { .confirm = true });
     quay = boat_calls_quay(&calls);
     CHECK(quay && boat_cast_named(cast, quay->who) == &cast->people[rested]);
-    CHECK(!(calls.cast.people >> rod & 1) && calls.cast.people >> rested & 1);
+    CHECK(!(calls.cast.people[0] >> rod & 1) && calls.cast.people[0] >> rested & 1);
 }
 
 // What is aboard goes with its boat, a lamp shines after dark, and a load presses a boat down.
@@ -350,7 +350,13 @@ int main(void)
     uint64_t there = 0;
     for (int i = 0; i < 10; ++i)
         there |= UINT64_C(1) << (person(first[i]) - cast->people);
-    CHECK(cast->person_count > 14 && boat_calls_cast(&calls).people == there);
+    // Besides those who steer the boats that work.
+    CHECK(cast->person_count > 14);
+    for (unsigned i = 0; i < cast->person_count; ++i) {
+        const BoatCastView view = boat_calls_cast(&calls);
+        const bool steers = strstr(cast->people[i].id, " crew") && !cast->people[i].hidden;
+        CHECK(boat_cast_here(&view, i) == (steers || (i < 64 && there >> i & 1)));
+    }
     check_things();
     check_clearing();
     check_flags();
@@ -360,7 +366,7 @@ int main(void)
     // Whoever lies off the quay in front of somebody gets to talk to that very person.
     for (unsigned i = 0; i < cast->person_count; ++i) {
         const BoatCastPerson *p = &cast->people[i];
-        if (!(there >> i & 1))
+        if (i >= 64 || !(there >> i & 1))
             continue;
         for (int n = 0; n < 40; ++n)
             boat_calls_update(&calls,
@@ -380,7 +386,7 @@ int main(void)
     const BoatGeneratedWorld other = { .places = &elsewhere, .place_count = 1 };
     CHECK(boat_calls_start(&calls, &revision, &other, &d));
     boat_calls_begin(&calls);
-    CHECK(!boat_calls_cast(&calls).people && !boat_calls_cast(&calls).things[0]);
+    CHECK(!boat_calls_cast(&calls).people[0] && !boat_calls_cast(&calls).things[0]);
     boat_plugin_revision_release(&revision);
     CHECK(boat_world_pack_leave(&pack));
     puts("village cast: who is there, their manners, their portraits and their things passed");

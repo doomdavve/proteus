@@ -82,16 +82,19 @@ local cargoes = {
   planks = { { -.2, .4, .7, .7, .3, 2.6, pine }, { .35, .4, .6, .3, .5, 2.2, { 222, 192, 140 } } },
   pots = { { -.3, .35, .9, .6, .5, .6, { 130, 94, 62 } }, { .35, .35, .8, .6, .5, .6, { 130, 94, 62 } }, { 0, .85, .85, .6, .5, .6, { 160, 120, 76 } } }
 }
--- Whoever steers, in a COAT and a cap, at the stern.
-local function steers(z, coat)
-  return { { 0, .4, z, .56, 1.0, .4, coat }, { 0, 1.4, z, .4, .4, .4, { 226, 176, 146 } }, { 0, 1.76, z, .46, .16, .46, { 40, 38, 44 } },
-    { -.1, 1.6, z + .2, .06, .07, .03, black }, { .1, 1.6, z + .2, .06, .07, .03, black } }
-end
+-- CREW steers them, each in a coat and a cap at the stern: people, so that they wave and shake a fist.
+local crew = {}
 local function trade(id, place, speed, rest, points, look, coat, cargo)
   look.id, look.hidden = id, true
   look.berths = { berth(place, points[1][1], points[1][2], 0) }
   look.route = { points = points, speed = speed, rest = rest }
-  look.boxes = steers(-look.length * .3, coat)
+  look.boxes = {}
+  crew[#crew + 1] = { id = id:sub(5) .. " crew", name = id:upper(), aboard = id, manner = "waits", x = 0, y = .4,
+    z = -look.length * .3, heading = 0, size = 1.05, coat = coat, trousers = { 48, 56, 78 }, skin = { 226, 176, 146 },
+    head = { { -.1, .16, .15, .06, .07, .03, black }, { .1, .16, .15, .06, .07, .03, black },
+      { 0, .32, 0, .42, .14, .42, { 40, 38, 44 } }, { 0, .3, .2, .32, .05, .16, { 40, 38, 44 } },
+      { -.05, .02, .16, .1, .05, .05, { 122, 96, 74 } }, { .05, .02, .16, .1, .05, .05, { 122, 96, 74 } } },
+    body = { { 0, .98, 0, .42, .12, .38, { 206, 52, 60 } } } }
   for _, box in ipairs(cargo and cargoes[cargo] or {}) do look.boxes[#look.boxes + 1] = box end
   for _, box in ipairs(lantern(-look.length * .42)) do look.boxes[#look.boxes + 1] = box end
   return look
@@ -140,7 +143,16 @@ local traders = {
     { model = "skiff", length = 5.8, hull = { 130, 94, 62 }, deck = pine, trim = white }, { 96, 140, 70 }, "planks")
 }
 
-return { lent = lent, trade = traders, cast = {
+-- What Pip says when the player's wake has rocked one of them. The villages' own boats have manners.boat.
+local minds = {
+  ["the milk boat"] = "manners.milk", ["the coal boat"] = "manners.coal", ["the herring boat"] = "manners.herring",
+  ["the night fisher"] = "manners.night", ["the plank boat"] = "manners.plank", ["the guest boat"] = "manners.guest",
+  ["the hurried boat"] = "manners.hurried", ["the pot boat"] = "manners.pot", ["the long haul"] = "manners.haul",
+  ["the salt boat"] = "manners.salt", ["the bathers' boat"] = "manners.bathers", ["the outer fisher"] = "manners.outer",
+  ["the wood boat"] = "manners.wood"
+}
+
+return { lent = lent, trade = traders, crew = crew, minds = minds, cast = {
   boat("tore's boat", "tore", 3790.8, -2185.9, 45, "agda", { model = "workboat", length = 6.2, hull = { 255, 203, 40 }, deck = pine, trim = white, boxes = lantern(-2.6) }),
   boat("his brother's boat", "brother", 3773, -2210.5, 105, "church", { model = "skiff", length = 4.6, hull = { 62, 116, 168 }, deck = pine, trim = white, boxes = lantern(-1.9) }),
   boat("agda's boat", "agda", 3794.9, -2190.2, 330, "tore", { model = "skiff", length = 6, hull = { 30, 116, 134 }, deck = pine, trim = white, boxes = lantern(-2.5) }),

@@ -23,8 +23,13 @@ static bool far_off(BoatVec3 p, BoatVec3 player, float range)
     return !(hypotf(p.x - player.x, p.z - player.z) < range);
 }
 
-static void person(const BoatCast *cast, const BoatCastPerson *p, double time, BoatVec3 player,
-    BoatVec3 velocity, WaterfrontSceneFrame *frame)
+static bool crossed(const BoatCastView *view, unsigned person)
+{
+    return view->cross[person / 64] >> person % 64 & 1;
+}
+
+static void person(const BoatCast *cast, const BoatCastPerson *p, bool cross, double time,
+    BoatVec3 player, BoatVec3 velocity, WaterfrontSceneFrame *frame)
 {
     BoatVec3 position = at(&p->spot);
     const float dx = player.x - position.x, dz = player.z - position.z, away = hypotf(dx, dz);
@@ -127,6 +132,12 @@ static void person(const BoatCast *cast, const BoatCastPerson *p, double time, B
         pose.wave = look * ease(speed, .8f, 3) * (2.65f + .4f * sinf(clock * 9));
         break;
     }
+    if (cross && p->manner != BOAT_CAST_SLEEPS) { // A fist, at whoever made that wave.
+        look = 1;
+        pose.reach = .3f;
+        pose.wave = 2.3f + .45f * sinf(clock * 15);
+        pose.nod = .03f * fabsf(sinf(clock * 7.5f));
+    }
     heading += look * remainderf(atan2f(dx, dz) - heading, 2 * BOAT_PI);
     const BoatFigure figure = boat_figure_of(cast, p);
     boat_figure_draw(frame, &figure, position, heading, pose);
@@ -185,10 +196,10 @@ static void aboard(const BoatCastView *view, const char *id, Transform3D hull, d
     const int first = frame->scenery_count;
     // In the hull's coordinates its bow is -Z, and ahead is positive in a spot.
     for (unsigned i = 0; i < cast->person_count; ++i)
-        if (view->people >> i & 1 && !strcmp(cast->people[i].aboard, id)) {
+        if (boat_cast_here(view, i) && !strcmp(cast->people[i].aboard, id)) {
             BoatCastPerson p = cast->people[i];
             p.spot.z = -p.spot.z;
-            person(cast, &p, time + i * 1.7, player, velocity, frame);
+            person(cast, &p, crossed(view, i), time + i * 1.7, player, velocity, frame);
         }
     for (unsigned i = 0; i < cast->thing_count; ++i)
         if (boat_cast_has(view, i) && !strcmp(cast->things[i].aboard, id)) {
@@ -287,8 +298,8 @@ void boat_cast_evaluate(const BoatCastView *view, BoatWater water, double time, 
         return;
     for (unsigned i = 0; i < cast->person_count; ++i) {
         const BoatCastPerson *p = &cast->people[i];
-        if (view->people >> i & 1 && !p->aboard[0] && !far_off(at(&p->spot), player, 600))
-            person(cast, p, time, player, velocity, frame);
+        if (boat_cast_here(view, i) && !p->aboard[0] && !far_off(at(&p->spot), player, 600))
+            person(cast, p, crossed(view, i), time, player, velocity, frame);
     }
     for (unsigned i = 0; i < cast->thing_count; ++i) {
         const BoatCastThing *t = &cast->things[i];

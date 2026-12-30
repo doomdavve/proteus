@@ -747,6 +747,7 @@ typedef struct {
     WakeVillageBoat *village_boat;
     WakeWaveLog wave_log;
     BoatConvoy *convoy; // The boats of the calls' package.
+    BoatRocked *rocked; // Whom of it the player's wake reaches.
     BoatHourHold hour; // And its light.
     bool plugin_active, networked;
 #ifdef PROTEUS_BOAT_NET
@@ -1764,6 +1765,11 @@ static void show_calls(WakePlay *play, WakeScene *scene)
         lent ? lent->visual.length : 4.4f, lent ? lent->visual.beam : 1.7f };
     boat_convoy_update(play->convoy, &live->cast, &water, player, live->time);
     live->cast.afloat = play->convoy->shown;
+    BoatRockedNews news[BOAT_ROCKED_NEWS];
+    const BoatVec2 way = live->boat.velocity;
+    boat_calls_rocked(play->calls, news,
+        boat_rocked_update(play->rocked, &live->cast, play->session->world.water.objects,
+            live->boat.position, hypotf(way.x, way.y), live->time, news));
     show_village_boat(play, scene);
 }
 
@@ -3357,6 +3363,7 @@ static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, Obje
     static BoatCallsSave calls_save;
     static WakeVillageBoat village_boat;
     static BoatConvoy convoy;
+    static BoatRocked rocked;
 
     WakePlay play = { .session = session,
         .options = options,
@@ -3369,6 +3376,7 @@ static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, Obje
         .calls_save = &calls_save,
         .village_boat = &village_boat,
         .convoy = &convoy,
+        .rocked = &rocked,
         .console = &console,
         .command = &command };
 #ifdef PROTEUS_BOAT_NET
