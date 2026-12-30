@@ -78,16 +78,17 @@ static void focus(void)
 // Settings, Graphics, one step through every resolution; then Single player and Start.
 static void first_title(void)
 {
-    static const SDL_Scancode keys[] = { SDL_SCANCODE_DOWN, SDL_SCANCODE_DOWN, SDL_SCANCODE_RETURN,
-        SDL_SCANCODE_DOWN, SDL_SCANCODE_DOWN, SDL_SCANCODE_RETURN, SDL_SCANCODE_RIGHT,
-        SDL_SCANCODE_RIGHT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_ESCAPE,
-        SDL_SCANCODE_UP, SDL_SCANCODE_UP, SDL_SCANCODE_RETURN, SDL_SCANCODE_RETURN };
+    static const SDL_Scancode keys[]
+        = { SDL_SCANCODE_DOWN, SDL_SCANCODE_DOWN, SDL_SCANCODE_RETURN, SDL_SCANCODE_DOWN,
+              SDL_SCANCODE_DOWN, SDL_SCANCODE_DOWN, SDL_SCANCODE_RETURN, SDL_SCANCODE_RIGHT,
+              SDL_SCANCODE_RIGHT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_ESCAPE,
+              SDL_SCANCODE_UP, SDL_SCANCODE_UP, SDL_SCANCODE_RETURN, SDL_SCANCODE_RETURN };
     static unsigned resolutions;
     resolutions |= 1u << title_settings->resolution;
     int step = frame / 3 - 1;
     if (frame % 3 || step < 0 || step >= (int)SDL_arraysize(keys))
         return;
-    if (step == 9)
+    if (step == 10)
         CHECK(resolutions == 7 && title_settings->resolution == BOAT_RESOLUTION_LOW);
     tap(keys[step]);
 }

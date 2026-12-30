@@ -51,6 +51,7 @@ add_library(proteus_gpu_sdl STATIC
   gpu_sdl_shaders_gen.h
   gpu_sdl_device.c gpu_sdl_device.h
   gpu_sdl_mesh.c gpu_sdl_mesh.h
+  gpu_sdl_uploads.c
   gpu_sdl_wake_stamp.c gpu_sdl_wake_stamp.h
   gpu_sdl_water_history.c gpu_sdl_water_history.h
   gpu_sdl_scene.c gpu_sdl_scene.h
