@@ -561,6 +561,7 @@ const Mesh3D *boat_water_surface_visible(BoatWaterMeshCache *cache, const BoatMa
     ambient.player_wake_enabled = false;
     ambient.objects = NULL;
     ambient.traffic_objects = NULL;
+    ambient.crowd = NULL;
     ambient.vessel.height = 0;
     for (size_t i = 0; i < s->count; ++i) {
         BoatVec3 centre = { 0 };
@@ -593,10 +594,13 @@ const Mesh3D *boat_water_surface_visible(BoatWaterMeshCache *cache, const BoatMa
             if (water.traffic_objects)
                 object_foam += wake_scale
                     * boat_wake_objects_query(water.traffic_objects, point).crest_foam;
+            if (water.crowd)
+                object_foam
+                    += wake_scale * boat_wake_crowd_query(water.crowd, point, time).crest_foam;
             swell_foam = boat_clamp(q.crest_foam - object_foam, 0, 1);
         }
         float crest = 0;
-        if (water.objects || water.traffic_objects) {
+        if (water.objects || water.traffic_objects || water.crowd) {
             float wake_foam = water.swell_scale > 0
                 ? object_foam
                 : boat_clamp(q.crest_foam - boat_clamp(storm.height / .8f, 0, 1), 0, 1);

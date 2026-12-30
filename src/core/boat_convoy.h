@@ -3,11 +3,12 @@
 
 // The boats of a cast under way: behind the player, along their routes, and to and from their
 // berths. They are to look at. They keep to water that the player has been through, or that is
-// clear, and out of the way of the player and of each other; nothing here moves the player.
+// clear, and out of the way of the player and of each other. Only their wakes move the player.
 // Fixed steps of simulated time: the same input gives the same motion.
 #include "core/boat_cast.h"
 #include "core/boat_map.h"
 #include "core/boat_scene_definition.h"
+#include "core/boat_wake_crowd.h"
 
 #define BOAT_CONVOY_CRUMBS 1024 // Points of the player's trail that are remembered...
 #define BOAT_CONVOY_CRUMB 2.0f // ...this many metres apart.
@@ -48,7 +49,7 @@ typedef struct {
     BoatCastAfloat wake; // Only the wake.
 } BoatConvoyBoat;
 
-// Zero-initialize. Never copy while a view borrows SHOWN.
+// Zero-initialize. Never copy while a view borrows SHOWN, or water WAKES.
 typedef struct {
     const BoatCast *cast; // Whose boats these are.
     bool started;
@@ -67,6 +68,7 @@ typedef struct {
     double player_along;
     BoatConvoyBoat boats[BOAT_CAST_BOATS];
     BoatCastAfloat shown[BOAT_CAST_BOATS];
+    BoatWakeCrowd wakes; // For BoatWater.crowd.
 } BoatConvoy;
 
 // Follow what CAST tells the boats to do, up to TIME seconds. Time that goes back, or leaps, begins

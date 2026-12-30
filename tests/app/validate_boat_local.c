@@ -54,6 +54,7 @@ typedef struct {
     BoatLocationId location;
     bool waves, current, crossing;
     const BoatHandling *handling;
+    const BoatWakeCrowd *crowd;
 } World;
 
 // A free-boating session as the game holds it: the direct path steps it with timed_boat_step;
@@ -115,7 +116,10 @@ static const BoatWorldResources *worlds(void)
 static BoatWater world_water(void)
 {
     const BoatWorldResources *r = test_world(world.location);
-    return boat_world_test_water(r->definition, world.waves, world.current, world.crossing);
+    BoatWater water
+        = boat_world_test_water(r->definition, world.waves, world.current, world.crossing);
+    water.crowd = world.crowd;
+    return water;
 }
 
 static void play_open(Play *p)
@@ -614,8 +618,8 @@ static int run(World w, Script script, unsigned frames)
     return 0;
 }
 
-static const World BASIN = { BOAT_LOCATION_BASIN, true, false, false, NULL };
-static const World OUTER = { BOAT_LOCATION_OUTER, true, true, true, NULL };
+static const World BASIN = { BOAT_LOCATION_BASIN, true, false, false, NULL, NULL };
+static const World OUTER = { BOAT_LOCATION_OUTER, true, true, true, NULL, NULL };
 
 static int basin_1x(void) { return run(BASIN, one, 300); }
 static int basin_quarter(void) { return run(BASIN, quarter, 400); }
@@ -623,10 +627,45 @@ static int basin_8x(void) { return run(BASIN, eight, 40); }
 static int outer_8x(void) { return run(OUTER, eight, 30); }
 static int outer_1x(void) { return run(OUTER, one, 200); }
 
+// Boats that nobody steers cross ahead of the player and circle there. They move between frames,
+// as in the game: the authority and the client borrow the same wakes.
+static BoatWakeCrowd crowd;
+static Frame through_wakes(unsigned n)
+{
+    if (!n)
+        crowd = (BoatWakeCrowd) { 0 };
+    const Boat *boat = &play.session.boat;
+    const BoatVec2 ahead = { boat->position.x + 12 * sinf(boat->heading),
+        boat->position.y - 12 * cosf(boat->heading) };
+    boat_wake_crowd_advance(&crowd, lp->tick);
+    for (unsigned i = 0; i < 8; ++i) {
+        const float turn = .25f * (float)n / 60 * (float)(i % 2 ? 1 : -1) + (float)i;
+        const BoatVec2 at = { ahead.x + 16 * cosf(turn), ahead.y + 16 * sinf(turn) };
+        boat_wake_crowd_move(&crowd, i, at, .6f);
+    }
+    return helm(n);
+}
+static int crowd_wakes(void)
+{
+    World w = BASIN;
+    w.crowd = &crowd;
+    CHECK(run(w, through_wakes, 600) == 0);
+    // And it was not for nothing: they were felt.
+    float felt = 0;
+    for (int i = 0; i < 400; ++i) {
+        const BoatVec2 p = { play.session.boat.position.x + (float)(i % 20) - 10,
+            play.session.boat.position.y + (float)(i / 20) - 10 };
+        felt = fmaxf(
+            felt, fabsf(boat_wake_crowd_query(&crowd, p, boat_tick_seconds(lp->tick)).height));
+    }
+    CHECK(felt > .1f);
+    return 0;
+}
+
 // The solo-only procedural coast still uses the ordinary local authority/client transport.
 static int archipelago_1x(void)
 {
-    const World islands = { BOAT_LOCATION_ARCHIPELAGO, true, false, false, NULL };
+    const World islands = { BOAT_LOCATION_ARCHIPELAGO, true, false, false, NULL, NULL };
     CHECK(!boat_net_room_location(islands.location));
     return run(islands, one, 300);
 }
@@ -784,7 +823,7 @@ static int repeated_sessions(void)
 static int clock_offset(void)
 {
     enum { START = 705 * 120, DRIVE = 90 };
-    static const World calm = { BOAT_LOCATION_BASIN, false, false, false, NULL };
+    static const World calm = { BOAT_LOCATION_BASIN, false, false, false, NULL, NULL };
     world = calm;
     scripted = autopilot = voyaging = false;
     game.script = NULL;
@@ -2894,6 +2933,7 @@ int main(int argc, char **argv)
         TEST_CASE(basin_8x),
         TEST_CASE(outer_1x),
         TEST_CASE(archipelago_1x),
+        TEST_CASE(crowd_wakes),
         TEST_CASE(outer_8x),
         SLOW_CASE(scripted_demo),
         SLOW_CASE(scripted_capture),

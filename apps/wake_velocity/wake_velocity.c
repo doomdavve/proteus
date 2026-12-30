@@ -757,6 +757,7 @@ typedef struct {
     BoatCamera camera_left; // The view of the boat that the crew is leaving.
     WakeWaveLog wave_log;
     BoatConvoy *convoy; // The boats of the calls' package.
+    BoatRocked *rocked; // Whom of it the player's wake reaches.
     BoatHourHold hour; // And its light.
     WakeNightFade night_fade; // Overnight rorbu sleep and morning rescue transition.
     char morning_radio[BOAT_PLUGIN_RADIO_TEXT]; // Pip's morning rescue line after fade-in.
@@ -771,6 +772,17 @@ typedef struct {
     int demo_tick;
     bool work_was_active, plugin_reset_pending;
 } WakePlay;
+
+// No wakes yet. The boats of a package leave theirs in the same water, but in a room they are
+// not there: everybody has to feel the same waves.
+static void still_water(WakePlay *play)
+{
+    const WakeLaunchOptions *options = play->options;
+    if (play->objects)
+        object_study_reset(play->objects, play->session, options->object_crossing,
+            options->object_life, options->object_height);
+    play->session->world.water.crowd = options->connect_to ? NULL : &play->convoy->wakes;
+}
 
 #ifdef PROTEUS_BOAT_NET
 static bool local_eligible(const WakePlay *play)
@@ -1430,9 +1442,7 @@ static bool restart_session(WakePlay *play, WakeControls *controls, WakeFrame *f
         // D10: back to the title; the leave-time save below still runs.
         return authority_error("Working harbour stopped", play->work->local.failure);
     }
-    if (play->objects)
-        object_study_reset(play->objects, session, options->object_crossing, options->object_life,
-            options->object_height);
+    still_water(play);
     play->accumulator = 0;
 #ifdef PROTEUS_BOAT_NET
     // A revision that no longer runs on the local authority continues on the direct path
@@ -2025,6 +2035,11 @@ static void show_calls(WakePlay *play, WakeScene *scene)
         lent ? lent->visual.length : 4.4f, lent ? lent->visual.beam : 1.7f };
     boat_convoy_update(play->convoy, &live->cast, &water, player, live->time);
     live->cast.afloat = play->convoy->shown;
+    BoatRockedNews news[BOAT_ROCKED_NEWS];
+    const BoatVec2 way = live->boat.velocity;
+    boat_calls_rocked(play->calls, news,
+        boat_rocked_update(play->rocked, &live->cast, play->session->world.water.objects,
+            live->boat.position, hypotf(way.x, way.y), live->time, news));
     live->mooring = boat_calls_mooring_view(play->calls, lent ? lent->visual.length : 3.6f,
         lent ? lent->visual.beam : 1.5f, lent ? fmaxf(0.38f, lent->visual.beam * 0.24f) : 0.35f);
     show_village_boat(play, scene);
@@ -3115,9 +3130,7 @@ static bool configure_play(WakePlay *play)
         if (play->calls->rescue && !settle_story_boat(play, options->clock_seconds))
             return false;
     }
-    if (play->objects)
-        object_study_reset(play->objects, session, options->object_crossing, options->object_life,
-            options->object_height);
+    still_water(play);
     // A replay or ghost is recorded against one exact course; only the standard course
     // may be replayed while other course packages remain playable.
     if ((options->replay_path || options->ghost_path)
@@ -3698,6 +3711,7 @@ static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, Obje
     static BoatCallsSave calls_save;
     static WakeVillageBoat village_boat;
     static BoatConvoy convoy;
+    static BoatRocked rocked;
 
     WakePlay play = { .session = session,
         .options = options,
@@ -3710,6 +3724,7 @@ static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, Obje
         .calls_save = &calls_save,
         .village_boat = &village_boat,
         .convoy = &convoy,
+        .rocked = &rocked,
         .console = &console,
         .command = &command };
 #ifdef PROTEUS_BOAT_NET

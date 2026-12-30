@@ -3358,7 +3358,7 @@ static int free_afloat(void)
         CHECK(boat->route.hour == 18.5f);
         CHECK(!strcmp(free.cast.people[0].aboard, "smack") && !free.cast.people[0].place[0]);
         CHECK(free.cast.boxes[boat->boxes.first].glows);
-        BoatCastView view = { .cast = &free.cast, .people = 1, .things = { 1 } };
+        BoatCastView view = { .cast = &free.cast, .people = { 1 }, .things = { 1 } };
         CHECK(boat_cast_sink(&view, "smack") == .1f && boat_cast_sink(&view, "barge") == .25f);
         CHECK(!boat_cast_sink(&view, "own"));
         decoded = (BoatPluginDecoded) { .kind = BOAT_PLUGIN_KIND_FREE };

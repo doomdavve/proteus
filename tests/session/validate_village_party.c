@@ -869,15 +869,18 @@ static const BoatConvoyWater *water(void)
 
 static bool open_water(BoatVec2 p, float room) { return boat_map_water(water()->map, p, room); }
 
+// The boats of the story come first, then those that have work to do.
+enum { STORY = 15, TRADE = 13 };
+
 static int berths(void)
 {
     const BoatCast *cast = &revision.free.cast;
     const BoatSceneDefinition *life = pack.world.life;
-    CHECK(life && cast->boat_count == 15);
+    CHECK(life && cast->boat_count == STORY + TRADE);
     // Where the player lies to be at the table, and the way in to there.
     const BoatVec2 table = quay_of("GJESTEHAVN");
     unsigned party_boats = 0;
-    for (unsigned i = 0; i < cast->boat_count; ++i) {
+    for (unsigned i = 0; i < STORY; ++i) {
         const BoatCastBoat *b = &cast->boats[i];
         const bool parked = !strcmp(b->id, "halv fem");
         const bool trip = !strcmp(b->id, "lark") || !strcmp(b->id, "sprat");
@@ -932,7 +935,29 @@ static int routes(void)
         &pack.resources.map, (BoatRoutePoint) { pack.definition.spawn.x, pack.definition.spawn.y });
     CHECK(chart);
     unsigned routed = 0;
-    for (unsigned i = 0; i < cast->boat_count; ++i) {
+    for (unsigned i = STORY; i < cast->boat_count; ++i) { // They lie to in open water.
+        const BoatCastBoat *b = &cast->boats[i];
+        const BoatVec2 *p = b->route.points;
+        const unsigned last = b->route.count - 1;
+        CHECK(b->berth_count == 1 && boat_convoy_route_clear(b, water()));
+        CHECK(boat_vec2_dist(p[0], b->berths[0].position) < .1f);
+        for (unsigned k = 1; k <= last; ++k)
+            for (float t = 0; t < 1; t += .02f) {
+                const BoatVec2 q = half_way(p[k - 1], p[k], t);
+                CHECK(boat_route_chart_clear(chart, q.x, q.y) >= 6);
+            }
+        for (int v = 0; v < BOTH; ++v)
+            CHECK(boat_vec2_dist(p[0], quay_of(names[v])) > 40
+                && boat_vec2_dist(p[last], quay_of(names[v])) > 40);
+        for (unsigned o = STORY; o < i; ++o)
+            for (int end = 0; end < 4; ++end) {
+                const BoatCastBoat *other = &cast->boats[o];
+                CHECK(boat_vec2_dist(p[end & 1 ? last : 0],
+                          other->route.points[end & 2 ? other->route.count - 1 : 0])
+                    > 12);
+            }
+    }
+    for (unsigned i = 0; i < STORY; ++i) {
         const BoatCastBoat *b = &cast->boats[i];
         const unsigned count = b->route.count;
         if (b->berth_count < 3 || strstr(b->id, "halvard") || strstr(b->id, "postman"))
@@ -960,7 +985,7 @@ static int routes(void)
                       spec.length, spec.beam)
                 > .5f);
         }
-        for (unsigned other = 0; other < cast->boat_count; ++other) {
+        for (unsigned other = 0; other < STORY; ++other) {
             const BoatCastBoat *o = &cast->boats[other];
             if (o == b || o->berth_count < 3)
                 continue;
@@ -1307,7 +1332,7 @@ static void traffic(const char *const tour_of[], int legs, double start)
             frame();
             const bool look = fmod(now, .5) < 1.0 / 30;
             for (unsigned b = 0; look && b < cast->boat_count; ++b) {
-                if (cast->boats[b].berth_count < 3) {
+                if (b < STORY && cast->boats[b].berth_count < 3) {
                     CHECK(!convoy.shown[b].shown); // Hidden during/after party.
                     continue;
                 }
@@ -1366,11 +1391,158 @@ static int traffic_all(void)
     return 0;
 }
 
+// There are boats under way before anybody has said a word, and their wakes rock the player.
+static int trade(void)
+{
+    CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL)); // A new game.
+    boat_calls_begin(&calls);
+    convoy = (BoatConvoy) { 0 };
+    now = 0;
+    speed = 0;
+    player = (BoatConvoyPlayer) { pack.definition.spawn, 0, 4.2f, 1.6f };
+    const BoatWater sea = { .crowd = &convoy.wakes };
+    float felt = 0;
+    unsigned raising = 0;
+    for (int i = 0; i < 30 * 240; ++i) {
+        if (i < 5)
+            go("SALTVIKA");
+        frame();
+        const BoatCastView view = boat_calls_cast(&calls);
+        for (unsigned b = STORY; i > 60 && b < STORY + TRADE; ++b)
+            CHECK(view.orders[b].errand == BOAT_CAST_SAILS && convoy.shown[b].shown);
+        for (unsigned b = 0; b < STORY + TRADE; ++b)
+            if (convoy.wakes.boats[b].live > 8)
+                raising |= 1u << b;
+        if (i % 15)
+            continue;
+        // Beside the one that passes nearest to the player's own village.
+        for (unsigned b = STORY; b < STORY + TRADE; ++b)
+            if (convoy.shown[b].speed > 3) {
+                const float h = convoy.shown[b].heading;
+                const BoatVec2 at = convoy.shown[b].position;
+                const BoatVec2 beside
+                    = { at.x + 8 * cosf(h) - 14 * sinf(h), at.y + 8 * sinf(h) + 14 * cosf(h) };
+                felt = fmaxf(felt, boat_water_query(sea, beside, now).height);
+            }
+    }
+    unsigned count = 0;
+    for (unsigned b = 0; b < 32; ++b)
+        count += raising >> b & 1;
+    // Where two of them meet, their waves add up.
+    CHECK(count == TRADE && felt > .2f && felt < 1.8f);
+    return 0;
+}
+
+// Forty minutes with the player asleep in Saltvika: whoever has work to do gets there and back, and
+// nobody stands still for long out on the way.
+static int no_jams(void)
+{
+    CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
+    boat_calls_begin(&calls);
+    convoy = (BoatConvoy) { 0 };
+    now = 0;
+    speed = 0;
+    player = (BoatConvoyPlayer) { pack.definition.spawn, 0, 4.2f, 1.6f };
+    BoatVec2 stood[BOAT_CAST_BOATS] = { 0 };
+    double since[BOAT_CAST_BOATS] = { 0 }, longest = 0;
+    unsigned ends[BOAT_CAST_BOATS] = { 0 }, there = 0;
+    for (int i = 0; i < 5; ++i)
+        go("SALTVIKA");
+    for (int i = 0; i < 30 * 60 * 40; ++i) {
+        frame();
+        for (unsigned b = STORY; b < STORY + TRADE; ++b) {
+            const BoatCastBoat *boat = &revision.free.cast.boats[b];
+            const BoatVec2 at = convoy.shown[b].position;
+            const BoatVec2 *p = boat->route.points;
+            const bool first = boat_vec2_dist(at, p[0]) < 12;
+            const bool last = boat_vec2_dist(at, p[boat->route.count - 1]) < 12;
+            ends[b] |= (first ? 1u : 0) | (last ? 2u : 0);
+            if (first || last || boat_vec2_dist(at, stood[b]) > 3) {
+                stood[b] = at;
+                since[b] = now;
+            }
+            longest = fmax(longest, now - since[b]);
+        }
+    }
+    for (unsigned b = STORY; b < STORY + TRADE; ++b)
+        there += ends[b] == 3;
+    if (getenv("PARTY_REPORT"))
+        fprintf(stderr, "%u of %d got there, longest standstill %.0f s\n", there, TRADE, longest);
+    CHECK(there == TRADE && longest < 45);
+    return 0;
+}
+
+static const char *hears(const char *id, bool wet)
+{
+    static char words[BOAT_PLUGIN_RADIO_TEXT];
+    const BoatRockedNews news = { id, wet };
+    words[0] = 0;
+    calls.radio[0] = 0;
+    boat_calls_rocked(&calls, &news, 1);
+    CHECK(calls.revision);
+    boat_calls_radio(&calls, words);
+    return words;
+}
+
+static int regard_of(const char *place)
+{
+    const BoatStandings all = boat_calls_standings(&calls);
+    for (unsigned i = 0; i < calls.place_count; ++i)
+        if (!strcmp(calls.places[i].name, place))
+            return (int)all.places[i].regard;
+    return -1;
+}
+
+static bool sore(void) { return has("Slow down") || has("my other ones") || has("biscuits"); }
+
+// What the villages make of the player's wake: Pip says it at once, and they at the next call.
+static int manners(void)
+{
+    begin("", ", boat = 'plan_b'");
+    go("SALTVIKA"); // What the story has to say there comes first.
+    CHECK(strstr(hears("the milk boat", true), "butter boat"));
+    open_again(); // It is remembered.
+    go("KIRKEVIK");
+    CHECK(!sore()); // Not theirs.
+    go("SALTVIKA");
+    CHECK(sore());
+    go("SALTVIKA");
+    CHECK(!sore()); // Once is enough.
+    const int before = regard_of("SALTVIKA");
+    for (int i = 0; i < 3; ++i)
+        CHECK(hears("the milk boat", false)[0]);
+    CHECK(!hears("the milk boat", false)[0]);
+    go("SALTVIKA");
+    CHECK((has("We noticed") || has("spilled any coffee") || has("small wave"))
+        && regard_of("SALTVIKA") == before + 1);
+    for (int i = 0; i < 3; ++i)
+        CHECK(!hears("the milk boat", false)[0]);
+    go("SALTVIKA");
+    CHECK(regard_of("SALTVIKA") == before + 1); // Not for sale.
+    // Everybody has something to say about it, and it fits.
+    const BoatCast *cast = &revision.free.cast;
+    for (unsigned i = STORY; i < cast->boat_count; ++i)
+        CHECK(strlen(hears(cast->boats[i].id, true)) > 10);
+    CHECK(!hears("tore's boat", true)[0] && !hears("halv fem", true)[0]); // Nobody is aboard.
+    CHECK(hears("tore", true)[0] && !hears("nobody", true)[0] && !hears("tore aboard", true)[0]);
+    // The dinghy raises no waves, so nobody thanks it.
+    begin("", "");
+    for (int i = 0; i < 4; ++i)
+        CHECK(!hears("the milk boat", false)[0]);
+    // In the party all of them follow the player, and do not mind.
+    begin("", ", boat = 'plan_b', broke = { exhibition = true }");
+    ring();
+    cast_off();
+    CHECK(!hears("the milk boat", true)[0]);
+    return 0;
+}
+
 static const TestCase cases[] = { SLOW_CASE(opening), TEST_CASE(rung), SLOW_CASE(orders),
     SLOW_CASE(little_boat), SLOW_CASE(in_hand), SLOW_CASE(remembers), SLOW_CASE(wander),
     SLOW_CASE(invitations), SLOW_CASE(ever_after), SLOW_CASE(ever_after_heavy), TEST_CASE(berths),
-    TEST_CASE(routes), SLOW_CASE(passage), SLOW_CASE(traffic_all), SLOW_CASE(tour_nordvaag),
-    SLOW_CASE(tour_skjaervik), SLOW_CASE(tour_havnholmen) };
+    TEST_CASE(routes), SLOW_CASE(passage), TEST_CASE(trade), SLOW_CASE(no_jams), TEST_CASE(manners),
+    SLOW_CASE(traffic_all), SLOW_CASE(tour_nordvaag), SLOW_CASE(tour_skjaervik),
+    SLOW_CASE(tour_havnholmen) };
 
 int main(int argc, char **argv)
 {

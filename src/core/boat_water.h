@@ -3,6 +3,7 @@
 
 #include "core/boat_coast.h"
 #include "core/boat_vessel_wake.h"
+#include "core/boat_wake_crowd.h"
 #include "core/boat_wake_objects.h"
 #include "core/geometry3d.h"
 
@@ -70,6 +71,7 @@ typedef struct {
     float amplitude, wavelength, angular_speed;
     const BoatWakeObjects *objects; // Borrowed app-owned arcade world; copies do not own it.
     const BoatWakeObjects *traffic_objects; // Optional independent scenery pool (race trial).
+    const BoatWakeCrowd *crowd; // Optional: the wakes of a package's boats (boat_convoy.h).
     BoatVec2 direction;
     BoatVec2 current; // Uniform flow, or a compact channel when current_width > 0.
     float current_center, current_width; // Simulation X centre and half-width.

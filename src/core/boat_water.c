@@ -74,7 +74,7 @@ BoatWater boat_water_test(bool waves, bool current, bool wake)
 static bool displaced(const BoatWater *water)
 {
     return water->swell_scale > 0 || water->amplitude != 0 || water->wake_amplitude != 0
-        || water->player_wake_enabled || water->objects || water->traffic_objects
+        || water->player_wake_enabled || water->objects || water->traffic_objects || water->crowd
         || water->vessel.height > 0 || water->radial != NULL
         || (water->storm.radius > 0 && water->storm.height > 0);
 }
@@ -766,8 +766,8 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
             * boat_clamp((sample.height - .6f) / 1.1f, 0, 1);
         // Match whitecap() in water_swell.hlsli. Only the tallest incoming faces
         // carry a continuous lip. Ordinary whitecaps and wake foam stay harmless.
-        sample.breaking_lip = smooth_ramp(1.45f, 2.25f, sample.height)
-            * smooth_ramp(.06f, .22f, face);
+        sample.breaking_lip
+            = smooth_ramp(1.45f, 2.25f, sample.height) * smooth_ramp(.06f, .22f, face);
         sample.crest_foam = fmaxf(sample.crest_foam, smooth_ramp(0, .15f, sample.breaking_lip));
         if (has_coast && coast.advance > .25f) {
             // Exposed banks shoal and break into surf bands; sheltered lee water stays calm.
@@ -813,19 +813,19 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
         wake_vy += q.vertical_velocity;
     }
     player_wake(water, position, time, &wake_height, &wake_gradient, &wake_vy);
-    if (water->objects) {
-        BoatWakeObjectSample q = boat_wake_objects_query(water->objects, position);
-        wake_height += q.height;
-        sample.crest_foam += wake_scale * q.crest_foam;
-        wake_gradient = boat_vec2_add(wake_gradient, q.gradient);
-        wake_vy += q.vertical_velocity;
-    }
-    if (water->traffic_objects) {
-        BoatWakeObjectSample q = boat_wake_objects_query(water->traffic_objects, position);
-        wake_height += q.height;
-        sample.crest_foam += wake_scale * q.crest_foam;
-        wake_gradient = boat_vec2_add(wake_gradient, q.gradient);
-        wake_vy += q.vertical_velocity;
+    BoatWakeObjectSample wakes[3];
+    unsigned pools = 0;
+    if (water->objects)
+        wakes[pools++] = boat_wake_objects_query(water->objects, position);
+    if (water->traffic_objects)
+        wakes[pools++] = boat_wake_objects_query(water->traffic_objects, position);
+    if (water->crowd)
+        wakes[pools++] = boat_wake_crowd_query(water->crowd, position, time);
+    for (unsigned i = 0; i < pools; ++i) {
+        wake_height += wakes[i].height;
+        sample.crest_foam += wake_scale * wakes[i].crest_foam;
+        wake_gradient = boat_vec2_add(wake_gradient, wakes[i].gradient);
+        wake_vy += wakes[i].vertical_velocity;
     }
     sample.height += wake_scale * wake_height;
     gradient = boat_vec2_add(gradient,

@@ -46,6 +46,7 @@ bool gpu_sdl_wake_stamp_valid(const GpuSdlWakeStamp *stamp);
 void gpu_sdl_wake_stamp_rect(const GpuSdlWakeStamp *stamp, float rect[4]);
 
 int gpu_sdl_wake_stamp_pieces(const GpuSdlWakeStamp *stamp);
+int gpu_sdl_wake_stamp_crowd(const GpuSdlWakeStamp *stamp); // Pieces of BoatWakeCrowd.
 int gpu_sdl_wake_stamp_outside(const GpuSdlWakeStamp *stamp);
 int gpu_sdl_wake_stamp_count(const GpuSdlWakeStamp *stamp);
 int gpu_sdl_wake_stamp_players(const GpuSdlWakeStamp *stamp);

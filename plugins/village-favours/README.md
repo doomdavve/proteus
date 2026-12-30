@@ -24,6 +24,10 @@ have only the names of the lines, such as `"people.saltvika.hello"`: which line 
   `main.lua` sends Liv round the point and moves Odd's nets between the clock and key favours.
   A `boat.near` event gives Pip a chance to comment. The twelve party boats each have a berth at
   home, one at the party and one at the wrong home afterwards. `routes` has where ten of them sail after the party, how fast, and at what `hour` if it matters.
+  `trade` in the same file has thirteen boats with work to do. They sail between the villages from the first day and
+  take no part in the story; their wakes rock the player. `crew` steers them, and `minds` is what Pip
+  says when the player's own wake has rocked one of them. What a village makes of such wakes is `rocked` and `opinion` in `main.lua`,
+  with the `manners.*` lines.
 - `modules/talk.lua` has what can be asked about once somebody has mentioned it, and everybody's answers. They keep to
   [the story](../../docs/LOFOTEN_STORY.md): nobody gives away too much, and Halvard never says anything untrue.
 - `modules/cast.lua` has the people of Halvfem who have a look of their own, the things on their quays, all made of boxes, and the flags.

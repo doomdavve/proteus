@@ -76,6 +76,86 @@ local function lantern(z)
   return { { 0, .5, z, .08, 1.5, .08, iron }, { 0, 2, z, .26, .34, .26, lamplight, 0, "glows" }, { 0, 2.34, z, .32, .08, .32, iron } }
 end
 
+-- TRADE are those who have work to do and take no part in anything: they sail from the first day,
+-- each between two villages, and lie to for a while off either. The routes are the planner's, moved a
+-- few metres to the side of each other; tests/session/validate_village_party.c looks them over. None comes
+-- into the sound between Saltvika and Båtvik, where the opening trip has its own meetings.
+local cargoes = {
+  milk = { { -.5, .35, .7, .4, .7, .4, iron }, { .1, .35, .8, .4, .7, .4, iron }, { .5, .35, .3, .4, .7, .4, iron } },
+  coal = { { 0, .3, .7, 1.3, .5, 1.6, { 34, 34, 38 } }, { .1, .8, .7, .7, .25, .9, { 34, 34, 38 } } },
+  fish = { { -.35, .35, .7, .6, .35, .9, pine }, { .4, .35, .6, .6, .35, .9, pine }, { -.35, .7, .7, .5, .08, .8, { 170, 190, 204 } } },
+  planks = { { -.2, .4, .7, .7, .3, 2.6, pine }, { .35, .4, .6, .3, .5, 2.2, { 222, 192, 140 } } },
+  pots = { { -.3, .35, .9, .6, .5, .6, { 130, 94, 62 } }, { .35, .35, .8, .6, .5, .6, { 130, 94, 62 } }, { 0, .85, .85, .6, .5, .6, { 160, 120, 76 } } }
+}
+-- CREW steers them, each in a coat and a cap at the stern: people, so that they wave and shake a fist.
+local crew = {}
+local function trade(id, place, speed, rest, points, look, coat, cargo)
+  look.id, look.hidden = id, true
+  look.berths = { berth(place, points[1][1], points[1][2], 0) }
+  look.route = { points = points, speed = speed, rest = rest }
+  look.boxes = {}
+  crew[#crew + 1] = { id = id:sub(5) .. " crew", name = id:upper(), aboard = id, manner = "waits", x = 0, y = .4,
+    z = -look.length * .3, heading = 0, size = 1.05, coat = coat, trousers = { 48, 56, 78 }, skin = { 226, 176, 146 },
+    head = { { -.1, .16, .15, .06, .07, .03, black }, { .1, .16, .15, .06, .07, .03, black },
+      { 0, .32, 0, .42, .14, .42, { 40, 38, 44 } }, { 0, .3, .2, .32, .05, .16, { 40, 38, 44 } },
+      { -.05, .02, .16, .1, .05, .05, { 122, 96, 74 } }, { .05, .02, .16, .1, .05, .05, { 122, 96, 74 } } },
+    body = { { 0, .98, 0, .42, .12, .38, { 206, 52, 60 } } } }
+  for _, box in ipairs(cargo and cargoes[cargo] or {}) do look.boxes[#look.boxes + 1] = box end
+  for _, box in ipairs(lantern(-look.length * .42)) do look.boxes[#look.boxes + 1] = box end
+  return look
+end
+local traders = {
+  trade("the milk boat", "SALTVIKA", 5, 40, { { 1, -104 }, { -15, -328 }, { 49, -440 }, { 209, -472 }, { 1297, -40 },
+    { 1345, 40 }, { 1329, 168 } },
+    { model = "workboat", length = 7.2, hull = { 236, 232, 214 }, deck = pine, trim = white }, { 62, 116, 168 }, "milk"),
+  trade("the coal boat", "GRYTHOLMEN", 4, 50, { { 1329, 190 }, { 1313, -370 }, { 1153, -546 }, { 1153, -658 },
+    { 1265, -770 }, { 1969, -770 }, { 2161, -674 } },
+    { model = "workboat", length = 7.8, hull = { 58, 60, 68 }, deck = pine, trim = white }, { 150, 48, 40 }, "coal"),
+  trade("the herring boat", "HAVNHOLMEN", 6, 60, { { 2208, -635 }, { 1920, -795 }, { 1264, -779 }, { 1168, -635 },
+    { 1168, -539 }, { 1696, 5 }, { 1904, 37 }, { 2896, -123 }, { 3120, -603 }, { 3216, -619 }, { 3376, -571 } },
+    { model = "workboat", length = 7.6, hull = { 66, 128, 84 }, deck = pine, trim = white }, { 255, 203, 40 }, "fish"),
+  trade("the night fisher", "KIRKEVIK", 5, 70, { { 2989, 783 }, { 3069, 1151 }, { 2973, 1679 }, { 3021, 1919 },
+    { 3181, 2015 }, { 3341, 2031 }, { 4045, 2847 }, { 4269, 2895 }, { 4349, 2783 } },
+    { model = "skiff", length = 5.6, hull = { 62, 116, 168 }, deck = pine, trim = white }, { 255, 203, 40 }, "fish"),
+  trade("the plank boat", "SKJÆRVIK", 5, 50, { { 3391, -570 }, { 3391, -1130 }, { 3903, -1658 }, { 3839, -1786 },
+    { 3519, -2250 } },
+    { model = "workboat", length = 7.4, hull = { 150, 48, 40 }, deck = pine, trim = white }, { 40, 38, 44 }, "planks"),
+  trade("the guest boat", "GJESTEHAVN", 7, 40, { { 3712, -2093 }, { 3920, -1661 }, { 3872, -317 }, { 3472, -45 },
+    { 3440, 67 }, { 3456, 275 }, { 4288, 2003 }, { 4704, 2435 }, { 4640, 2563 }, { 4528, 2643 } },
+    { model = "cruiser", length = 7.6, hull = { 250, 248, 238 }, deck = pine, trim = white }, { 206, 52, 60 }, nil),
+  trade("the hurried boat", "SALTVIKA", 8, 30, { { -17, -118 }, { -33, -326 }, { 31, -438 }, { 191, -470 },
+    { 1839, 42 }, { 1951, -22 }, { 2159, -230 } },
+    { model = "runabout", length = 5.8, hull = { 206, 52, 60 }, deck = pine, trim = white }, { 250, 248, 238 }, nil),
+  trade("the pot boat", "FISKEVÆR", 4.5, 60, { { 2324, -224 }, { 2852, -112 }, { 3108, -608 }, { 3204, -624 },
+    { 3268, -608 } },
+    { model = "skiff", length = 5.4, hull = { 240, 180, 60 }, deck = pine, trim = white }, { 58, 60, 68 }, "pots"),
+  trade("the long haul", "SKJÆRVIK", 7, 60, { { 3385, -543 }, { 3369, -559 }, { 3209, -607 }, { 3081, -575 },
+    { 3017, -319 }, { 4697, 2449 }, { 4633, 2577 }, { 4521, 2657 } },
+    { model = "workboat", length = 8.2, hull = { 30, 116, 134 }, deck = pine, trim = white }, { 206, 172, 118 }, "fish"),
+  trade("the salt boat", "FISKEVÆR", 6.5, 50, { { 2316, -240 }, { 2860, 128 }, { 3260, 496 }, { 3788, 1056 },
+    { 4700, 2432 }, { 4572, 2768 }, { 4412, 2832 }, { 4204, 2880 }, { 4012, 2816 }, { 3260, 1952 }, { 3068, 1952 },
+    { 2972, 1760 }, { 2988, 1344 }, { 3068, 1200 }, { 3020, 768 } },
+    { model = "workboat", length = 7.8, hull = { 196, 120, 60 }, deck = pine, trim = white }, { 250, 248, 238 }, "milk"),
+  trade("the bathers' boat", "BADEHUS", 5, 40, { { 4859, -1599 }, { 4843, -1615 }, { 4843, -1647 }, { 4411, -1967 },
+    { 3995, -1951 }, { 3851, -2031 }, { 3803, -2079 } },
+    { model = "skiff", length = 5.4, hull = { 150, 214, 180 }, deck = pine, trim = white }, { 240, 140, 160 }, nil),
+  trade("the outer fisher", "BÅTVIK", 6, 80, { { -479, 574 }, { -496, 650 }, { -624, 730 }, { -752, 666 },
+    { -784, 554 }, { -784, 234 }, { -720, -1046 }, { -656, -1078 }, { -464, -1062 }, { 1296, -22 }, { 1328, 42 },
+    { 1312, 170 } },
+    { model = "workboat", length = 7.4, hull = { 255, 203, 40 }, deck = pine, trim = white }, { 62, 116, 168 }, "fish"),
+  trade("the wood boat", "NOTHUS", 4.5, 50, { { 449, 1094 }, { 289, 758 }, { -63, 502 } },
+    { model = "skiff", length = 5.8, hull = { 130, 94, 62 }, deck = pine, trim = white }, { 96, 140, 70 }, "planks")
+}
+
+-- What Pip says when the player's wake has rocked one of them. The villages' own boats have manners.boat.
+local minds = {
+  ["the milk boat"] = "manners.milk", ["the coal boat"] = "manners.coal", ["the herring boat"] = "manners.herring",
+  ["the night fisher"] = "manners.night", ["the plank boat"] = "manners.plank", ["the guest boat"] = "manners.guest",
+  ["the hurried boat"] = "manners.hurried", ["the pot boat"] = "manners.pot", ["the long haul"] = "manners.haul",
+  ["the salt boat"] = "manners.salt", ["the bathers' boat"] = "manners.bathers", ["the outer fisher"] = "manners.outer",
+  ["the wood boat"] = "manners.wood"
+}
+
 -- Liv brings the bread round the point. Odd hauls a net over the starboard gunwale.
 -- The corks run out to a little red flag. Leave room on either side of his boat.
 local yellow, red, green = { 255, 195, 32 }, { 224, 56, 38 }, { 36, 124, 112 }
@@ -88,7 +168,7 @@ local nets = {
 for i = 0, 4 do
   nets[#nets + 1] = { 1.45 + 1.1 * i, -.14, .4, .5, .45, .42, i % 2 == 0 and red or yellow }
 end
-return { lent = lent, cast = {
+return { lent = lent, trade = traders, crew = crew, minds = minds, cast = {
   boat("tore's boat", "tore", 3790.8, -2185.9, 45, "agda", { model = "workboat", length = 6.2, hull = { 255, 203, 40 }, deck = pine, trim = white, boxes = lantern(-2.6) }),
   boat("his brother's boat", "brother", 3773, -2210.5, 105, "church", { model = "skiff", length = 4.6, hull = { 62, 116, 168 }, deck = pine, trim = white, boxes = lantern(-1.9) }),
   boat("agda's boat", "agda", 3794.9, -2190.2, 330, "tore", { model = "skiff", length = 6, hull = { 30, 116, 134 }, deck = pine, trim = white, boxes = lantern(-2.5) }),
