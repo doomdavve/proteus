@@ -1,7 +1,5 @@
 #include "session/boat_calls.h"
 
-#include "core/boat_cargo.h"
-
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -178,7 +176,8 @@ bool boat_calls_decode(BoatCalls *calls, const unsigned char *bytes, size_t size
     if (header == 16) {
         const BoatVec2 p = { get_float(bytes + 4), get_float(bytes + 8) };
         const float heading = get_float(bytes + 12);
-        if (isfinite(p.x) && isfinite(p.y) && isfinite(heading))
+        // Keep the initial local snapshot within the protocol angle limit.
+        if (isfinite(p.x) && isfinite(p.y) && fabsf(heading) <= 1e6f)
             for (unsigned i = 0; i < calls->place_count; ++i)
                 if (outside(calls, (int)i, p) <= 0) {
                     calls->anchored = true;
@@ -421,15 +420,6 @@ void boat_calls_return(
     Boat candidate = *boat;
     candidate.position = calls->anchor;
     candidate.heading = calls->heading;
-    // At load the village has requested its loan but the session still has the player's hull.
-    const BoatSceneWorkBoat *entry = boat_calls_boat(calls);
-    BoatCargoWorkboat loan;
-    BoatHandling lent;
-    if (entry) {
-        loan = boat_cargo_workboat_from(entry);
-        lent = boat_cargo_handling(&loan);
-        handling = &lent;
-    }
     if (clear_landing(&candidate, world, handling, time)) {
         *boat = candidate;
         calls->returned = true;

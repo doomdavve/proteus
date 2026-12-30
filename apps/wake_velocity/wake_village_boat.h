@@ -20,6 +20,10 @@ typedef struct {
 void wake_village_boat_open(WakeVillageBoat *v, BoatSession *session);
 // Open with the crewed dinghy as the player's own boat, including after a handback.
 void wake_village_boat_open_dinghy(WakeVillageBoat *v, BoatSession *session);
+// Restore the loan before checking clearance. A reload is not a request to change boats.
+void wake_village_boat_resume(WakeVillageBoat *v, BoatSession *session, const BoatCalls *calls);
+// Try the current position, then the default spawn and nearby clear water for this hull.
+bool wake_village_boat_launch(BoatSession *session, double time);
 bool wake_village_boat_is_dinghy(const WakeVillageBoat *v);
 // Follow what CALLS wants. A boat that is under way, or whose new hull would touch something,
 // stays as it is and the package hears of it. True when the boat changed.

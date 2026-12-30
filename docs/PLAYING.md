@@ -189,7 +189,8 @@ favour. Villages need a keyboard, and the browser version does not have them.
 
 **Rescue in HALVFEM.** In the solo story, a capsize brings rescue after three
 seconds. You keep your cargo and return to your last safe landing, or to the launch if there
-is none. The game also resumes there unless you choose a start. Press **E** to visit again.
+is none. The game also resumes there unless you choose a start. If your boat cannot fit,
+the game tries the default launch and nearby clear water. Press **E** to visit again.
 
 **Get a bigger boat.** After five favours, word goes round that the harbour master in Gjestehavn has a boat for you; in
 worlds without a Gjestehavn, ask where you have friends. PLAN B carries heavy loads:

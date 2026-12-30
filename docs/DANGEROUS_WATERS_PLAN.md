@@ -221,6 +221,10 @@ The host suppresses leap and capsize events here so gentle deliveries stay intac
 
 On macOS Debug the 19 boat_calls and village_boat cases passed, including a wedding cake
 through a wreck and reload, a corrupt position, launch fallback and both local endpoints.
+A 2026-12-30 macOS Debug rerun passed all 19 cases with a finite heading outside the
+snapshot range and a narrow default spawn. Reload binds the saved loan before checking
+clearance so it sends no refusal that could cancel a party. If the default spawn is blocked,
+the game samples nearby water out to 64 m and fails launch if no sample fits.
 Manual playback, damage and flooding remain open.
 
 ### Story sailing · 2026-12-30

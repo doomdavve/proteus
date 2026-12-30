@@ -317,6 +317,13 @@ static void check_favours(void)
     static unsigned char record[BOAT_CALLS_BYTES];
     const size_t size = boat_calls_encode(&calls, record, sizeof(record));
     CHECK(size > 16 && !memcmp(record, "FAV2", 4));
+    calls.heading = 2e6f; // Finite, but the initial local snapshot would be rejected.
+    CHECK(boat_calls_encode(&calls, record, sizeof(record)) == size);
+    CHECK(boat_calls_decode(&calls, record, size) && !calls.anchored);
+    CHECK(!strcmp(aboard(), "WEDDING CAKE"));
+    calls.anchored = true;
+    calls.heading = 1.25f;
+    CHECK(boat_calls_encode(&calls, record, sizeof(record)) == size);
     memset(record + 4, 255, 4); // Non-finite position. Only the landing is lost.
     CHECK(boat_calls_decode(&calls, record, size) && !calls.anchored);
     CHECK(!strcmp(aboard(), "WEDDING CAKE"));

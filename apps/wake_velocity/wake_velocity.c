@@ -1311,13 +1311,9 @@ static bool settle_story_boat(WakePlay *play, double time)
 {
     BoatSession *s = play->session;
     Boat *b = &s->boat;
-    if (!boat_handling_clear(b, &s->world, s->handling, time)) {
-        s->launch_set = false;
-        boat_session_respawn(s);
-        if (!boat_handling_clear(b, &s->world, s->handling, time)) {
-            fprintf(stderr, "No clear launch for the HALVFEM boat.\n");
-            return false;
-        }
+    if (!wake_village_boat_launch(s, time)) {
+        fprintf(stderr, "No clear launch for the HALVFEM boat.\n");
+        return false;
     }
     const BoatWaterSample water = boat_water_query_borrowed(&s->world.water, b->position, time);
     b->height = water.height;
@@ -2758,13 +2754,13 @@ static bool configure_play(WakePlay *play)
         adjust_boat_camera(play, (BoatVec2) { 0 });
     } else if (play->calls->revision) {
         if (play->calls->rescue) {
-            wake_village_boat_open_dinghy(play->village_boat, session);
+            wake_village_boat_resume(play->village_boat, session, play->calls);
             adjust_boat_camera(play, (BoatVec2) { 0 });
         } else
             wake_village_boat_open(play->village_boat, session);
         if (!options->start_set)
             boat_calls_return(play->calls, &session->boat, &session->world, session->handling,
-                boat_session_time(session));
+                options->clock_seconds);
         follow_village_boat(play); // The one they had the last time.
         if (play->calls->rescue && !settle_story_boat(play, options->clock_seconds))
             return false;
