@@ -1905,12 +1905,12 @@ source-edit timelines and persisted replay provenance remain future authoring wo
 
 The benchmark takes 100 synchronous samples per case and reports elapsed UTC milliseconds
 (p50/p95/maximum), last-call status, Lua peak, entry/callback instructions and live bytes
-remaining after close. It exercises reference/read-and-stage reload, padded and dense 256 KiB
-sources, compiler rejection, callback/migration/entry exhaustion, heap rejection and a
-successful expensive entry plus callback. It requires an objective package and 128 bytes of
-source headroom for generated variants. It does not edit the package. Run it without other
-heavy workloads; UTC clock adjustments can distort measurements. This is an explicit experiment,
-not a CTest timing assertion or an enforced deadline.
+remaining after close. It exercises reference/read-and-stage reload, a padded 256 KiB source and
+a dense 64 KiB one (at 256 KiB its table would not fit the 2 MiB heap), compiler rejection,
+callback/migration/entry exhaustion, heap rejection and a successful expensive entry plus
+callback. It requires an objective package whose source is at least 128 bytes under 64 KiB. It
+does not edit the package. Run it without other heavy workloads; UTC clock adjustments can distort measurements. The `boat_plugin_bench`
+test runs it to see that every case ends as expected; it asserts nothing about the times.
 
 `BoatPluginCost.instructions` sums the entry and callback phases. Their separate counters
 are hook quanta of 100, with less than one additional quantum of uncounted work per successful

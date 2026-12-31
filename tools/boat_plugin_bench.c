@@ -1,4 +1,5 @@
-// Explicit performance experiment, outside CTest: no sleeps or timing-based assertions.
+// Explicit performance experiment. CTest runs it for its outcome: no sleeps or timing-based
+// assertions.
 #include "plugins/boat_plugin_image.h"
 #include "wake_velocity/wake_velocity_plugin.h"
 
@@ -8,6 +9,8 @@
 #include <time.h>
 
 #define SAMPLES 100
+// A dense table costs Lua far more heap than source: at the full source limit it would not fit.
+#define DENSE_SOURCE 65536
 
 static double now(void)
 {
@@ -48,8 +51,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "Benchmark rewrites the entry text; it needs a package without modules.\n");
         return 2;
     }
-    if (files.source_size > BOAT_PLUGIN_SOURCE_MAX - 128) {
-        fprintf(stderr, "Benchmark needs 128 bytes of source headroom for generated variants.\n");
+    if (files.source_size > DENSE_SOURCE - 128) {
+        fprintf(
+            stderr, "Benchmark needs a source at least 128 bytes under 64 KiB for its variants.\n");
         return 2;
     }
     BoatPluginBundle bundle = boat_plugin_bundle(&files);
@@ -69,13 +73,14 @@ int main(int argc, char **argv)
     // Repeated source variants exercise staging, init probing, history eviction and slot reuse.
     char source[BOAT_PLUGIN_SOURCE_MAX];
     for (unsigned full = 0; full < 3; ++full) {
+        size_t limit = full == 2 ? DENSE_SOURCE : sizeof(source);
         for (unsigned i = 0; i < SAMPLES; ++i) {
             size_t prefix = 0;
             if (full == 2) {
                 const char *table = "local unused={";
                 prefix = strlen(table);
                 memcpy(source, table, prefix);
-                while (prefix + files.source_size + 64 < sizeof(source)) {
+                while (prefix + files.source_size + 64 < limit) {
                     source[prefix++] = '1';
                     source[prefix++] = ',';
                 }
@@ -84,14 +89,14 @@ int main(int argc, char **argv)
             }
             memcpy(source + prefix, files.source, files.source_size);
             prefix += files.source_size;
-            int suffix = snprintf(
-                source + prefix, sizeof(source) - prefix, "\n-- revision %u %u\n", full, i);
-            if (suffix < 0 || (size_t)suffix >= sizeof(source) - prefix)
+            int suffix
+                = snprintf(source + prefix, limit - prefix, "\n-- revision %u %u\n", full, i);
+            if (suffix < 0 || (size_t)suffix >= limit - prefix)
                 goto done;
             size_t size = prefix + (size_t)suffix;
             if (full) {
-                memset(source + size, ' ', sizeof(source) - size);
-                size = sizeof(source);
+                memset(source + size, ' ', limit - size);
+                size = limit;
             }
             bundle.source = source;
             bundle.source_size = size;
@@ -103,7 +108,7 @@ int main(int argc, char **argv)
                 goto done;
         }
         report(full == 2 ? "stage_dense_64KiB"
-                : full   ? "stage_padded_64KiB"
+                : full   ? "stage_padded_full"
                          : "stage_reference",
             samples, &d);
     }

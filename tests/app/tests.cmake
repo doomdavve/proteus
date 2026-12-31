@@ -153,6 +153,10 @@ add_test(NAME boat_plugin_author COMMAND ${Python3_EXECUTABLE}
   --bridge-server $<TARGET_FILE:validate_wake_bridge>)
 # Four packages are previewed twice; Debug CI can exceed the old 10 s child deadline.
 set_tests_properties(boat_plugin_author PROPERTIES LABELS "cpu" TIMEOUT 180)
+# The releases' plugin cost report: every case ends as expected; the times are only printed.
+add_test(NAME boat_plugin_bench COMMAND boat_plugin_bench
+  ${CMAKE_CURRENT_SOURCE_DIR}/plugins/shelter-tour)
+set_tests_properties(boat_plugin_bench PROPERTIES LABELS "cpu" TIMEOUT 60)
 # P4.5 pinned frame captures through the game's CPU screenshot path, also from a P4.7
 # release layout of the authoring tools.
 add_test(NAME boat_plugin_capture COMMAND ${Python3_EXECUTABLE}
