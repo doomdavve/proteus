@@ -134,7 +134,7 @@ bool boat_calls_start(BoatCalls *calls, const BoatPluginRevision *revision,
             here = here && home_at(calls, b->place, b->position.x, b->position.y) >= 0;
         }
         if (here)
-            calls->cast.here |= 1u << i;
+            calls->cast.here[i / 64] |= UINT64_C(1) << i % 64;
     }
     for (unsigned i = 0; i < cast->flag_count; ++i) {
         const BoatCastFlag *f = &cast->flags[i];
@@ -317,7 +317,7 @@ static bool afloat(const BoatCalls *calls, const char *id)
     const BoatCast *cast = calls->cast.cast;
     for (unsigned i = 0; i < cast->boat_count; ++i)
         if (!strcmp(cast->boats[i].id, id))
-            return calls->cast.here >> i & 1;
+            return boat_cast_floats(&calls->cast, i);
     return true;
 }
 
@@ -326,7 +326,10 @@ static void send_boats(BoatCalls *calls)
     const BoatPluginObjective *o = &calls->objective;
     const BoatCast *cast = calls->cast.cast;
     for (unsigned i = 0; i < cast->boat_count; ++i) {
-        BoatCastOrder order = { .errand = cast->boats[i].hidden ? BOAT_CAST_AWAY : BOAT_CAST_LIES };
+        const BoatCastBoat *b = &cast->boats[i];
+        BoatCastOrder order = { .errand = b->hidden ? BOAT_CAST_AWAY
+                : b->sails                          ? BOAT_CAST_SAILS
+                                                    : BOAT_CAST_LIES };
         for (unsigned k = 0; k < o->boat_count; ++k)
             if (!strcmp(o->boats[k].id, cast->boats[i].id))
                 order = o->boats[k].order;

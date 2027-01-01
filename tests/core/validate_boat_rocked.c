@@ -59,7 +59,7 @@ int main(void)
     snprintf(cast.people[1].aboard, sizeof(cast.people[1].aboard), "smack");
     snprintf(cast.people[2].aboard, sizeof(cast.people[2].aboard), "plan_b"); // The player's.
     cast.people[3].spot = (BoatCastSpot) { .x = 100, .z = 400 };
-    afloat[0] = (BoatCastAfloat) { .shown = true, .position = { 120, -18 } };
+    afloat[0] = (BoatCastAfloat) { .shown = true, .hull = 1, .position = { 120, -18 } };
     CHECK(boat_wake_objects_init(&wakes, BOAT_OBJECT_LIFE_TICKS, BOAT_OBJECT_DEFAULT_HEIGHT));
 
     sail(0, 220, 12); // Fast: both sides, the skipper with the boat, and nobody else.

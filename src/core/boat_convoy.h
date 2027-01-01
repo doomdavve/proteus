@@ -5,6 +5,9 @@
 // berths. They are to look at. They keep to water that the player has been through, or that is
 // clear, and out of the way of the player and of each other. Only their wakes move the player.
 // Fixed steps of simulated time: the same input gives the same motion.
+//
+// Only those near the player are awake. The others are where their timetable has them, pass through
+// each other, and raise no waves.
 #include "core/boat_cast.h"
 #include "core/boat_map.h"
 #include "core/boat_scene_definition.h"
@@ -13,6 +16,9 @@
 #define BOAT_CONVOY_CRUMBS 1024 // Points of the player's trail that are remembered...
 #define BOAT_CONVOY_CRUMB 2.0f // ...this many metres apart.
 #define BOAT_CONVOY_STEP (1.0 / 30)
+#define BOAT_CONVOY_AWAKE 64 // Boats at once: whoever follows the player, then the nearest.
+#define BOAT_CONVOY_WAKES 1500.0f // Metres from the player where a boat wakes up...
+#define BOAT_CONVOY_SLEEPS 1600.0f // ...and falls asleep.
 #define BOAT_CONVOY_UNSEEN 250.0f // Metres from the player where a boat may come and go.
 
 typedef struct {
@@ -29,6 +35,7 @@ typedef struct {
 typedef struct {
     unsigned char state, berth; // Where it is on its errand, and the berth it lies in or makes for.
     bool astern; // Backing out of a berth.
+    unsigned char hull; // As BoatCastAfloat.hull.
     unsigned turn; // Followers keep the order in which they set out.
     float stuck; // Seconds that it has got no further because of others.
     BoatVec2 at, was, velocity; // Its middle now and a step ago; smoothed metres a second.
@@ -45,7 +52,8 @@ typedef struct {
     bool round; // The last line has a corner, at BY.
     BoatVec2 by;
     double join, leave;
-    double clock; // Of its route.
+    double clock; // Of its route, at TIME for one that is awake, else at LOOKED.
+    double looked;
     BoatCastAfloat wake; // Only the wake.
 } BoatConvoyBoat;
 
@@ -67,6 +75,8 @@ typedef struct {
     float player_speed; // Along the trail, smoothed.
     double player_along;
     BoatConvoyBoat boats[BOAT_CAST_BOATS];
+    unsigned short awake[BOAT_CONVOY_AWAKE]; // Their indices, rising.
+    unsigned awake_count;
     BoatCastAfloat shown[BOAT_CAST_BOATS];
     BoatWakeCrowd wakes; // For BoatWater.crowd.
 } BoatConvoy;

@@ -17,7 +17,7 @@
 #define BOAT_CAST_PEOPLE 1024
 #define BOAT_CAST_THINGS 1024
 #define BOAT_CAST_FLAGS 12
-#define BOAT_CAST_BOATS 32 // At most 32: BoatCastView has a bit for each.
+#define BOAT_CAST_BOATS 512
 #define BOAT_CAST_BERTHS 4 // Of one boat.
 #define BOAT_CAST_ROUTE 24 // Points of one boat's route.
 #define BOAT_CAST_BOXES 16384 // Of all of them together.
@@ -114,7 +114,8 @@ typedef struct {
     char id[BOAT_CAST_TEXT];
     BoatModelSpec look;
     BoatCastBoxes boxes; // As somebody's aboard: to starboard, up from the waterline, ahead.
-    bool hidden; // Until the package shows it. Else it lies in its first berth.
+    bool hidden; // Until the package shows it. Else it lies in its first berth,
+    bool sails; // or sails its route, without being told.
     BoatCastBerth berths[BOAT_CAST_BERTHS];
     unsigned berth_count; // At least 1.
     struct {
@@ -159,7 +160,8 @@ typedef struct {
 #define BOAT_CAST_WAKE_STEP .6f
 typedef struct {
     bool shown;
-    BoatVec2 position; // Simulation X/Z.
+    unsigned char hull; // 1 and up: its own among those that are awake. 0: asleep, and not drawn.
+    BoatVec2 position; // Simulation X/Z. Of one asleep, as it was up to a second ago.
     float heading, speed, turning; // Radians, metres and radians a second.
     float wake_age; // Seconds since WAKE[0].
     struct {
@@ -175,7 +177,7 @@ typedef struct {
     uint64_t cross[(BOAT_CAST_PEOPLE + 63) / 64]; // Whom the player has rocked: boat_rocked.h.
     uint64_t things[(BOAT_CAST_THINGS + 63) / 64]; // See boat_cast_has.
     uint32_t flags;
-    uint32_t here; // The boats whose places this world has.
+    uint64_t here[(BOAT_CAST_BOATS + 63) / 64]; // The boats whose places this world has.
     BoatCastOrder orders[BOAT_CAST_BOATS];
     const BoatCastAfloat *afloat; // One for each boat, borrowed from a BoatConvoy, or NULL.
     const char *sails; // The boat of free.boats that the player is in, borrowed, or NULL.
@@ -186,6 +188,11 @@ typedef struct {
 static inline bool boat_cast_here(const BoatCastView *view, unsigned person)
 {
     return view->people[person / 64] >> person % 64 & 1;
+}
+
+static inline bool boat_cast_floats(const BoatCastView *view, unsigned boat)
+{
+    return view->here[boat / 64] >> boat % 64 & 1;
 }
 
 static inline bool boat_cast_anyone(const BoatCastView *view)

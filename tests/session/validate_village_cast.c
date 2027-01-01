@@ -1,5 +1,6 @@
 // The people that the village favours put into the shipped Lofoten: they are all there, a boat can
 // lie by them, what they do depends on the boat, and nobody else's world has them.
+#include "core/boat_convoy.h"
 #include "core/boat_math.h"
 #include "plugins/boat_plugin_catalog.h"
 #include "render/boat_cast_view.h"
@@ -11,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define CHECK(condition)                                                                           \
     do {                                                                                           \
@@ -288,9 +290,10 @@ static void check_afloat(void)
     cast.boat_count = 1;
     strcpy(cast.boats[0].id, "skiff");
     cast.boats[0].look = boat_model_preset(BOAT_MODEL_SKIFF);
-    BoatCastAfloat afloat[BOAT_CAST_BOATS] = { { .shown = true, .position = { 30, 0 } } };
+    BoatCastAfloat afloat[BOAT_CAST_BOATS]
+        = { { .shown = true, .hull = 1, .position = { 30, 0 } } };
     afloat[0].heading = BOAT_PI / 2; // East, which is towards -X here.
-    BoatCastView view = { .cast = &cast, .things = { 3 }, .here = 1, .afloat = afloat };
+    BoatCastView view = { .cast = &cast, .things = { 3 }, .here = { 1 }, .afloat = afloat };
     look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
     CHECK(frame.scenery_count == 1 && frame.harbor.berth_count == 1 && frame.harbor.visible[0]);
     CHECK(fabsf(frame.scenery[0].transform.position.x + 32) < .1f);
@@ -331,9 +334,64 @@ static void check_afloat(void)
     afloat[0].shown = false;
     look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
     CHECK(frame.harbor.berth_count == 1 && !frame.harbor.visible[0]);
-    view.here = 0;
+    view.here[0] = 0;
     look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
     CHECK(!frame.harbor.berth_count);
+    boat_cast_release(&cast);
+}
+
+// Five hundred boats with somebody in each, 64 of them awake and twenty of those near enough for
+// one to see who it is: what it costs to draw them, and that nobody else is drawn.
+static void check_inhabited(void)
+{
+    enum { MANY = 500, NEAR = 20, FRAMES = 200 };
+    const BoatCast *own = &revision.free.cast;
+    BoatCast cast;
+    static BoatCastAfloat afloat[BOAT_CAST_BOATS];
+    CHECK(boat_cast_create(&cast, MANY, 0, 0, MANY, (unsigned)own->box_count));
+    memcpy(cast.boxes, own->boxes, own->box_count * sizeof(*cast.boxes));
+    cast.box_count = own->box_count;
+    cast.person_count = cast.boat_count = MANY;
+    BoatCastView view = { .cast = &cast, .afloat = afloat };
+    memset(view.here, 255, sizeof(view.here));
+    memset(view.people, 255, sizeof(view.people));
+    unsigned hull = 0;
+    for (unsigned i = 0; i < MANY; ++i) {
+        BoatCastBoat *b = &cast.boats[i];
+        BoatCastPerson *p = &cast.people[i];
+        snprintf(b->id, sizeof(b->id), "boat %u", i);
+        b->look = boat_model_preset(BOAT_MODEL_SKIFF);
+        *p = own->people[i % own->person_count];
+        snprintf(p->aboard, sizeof(p->aboard), "boat %u", i);
+        p->place[0] = 0;
+        p->spot = (BoatCastSpot) { 0 };
+        const bool awake = i % 7 == 0 && hull < BOAT_CONVOY_AWAKE;
+        hull += awake;
+        afloat[i] = (BoatCastAfloat) { .shown = true,
+            .hull = (unsigned char)(awake ? hull : 0),
+            .position = { !awake  ? 3000
+                    : hull > NEAR ? 700
+                                  : 20.f * (float)hull,
+                20 } };
+    }
+    CHECK(hull == BOAT_CONVOY_AWAKE);
+    const clock_t started = clock();
+    for (int n = 0; n < FRAMES; ++n)
+        look(&view, n * .016, (BoatVec3) { 0 }, (BoatVec3) { 0 });
+    const double spent = 1000. * (double)(clock() - started) / CLOCKS_PER_SEC / FRAMES;
+    unsigned visible = 0;
+    for (int i = 0; i < frame.harbor.berth_count; ++i)
+        visible += frame.harbor.visible[i];
+    CHECK(frame.harbor.berth_count == BOAT_CONVOY_AWAKE && visible == BOAT_CONVOY_AWAKE);
+    const int parts = frame.scenery_count;
+    CHECK(parts > NEAR);
+    for (unsigned i = 0; i < MANY; ++i) // Asleep, all those far away: as many people as before.
+        if (!afloat[i].hull)
+            afloat[i].position = (BoatVec2) { 50, 50 };
+    look(&view, FRAMES * .016, (BoatVec3) { 0 }, (BoatVec3) { 0 });
+    CHECK(frame.scenery_count == parts);
+    printf("%d boats, %u awake, %d near: %.3f ms a picture, %d parts\n", MANY, hull, NEAR, spent,
+        parts);
     boat_cast_release(&cast);
 }
 
@@ -365,6 +423,7 @@ int main(void)
     check_manners();
     check_portraits();
     check_afloat();
+    check_inhabited();
     // Whoever lies off the quay in front of somebody gets to talk to that very person.
     for (unsigned i = 0; i < cast->person_count; ++i) {
         const BoatCastPerson *p = &cast->people[i];

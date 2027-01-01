@@ -2049,7 +2049,7 @@ static const char *const CAST_PERSON[]
 static const char *const CAST_THING[] = { "id", "place", "x", "y", "z", "heading", "hidden",
     "boxes", "clears", "aboard", "sinks", NULL };
 static const char *const CAST_BOAT[] = { "id", "model", "length", "beam", "engines", "name", "hull",
-    "deck", "trim", "boxes", "hidden", "berths", "route", NULL };
+    "deck", "trim", "boxes", "hidden", "sails", "berths", "route", NULL };
 static const char *const CAST_BERTH[] = { "place", "x", "z", "heading", "by", NULL };
 static const char *const CAST_ROUTE[] = { "points", "speed", "rest", "hour", NULL };
 static const char *const CAST_FLAG[]
@@ -2186,16 +2186,22 @@ static bool cast_spot(lua_State *L, Vm *vm, int entry, const char *path, BoatCas
     return true;
 }
 
-// Whether an entry stays away until thing.show or boat.show.
-static bool cast_hidden(lua_State *L, Vm *vm, int entry, const char *path, bool *out)
+static bool cast_flagged(
+    lua_State *L, Vm *vm, int entry, const char *path, const char *key, bool *out)
 {
     char at[64];
-    const int type = field(L, entry, "hidden", path, at);
+    const int type = field(L, entry, key, path, at);
     if (type != LUA_TNIL && type != LUA_TBOOLEAN)
         return reject(vm, at, "must be a boolean, not a %s", lua_typename(L, type));
     *out = lua_toboolean(L, -1);
     lua_pop(L, 1);
     return true;
+}
+
+// Whether an entry stays away until thing.show or boat.show.
+static bool cast_hidden(lua_State *L, Vm *vm, int entry, const char *path, bool *out)
+{
+    return cast_flagged(L, vm, entry, path, "hidden", out);
 }
 
 // Either a place, or a boat with, optionally, how much it sinks under this.
@@ -2402,6 +2408,7 @@ static bool cast_boat(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
         return false;
     b->look = boat_cast_look(&look);
     return cast_hidden(L, vm, entry, path, &b->hidden)
+        && cast_flagged(L, vm, entry, path, "sails", &b->sails)
         && cast_boxes(L, vm, entry, path, "boxes", cast, &b->boxes)
         && cast_berths(L, vm, entry, path, b) && cast_route(L, vm, entry, path, b);
 }

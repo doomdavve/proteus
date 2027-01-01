@@ -3398,17 +3398,6 @@ static int free_afloat(void)
             const BoatModelSpec look = boat_cast_look(&changes);
             CHECK(boat_model_spec_valid(look) && look.length == length);
         }
-    // One boat too many.
-    static char source[8192];
-    size_t used = (size_t)snprintf(source, sizeof(source),
-        "return { " JOB_CALLBACKS " free = { version = 1, cast = { boats = {");
-    for (int i = 0; i <= BOAT_CAST_BOATS; ++i)
-        used += (size_t)snprintf(source + used, sizeof(source) - used,
-            "{ id = 'b%d', model = 'skiff', " CAST_BERTHS " },", i);
-    used += (size_t)snprintf(source + used, sizeof(source) - used, "} } } }");
-    const BoatPluginBundle many = { VILLAGE_MANIFEST, strlen(VILLAGE_MANIFEST), source, used };
-    CHECK(boat_plugin_load_free(&many, NULL, &free, &d) == BOAT_PLUGIN_SCHEMA
-        && !strcmp(d.field, "free.cast.boats"));
     return 0;
 }
 
@@ -3652,6 +3641,81 @@ static int free_crowd(void)
     CHECK(!boat_cast_validate(&cast, &why) && strstr(why, "512"));
     boat_cast_release(&cast);
     boat_cast_release(&cast); // Nothing more to let go of.
+    return 0;
+}
+
+// A cast of COUNT boats, every one with its own skipper and timetable.
+static const char *fleet_source(int count)
+{
+    static char source[2048];
+    snprintf(source, sizeof(source),
+        "local boats, people = {}, {} "
+        "for i = 1, %d do "
+        "boats[i] = { id = 'b' .. i, model = 'skiff', sails = true, " CAST_BERTHS
+        ", route = { points = { { 0, 0 }, { 90 + i, 0 }, { 90, 80 } } } } "
+        "people[i] = { id = 'p' .. i, name = 'P' .. i, manner = 'sits', aboard = 'b' .. i, "
+        "x = 0, y = .5, z = 0, heading = 0 } end "
+        "return { " JOB_CALLBACKS " free = { version = 1, cast = { boats = boats, people = people "
+        "} } }",
+        count);
+    return source;
+}
+
+static BoatPluginStatus fleet(int count, BoatPluginFree *free, BoatPluginDiagnostic *d)
+{
+    const char *source = fleet_source(count);
+    const BoatPluginBundle b
+        = { VILLAGE_MANIFEST, strlen(VILLAGE_MANIFEST), source, strlen(source) };
+    return boat_plugin_load_free(&b, NULL, free, d);
+}
+
+static int free_fleet(void)
+{
+    static BoatPluginFree free_package;
+    BoatPluginDiagnostic d;
+    const BoatPluginStatus status = fleet(500, &free_package, &d);
+    if (status != BOAT_PLUGIN_OK)
+        show("fleet", &d);
+    CHECK(status == BOAT_PLUGIN_OK && free_package.cast.boat_count == 500);
+    CHECK(free_package.cast.boats[499].sails && !free_package.cast.boats[499].hidden);
+    printf("a cast of 500 boats with a skipper each: %zu bytes, Lua %zu bytes\n",
+        boat_cast_bytes(&free_package.cast), d.cost.peak_bytes);
+    // The staging process sends all of them.
+    static BoatPluginDecoded decoded, back;
+    static unsigned char bytes[1 << 20];
+    const char *source = fleet_source(500);
+    decoded = (BoatPluginDecoded) { .kind = BOAT_PLUGIN_KIND_FREE };
+    decoded.manifest_size = strlen(VILLAGE_MANIFEST);
+    decoded.source_size = strlen(source);
+    memcpy(decoded.source, source, decoded.source_size);
+    memcpy(decoded.manifest, VILLAGE_MANIFEST, decoded.manifest_size);
+    CHECK(boat_plugin_parse_manifest(
+              decoded.manifest, decoded.manifest_size, NULL, &decoded.parsed, &d)
+        == BOAT_PLUGIN_OK);
+    CHECK(boat_plugin_lua_free(source, decoded.source_size, "main.lua", &boat_plugin_default_limits,
+              &decoded.free, &d)
+        == BOAT_PLUGIN_OK);
+    size_t size;
+    CHECK(boat_plugin_wire_encode(&decoded, bytes, sizeof(bytes), &size));
+    CHECK(boat_plugin_wire_decode(bytes, size, &back, &d));
+    CHECK(back.free.cast.boat_count == 500 && back.free.cast.boats[499].sails);
+    CHECK(boat_cast_digest(&back.free.cast) == boat_cast_digest(&free_package.cast));
+    boat_plugin_decoded_release(&decoded);
+    boat_plugin_decoded_release(&back);
+    // Whether it sails is part of what it is, and it needs somewhere to go.
+    const char *why = NULL;
+    BoatCastBoat *boat = &free_package.cast.boats[0];
+    const uint64_t digest = boat_cast_digest(&free_package.cast);
+    boat->sails = false;
+    CHECK(boat_cast_digest(&free_package.cast) != digest);
+    boat->sails = boat->hidden = true;
+    CHECK(!boat_cast_validate(&free_package.cast, &why) && strstr(why, "sails"));
+    boat->hidden = false;
+    boat->route.count = 0;
+    CHECK(!boat_cast_validate(&free_package.cast, &why) && strstr(why, "sails"));
+    boat_cast_release(&free_package.cast);
+    CHECK(fleet(BOAT_CAST_BOATS + 1, &free_package, &d) == BOAT_PLUGIN_SCHEMA
+        && !strcmp(d.field, "free.cast.boats"));
     return 0;
 }
 
@@ -4217,6 +4281,7 @@ static const TestCase cases[] = {
     TEST_CASE(free_cast),
     TEST_CASE(free_afloat),
     TEST_CASE(free_crowd),
+    TEST_CASE(free_fleet),
     TEST_CASE(marks),
     TEST_CASE(hunt_objective),
     TEST_CASE(music_assets_and_wire),

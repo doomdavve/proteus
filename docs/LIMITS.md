@@ -28,7 +28,8 @@ How much of the cast the village package uses:
 | Things | `BOAT_CAST_THINGS` | 1024 | Ceiling | 124 bytes each, and a bit for as many as the bound |
 | Boxes, of all together | `BOAT_CAST_BOXES` | 16384 | Ceiling | 36 bytes each; the same list is kept once. An index has 16 bits, so at most 65,535 |
 | Boxes of one person | `BOAT_CAST_WORN` | 512 | Reserved | Room on the stack when somebody is drawn |
-| Boats | `BOAT_CAST_BOATS` | 32 | Reserved | 516 bytes for each that there is. Which boats a world has is a number of 32 bits. Each one, also while it is away, has a hull slot and a model in the renderer and a wake maker, and each that is out looks at all the others 30 times a second |
+| Boats | `BOAT_CAST_BOATS` | 512 | Ceiling | 516 bytes each. While the game runs there are some 570 bytes of whereabouts for as many as the bound, some 300 kB. Those far from the player [are asleep](PLUGIN_API.md#cast-boats) and cost next to nothing |
+| Boats awake at once | `BOAT_CONVOY_AWAKE` | 64 | Reserved | Each has a hull slot and a model in the renderer and a wake, and looks at all the others that are awake 30 times a second. Whoever follows the player comes first, then the nearest |
 | Flags | `BOAT_CAST_FLAGS` | 12 | Reserved | Which are there is a number of 32 bits |
 | Berths of a boat | `BOAT_CAST_BERTHS` | 4 | Reserved | Inside each boat |
 | Points of a route | `BOAT_CAST_ROUTE` | 24 | Reserved | Inside each boat |
@@ -40,7 +41,7 @@ How much of the cast the village package uses:
 | What | Constant | Value | Kind | Why, and what raising it takes |
 | --- | --- | --- | --- | --- |
 | Things and people shown | `BOAT_PLUGIN_THINGS` | 64 | Reserved | In the objective, which is copied for every callback. Only what starts out `hidden` counts |
-| Boats told what to do | `BOAT_PLUGIN_BOATS` | 32 | Reserved | As many as there are boats |
+| Boats told what to do | `BOAT_PLUGIN_BOATS` | 64 | Reserved | In the objective, which is copied for every callback. A boat that `sails` from the start needs no telling |
 | Places with a standing | `BOAT_PLUGIN_STANDINGS` | 32 | Reserved | As many as a world has places |
 | Commands of a callback | `BOAT_PLUGIN_COMMANDS` | 64 | Reserved | Also bounds what one callback can do |
 | Timers | `BOAT_PLUGIN_TIMERS` | 16 | Reserved | In the objective |
@@ -77,8 +78,8 @@ vessels, 32 places and 256 residents.
 | What | Constant | Value | Kind | Why, and what raising it takes |
 | --- | --- | --- | --- | --- |
 | Moored boats of a world | `BOAT_SCENE_BERTHS` | 128 | Reserved | A hull slot and, with a look of its own, a model in the renderer |
-| Hull slots for a cast | `WATERFRONT_HARBOR_CAST` | 32 | Reserved | At least as many as the cast has boats |
-| Boats that lay waves | `BOAT_CROWD_BOATS` | 64 | Reserved | The cast's boats, then the world's own vessels; 1.3 kB each. Every question about the water looks at all of them |
+| Hull slots for a cast | `WATERFRONT_HARBOR_CAST` | 64 | Reserved | At least as many as can be awake |
+| Boats that lay waves | `BOAT_CROWD_BOATS` | 70 | Reserved | The cast's boats that are awake, then the world's own vessels; 1.3 kB each. Every question about the water looks at all of them |
 | Places to lie at | `BOAT_QUAYS_MAX` | 32 | Reserved | |
 | Lights of a scene | `WATERFRONT_LIGHTS_MAX` | 1024 | Reserved | A texture on the GPU |
 

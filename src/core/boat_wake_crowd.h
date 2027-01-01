@@ -9,7 +9,7 @@
 // for, so an authority and a client that borrow one crowd feel the same wave at the same tick.
 #include "core/boat_wake_objects.h"
 
-#define BOAT_CROWD_BOATS 64
+#define BOAT_CROWD_BOATS 70 // Those of a cast that are awake, then a world's own vessels.
 #define BOAT_CROWD_PIECES 32 // Of one boat's wake; as BOAT_OBJECT_PER_BOAT.
 #define BOAT_CROWD_SHORTEST 2.0f // Metres that a piece covers at least, however slow the boat.
 

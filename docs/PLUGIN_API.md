@@ -567,6 +567,7 @@ boats = { {
 | `route` | Optional: 2–24 `points` as `{ x, z }`, `speed` (0.5–10 m/s, 4 if left out) and `rest` at each end (seconds, 60 if left out). With an `hour`, above 0 and below 24, it comes to the last point at that hour of the clock: a round then takes whole days, and the boat rests at the first point for as long as that takes |
 | `boxes` | Optional, measured as for what is [aboard](#aboard) |
 | `hidden` | Optional; true until `boat.show`. Otherwise the boat lies in its first berth from the start |
+| `sails` | Optional; true for a boat that sails its `route` from the start, without a `boat.show`. It cannot be `hidden` |
 
 A `boat.show` with `near` (1–250 whole metres) requests one `boat.near` event when the player
 comes within that distance of the visible boat, measured centre to centre from the latest convoy poses.
@@ -577,6 +578,11 @@ orders it lasts only for this session. Keep any memory of the meeting in the pac
 The boats ride the waves. Each under way leaves a wake that rocks the player's boat in single player, higher for a longer and
 faster boat: up to about 1 m. It cannot capsize the dinghy as a storm's sea can. The boats keep clear of the player, of each
 other, of land and of what is moored, and nothing hits them. There are no such wakes in a room.
+
+Only boats near the player are awake: they wake up within 1,500 m and fall asleep beyond 1,600 m. At most 64 are awake at once, first
+those that follow the player and then the nearest. One that is asleep lies in its berth or is where its timetable has it, goes through
+others, and leaves no wake. So a world may have up to 512 boats, as long as few of them meet. On its route a boat is always where the
+world's clock has it, also when the world is opened again, but for what others have held it up since it woke.
 
 - **`lies`**: in the berth. One that is elsewhere within sight sails there; out of sight it is simply there.
   One that lies at one end of its `route`, and is sent to a berth at the other end, goes by the route: so a boat can be seen

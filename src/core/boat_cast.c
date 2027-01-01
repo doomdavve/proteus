@@ -164,6 +164,8 @@ static bool boats(const BoatCast *cast, const char **why)
                     || boat_vec2_dist(berth->by, berth->position) > 200))
                 return fail(why, "the way in to a berth is at most 200 m long");
         }
+        if (b->sails && (b->hidden || !b->route.count))
+            return fail(why, "a boat that sails has a route, and is not hidden");
         if (!b->route.count)
             continue;
         if (b->route.count < 2 || b->route.count > BOAT_CAST_ROUTE
@@ -328,6 +330,8 @@ static void add_boat(uint64_t *hash, const BoatCastBoat *b)
         add_floats(hash, (const float[]) { b->route.points[i].x, b->route.points[i].y }, 2);
     if (b->route.count)
         add_floats(hash, (const float[]) { b->route.speed, b->route.rest }, 2);
+    if (b->sails)
+        add_text(hash, "sails");
     if (b->route.count && b->route.hour > 0)
         add_floats(hash, &b->route.hour, 1);
 }

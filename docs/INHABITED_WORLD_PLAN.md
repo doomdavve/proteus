@@ -1,11 +1,12 @@
 # An inhabited world
 
-**State** — IW1 and IW2 are built locally (2027-01-01): [the limits](LIMITS.md) are on one page that a test holds to the code, and a cast
-takes the memory that it needs, with bounds far above today's for people, things and boxes.
-**Open** — Boats are still at most 32, until IW3.
+**State** — IW1 to IW3 are built locally (2027-01-01): [the limits](LIMITS.md) are on one page that a test holds to the code, a cast takes
+the memory that it needs, and boats far from the player sleep on their timetable, so that a world may have 512 of them.
+**Open** — Nobody new lives there yet, and the sleeping boats have not been seen in play. The convoy to the party
+[can jam off its berths](#results), as it could before this track.
 **Done when** — Every village and most stretches between them have something going on, the user likes it, and the contract is in
 [the plugin API](PLUGIN_API.md), [the limits](LIMITS.md) and the package's README.
-**Next** — IW3.
+**Next** — IW4.
 
 ## Why
 
@@ -30,8 +31,8 @@ two, once the meetings at sea were in. What could be told was being shaped by wh
 | --- | --- | --- |
 | IW1 | One page with every limit, its reason and what raising it takes, and a test that holds it to the code | Done |
 | IW2 | A cast is stored by what it holds; people, things and boxes get bounds far above today's | Done |
-| IW3 | Boats sleep while they are far away: they stand on their timetable, and only those near have a hull slot, a wake and manners. Measured with 500 inhabitants over the whole world and about 20 near | Next |
-| IW4 | Everyday life in Seilhavn, for the user to judge in play | |
+| IW3 | Boats sleep while they are far away: they stand on their timetable, and only those near have a hull slot, a wake and manners. Measured with 500 inhabitants over the whole world and about 20 near | Done |
+| IW4 | Everyday life in Seilhavn, for the user to judge in play | Next |
 | IW5 | The other villages and the stretches between them, after the user's verdict | |
 | IW6 | Closing: contracts into the specs, leftovers listed or dropped | |
 
@@ -52,6 +53,32 @@ passed. The plugin validators also ran clean with the address and undefined-beha
 suite, Linux, Windows, and a game with 500 people in it.
 
 On the way, rewinding a live preview no longer writes a voyage's strings over the scene of another kind of package.
+
+**IW3, 2027-01-01, macOS, Debug.** Boats went from at most 32 to 512. They wake up within 1,500 m of the player, where they begin to be drawn,
+and fall asleep beyond 1,600 m. At most 64 are awake at once.
+
+| 500 boats over 7 by 7 km, each with a skipper | |
+| --- | --- |
+| Awake while the player crosses it in four minutes | 61 on average, 64 at most |
+| A step of the boats, 30 times a second | 0.08 ms |
+| Evaluating 64 awake, 20 of them near enough to see who is aboard, for a picture | 0.14 ms |
+| A new hull model when a boat wakes up | 0.002 ms, without handing it to the GPU |
+| The package: cast, and Lua's memory | 338 kB, 0.67 MB of 2 MiB |
+
+A boat without an `hour` now also follows the world's clock, so it is in the same place when a world is opened again. A boat in the
+cast can sail from the start with `sails = true`, since a package can tell only 64 of them what to do.
+
+The plugin, lint, village, convoy, calls, harbour and wave tests passed (227 of 227, and the other `wake_` and water tests in a run
+before the last changes to tests). The convoy, cast, rocked and plugin validators ran clean with the address and undefined-behaviour
+sanitizers. GPU stills beside the milk boat, the hurried boat and the plank boat have them where their timetable says, with their
+skippers. Not run: the full suite, Linux, Windows, and the game in motion.
+
+- The convoy that the player brings to the party can jam in front of the berths when the last village is Skjærvik, and not every jam clears: after
+  six minutes two of twelve boats were in, in the worst of eight. Of 40 tours that set out at different times 14 had fewer than seven
+  boats in after 70 s, and 20 of 40 before IW3, so it is not new. `TOUR_AT=151 PARTY_REPORT=1 ./build/validate_village_party --case
+  tour_skjaervik` shows it. The test itself sets out at a time without a jam.
+- Sixty-four may be too few where hundreds are within sight. Then the farthest are not drawn, and a boat can appear nearer than 1,500 m.
+- The `inhabited` case has boats on made-up routes. What a picture costs on the GPU with 20 real ones near is for IW4.
 
 ## Not in this track
 

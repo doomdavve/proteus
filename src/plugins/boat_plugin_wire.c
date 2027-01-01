@@ -530,6 +530,7 @@ static void cast_boat_wire(Wire *w, BoatCastBoat *b)
     look_wire(w, &b->look);
     boxes_wire(w, &b->boxes);
     b->hidden = integer(w, b->hidden, 1) != 0;
+    b->sails = integer(w, b->sails, 1) != 0;
     b->berth_count = (unsigned)integer(w, b->berth_count, 1);
     b->route.count = (unsigned)integer(w, b->route.count, 1);
     if (b->berth_count > BOAT_CAST_BERTHS || b->route.count > BOAT_CAST_ROUTE) {
@@ -563,7 +564,7 @@ static void cast_wire(Wire *w, BoatCast *c)
     c->person_count = (unsigned)integer(w, c->person_count, 2);
     c->thing_count = (unsigned)integer(w, c->thing_count, 2);
     c->flag_count = (unsigned)integer(w, c->flag_count, 1);
-    c->boat_count = (unsigned)integer(w, c->boat_count, 1);
+    c->boat_count = (unsigned)integer(w, c->boat_count, 2);
     c->box_count = (unsigned)integer(w, c->box_count, 2);
     if (c->person_count > BOAT_CAST_PEOPLE || c->thing_count > BOAT_CAST_THINGS
         || c->flag_count > BOAT_CAST_FLAGS || c->boat_count > BOAT_CAST_BOATS
