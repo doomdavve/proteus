@@ -1,12 +1,11 @@
 # Pip takes the wheel
 
-**State** — PW2 and PW4 are built locally (2027-01-01): in the HALVFEM story Pip learns the water that the player sails, offers on the
-radio, and sails known ways in [fast time](PLAYING.md#pip-steers), with a skip. He leaves heavy seas to the player, and the story can
-keep a trip from him or have him stop. The user has played the handover at sea: "This works."
-**Open** — The user's play of the refused trips and of the stop. One stop exists; more belong to [later trips](#later-and-where-it-belongs).
-**Done when** — The user goes back to a known village without finding the way there a chore, and still sails by hand
-where something is at stake or something is new.
-**Next** — PW5: the user's play of a story stretch, the full suite, and then a pull request if the user wants one.
+**State** — Done (2027-01-01). In the HALVFEM story Pip learns the water that the player sails, offers on the radio, and sails known ways in
+[fast time](PLAYING.md#pip-steers), with a skip. He leaves heavy seas to the player, and the story can keep a trip from him or
+have him stop ([contract](PLUGIN_API.md#pip-at-the-wheel)). The user, after playing it: "I like it so far! Let's wrap this up."
+**Open** — More to meet on later trips, and the user's other thoughts, in [Later](#later-and-where-it-belongs) and on the
+[open loops](README.md#open-loops). The words of a late arrival were dropped.
+**Next** — Nothing here.
 
 ## The problem, measured
 
@@ -113,6 +112,11 @@ fine (2027-01-01), so full physics stays and long trips take longer: by the same
 
 Saves from before PW2 have no sailed water, and start without any: "that's not important. I can restart" (the user, 2027-01-01).
 
+## PW5: closed, 2027-01-01
+
+The contract is in the plugin API, the controls in [Playing](PLAYING.md#pip-steers). With main merged in, the full suite passed on macOS (Debug,
+795 tests), and a windowed trip with a skip ran (Release, Metal). Not played on Windows or Linux.
+
 ## PW4: the story has its say, 2027-01-01
 
 The contract is in [the plugin API](PLUGIN_API.md#pip-at-the-wheel).
@@ -123,7 +127,7 @@ The contract is in [the plugin API](PLUGIN_API.md#pip-at-the-wheel).
 - **Go, and stop at this**: a cast boat with `near`. The stop is Odd, who has moved his nets on the way home from Båtvik: often the first trip on which Pip
   can steer at all. He hands over some 70 m before the nets and offers again 150 m on.
 - **His words** are all in the package's texts, in English and Swedish.
-- Not built: Pip saying that they would arrive after dark.
+- Dropped: Pip saying that they would arrive after dark.
 
 Checked on macOS (M1 Max): `village_pilot.story_trip` has the refusal, the stop, the skip and the offer after it; `boat_calls` and `village_party` have when the story
 holds him, in both languages; `boat_plugin_state.village_wheel` has the command. 218 tests of villages, plugins, the radio, charts and module
