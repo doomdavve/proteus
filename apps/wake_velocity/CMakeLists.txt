@@ -58,6 +58,7 @@ target_sources(wake_velocity PRIVATE wake_velocity_harbour.c wake_velocity_harbo
   wake_velocity_sdl.c wake_velocity_sdl.h wake_sdl_host.c wake_sdl_host.h
   wake_title_view.c wake_title_view.h wake_cpu_mirror.c wake_cpu_mirror.h
   wake_velocity_work.c wake_velocity_worlds.c wake_village_boat.c wake_wave_trial.c wake_wave_trial.h
+  wake_pilot_trial.c wake_pilot_trial.h
   wake_velocity_app.c wake_console_bridge.c
   wake_velocity_controls.c wake_touch_controls.c wake_touch_controls.h
   wake_window_sdl.c wake_window.h)

@@ -10,6 +10,7 @@
 #include "session/boat_radio_log.h"
 #include "support/boat_test_cases.h"
 #include "support/boat_test_world.h"
+#include "wake_velocity/wake_pilot_trial.h"
 #include "wake_velocity/wake_velocity_local.h"
 #include "wake_velocity/wake_village_boat.h"
 
@@ -740,6 +741,7 @@ static BoatWorldPack lofoten;
 static BoatConvoy convoy;
 static unsigned meetings;
 static double departure, metres;
+static const char *lent = ""; // What start_story begins in.
 
 static int start_story(BoatCoast *coast, bool resume)
 {
@@ -758,6 +760,8 @@ static int start_story(BoatCoast *coast, bool resume)
         CHECK(boat_calls_decode(&calls, saved, size) && calls.world_tick == tick);
     calls.rescue = true;
     boat_calls_begin(&calls);
+    if (lent[0])
+        want(lent);
     boat_session_init(
         &session, &lofoten.resources, (BoatWater) { .swell_scale = 1, .coast = coast });
     boat_session_set_tick(&session, tick);
@@ -967,6 +971,93 @@ static int round_trip(const char *language)
     return 0;
 }
 
+// PW1: Pip sails BOAT from Saltvika to Grytholmen and back in fast time, in the coastal swell.
+static int pilot_trip(const char *boat)
+{
+    CHECK(boat_world_pack_load(
+        &lofoten, PROTEUS_SOURCE_DIR "/assets/worlds/lofoten/world.pack", NULL));
+    BoatCoast coast = { 0 };
+    CHECK(boat_coast_init(&coast, &lofoten.resources.map));
+    const BoatPluginCatalogEntry *entry = boat_plugin_catalog_find("proteus.village-favours");
+    BoatPluginDiagnostic d = { 0 };
+    CHECK(entry && boat_plugin_catalog_decode(entry, &revision, &d));
+    now = 100;
+    lent = boat;
+    CHECK(start_story(&coast, false) == 0);
+    WakePilot pilot;
+    CHECK(wake_pilot_open(&pilot, &calls, &session.world, WAKE_PILOT_SECONDS));
+    const Boat *b = &session.boat;
+    for (int leg = 0; leg < 2; ++leg) {
+        const double t = boat_session_time(&session);
+        CHECK(wake_pilot_start(&pilot, b, session.handling, wake_pilot_cruise(&calls), t));
+        CHECK(pilot.to == pilot.ends[!leg] && pilot.length > 1900 && pilot.length < 2600);
+        local.script = &pilot.script;
+        bool resumed = false;
+        for (int frame = 0;; ++frame) {
+            if (leg && !resumed && wake_pilot_left(&pilot) < pilot.length / 2) {
+                // The player took over halfway, and asks him to go on: to the same place.
+                const BoatVisitorQuay *to = pilot.to;
+                wake_pilot_stop(&pilot);
+                CHECK(wake_pilot_start(&pilot, b, session.handling, wake_pilot_cruise(&calls),
+                    boat_session_time(&session)));
+                CHECK(pilot.to == to && pilot.length < 1500);
+                resumed = true;
+            }
+            if (frame >= 45 * 60) {
+                const BoatVec2 wall = pilot.to->wall;
+                fprintf(stderr,
+                    "Stuck %.1f m from the end at %.1f,%.1f, %.1f m/s; quay %.1f,%.1f\n",
+                    wake_pilot_left(&pilot), b->position.x, b->position.y,
+                    boat_vec2_len(b->velocity), wall.x, wall.y);
+                return 1;
+            }
+            // As on a 60 Hz screen whose machine keeps up: only the authority's limit holds it.
+            const float rate = wake_pilot_rate(&pilot, 1. / 60, INFINITY);
+            CHECK(rate >= 1 && rate <= 48.001f);
+            boat_calls_update_pose(&calls, b, session.handling, &session.world, NULL, rate / 60,
+                boat_session_time(&session));
+            if (wake_pilot_there(&pilot, b))
+                break;
+            double accumulator = rate / 60 + .5 * BOAT_TICK_SECONDS;
+            const uint64_t tick = session.tick;
+            now += 1. / 60;
+            CHECK(wake_local_scripted_frame(&local, &session, &objects, &accumulator, now, NULL));
+            CHECK(session.tick > tick && session.tick <= tick + BOAT_LOCAL_MAX_GRANT);
+            wake_pilot_note(&pilot, b, 1. / 60, (unsigned)(session.tick - tick), 0);
+            if (b->motion_state == BOAT_CAPSIZED
+                || !boat_handling_clear(
+                    b, &session.world, session.handling, boat_session_time(&session))) {
+                fprintf(stderr, "Wrecked %.0f m from the quay at %.0f,%.0f\n",
+                    wake_pilot_left(&pilot), b->position.x, b->position.y);
+                return 1;
+            }
+            const BoatConvoyWater water = { &lofoten.resources.map, lofoten.world.life };
+            const BoatCargoWorkboat *hull = wake_village_boat_shown(&village);
+            const BoatConvoyPlayer player
+                = { b->position, b->heading, hull->visual.length, hull->visual.beam };
+            boat_convoy_update(&convoy, &calls.cast, &water, player, boat_session_time(&session));
+        }
+        printf("%s leg %d: %.0f m in %.1f s for %.0f simulated, up to %.1fx, roll %.0f, "
+               "%u landings\n",
+            boat[0] ? boat : "dinghy", leg, pilot.length, pilot.real, pilot.simulated,
+            pilot.fastest, pilot.peak_roll * 57.3f, b->landings - pilot.landings);
+        // 18 s were asked for. The dinghy is so slow that it meets the limit of 48x.
+        CHECK(pilot.real > 14 && pilot.real < (boat[0] ? 24 : 26) && pilot.fastest > 4);
+        CHECK(boat_vec2_dist(b->position, pilot.to->wall) < 36);
+        wake_pilot_stop(&pilot);
+    }
+    wake_pilot_close(&pilot);
+    wake_local_close(&local);
+    boat_session_destroy(&session);
+    boat_plugin_revision_release(&revision);
+    boat_coast_destroy(&coast);
+    return 0;
+}
+
+static int pilot_dinghy(void) { return pilot_trip(""); }
+static int pilot_fishing(void) { return pilot_trip("fishing"); }
+static int pilot_plan_b(void) { return pilot_trip("plan_b"); }
+
 static int sailing_en(void) { return round_trip("en"); }
 static int sailing_sv(void) { return round_trip("sv"); }
 
@@ -974,6 +1065,7 @@ int main(int argc, char **argv)
 {
     static const TestCase cases[] = { { "change", change, false }, { "fishing", fishing, false },
         { "mooring", mooring, false }, { "spray", spray, false }, SLOW_CASE(sailing_en),
+        SLOW_CASE(pilot_dinghy), SLOW_CASE(pilot_fishing), SLOW_CASE(pilot_plan_b),
         SLOW_CASE(sailing_sv) };
     int result = test_cases_main(cases, sizeof(cases) / sizeof(cases[0]), argc, argv);
     test_worlds_close();

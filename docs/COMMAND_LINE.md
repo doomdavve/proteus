@@ -244,6 +244,22 @@ its wake. Chop can add peaks. Zero means fewer than two peaks. Recovery is the l
 completed time from landing to waterborne within 10° of level roll. `recovering=1` marks
 an unfinished recovery and `capsized=1` an overturned boat.
 
+### Pip at the wheel, a trial
+
+`--world lofoten --pilot-trial dinghy|fishing|plan-b` compares two ways to sail a known crossing, between Saltvika and
+Grytholmen: step PW1 of [Pip takes the wheel](PIP_TAKES_THE_WHEEL_PLAN.md). It needs a window, and reads and writes no saves.
+
+- **1** lets Pip sail there in fast time. The throttle or the wheel takes over, and **1** goes on from there.
+- **2** cuts to the other quay, or skips the rest of a fast crossing. The clock runs on by the time it would have taken.
+- Both end off the visitors' quay. Tie up with **E**, or go back with **1** or **2**.
+- `--pilot-seconds N` is how long a fast crossing should take (8–120, default 18). It takes longer where the machine or
+  the limit of 48× holds it back.
+- `--pilot-go fast|cut` begins by itself. Each crossing ends with a `pilot_trial=` line on stderr.
+
+```sh
+./build/wake_velocity --world lofoten --pilot-trial fishing
+```
+
 ### Saltvik replay and inspection
 
 For a native [Saltvik replay](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds), use `--world lofoten` with

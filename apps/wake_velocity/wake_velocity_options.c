@@ -8,6 +8,7 @@
 #include "session/boat_time_control.h"
 #include "wake_velocity/boat_music.h"
 #include "wake_velocity/wake_language.h"
+#include "wake_velocity/wake_pilot_trial.h"
 #include "wake_velocity/wake_velocity_plugin.h"
 #include "wake_velocity/wake_velocity_work.h"
 
@@ -95,6 +96,11 @@ static void usage(void)
         "Trial D swell travel bearing in degrees (0 faces -Z, matching --start)");
     cli_usage_line(stdout, "--trial-wind-shift TO,START,DUR",
         "Trial D smooth wind shift to TO deg starting at START s over DUR s");
+    cli_usage_line(stdout, "--pilot-trial dinghy|fishing|plan-b",
+        "With --world lofoten, let Pip sail Saltvika-Grytholmen: 1 fast, 2 cut");
+    cli_usage_line(
+        stdout, "--pilot-seconds N", "How long a fast crossing takes (8..120, default 18)");
+    cli_usage_line(stdout, "--pilot-go fast|cut", "Begin the pilot trial without a key");
     cli_usage_line(stdout, "--harbour-trace SECONDS",
         "With --world lofoten, replay 0..86400 seconds as JSONL without a window");
     cli_usage_line(stdout, "--harbour-inspect",
@@ -632,6 +638,18 @@ static WakeLaunchResult validate_launch(WakeLaunchOptions *o, int argc)
             o->start = (BoatVec3) { 5170, -1850, -140 };
         }
     }
+    if (o->pilot.boat || o->pilot.seconds > 0 || o->pilot.go) {
+        if (!o->pilot.boat || !o->world_id || strcmp(o->world_id, "lofoten") || o->trial.sea
+            || o->harbour.options || o->harbour.inspect || o->harbour.trace || o->skin_set
+            || o->waves || o->current || o->crossing_wake || o->demo || o->screenshot) {
+            fprintf(stderr,
+                "Use --world lofoten --pilot-trial dinghy|fishing|plan-b, in a window and without "
+                "other trials.\n");
+            return WAKE_LAUNCH_ERROR;
+        }
+        if (!(o->pilot.seconds > 0))
+            o->pilot.seconds = WAKE_PILOT_SECONDS;
+    }
     if ((o->harbour.options || o->harbour.inspect)
         && (!o->world_id || strcmp(o->world_id, "lofoten")
             || (!o->harbour.trace && !o->harbour.inspect))) {
@@ -955,6 +973,19 @@ static bool parse_session_value(WakeLaunchOptions *o, const char *name, const ch
         o->trial.wind_set = true;
     } else if (!strcmp(name, "--trial-wind-shift")) {
         return parse_wind_shift(o, value);
+    } else if (!strcmp(name, "--pilot-trial")) {
+        o->pilot.boat = !strcmp(value, "dinghy") ? "own"
+            : !strcmp(value, "fishing")          ? "fishing"
+            : !strcmp(value, "plan-b")           ? "plan_b"
+                                                 : NULL;
+        return o->pilot.boat;
+    } else if (!strcmp(name, "--pilot-seconds")) {
+        return parse_float(value, 8, 120, &o->pilot.seconds);
+    } else if (!strcmp(name, "--pilot-go")) {
+        o->pilot.go = !strcmp(value, "fast") ? WAKE_PILOT_FAST
+            : !strcmp(value, "cut")          ? WAKE_PILOT_CUT
+                                             : 0;
+        return o->pilot.go;
     } else if (!strcmp(name, "--start")) {
         return parse_start(o, value);
     } else if (!strcmp(name, "--wake-life-ticks")) {

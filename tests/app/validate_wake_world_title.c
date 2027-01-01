@@ -260,6 +260,15 @@ static int launch_options(void)
     char *wind_alone[] = { "game", "--world", "lofoten", "--trial-wind", "90" };
     CHECK(wake_launch_parse(&options, 5, wind_alone) == WAKE_LAUNCH_ERROR);
     trial[4] = "C";
+    char *pilot[]
+        = { "game", "--world", "lofoten", "--pilot-trial", "plan-b", "--pilot-go", "cut" };
+    CHECK(wake_launch_parse(&options, 7, pilot) == WAKE_LAUNCH_SESSION);
+    CHECK(!strcmp(options.pilot.boat, "plan_b") && options.pilot.seconds == 18
+        && options.pilot.go == 2);
+    pilot[2] = "archipelago"; // Only HALVFEM has the two villages.
+    CHECK(wake_launch_parse(&options, 7, pilot) != WAKE_LAUNCH_SESSION);
+    char *no_pilot[] = { "game", "--world", "lofoten", "--pilot-seconds", "20" };
+    CHECK(wake_launch_parse(&options, 5, no_pilot) != WAKE_LAUNCH_SESSION);
     char *turn[] = { "game", "--world", "lofoten", "--wave-trial", "C", "--trial-capsize",
         "--trial-turn", "starboard", "--demo", "--trial-boat", "plan-b" };
     CHECK(wake_launch_parse(&options, 9, turn) == WAKE_LAUNCH_SESSION);

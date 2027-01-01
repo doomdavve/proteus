@@ -1,11 +1,12 @@
 # Pip takes the wheel
 
-**State** — Sketch, 2027-01-01. Nothing is implemented. The user asked for a way to automate travel in HALVFEM once a
-route has been sailed, balanced against story events that make some trips different.
+**State** — PW1, the trial, is built locally (2027-01-01): a fast crossing and a cut between Saltvika and Grytholmen,
+[to try](COMMAND_LINE.md#pip-at-the-wheel-a-trial). Nothing of it is in ordinary play. The user asked for a way to automate
+travel in HALVFEM once a route has been sailed, balanced against story events that make some trips different.
 **Open** — The two [decisions](#decisions-for-the-user).
 **Done when** — The user goes back to a known village without finding the way there a chore, and still sails by hand
 where something is at stake or something is new.
-**Next** — PW1, the trial.
+**Next** — The user tries both ways in motion and picks; then PW2.
 
 ## The problem, measured
 
@@ -96,9 +97,9 @@ Other rules:
 C does the steering, time and safety. Lua decides who may go, what stops them and every word that is said. The offer and
 the crossing get fixed homes in [the HUD](BOAT_HUD.md#where-things-go).
 
-**The main unknown is speed.** The `sailing_en` test ran 333 simulated seconds of crossing, plus quays and loading, in
-14.5 s (Debug, M1 Max, without drawing), so about 23× is near what a Debug build can do. 6 km in 20 s needs about 36×.
-Either long trips take longer, or Pip's boat follows its path without full physics, as the convoy's boats do. PW1 decides.
+**Speed is the limit**, as [the trial](#pw1-the-trial-2027-01-01) shows: with full physics a tick costs about 0.25 ms in the
+game, which holds 60 frames a second to some 19×. 6 km in 20 s needs about 36×. Long trips take longer, or ticks must get
+cheaper, or Pip's boat follows its path without full physics, as the convoy's boats do. To be decided before PW3.
 
 ## Steps
 
@@ -112,6 +113,25 @@ Either long trips take longer, or Pip's boat follows its path without full physi
 
 Saves from before PW2 have no sailed water. Start them with the planned ways between villages whose favours are done, so
 that nobody in the middle of the story has to begin again.
+
+## PW1: the trial, 2027-01-01
+
+`apps/wake_velocity/wake_pilot_trial.[ch]` finds the way with the game's route search and steers through the local authority's
+scripted helm, a command for each tick, so the same boat and sea rules hold at any rate. Time eases in after 2.5 s and out
+before the quay. At most 9 ms of a frame go to ticks; a machine that cannot keep up sails for longer and does not stutter.
+Fast time has a higher, steadier camera and softens the drawn roll and pitch. Both ways end about 28 m off the quay.
+
+Checked on macOS (M1 Max):
+
+- `village_boat.pilot_*` sails all three boats there and back in the coastal swell, touching nothing and capsizing nowhere,
+  and lets Pip go on after a stop halfway.
+- Windowed Metal runs at 60 Hz, 2.2 km: HALV FEM took 27.7 s (up to 19×) and the dinghy 39.2 s (21×) in Release, where 18 s
+  were asked for. No frame took more than 19 ms. Debug is as fast.
+- The 41 tests of villages, sailing, launch options and module boundaries passed (Debug). The full suite was not run.
+- Inspected stills of all three boats in fast time (the dinghy before the camera was lowered) and of the arrival after a cut, which moved the clock by the 280 s skipped.
+
+Limits: nobody has judged it in motion yet. Taking over with the keys, and skipping halfway with **2**, were not tried by hand. Pip does
+not look out for other traffic. The way keeps 12 m from land, so it does not use narrow passes.
 
 ## Decisions for the user
 

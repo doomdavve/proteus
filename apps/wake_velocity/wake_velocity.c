@@ -48,6 +48,7 @@
 #include "wake_velocity/wake_console_bridge.h"
 #include "wake_velocity/wake_cpu_mirror.h"
 #include "wake_velocity/wake_language.h"
+#include "wake_velocity/wake_pilot_trial.h"
 #include "wake_velocity/wake_sdl_host.h"
 #include "wake_velocity/wake_touch_controls.h"
 #include "wake_velocity/wake_velocity_app.h"
@@ -735,7 +736,7 @@ static BoatPluginMusic *load_music(const char *package)
 }
 
 typedef struct {
-    bool active, rescue, swapped, open_quay;
+    bool active, rescue, swapped, open_quay, travel;
     float elapsed; // Virtual seconds (dt <= 0.1f; never wall-clock sleep).
     float target_hour;
     char caption[BOAT_PLUGIN_RADIO_TEXT];
@@ -754,6 +755,7 @@ typedef struct {
     BoatCalls *calls; // Going ashore in a generated world.
     BoatCallsSave *calls_save;
     WakeVillageBoat *village_boat;
+    WakePilot *pilot; // Open in its trial only.
     BoatCamera camera_left; // The view of the boat that the crew is leaving.
     WakeWaveLog wave_log;
     BoatConvoy *convoy; // The boats of the calls' package.
@@ -835,10 +837,23 @@ static void follow_village_boat(WakePlay *play)
     adjust_boat_camera(play, before);
 }
 
+// 0 at normal speed to 1 at 12x and more, in the pilot trial.
+static float pilot_haste(const WakePlay *play)
+{
+    return play->pilot->active ? boat_clamp(log2f(play->pilot->rate) / log2f(12), 0, 1) : 0;
+}
+
 // The player's camera, on its way over with the crew while they change boats.
 static BoatCamera view_camera(const WakePlay *play)
 {
     BoatCamera camera = play->options->camera_settings;
+    const float fast = pilot_haste(play);
+    if (fast > 0) { // Farther off and steadier the faster the time goes.
+        camera.distance = boat_lerp(camera.distance, 25, fast);
+        camera.height = boat_lerp(camera.height, 9, fast);
+        camera.unsettled = camera.dinghy ? fast : 0;
+        return camera;
+    }
     if (!wake_village_boat_transfer_active(play->village_boat) || play->session->runs.playing)
         return camera;
     float left;
@@ -1566,6 +1581,53 @@ static bool apply_night_midpoint(WakePlay *play, WakeControls *controls, WakeFra
     return true;
 }
 
+static void begin_travel_fade(WakePlay *play, const char *to)
+{
+    play->night_fade = (WakeNightFade) { .active = true, .travel = true };
+    snprintf(play->night_fade.caption, sizeof(play->night_fade.caption), "Under way to %s.", to);
+}
+
+// The cut: the boat lies off the quay it was bound for, and the clock has run for as long as the
+// rest of the crossing would have taken.
+static bool apply_travel_midpoint(WakePlay *play)
+{
+    BoatSession *session = play->session;
+    WakePilot *pilot = play->pilot;
+    const float left = wake_pilot_left(pilot);
+    const double seconds = left / pilot->cruise;
+    const uint64_t tick = session->tick + (uint64_t)llround(seconds * BOAT_TICK_HZ);
+    const double time = boat_tick_seconds(tick);
+    BoatVec2 position;
+    float heading;
+    if (!boat_quay_approach_launch(
+            pilot->to, &session->world, session->handling, time, &position, &heading)) {
+        wake_pilot_stop(pilot);
+        return true; // Somebody is in the way. Carry on from here.
+    }
+    boat_session_respawn(session);
+    session->boat.position = position;
+    session->boat.heading = heading;
+    boat_session_set_tick(session, tick);
+    play->calls->seconds += seconds;
+    if (!settle_story_boat(play, time))
+        return false;
+    if (play->objects)
+        object_study_reset(play->objects, session, play->options->object_crossing,
+            play->options->object_life, play->options->object_height);
+    play->accumulator = 0;
+#ifdef PROTEUS_BOAT_NET
+    if (play->local->active) {
+        play->local->start_tick = tick;
+        if (!wake_local_restart(play->local, session, play->objects, wake_app_now()))
+            return authority_error("Single player stopped", play->local->local.failure);
+    }
+#endif
+    fprintf(stderr, "pilot_trial=cut to=%s metres=%.0f skipped=%.0f s\n",
+        play->calls->places[pilot->to->place].name, left, seconds);
+    wake_pilot_stop(pilot);
+    return true;
+}
+
 static bool step_night_fade(WakePlay *play, WakeControls *controls, WakeFrame *frame)
 {
     WakeNightFade *fade = &play->night_fade;
@@ -1574,7 +1636,8 @@ static bool step_night_fade(WakePlay *play, WakeControls *controls, WakeFrame *f
     fade->elapsed += fminf(app_window.frame_time, 0.1f);
     if (!fade->swapped && fade->elapsed >= 0.65f) {
         fade->swapped = true;
-        if (!apply_night_midpoint(play, controls, frame))
+        if (!(fade->travel ? apply_travel_midpoint(play)
+                           : apply_night_midpoint(play, controls, frame)))
             return false;
     }
     if (fade->elapsed >= 2.15f) {
@@ -1627,6 +1690,28 @@ static bool local_ticks(WakePlay *play, WakeFrame *frame, BoatInput input)
 }
 #endif
 
+#ifdef PROTEUS_BOAT_NET
+static bool pilot_ticks(WakePlay *play, WakeFrame *frame)
+{
+    WakeLocal *local = play->local;
+    WakePilot *pilot = play->pilot;
+    const BoatLocalScript *before = local->script;
+    const uint64_t tick = play->session->tick;
+    local->script = &pilot->script;
+    const bool ok = wake_local_scripted_frame(
+        local, play->session, play->objects, &play->accumulator, wake_app_now(), &frame->metrics);
+    local->script = before;
+    // What does not fit is dropped: a slow machine sails more slowly, and never falls behind.
+    play->accumulator = fmin(play->accumulator, BOAT_TICK_SECONDS);
+    if (!ok)
+        return authority_error("Single player stopped", local->local.failure);
+    local_view(play->plugin_authority, local);
+    wake_pilot_note(pilot, &play->session->boat, fmin(app_window.frame_time, .1),
+        (unsigned)(play->session->tick - tick), frame->metrics.physics_ms);
+    return true;
+}
+#endif
+
 static bool send_work_frame(WakePlay *play, const BoatWorkFrame *work_frame, double *accumulator)
 {
     if (!wake_work_frame(play->work, play->session, accumulator, work_frame, wake_app_now()))
@@ -1643,10 +1728,13 @@ static bool active_ticks(WakePlay *play, WakeFrame *frame, const BoatWorkFrame *
         = boat_profile_discarded_seconds(raw_active_delta, true) * 1000.0f;
     if (options->course && options->time_speed_index != BOAT_TIME_NORMAL && !session->runs.finished)
         session->runs.practice = true;
-    play->accumulator += options->work_mode
-        ? boat_time_work_frame_seconds(
-              raw_active_delta, options->time_speed_index, play->work_was_active)
-        : boat_time_frame_seconds(raw_active_delta, options->time_speed_index);
+    if (play->pilot->active)
+        play->accumulator += fmin(raw_active_delta, .1) * play->pilot->rate;
+    else
+        play->accumulator += options->work_mode
+            ? boat_time_work_frame_seconds(
+                  raw_active_delta, options->time_speed_index, play->work_was_active)
+            : boat_time_frame_seconds(raw_active_delta, options->time_speed_index);
 
     // Only one owner spends the accumulated time. Any excess over an authority's
     // grant limit stays in the accumulator for the next frame.
@@ -1654,6 +1742,8 @@ static bool active_ticks(WakePlay *play, WakeFrame *frame, const BoatWorkFrame *
         return send_work_frame(play, work_frame, &play->accumulator);
     BoatInput input = { .steering_rate = frame->steering_rate };
 #ifdef PROTEUS_BOAT_NET
+    if (play->local->active && play->pilot->active)
+        return pilot_ticks(play, frame);
     if (play->local->active)
         return local_ticks(play, frame, input);
 #endif
@@ -2058,6 +2148,11 @@ static void prepare_view(WakePlay *play, const WakeControls *controls, const Wak
 #endif
     double audio_started_at = wake_app_now();
     scene->live = boat_session_view(session);
+    if (play->pilot->active) {
+        const float steady = 1 - .65f * pilot_haste(play); // In fast time the swell only shakes it.
+        scene->live.boat.roll = remainderf(scene->live.boat.roll, 2 * BOAT_PI) * steady;
+        scene->live.boat.pitch *= steady;
+    }
     scene->live.saltvik = wake_harbour_view(&options->harbour, scene->live.time);
     scene->view = &scene->live;
     scene->presentation = &session->presentation;
@@ -2410,12 +2505,20 @@ static bool render_hud(
         ? "MOUSE / CLICK TO CAPTURE"
         : NULL;
     want_line(&layout, &hud_canvas, BOAT_HUD_MENU, hint);
-    char time_label[64];
+    char time_label[96];
     const bool timed = !play->networked && !session->runs.playing
         && (options->time_speed_index != BOAT_TIME_NORMAL || session->runs.practice);
     snprintf(time_label, sizeof(time_label), "TIME %.2gx%s",
         boat_time_rate(options->time_speed_index), session->runs.practice ? " / PRACTICE" : "");
-    want_line(&layout, &hud_canvas, BOAT_HUD_TIME, timed ? time_label : NULL);
+    const bool piloted = play->pilot->open && !play->night_fade.active;
+    if (piloted) {
+        const WakePilot *p = play->pilot;
+        if (p->active)
+            snprintf(time_label, sizeof(time_label), "PIP %.0fX  2 SKIP", p->rate);
+        else
+            snprintf(time_label, sizeof(time_label), "1 FAST  2 CUT");
+    }
+    want_line(&layout, &hud_canvas, BOAT_HUD_TIME, timed || piloted ? time_label : NULL);
     const char *review = display->review_label_frames > 0 ? display->review_label : NULL;
     display->review_label_frames -= review != NULL;
     want_line(&layout, &hud_canvas, BOAT_HUD_REVIEW, review);
@@ -2806,7 +2909,8 @@ static void sync_calls_before_ticks(WakePlay *play, const WakeDisplay *display, 
     const int previous_call = play->calls->at;
     if (frame->active)
         boat_calls_update_pose(play->calls, &play->session->boat, play->session->handling,
-            &play->session->world, display->minimap.explored, fminf(app_window.frame_time, .1f),
+            &play->session->world, display->minimap.explored,
+            fminf(app_window.frame_time, .1f) * (play->pilot->active ? play->pilot->rate : 1),
             boat_session_time(play->session));
     if (frame->active && play->convoy->cast == play->calls->cast.cast)
         boat_calls_meet(play->calls, &play->session->boat, play->convoy->shown);
@@ -2826,6 +2930,63 @@ static void sync_calls_before_ticks(WakePlay *play, const WakeDisplay *display, 
     boat_calls_keep(play->calls_save, play->calls);
 }
 
+static void pilot_report(const WakePlay *play, const char *end)
+{
+    const WakePilot *p = play->pilot;
+    fprintf(stderr,
+        "pilot_trial=%s to=%s metres=%.0f left=%.0f real=%.1f s simulated=%.0f s fastest=%.1fx "
+        "frames=%u mean=%.1f ms worst=%.1f ms tick=%.3f ms roll=%.0f landings=%u\n",
+        end, play->calls->places[p->to->place].name, p->length, wake_pilot_left(p), p->real,
+        p->simulated, p->fastest, p->frames, p->frames ? 1000 * p->frame_sum / p->frames : 0,
+        1000 * p->frame_worst, p->tick_ms, p->peak_roll / BOAT_DEG2RAD,
+        play->session->boat.landings - p->landings);
+}
+
+// PW1: 1 lets Pip sail fast, 2 cuts to the other quay, also halfway. The wheel and the throttle
+// take over.
+static void pilot_input(WakePlay *play, const WakeControls *controls, WakeFrame *frame)
+{
+    WakePilot *pilot = play->pilot;
+    BoatCalls *calls = play->calls;
+    if (!pilot->open || !frame->active || play->night_fade.active)
+        return;
+    const Boat *boat = &play->session->boat;
+    const HostInput *keys = &app_window.input;
+    if (pilot->active) {
+        const bool there = wake_pilot_there(pilot, boat);
+        const bool taken = frame->app_input.throttle_up || frame->app_input.throttle_down
+            || frame->app_input.helm_left || frame->app_input.helm_right;
+        if (there || taken || boat->motion_state == BOAT_CAPSIZED) {
+            pilot_report(play, there ? "arrived" : taken ? "taken" : "capsized");
+            wake_pilot_stop(pilot);
+            return;
+        }
+    }
+    int way = host_input_key_pressed(keys, HOST_KEY_ONE) ? WAKE_PILOT_FAST
+        : host_input_key_pressed(keys, HOST_KEY_TWO)     ? WAKE_PILOT_CUT
+                                                         : 0;
+    if (play->options->pilot.go && frame->serial > 30) {
+        way = play->options->pilot.go;
+        play->options->pilot.go = 0;
+    }
+    if (way && !calls->open && !wake_village_boat_transfer_active(play->village_boat)
+        && boat->motion_state != BOAT_CAPSIZED && !controls->menu.open) {
+        if (boat_calls_moored(calls)) {
+            boat_calls_input(calls, (BoatCallsInput) { .cast_off = true });
+            boat_calls_sync_handling(calls, &play->village_boat->handling);
+        }
+        if (pilot->active
+            || wake_pilot_start(pilot, boat, play->session->handling, wake_pilot_cruise(calls),
+                boat_session_time(play->session))) {
+            if (way == WAKE_PILOT_CUT)
+                begin_travel_fade(play, calls->places[pilot->to->place].name);
+        } else
+            fprintf(stderr, "pilot_trial=no way from here\n");
+    }
+    if (pilot->active)
+        wake_pilot_rate(pilot, fmin(app_window.frame_time, .1), 9);
+}
+
 static int run_frames(WakePlay *play, WakeControls *controls, WakeDisplay *display,
     WakeAudio *audio, WakeProfiling *profile, WakeScene *scene)
 {
@@ -2840,6 +3001,7 @@ static int run_frames(WakePlay *play, WakeControls *controls, WakeDisplay *displ
             .capture_frame = options->frame_capture && frames + 1 == options->frame_limit };
         if (!frame_input(play, controls, display, profile, &frame))
             break; // Leave via the menu.
+        pilot_input(play, controls, &frame);
         sync_calls_before_ticks(play, display, &frame);
         if (!update_frame(play, controls, &frame))
             return 1;
@@ -2981,7 +3143,7 @@ static void world_file(
 {
     char data[1024] = "";
     const bool plain = !options->demo && !options->demo_idle && !options->frame_limit;
-    if (options->trial.sea) {
+    if (options->trial.sea || options->pilot.boat) {
         path[0] = 0;
         return;
     }
@@ -3112,6 +3274,9 @@ static bool configure_play(WakePlay *play)
         wake_wave_boat(play->village_boat, session, options->trial);
         adjust_boat_camera(play, (BoatVec2) { 0 });
     } else if (play->calls->revision) {
+        if (options->pilot.boat && strcmp(options->pilot.boat, "own"))
+            snprintf(play->calls->objective.boat, sizeof(play->calls->objective.boat), "%s",
+                options->pilot.boat);
         if (play->calls->rescue) {
             wake_village_boat_resume(play->village_boat, session, play->calls);
             adjust_boat_camera(play, (BoatVec2) { 0 });
@@ -3129,6 +3294,13 @@ static bool configure_play(WakePlay *play)
             boat_calls_sync_handling(play->calls, &play->village_boat->handling);
         if (play->calls->rescue && !settle_story_boat(play, options->clock_seconds))
             return false;
+    }
+    if (options->pilot.boat
+        && (!play->calls->rescue
+            || !wake_pilot_open(
+                play->pilot, play->calls, &session->world, options->pilot.seconds))) {
+        fprintf(stderr, "The pilot trial needs HALVFEM and its villagers.\n");
+        return false;
     }
     still_water(play);
     // A replay or ghost is recorded against one exact course; only the standard course
@@ -3710,6 +3882,7 @@ static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, Obje
     static BoatCalls calls;
     static BoatCallsSave calls_save;
     static WakeVillageBoat village_boat;
+    static WakePilot pilot;
     static BoatConvoy convoy;
     static BoatRocked rocked;
 
@@ -3723,6 +3896,7 @@ static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, Obje
         .calls = &calls,
         .calls_save = &calls_save,
         .village_boat = &village_boat,
+        .pilot = &pilot,
         .convoy = &convoy,
         .rocked = &rocked,
         .console = &console,
@@ -3872,6 +4046,7 @@ cleanup:
     if (!stop_simulation(&play, &profile))
         result = 1;
     close_audio(&audio);
+    wake_pilot_close(play.pilot);
     close_session(&play);
     close_display(&display, &controls);
     boat_coast_destroy(&coast);
