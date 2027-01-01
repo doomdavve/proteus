@@ -2436,6 +2436,8 @@ static bool render_hud(
     BoatUiCanvas *hud = wake_sdl_renderer_begin_hud(sdl);
     if (!hud)
         return false;
+    if (play->title_intro.active && !controls->menu.open && !controls->help_visible)
+        return wake_sdl_renderer_end_hud(display->sdl);
     BoatUiCanvas hud_canvas = *hud;
     int instruments_bottom = controls->touch_layout.frame_height
         ? controls->touch_layout.instruments_bottom * options->hud_scale
@@ -2618,7 +2620,8 @@ static bool render_screen(WakePlay *play, const WakeControls *controls, WakeDisp
     }
     BoatColor skyblue = { 102, 191, 255, 255 }, orange = { 255, 161, 0, 255 },
               white = { 245, 245, 245, 255 };
-    const bool shown = !display->hud_hidden;
+    const bool shown = !display->hud_hidden
+        && !(play->title_intro.active && !controls->menu.open && !controls->help_visible);
     if (shown)
         boat_course_hud_canvas(&screen_canvas, &view->course, view->boat.position, sw);
     if (shown && !play->networked)
@@ -4359,6 +4362,7 @@ int main(int argc, char **argv)
     wake_servers_start();
     (void)proteus_sdl_shell_set_min_size(&app_host->shell, 320, 200);
     wake_window_refresh(&app_window);
+    draw_loading("WAKING THE HARBOUR ...");
     for (BoatTitleChoice choice;
         (choice = boat_title_run(&settings, &app_window, app_host)) != BOAT_TITLE_EXIT;) {
         boat_title_save(&settings);

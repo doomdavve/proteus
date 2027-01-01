@@ -2,6 +2,7 @@
 
 #include "core/boat.h"
 #include "core/boat_cargo.h"
+#include "core/boat_clock.h"
 #include "core/boat_math.h"
 #include "core/boat_model.h"
 #include "core/boat_quay.h"
@@ -48,6 +49,8 @@ struct WakeTitleSceneState {
     BoatVec2 boat_pos;
     float boat_heading;
     float base_camera_heading;
+    bool saved_world_tick_set;
+    uint64_t saved_world_tick;
     WakeSdlRenderer *renderer;
     WakeSdlConfig renderer_config;
     WakeTitleScene applied;
@@ -81,7 +84,7 @@ static bool load_halvfem_pack(BoatWorldPack *pack)
 }
 
 static const BoatVisitorQuay *saved_title_quay(
-    const WakeTitleSceneState *s, const char *data_dir, float *saved_heading)
+    WakeTitleSceneState *s, const char *data_dir, float *saved_heading)
 {
     if (!data_dir || !data_dir[0])
         return NULL;
@@ -90,7 +93,14 @@ static const BoatVisitorQuay *saved_title_quay(
         return NULL;
     BoatVec2 anchor = { 0 };
     float heading = 0.0f;
-    if (!boat_calls_saved_anchor(path, &anchor, &heading))
+    bool tick_set = false;
+    uint64_t tick = 0;
+    const bool anchored = boat_calls_saved_anchor(path, &anchor, &heading, &tick_set, &tick);
+    if (tick_set) {
+        s->saved_world_tick_set = true;
+        s->saved_world_tick = tick;
+    }
+    if (!anchored)
         return NULL;
     const BoatVisitorQuay *best = NULL;
     float best_dist = 350.0f;
@@ -211,7 +221,8 @@ static bool config_changed(const WakeTitleScene *a, const WakeTitleScene *b)
     return false;
 }
 
-static void title_lighting(unsigned lighting, float *daylight, float *hour, bool *hour_set)
+static void title_lighting(
+    unsigned lighting, bool has_saved_world_tick, float *daylight, float *hour, bool *hour_set)
 {
     int h = boat_title_lighting_hour(lighting);
     if (h >= 0) {
@@ -224,6 +235,11 @@ static void title_lighting(unsigned lighting, float *daylight, float *hour, bool
         *hour_set = false;
     } else if (lighting == BOAT_TITLE_LIGHTING_DUSK) {
         *daylight = WATERFRONT_DAYLIGHT_DUSK;
+        *hour = 0.0f;
+        *hour_set = false;
+    } else if (has_saved_world_tick) {
+        // Saved HALVFEM time-of-day drives the archipelago lighting cycle via view.props.
+        *daylight = WATERFRONT_DAYLIGHT_DAY;
         *hour = 0.0f;
         *hour_set = false;
     } else {
@@ -268,7 +284,7 @@ bool wake_title_scene_prepare(WakeTitleSceneState *state, const WakeTitleScene *
         float daylight = WATERFRONT_DAYLIGHT_DAY;
         float hour = TITLE_DEFAULT_HOUR;
         bool hour_set = true;
-        title_lighting(scene->lighting, &daylight, &hour, &hour_set);
+        title_lighting(scene->lighting, state->saved_world_tick_set, &daylight, &hour, &hour_set);
         WakeSdlConfig cfg = {
             .logical_width = TITLE_LOGICAL_WIDTH,
             .logical_height = TITLE_LOGICAL_HEIGHT,
@@ -336,10 +352,11 @@ bool wake_title_scene_render(WakeTitleSceneState *state, const WakeTitleScene *s
     boat_flag_reset(&flag, boat_pose_hull(&boat), boat_pose_velocity(&boat), t);
     boat_crew_flag(&state->dinghy_model, &boat, &flag.surface, false);
 
-    BoatViewProps props = {
-        .solids = &state->dinghy_model.mesh,
-        .hide_player = true,
-    };
+    BoatViewProps props = { 0 };
+    if (scene->lighting == BOAT_TITLE_LIGHTING_DAY && state->saved_world_tick_set)
+        props = boat_archipelago_lighting(boat_tick_seconds(state->saved_world_tick));
+    props.solids = &state->dinghy_model.mesh;
+    props.hide_player = true;
 
     BoatViewState view = {
         .skin = BOAT_SKIN_SWEDEN,

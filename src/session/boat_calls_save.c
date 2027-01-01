@@ -19,6 +19,14 @@ static float get_float(const unsigned char *in)
     return value;
 }
 
+static uint64_t get_u64(const unsigned char *in)
+{
+    uint64_t value = 0;
+    for (unsigned i = 0; i < 8; ++i)
+        value |= (uint64_t)in[i] << (8 * i);
+    return value;
+}
+
 static bool load(BoatCalls *calls, const char *path)
 {
     size_t size = 0;
@@ -58,7 +66,8 @@ void boat_calls_keep(BoatCallsSave *save, const BoatCalls *calls)
     save->failed = !ok;
 }
 
-static bool parse_saved_anchor(const char *path, bool *has_anchor, BoatVec2 *anchor, float *heading)
+static bool parse_saved_anchor(const char *path, bool *has_anchor, BoatVec2 *anchor, float *heading,
+    bool *world_tick_set, uint64_t *world_tick)
 {
     size_t size = 0;
     if (!boat_file_read(path, bytes, sizeof(bytes), &size) || size < 4)
@@ -70,6 +79,8 @@ static bool parse_saved_anchor(const char *path, bool *has_anchor, BoatVec2 *anc
     if ((!fav1 && !fav2 && !fav3) || size <= header || (fav3 && (bytes[4] & ~3u)))
         return false;
     *has_anchor = false;
+    if (world_tick_set)
+        *world_tick_set = false;
     if (fav2 || (fav3 && (bytes[4] & 1u))) {
         const size_t off = fav3 ? 5 : 4;
         const BoatVec2 p = { get_float(bytes + off), get_float(bytes + off + 4) };
@@ -82,17 +93,31 @@ static bool parse_saved_anchor(const char *path, bool *has_anchor, BoatVec2 *anc
                 *heading = h;
         }
     }
+    if (fav3 && (bytes[4] & 2u)) {
+        const uint64_t wt = get_u64(bytes + 17);
+        const uint64_t most = UINT64_C(1) << 50;
+        if (wt <= most) {
+            if (world_tick_set)
+                *world_tick_set = true;
+            if (world_tick)
+                *world_tick = wt;
+        }
+    }
     return true;
 }
 
-bool boat_calls_saved_anchor(const char *path, BoatVec2 *anchor, float *heading)
+bool boat_calls_saved_anchor(
+    const char *path, BoatVec2 *anchor, float *heading, bool *world_tick_set, uint64_t *world_tick)
 {
+    if (world_tick_set)
+        *world_tick_set = false;
     if (!path || !path[0])
         return false;
     bool has_anchor = false;
-    if (parse_saved_anchor(path, &has_anchor, anchor, heading))
+    if (parse_saved_anchor(path, &has_anchor, anchor, heading, world_tick_set, world_tick))
         return has_anchor;
     char backup[1200];
     snprintf(backup, sizeof(backup), "%s.bak", path);
-    return parse_saved_anchor(backup, &has_anchor, anchor, heading) && has_anchor;
+    return parse_saved_anchor(backup, &has_anchor, anchor, heading, world_tick_set, world_tick)
+        && has_anchor;
 }
