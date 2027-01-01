@@ -13,6 +13,7 @@
 #include "session/boat_session.h"
 #include "support/boat_test_cases.h"
 #include "wake_velocity/wake_village_boat.h"
+#include "wake_velocity/wake_village_pilot.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -87,6 +88,7 @@ static float cruise(const char *boat)
 typedef struct {
     float metres, seconds, roll, least; // LEAST: metres to the nearest hull that was under way.
     unsigned touched;
+    bool handed; // He left the rest, and the track, to the player.
 } Trip;
 
 static float to_others(const Boat *b, double time)
@@ -117,7 +119,7 @@ static int sail(const char *boat, float far, Boat *b, double *time, Trip *trip)
 {
     const BoatCargoWorkboat *hull = wake_village_boat_shown(&village);
     boat_pilot_start(&pilot, b, session.handling, cruise(boat), hull->visual.length, *time);
-    *trip = (Trip) { .metres = pilot.length, .least = INFINITY };
+    *trip = (Trip) { .metres = pilot.until, .least = INFINITY };
     const double from = *time;
     unsigned ticks = 0;
     while (!boat_pilot_there(&pilot, b) && pilot.done < far) {
@@ -142,7 +144,9 @@ static int sail(const char *boat, float far, Boat *b, double *time, Trip *trip)
         }
     }
     trip->seconds = (float)(*time - from);
-    boat_pilot_stop(&pilot);
+    trip->handed = far == INFINITY && boat_pilot_hands_over(&pilot);
+    if (!trip->handed)
+        boat_pilot_stop(&pilot);
     return 0;
 }
 
@@ -185,6 +189,31 @@ static int learn(BoatVec2 from, BoatVec2 gate)
     return 0;
 }
 
+// To where it has been calm for 200 m, further on along the track, or to its end.
+static int past_heavy_sea(Boat *b, double time)
+{
+    float on = pilot.until, calm = 0;
+    BoatVec2 position = b->position, next = position;
+    unsigned k = 1;
+    for (bool heavy = false; on < pilot.length && !(heavy && calm >= 200); on += 8) {
+        while (k + 1 < pilot.count && pilot.along[k] < on)
+            ++k;
+        const float t = (on - pilot.along[k - 1]) / (pilot.along[k] - pilot.along[k - 1]);
+        position = boat_vec2_lerp(pilot.track[k - 1], pilot.track[k], t);
+        next = pilot.track[k];
+        const float swell = boat_pilot_swell(&pilot, position);
+        heavy |= swell > BOAT_PILOT_WILD;
+        calm = swell < BOAT_PILOT_CALM ? calm + 8 : 0;
+    }
+    const BoatVec2 way = boat_vec2_sub(next, position);
+    b->position = position;
+    b->heading = atan2f(way.x, -way.y);
+    b->velocity = (BoatVec2) { 0, 0 };
+    b->height = boat_water_query_borrowed(&session.world.water, position, time).height;
+    boat_pilot_stop(&pilot);
+    return 0;
+}
+
 // Every way from the quays that are N modulo OF to all others, over water that is all known.
 static int all_pairs(const char *boat, int part, int parts, bool narrow)
 {
@@ -217,10 +246,26 @@ static int all_pairs(const char *boat, int part, int parts, bool narrow)
                 continue;
             }
             ++trips;
-            const int bad = sail(boat, INFINITY, &b, &time, &trip);
-            printf("%-11s %-11s %5.0f m %5.0f s roll %2.0f other %4.0f m from %.3f%s\n",
+            int bad = sail(boat, INFINITY, &b, &time, &trip), handed = 0;
+            while (!bad && trip.handed) { // The player takes it past there.
+                CHECK(past_heavy_sea(&b, time) == 0);
+                if (!boat_pilot_survey(&pilot, b.position)
+                    || !boat_pilot_lay(&pilot, gate_of(to, time))) {
+                    bad = 1;
+                    break;
+                }
+                const Trip before = trip;
+                bad = sail(boat, INFINITY, &b, &time, &trip);
+                trip.metres += before.metres;
+                trip.seconds += before.seconds;
+                trip.roll = fmaxf(trip.roll, before.roll);
+                trip.least = fminf(trip.least, before.least);
+                trip.touched += before.touched;
+                ++handed;
+            }
+            printf("%-11s %-11s %5.0f m %5.0f s roll %2.0f other %4.0f m handed %d from %.3f%s\n",
                 calls.places[from->place].name, calls.places[to->place].name, trip.metres,
-                trip.seconds, trip.roll / BOAT_DEG2RAD, trip.least, began,
+                trip.seconds, trip.roll / BOAT_DEG2RAD, trip.least, handed, began,
                 bad ? " FAILED"
                     : trip.touched ? " TOUCHED"
                                    : "");
@@ -254,7 +299,7 @@ static int rough(const char *boat, int part, int parts, int runs)
         pilot.track[0] = b.position;
         pilot.track[1] = boat_vec2_add(mid, boat_vec2_scale(way, 200));
         pilot.along[0] = 0;
-        pilot.length = pilot.along[1] = 400;
+        pilot.length = pilot.until = pilot.along[1] = 400;
         pilot.count = 2;
         pilot.done = 0;
         Trip trip;
@@ -382,6 +427,57 @@ static int short_trip(const char *boat)
     return 0;
 }
 
+// A heavy sea on the way is the player's. He says so, does not want it, and offers again after it.
+static int hands_over(void)
+{
+    CHECK(begin("fishing") == 0);
+    static WakeVillagePilot pip;
+    const BoatRect all = { -2500, -4000, 8192, 8192 };
+    char line[BOAT_RADIO_TEXT];
+    double time = 400;
+    Boat b;
+    CHECK(wake_village_pilot_open(&pip, &calls, &session.world, all, "", true, 0));
+    CHECK(tied_up(quay_at("SALTVIKA"), false, time, &b) == 0);
+    wake_village_pilot_watch(&pip, &b, session.handling, false, .1f, time, 0);
+    CHECK(wake_village_pilot_pick(&pip, "KIRKEVIK", session.handling, time));
+    const float length = wake_village_boat_shown(&village)->visual.length;
+    CHECK(wake_village_pilot_go(&pip, &b, session.handling, length, time));
+    CHECK(wake_village_pilot_says(&pip, line) && strstr(line, "I have her"));
+    const float way = pip.pilot.length;
+    CHECK(boat_pilot_hands_over(&pip.pilot) && boat_pilot_left(&pip.pilot) < way - 300);
+    while (!boat_pilot_there(&pip.pilot, &b)) {
+        CHECK(time < 2000 && b.motion_state != BOAT_CAPSIZED);
+        (void)boat_pilot_haul(&pip.pilot, &b, &village.handling, BOAT_TICK_SECONDS);
+        boat_step_handling(
+            &b, &session.world, time, boat_pilot_helm(&pip.pilot, &b, time), session.handling);
+        time += BOAT_TICK_SECONDS;
+    }
+    CHECK(boat_pilot_swell(&pip.pilot, b.position) < BOAT_PILOT_WILD);
+    wake_village_pilot_stop(&pip, WAKE_PILOT_THERE);
+    CHECK(wake_village_pilot_says(&pip, line) && strstr(line, "yours, skipper"));
+    for (int n = 0; n < 100; ++n) // It does not nag while the boat lies there.
+        wake_village_pilot_watch(&pip, &b, session.handling, false, .1f, time, 0);
+    CHECK(!wake_village_pilot_says(&pip, line));
+    CHECK(!wake_village_pilot_go(&pip, &b, session.handling, length, time));
+    CHECK(wake_village_pilot_says(&pip, line) && strstr(line, "Too rough"));
+
+    b.position = (BoatVec2) { 850, -460 }; // The roughest there is, and then beyond all of it.
+    wake_village_pilot_watch(&pip, &b, session.handling, false, .1f, time, 0);
+    CHECK(!wake_village_pilot_go(&pip, &b, session.handling, length, time));
+    CHECK(wake_village_pilot_says(&pip, line) && strstr(line, "Too rough"));
+    CHECK(wake_village_pilot_to(&pip) == quay_at("KIRKEVIK")); // Still where they are going.
+    b.position = gate_of(quay_at("SEILHAVN"), time); // In the lee, and a calm way off.
+    pip.to = (int)(quay_at("SILDVIK") - calls.quays);
+    for (int n = 0; n < 60; ++n)
+        wake_village_pilot_watch(&pip, &b, session.handling, false, .1f, time, 0);
+    CHECK(wake_village_pilot_says(&pip, line) && strstr(line, "steer to SILDVIK"));
+    CHECK(wake_village_pilot_go(&pip, &b, session.handling, length, time));
+    CHECK(!boat_pilot_hands_over(&pip.pilot));
+    wake_village_pilot_close(&pip);
+    end();
+    return 0;
+}
+
 static int short_dinghy(void) { return short_trip(""); }
 static int short_fishing(void) { return short_trip("fishing"); }
 static int short_plan_b(void) { return short_trip("plan_b"); }
@@ -391,9 +487,9 @@ static int rough_plan_b(void) { return rough("plan_b", 0, 1, 24); }
 // By hand, as they take minutes: BOAT PART PARTS [narrow|rough], BOAT departures, or chart.
 int main(int argc, char **argv)
 {
-    static const TestCase cases[]
-        = { SLOW_CASE(learned), SLOW_CASE(short_dinghy), SLOW_CASE(short_fishing),
-              SLOW_CASE(short_plan_b), SLOW_CASE(rough_dinghy), SLOW_CASE(rough_plan_b) };
+    static const TestCase cases[] = { SLOW_CASE(learned), SLOW_CASE(hands_over),
+        SLOW_CASE(short_dinghy), SLOW_CASE(short_fishing), SLOW_CASE(short_plan_b),
+        SLOW_CASE(rough_dinghy), SLOW_CASE(rough_plan_b) };
     const char *boat = argc > 1 && strcmp(argv[1], "dinghy") ? argv[1] : "";
     if (argc == 5 && !strcmp(argv[4], "rough"))
         return rough(boat, atoi(argv[2]), atoi(argv[3]), 384);

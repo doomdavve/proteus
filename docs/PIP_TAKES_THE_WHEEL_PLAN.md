@@ -1,12 +1,12 @@
 # Pip takes the wheel
 
-**State** — PW2 is built locally (2027-01-01): in the HALVFEM story Pip learns the water that the player sails, offers to steer, and
-sails known ways in [fast time](PLAYING.md#pip-steers), with a skip. Automatic checks pass; the user has not played it.
+**State** — PW2 is built locally (2027-01-01): in the HALVFEM story Pip learns the water that the player sails, offers on the radio, and
+sails known ways in [fast time](PLAYING.md#pip-steers), with a skip. After the user's first play he leaves heavy seas to the player.
 The user asked for a way to automate travel once a route has been sailed, balanced against story events that make some trips different.
-**Open** — Which trips must be sailed by hand: see [decisions](#decisions-for-the-user). Until PW4, Pip steers any of them.
+**Open** — The user's play of the handover. Until PW4, Pip steers any trip.
 **Done when** — The user goes back to a known village without finding the way there a chore, and still sails by hand
 where something is at stake or something is new.
-**Next** — The user plays PW2, then PW4: the package's say.
+**Next** — PW4: the package's say, with soup, cake, the cod's tour and the party sailed by hand.
 
 ## The problem, measured
 
@@ -125,22 +125,33 @@ Saves from before PW2 have no sailed water, and start without any: "that's not i
   with no room to turn, the boat is hauled by its mooring.
 - **Where to**: `place.set` has [`goal`](PLUGIN_API.md), which the favours set for the job in hand or the place asked about.
   [`wake_village_pilot`](../apps/wake_velocity/wake_village_pilot.h) offers it, or another village that the player picks with **2**.
+- **Heavy sea** ([the user's first play](#decisions-for-the-user)): the track ends, as at a quay, before a stretch where more than 40%
+  of the open sea's swell comes in for 40 m or more, back where it is below 20% if that is within 160 m. A skip goes no farther either. Once the player has been
+  in calm water for four seconds, 150 m on, he looks for the way again and offers if it is worth it. Fast time slows from 32× to 6× as
+  the swell grows to that limit, since waves look odd in a hurry.
+- **On the radio**: every word of his is a call on his own strip ([RADIO.md](RADIO.md#small-talk)). The line of text above the instruments is gone.
 - People and boats are neither rocked nor spared by his wake.
 
 Checked on macOS (M1 Max):
 
-- Sailed through the game's physics, every pair of villages once in each boat (198 trips, each over nothing but a 64 m wide lane along the
+- With the handover, as below over lanes only, every pair of villages in each boat (198 trips; in the test the boat is carried over the heavy
+  sea): 12 of 66 pairs are all Pip's, 25 have one stretch by hand, 24 two and 5 three. All arrived and touched nothing. In one
+  trip he waited over three minutes of simulated time for a boat in the way. 792 departures again, all well. `village_pilot.hands_over` has the
+  whole exchange. Windowed: HALV FEM came to Grytholmen in 25 s, and on the way to Nordvåg handed over after 40 s.
+- Before the handover: sailed through the game's physics, every pair of villages once in each boat (198 trips, each over nothing but a 64 m wide lane along the
   shortest way, so also through narrow passes): all arrived, nothing was touched and the closest pass by a moving boat was about 2 m. Likewise 792 departures, from every quay and lying
   either way. Across the two roughest waters, on sixteen headings, 384 runs in each boat: none capsized.
   `validate_village_pilot` does all this by hand.
 - `village_pilot.*` are short forms of it for the full suite. `village_boat.pilot_*` sails through the local authority in fast time, and
   back with a Pip who only watched the first leg and read the file.
-- The 116 tests of villages, calls, charts, the HUD layout, launch options and module boundaries passed (Debug). The full suite was not run.
+- 71 tests of villages, calls, charts, the radio, the HUD layout, launch options and module boundaries passed with the handover (Debug).
+  The full suite was not run.
 - Windowed Metal at 60 Hz, Release: 6.2 km to Nordvåg in PLAN B took 39 s, up to 28×. The skip moved the clock by 484 s. Stills were read
-  of the offer, fast time, both large charts and the arrival after a skip.
+  of fast time, both large charts and the arrival after a skip.
 
 Limits: the keys **1** and **2** and taking over were not pressed by the agent, only called from tests and launch options. Not played in
-Swedish, on Windows or on Linux. Without words of his own from the package, Pip says nothing about it yet (PW4).
+Swedish, on Windows or on Linux. His words about steering are in C until PW4 lets the package
+say them.
 
 ## PW1: the trial, 2027-01-01
 
@@ -167,7 +178,10 @@ not look out for other traffic. The way keeps 12 m from land, so it does not use
 
 1. **Fast crossing with a skip, or only a cut?** Decided 2027-01-01 after the trial: the fast crossing. "I like it. 28 seconds
    is fine!"
-2. **Which trips must be sailed by hand?** Proposed: soup, cake, the cod's tour and the party.
+2. **Which trips must be sailed by hand?** Decided 2027-01-01: soup, cake, the cod's tour and the party.
+3. **Who sails a heavy sea?** Decided 2027-01-01, after a crossing from Seilhavn: the player. "I rather have pip give up when it's
+   difficult and revert back to manual drive. Then when waters are calmer, auto-pilot can be enabled again."
+4. **How does it show?** Decided 2027-01-01: "Adding new text and UI is a no-go. We must somehow integrate it with pip's normal UI."
 
 ## Later, and where it belongs
 

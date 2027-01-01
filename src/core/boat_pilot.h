@@ -11,6 +11,8 @@
 #define BOAT_PILOT_WIDE 12.0f // Metres of room that it prefers...
 #define BOAT_PILOT_TIGHT 4.0f // ...and does with, where the player has been through.
 #define BOAT_PILOT_HAUL 40.0f // Most seconds of being hauled out of a berth.
+#define BOAT_PILOT_WILD .4f // Of the open sea's swell: from here on it is not for him...
+#define BOAT_PILOT_CALM .2f // ...until it is less than this again.
 #define BOAT_PILOT_LEAD 2.5f // Seconds at normal speed before time speeds up.
 
 typedef struct {
@@ -35,6 +37,7 @@ typedef struct {
     float along[BOAT_PILOT_POINTS]; // Metres to each point.
     unsigned count;
     float length, done; // Metres; DONE only grows.
+    float until; // Metres to where he hands over, before a heavy sea, or LENGTH.
     float cruise, hull; // Metres a second, and half the boat's length.
     float usual; // Of its cruise, what the water here allows.
     // Keeping clear of others: metres to starboard of the track, wished for and now, and how much
@@ -57,6 +60,7 @@ typedef struct {
     // How fast time goes.
     float wanted; // Seconds that the crossing should take.
     float rate; // Simulated seconds for each real one.
+    float swell; // Of late, as a part of BOAT_PILOT_WILD.
     double tick_ms; // What one tick costs, smoothed.
     double real, simulated;
     float fastest;
@@ -82,8 +86,14 @@ void boat_pilot_start(BoatPilot *pilot, const Boat *boat, const BoatHandling *ha
 // in HANDLING that also ties it up, and turned the right way. True as long as that lasts.
 bool boat_pilot_haul(BoatPilot *pilot, const Boat *boat, BoatHandling *handling, double seconds);
 void boat_pilot_stop(BoatPilot *pilot);
-float boat_pilot_left(const BoatPilot *pilot); // Metres.
-// It lies off the quay: tying up is the player's.
+float boat_pilot_left(const BoatPilot *pilot); // Metres, until the quay or a heavy sea.
+// Whether the track that is laid, or sailed, comes to a heavy sea before its end.
+bool boat_pilot_hands_over(const BoatPilot *pilot);
+// Where he does, or lies off the quay, and the way the boat then points.
+BoatVec2 boat_pilot_end(const BoatPilot *pilot, float *heading);
+// How much of the open sea's swell comes in at POSITION, 0..1.
+float boat_pilot_swell(const BoatPilot *pilot, BoatVec2 position);
+// It lies there: tying up, or the heavy sea, is the player's.
 bool boat_pilot_there(const BoatPilot *pilot, const Boat *boat);
 // It has got nowhere for a minute of simulated time.
 bool boat_pilot_stuck(const BoatPilot *pilot);

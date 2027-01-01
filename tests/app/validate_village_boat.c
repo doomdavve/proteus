@@ -1003,30 +1003,32 @@ static int pilot_trip(const char *boat)
     // Another one knows nothing, and only watches the first leg.
     static WakeVillagePilot pupil;
     const char *path = boat[0] ? "pilot_plan_b.sailed" : "pilot_dinghy.sailed";
+    const char *backup = boat[0] ? "pilot_plan_b.sailed.bak" : "pilot_dinghy.sailed.bak";
     (void)remove(path);
+    (void)remove(backup);
     CHECK(wake_village_pilot_open(&pupil, &calls, &session.world, all, path, false, now));
     pilot_watch(&pupil, true);
     CHECK(!wake_village_pilot_next(&pupil, session.handling, boat_session_time(&session)));
     const Boat *b = &session.boat;
     for (int leg = 0; leg < 2; ++leg) {
         static const char *const places[] = { "GRYTHOLMEN", "SALTVIKA" };
-        char label[96] = "";
+        char line[BOAT_RADIO_TEXT] = "";
         if (leg) { // From here on it is the pupil, out of its file, and it knows one village.
             wake_village_pilot_close(&pupil);
             wake_village_pilot_close(&pip);
             CHECK(wake_village_pilot_open(&pip, &calls, &session.world, all, path, false, now));
         }
         pilot_watch(&pip, true); // The player looks at the chart.
-        CHECK(!wake_village_pilot_to(&pip) && wake_village_pilot_label(&pip, label, sizeof(label)));
-        CHECK(!strcmp(label, "2 PIP: WHERE TO?"));
+        CHECK(!wake_village_pilot_to(&pip) && wake_village_pilot_says(&pip, line));
+        CHECK(strstr(line, "Press 2") && !wake_village_pilot_says(&pip, line));
         CHECK(wake_village_pilot_next(&pip, session.handling, boat_session_time(&session)));
-        CHECK(pip.to >= 0 && pip.picked);
+        CHECK(pip.to >= 0 && pip.picked && wake_village_pilot_says(&pip, line));
+        CHECK(strstr(line, "Press 1") && (!leg || strstr(line, places[leg])));
         const double time = boat_session_time(&session);
         CHECK(wake_village_pilot_pick(&pip, places[leg], session.handling, time));
-        CHECK(wake_village_pilot_label(&pip, label, sizeof(label)) && strstr(label, places[leg]));
-        CHECK(!leg == !!strstr(label, "2 OTHER"));
         pilot_watch(&pip, false);
-        CHECK(pilot_go(&pip));
+        CHECK(pilot_go(&pip) && !boat_pilot_hands_over(pilot));
+        CHECK(wake_village_pilot_says(&pip, line) && strstr(line, "I have her"));
         CHECK(pilot->length > 1900 && pilot->length < 3600);
         local.script = &pip.script;
         bool resumed = false;
@@ -1034,9 +1036,9 @@ static int pilot_trip(const char *boat)
             if (leg && !resumed && boat_pilot_left(pilot) < pilot->length / 2) {
                 // The player took over halfway, and asks him to go on: to the same place.
                 const BoatVisitorQuay *to = wake_village_pilot_to(&pip);
-                wake_village_pilot_stop(&pip, false);
+                wake_village_pilot_stop(&pip, WAKE_PILOT_TAKEN);
                 pilot_watch(&pip, false);
-                CHECK(wake_village_pilot_label(&pip, label, sizeof(label)));
+                CHECK(!wake_village_pilot_says(&pip, line)); // They know.
                 CHECK(pilot_go(&pip) && wake_village_pilot_to(&pip) == to);
                 CHECK(pilot->length < 1900);
                 resumed = true;
@@ -1086,13 +1088,12 @@ static int pilot_trip(const char *boat)
         CHECK(pilot->real > 8 && pilot->real < 40 && pilot->fastest > 4);
         // The gate is 28 m off, and he may end 10 m before it.
         CHECK(boat_vec2_dist(b->position, wake_village_pilot_to(&pip)->wall) < 39);
-        wake_village_pilot_stop(&pip, true);
-        CHECK(!wake_village_pilot_to(&pip));
-        pilot_watch(&pip, false);
-        CHECK(!wake_village_pilot_label(&pip, label, sizeof(label)));
+        wake_village_pilot_stop(&pip, WAKE_PILOT_THERE);
+        CHECK(!wake_village_pilot_to(&pip) && !wake_village_pilot_says(&pip, line));
     }
     wake_village_pilot_close(&pip);
     (void)remove(path);
+    (void)remove(backup);
     wake_local_close(&local);
     boat_session_destroy(&session);
     boat_plugin_revision_release(&revision);

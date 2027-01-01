@@ -301,6 +301,37 @@ static bool straight(BoatPilot *p, BoatVec2 a, BoatVec2 b, int room)
     return true;
 }
 
+static BoatVec2 at(const BoatPilot *p, float metres, BoatVec2 *way)
+{
+    unsigned i = 1;
+    while (i + 1 < p->count && p->along[i] < metres)
+        ++i;
+    const float length = p->along[i] - p->along[i - 1];
+    const BoatVec2 d = boat_vec2_scale(boat_vec2_sub(p->track[i], p->track[i - 1]), 1 / length);
+    if (way)
+        *way = d;
+    return plus(p->track[i - 1], d, boat_clamp(metres - p->along[i - 1], 0, length));
+}
+
+// Where the first heavy sea on the track begins: back where it was still calm, if that is near. A
+// corner of it that he is through in a moment does not count.
+static void find_heavy_sea(BoatPilot *p)
+{
+    enum { STEP = 8, BACK = 160, LEAST = 40 };
+    float calm = 0, heavy = 0;
+    p->until = p->length;
+    for (float on = 0; p->count && on < p->length; on += STEP) {
+        const float swell = boat_pilot_swell(p, at(p, on, NULL));
+        if (swell < BOAT_PILOT_CALM)
+            calm = on, heavy = 0;
+        heavy += swell > BOAT_PILOT_WILD ? STEP : 0;
+        if (heavy >= LEAST) {
+            p->until = fmaxf(calm, on - BACK);
+            return;
+        }
+    }
+}
+
 bool boat_pilot_lay(BoatPilot *p, BoatVec2 gate)
 {
     enum { FURTHEST = 80 }; // Cells in one straight line.
@@ -339,6 +370,7 @@ bool boat_pilot_lay(BoatPilot *p, BoatVec2 gate)
     p->done = 0;
     if (!fits || p->count < 2)
         p->count = 0;
+    find_heavy_sea(p);
     return p->count > 0;
 }
 
@@ -351,7 +383,23 @@ void boat_pilot_stop(BoatPilot *p)
     p->rate = 1;
 }
 
-float boat_pilot_left(const BoatPilot *p) { return p->count ? p->length - p->done : 0; }
+float boat_pilot_left(const BoatPilot *p) { return p->count ? p->until - p->done : 0; }
+
+bool boat_pilot_hands_over(const BoatPilot *p) { return p->count && p->until < p->length; }
+
+float boat_pilot_swell(const BoatPilot *p, BoatVec2 position)
+{
+    const BoatWater *water = &p->world->water;
+    return boat_clamp(water->swell_scale * boat_water_coast_sample(water, position, 0).gain, 0, 1);
+}
+
+BoatVec2 boat_pilot_end(const BoatPilot *p, float *heading)
+{
+    BoatVec2 way;
+    const BoatVec2 end = at(p, p->until, &way);
+    *heading = atan2f(way.x, -way.y);
+    return end;
+}
 
 bool boat_pilot_there(const BoatPilot *p, const Boat *boat)
 {
@@ -359,18 +407,6 @@ bool boat_pilot_there(const BoatPilot *p, const Boat *boat)
 }
 
 bool boat_pilot_stuck(const BoatPilot *p) { return p->active && p->waited > 60; }
-
-static BoatVec2 at(const BoatPilot *p, float metres, BoatVec2 *way)
-{
-    unsigned i = 1;
-    while (i + 1 < p->count && p->along[i] < metres)
-        ++i;
-    const float length = p->along[i] - p->along[i - 1];
-    const BoatVec2 d = boat_vec2_scale(boat_vec2_sub(p->track[i], p->track[i - 1]), 1 / length);
-    if (way)
-        *way = d;
-    return plus(p->track[i - 1], d, boat_clamp(metres - p->along[i - 1], 0, length));
-}
 
 static BoatVec2 beside(const BoatPilot *p, float metres, float side)
 {
@@ -508,8 +544,9 @@ void boat_pilot_start(BoatPilot *p, const Boat *boat, const BoatHandling *handli
     p->looked = -INFINITY;
     p->waited = 0;
     p->rate = p->fastest = 1;
+    p->swell = 0;
     p->real = p->simulated = 0;
-    p->wanted = 10 + p->length / 275; // 18 seconds for 2.2 km.
+    p->wanted = 10 + p->until / 275; // 18 seconds for 2.2 km.
     begin_haul(p, boat, time);
 }
 
@@ -582,7 +619,8 @@ static float judge(
     BoatPilot *p, const Boat *b, const Other *others, int count, float aside, float pace)
 {
     const float speed = boat_vec2_len(b->velocity), goal = p->usual * pace;
-    const float need = p->hull + BERTH;
+    // Content with less the longer it has waited, or two could wait for each other for ever.
+    const float need = p->hull + fmaxf(2, BERTH - .2f * (float)p->waited);
     float worst = 0, now[OTHERS];
     for (int i = 0; i < count; ++i) { // Who lies close already may stay so, but come no closer.
         const Other *o = &others[i];
@@ -612,7 +650,8 @@ static float judge(
             }
     }
     return (worst > 0 ? 50 + 50 * worst : 0) + .2f * fabsf(aside) + .1f * fabsf(aside - p->aside)
-        + 12 * (1 - pace) + (aside < 0 ? 1 : 0); // To starboard rather than to port.
+        + (12 + (float)p->waited) * (1 - pace)
+        + (aside < 0 ? 1 : 0); // To starboard rather than to port.
 }
 
 static void keep_clear(BoatPilot *p, const Boat *b, double time)
@@ -792,6 +831,11 @@ float boat_pilot_rate(BoatPilot *p, double seconds, double budget_ms, unsigned m
     const float over = p->wanted - LANDFALL - (float)p->real;
     float goal = p->real < BOAT_PILOT_LEAD || p->haul > 0 ? 1 : left / p->cruise / fmaxf(1, over);
     goal = fminf(goal, 1 + .25f * fmaxf(0, left - TAIL));
+    // Waves look odd in a hurry: the more swell, the less so.
+    // Slow to forget it, so that time does not come in fits and starts.
+    const float swell = boat_pilot_swell(p, at(p, p->done, NULL)) / BOAT_PILOT_WILD;
+    p->swell += (swell - p->swell) * (1 - expf(-(float)seconds * (swell > p->swell ? 4 : .4f)));
+    goal = fminf(goal, boat_lerp(32, 6, boat_clamp(p->swell, 0, 1)));
     if (p->tick_ms > 0 && seconds > 0)
         goal = fminf(goal, (float)(budget_ms / p->tick_ms / (seconds * BOAT_TICK_HZ)));
     goal = fminf(goal, (float)(most / (fmax(seconds, 1e-3) * BOAT_TICK_HZ)));

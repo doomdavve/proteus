@@ -251,7 +251,7 @@ an unfinished recovery and `capsized=1` an overturned boat.
 window, and reads and writes no saves. The keys are the same as in play.
 
 - `--pilot-go PLACE` lets him steer there without a key. Give the name as on the chart, such as `KIRKEVIK` or `BÅTVIK`.
-- `--pilot-cut` skips the rest after a few seconds.
+- `--pilot-cut` skips ahead after a few seconds: to the quay, or to where a heavy sea begins.
 - Each trip ends with a `pilot=` line on stderr: how it ended, metres, real and simulated seconds and the fastest rate.
 
 ```sh

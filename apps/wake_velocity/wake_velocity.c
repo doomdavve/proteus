@@ -1412,7 +1412,7 @@ static bool restart_session(WakePlay *play, WakeControls *controls, WakeFrame *f
     const uint64_t start_tick = local->start_tick;
 #endif
     if (piloted(play))
-        wake_village_pilot_stop(play->pilot, false);
+        wake_village_pilot_stop(play->pilot, WAKE_PILOT_TAKEN);
     frame->thrust_target = 0;
     if (options->trial.sea)
         wake_wave_report(&play->wave_log, session, options->trial);
@@ -1610,8 +1610,15 @@ static bool apply_travel_midpoint(WakePlay *play)
     const double time = boat_tick_seconds(tick);
     BoatVec2 position;
     float heading;
-    if (!boat_quay_approach_launch(
-            to, &session->world, session->handling, time, &position, &heading)) {
+    if (boat_pilot_hands_over(pilot)) { // No farther than to the heavy sea.
+        position = boat_pilot_end(pilot, &heading);
+        Boat there = session->boat;
+        there.position = position;
+        there.heading = heading;
+        if (!boat_handling_clear(&there, &session->world, session->handling, time))
+            return true;
+    } else if (!boat_quay_approach_launch(
+                   to, &session->world, session->handling, time, &position, &heading)) {
         return true; // Somebody is in the way. Carry on from here.
     }
     boat_session_respawn(session);
@@ -1635,7 +1642,7 @@ static bool apply_travel_midpoint(WakePlay *play)
     if (play->options->pilot.boat)
         fprintf(stderr, "pilot=cut to=%s metres=%.0f skipped=%.0f s\n",
             play->calls->places[to->place].name, left, seconds);
-    wake_village_pilot_stop(play->pilot, true);
+    wake_village_pilot_stop(play->pilot, WAKE_PILOT_THERE);
     return true;
 }
 
@@ -2017,6 +2024,10 @@ static void update_audio(
         boat_radio_say(&audio->radio.log, play->morning_radio, audio->radio.now);
         play->morning_radio[0] = 0;
     }
+    char answer[BOAT_RADIO_TEXT];
+    if (wake_village_pilot_says(play->pilot, answer) && radio_mode != RADIO_OFF)
+        boat_radio_answer(&audio->radio.log, answer,
+            strcmp(boat_calls_language(play->calls), "en") != 0, audio->radio.now);
     scene->radio_view = update_radio(&audio->radio, options->location->map, view, play->calls,
         scene->archipelago_cycle ? scene->archipelago_light.lighting_shift : 0, options->work_mode,
         !frame->active || music_paused, frame->app_input.precision, &audio->sound, &audio->music);
@@ -2530,9 +2541,7 @@ static bool render_hud(
         && (options->time_speed_index != BOAT_TIME_NORMAL || session->runs.practice);
     snprintf(time_label, sizeof(time_label), "TIME %.2gx%s",
         boat_time_rate(options->time_speed_index), session->runs.practice ? " / PRACTICE" : "");
-    const bool pip = !play->night_fade.active && !play->calls->open
-        && wake_village_pilot_label(play->pilot, time_label, sizeof(time_label));
-    want_line(&layout, &hud_canvas, BOAT_HUD_TIME, timed || pip ? time_label : NULL);
+    want_line(&layout, &hud_canvas, BOAT_HUD_TIME, timed ? time_label : NULL);
     const char *review = display->review_label_frames > 0 ? display->review_label : NULL;
     display->review_label_frames -= review != NULL;
     want_line(&layout, &hud_canvas, BOAT_HUD_REVIEW, review);
@@ -2982,13 +2991,17 @@ static void pilot_input(
                 fprintf(stderr,
                     "pilot=%s metres=%.0f left=%.0f real=%.1f s simulated=%.0f s "
                     "fastest=%.1fx tick=%.3f ms\n",
-                    there       ? "there"
-                        : taken ? "taken"
-                        : over  ? "capsized"
-                                : "stuck",
+                    there && boat_pilot_hands_over(helm) ? "rough"
+                        : there                          ? "there"
+                        : taken                          ? "taken"
+                        : over                           ? "capsized"
+                                                         : "stuck",
                     helm->length, boat_pilot_left(helm), helm->real, helm->simulated, helm->fastest,
                     helm->tick_ms);
-            wake_village_pilot_stop(pilot, there);
+            wake_village_pilot_stop(pilot,
+                there                                              ? WAKE_PILOT_THERE
+                    : taken || boat->motion_state == BOAT_CAPSIZED ? WAKE_PILOT_TAKEN
+                                                                   : WAKE_PILOT_STUCK);
             return;
         }
     }

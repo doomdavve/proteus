@@ -34,7 +34,7 @@ show and how big it is, the layout decides, and only then is anything drawn. A n
 | Sign, **E GO ASHORE** | Bottom left | When somebody is there |
 | Mouse hint | Top left | While the mouse steers and has to be clicked to be caught |
 | Notebook | Left, below the notice | When something is written in it; `J` folds it |
-| Time and review labels | Bottom left | When time is altered; `F8` and `F9`. In the HALVFEM story the time line is also [Pip's](PLAYING.md#pip-steers): what `1` and `2` do, while he offers, and how fast time goes while he steers |
+| Time and review labels | Bottom left | When time is altered; `F8` and `F9`. |
 
 - They have the right of way in that order. A window that meets one above it moves straight down or up its own side. If
   there is still no room, it folds or is not shown. What the player opened is always shown.

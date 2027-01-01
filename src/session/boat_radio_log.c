@@ -142,6 +142,26 @@ bool boat_radio_say(BoatRadio *radio, const char *words, double now)
     return boat_radio_enqueue(radio, &m, now);
 }
 
+bool boat_radio_answer(BoatRadio *r, const char *words, bool silent, double now)
+{
+    enum { KEY = BOAT_RADIO_PLACES + 5 };
+    BoatRadioMessage m = { .channel = 16,
+        .speaker = BOAT_RADIO_HELM,
+        .priority = BOAT_RADIO_URGENT,
+        .coalesce_key = KEY,
+        .silent = silent };
+    add(&m, words, !silent);
+    for (unsigned i = 0; i < r->count; ++i)
+        if (r->pending[i].coalesce_key == KEY) {
+            --r->count;
+            memmove(r->pending + i, r->pending + i + 1, (r->count - i) * sizeof(r->pending[0]));
+            break;
+        }
+    if (r->active && r->current.coalesce_key == KEY)
+        r->until = now;
+    return boat_radio_enqueue(r, &m, now);
+}
+
 void boat_radio_antics(BoatRadio *r, BoatMotionState motion, double now)
 {
     if (now < r->previous)

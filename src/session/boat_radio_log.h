@@ -21,6 +21,9 @@ void boat_radio_antics(BoatRadio *radio, BoatMotionState motion, double now);
 // WORDS from somebody else, such as a package: at most every ten seconds, and not twice in the
 // queue.
 bool boat_radio_say(BoatRadio *radio, const char *words, double now);
+// Pip answers the player: at once, and in place of what he said the last time. SILENT: the voice
+// cannot read it.
+bool boat_radio_answer(BoatRadio *radio, const char *words, bool silent, double now);
 // TEXT as the voice is to read it: ASCII, words in small letters, Norwegian as it sounds.
 void boat_radio_speak(char *out, size_t size, const char *text);
 

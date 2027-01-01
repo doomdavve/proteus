@@ -121,6 +121,14 @@ static void said(void)
     assert(m && !strcmp(m->text, "In Skj\xc3\xa6rvik?") && !strcmp(m->spoken_text, "In Shairvik?"));
     assert(!boat_radio_say(&r, "Three.", 39) && boat_radio_say(&r, "Four.", 41));
     assert(!boat_radio_say(&r, "", 60));
+    // An answer takes the place of the one before, said or still waiting, and lets others finish.
+    BoatRadio a = { 0 };
+    assert(boat_radio_say(&a, "News.", 1) && !strcmp(boat_radio_update(&a, 1)->text, "News."));
+    assert(boat_radio_answer(&a, "One?", false, 2) && boat_radio_answer(&a, "Two?", true, 2.1));
+    assert(a.count == 1 && !strcmp(boat_radio_update(&a, 2.2)->text, "News."));
+    assert(!strcmp(boat_radio_update(&a, 5.1)->text, "Two?") && a.current.silent);
+    assert(boat_radio_answer(&a, "Three?", false, 5.2));
+    assert(!strcmp(boat_radio_update(&a, 5.2)->text, "Three?") && !a.count);
 
     // In a language that the voice cannot read it is only shown, now and when heard again.
     r = (BoatRadio) { .foreign = true };
