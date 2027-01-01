@@ -137,11 +137,13 @@ int main(int argc, char **argv)
     }
     report("compiler_rejection_64KiB", samples, &host->diagnostic);
     BoatPluginHostMemory memory = boat_plugin_host_memory(host);
-    printf("host_reserved=%zu retained_revisions=%u retained_source=%zu lua_limit=%zu\n",
+    printf("host_reserved=%zu retained_revisions=%u retained_source=%zu retained_cast=%zu "
+           "lua_limit=%zu\n",
         memory.reserved_bytes, memory.retained_revisions, memory.retained_source_bytes,
-        boat_plugin_default_limits.memory_bytes);
+        memory.retained_cast_bytes, boat_plugin_default_limits.memory_bytes);
     printf("native_owner=%zu owned_ceiling=%zu preview_checkpoint=%zu\n", sizeof(WakePlugin),
-        sizeof(WakePlugin) + memory.retained_source_bytes + boat_plugin_default_limits.memory_bytes,
+        sizeof(WakePlugin) + memory.retained_source_bytes + memory.retained_cast_bytes
+            + boat_plugin_default_limits.memory_bytes,
         sizeof(WakePluginPreview));
     if (manifest.objective) {
         const char *scripts[] = {

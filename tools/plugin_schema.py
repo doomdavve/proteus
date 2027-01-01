@@ -94,7 +94,7 @@ def schema():
                             ["match.define"], ["match.define", "scene.define"]]},
                        "state_version": number(1, 65535, integer=True)})
     # M5 W1: optional list of package-local module names (modules/a/b.lua for "a.b").
-    manifest["properties"]["modules"] = {"type": "array", "maxItems": 16, "uniqueItems": True,
+    manifest["properties"]["modules"] = {"type": "array", "maxItems": 24, "uniqueItems": True,
                                          "items": module_name}
     # Only a package that talks at the places of a world has texts/LANGUAGE.txt.
     manifest["properties"]["languages"] = {"type": "array", "minItems": 1, "maxItems": 8,
@@ -298,7 +298,7 @@ def schema():
                 "type": "object", "required": ["place", "x", "y", "z", "field", "edge", "cross"]}},
             "boats": {"type": "array", "maxItems": 16, "items": {
                 "type": "object", "required": ["id", "model", "berths"]}}},
-        "description": "People, things, flags and boats made of at most 1536 boxes; needs objective.places"}
+        "description": "People, things, flags and boats made of boxes, as many as docs/LIMITS.md says; needs objective.places"}
     free["properties"]["marks"]["description"] = "P5a room objective marks; needs objective.hud"
     match = object_schema({"version": {"const": 1}, "rules": match_rules, "combat": combat,
                            "scene": scene}, required=("version", "rules", "combat"))

@@ -4,7 +4,94 @@
 #include "core/boat_text.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
+
+struct BoatCastOwners {
+    unsigned count, box_room;
+};
+
+static void *list(unsigned count, size_t size, bool *ok)
+{
+    void *room = count ? calloc(count, size) : NULL;
+    *ok &= room || !count;
+    return room;
+}
+
+static void discard(BoatCast *cast)
+{
+    free(cast->people);
+    free(cast->things);
+    free(cast->flags);
+    free(cast->boats);
+    free(cast->boxes);
+    free(cast->owners);
+    *cast = (BoatCast) { 0 };
+}
+
+bool boat_cast_create(BoatCast *cast, unsigned people, unsigned things, unsigned flags,
+    unsigned boats, unsigned boxes)
+{
+    *cast = (BoatCast) { 0 };
+    if (people > BOAT_CAST_PEOPLE || things > BOAT_CAST_THINGS || flags > BOAT_CAST_FLAGS
+        || boats > BOAT_CAST_BOATS || boxes > BOAT_CAST_BOXES)
+        return false;
+    bool ok = true;
+    cast->owners = list(1, sizeof(*cast->owners), &ok);
+    cast->people = list(people, sizeof(*cast->people), &ok);
+    cast->things = list(things, sizeof(*cast->things), &ok);
+    cast->flags = list(flags, sizeof(*cast->flags), &ok);
+    cast->boats = list(boats, sizeof(*cast->boats), &ok);
+    cast->boxes = list(boxes, sizeof(*cast->boxes), &ok);
+    if (!ok) {
+        discard(cast);
+        return false;
+    }
+    *cast->owners = (struct BoatCastOwners) { .count = 1, .box_room = boxes };
+    return true;
+}
+
+bool boat_cast_box_room(BoatCast *cast, unsigned count)
+{
+    if (!cast->owners || count < cast->box_count || count > BOAT_CAST_BOXES)
+        return false;
+    if (count == cast->owners->box_room)
+        return true;
+    BoatCastBox *boxes = NULL;
+    if (count) {
+        boxes = realloc(cast->boxes, count * sizeof(*boxes));
+        if (!boxes)
+            return false;
+    } else
+        free(cast->boxes);
+    cast->boxes = boxes;
+    if (count > cast->owners->box_room)
+        memset(
+            &boxes[cast->owners->box_room], 0, (count - cast->owners->box_room) * sizeof(*boxes));
+    cast->owners->box_room = count;
+    return true;
+}
+
+void boat_cast_retain(const BoatCast *cast)
+{
+    if (cast->owners)
+        ++cast->owners->count;
+}
+
+void boat_cast_release(BoatCast *cast)
+{
+    if (cast->owners && --cast->owners->count)
+        *cast = (BoatCast) { 0 };
+    else if (cast->owners)
+        discard(cast);
+}
+
+size_t boat_cast_bytes(const BoatCast *cast)
+{
+    return cast->person_count * sizeof(*cast->people) + cast->thing_count * sizeof(*cast->things)
+        + cast->flag_count * sizeof(*cast->flags) + cast->boat_count * sizeof(*cast->boats)
+        + cast->box_count * sizeof(*cast->boxes);
+}
 
 static const char *const manners[BOAT_CAST_MANNERS] = { "waits", "stirs", "polishes", "practises",
     "fishes", "conducts", "chats", "stands", "sits", "sleeps", "rows", "dances" };
@@ -77,6 +164,8 @@ static bool boats(const BoatCast *cast, const char **why)
                     || boat_vec2_dist(berth->by, berth->position) > 200))
                 return fail(why, "the way in to a berth is at most 200 m long");
         }
+        if (b->sails && (b->hidden || !b->route.count))
+            return fail(why, "a boat that sails has a route, and is not hidden");
         if (!b->route.count)
             continue;
         if (b->route.count < 2 || b->route.count > BOAT_CAST_ROUTE
@@ -94,6 +183,17 @@ static bool boats(const BoatCast *cast, const char **why)
         }
     }
     return true;
+}
+
+// Aboard, only where the boat has a home of its own to go ashore at.
+static bool hours(const BoatCast *cast, BoatCastHours h, const char *aboard)
+{
+    if (!aboard[0] || boat_cast_always(h))
+        return h.from < 24 && h.to < 24;
+    for (unsigned i = 0; i < cast->boat_count; ++i)
+        if (!strcmp(cast->boats[i].id, aboard))
+            return h.from < 24 && h.to < 24;
+    return false;
 }
 
 bool boat_cast_validate(const BoatCast *cast, const char **why)
@@ -120,6 +220,10 @@ bool boat_cast_validate(const BoatCast *cast, const char **why)
         if ((unsigned)p->manner >= BOAT_CAST_MANNERS || !boxes(cast, p->head)
             || !boxes(cast, p->body) || !boxes(cast, p->hand))
             return fail(why, "somebody has no manner, or somebody else's boxes");
+        if (!hours(cast, p->hours, p->aboard))
+            return fail(why, "hours are 0 to 23, and aboard only for a boat of the cast");
+        if (p->head.count + p->body.count + p->hand.count > BOAT_CAST_WORN)
+            return fail(why, "somebody is made of more than 512 boxes");
         for (unsigned k = 0; k < i; ++k) {
             const BoatCastPerson *other = &cast->people[k];
             // The same person at different times.
@@ -136,6 +240,8 @@ bool boat_cast_validate(const BoatCast *cast, const char **why)
         if (!somewhere(t->place, t->aboard, &t->spot, t->sinks) || !t->boxes.count
             || !boxes(cast, t->boxes))
             return fail(why, "a thing is outside the world, or made of nothing");
+        if (!hours(cast, t->hours, t->aboard))
+            return fail(why, "hours are 0 to 23, and aboard only for a boat of the cast");
         const BoatVec3 base = t->clears.base, size = t->clears.size;
         if (size.x || size.y || size.z) {
             if (t->aboard[0])
@@ -239,11 +345,19 @@ static void add_boat(uint64_t *hash, const BoatCastBoat *b)
         add_floats(hash, (const float[]) { b->route.points[i].x, b->route.points[i].y }, 2);
     if (b->route.count)
         add_floats(hash, (const float[]) { b->route.speed, b->route.rest }, 2);
+    if (b->sails)
+        add_text(hash, "sails");
     if (b->route.count && b->route.hour > 0)
         add_floats(hash, &b->route.hour, 1);
 }
 
-// What a cast without boats does not have leaves its digest as it was.
+static void add_hours(uint64_t *hash, BoatCastHours h)
+{
+    if (!boat_cast_always(h))
+        add(hash, 0x686f75727300u + h.from * 24u + h.to);
+}
+
+// What a cast without boats or hours does not have leaves its digest as it was.
 uint64_t boat_cast_digest(const BoatCast *cast)
 {
     uint64_t hash = UINT64_C(14695981039346656037);
@@ -257,6 +371,7 @@ uint64_t boat_cast_digest(const BoatCast *cast)
         add_spot(&hash, &p->spot);
         add(&hash, (uint64_t)p->manner);
         add(&hash, p->hidden);
+        add_hours(&hash, p->hours);
         add_color(&hash, p->coat);
         add_color(&hash, p->trousers);
         add_color(&hash, p->skin);
@@ -273,6 +388,7 @@ uint64_t boat_cast_digest(const BoatCast *cast)
         add_aboard(&hash, t->aboard, t->sinks);
         add_spot(&hash, &t->spot);
         add(&hash, t->hidden);
+        add_hours(&hash, t->hours);
         add_boxes(&hash, t->boxes);
         add_floats(&hash,
             (const float[]) { t->clears.base.x, t->clears.base.y, t->clears.base.z,

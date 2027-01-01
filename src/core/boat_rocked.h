@@ -30,6 +30,7 @@ typedef struct {
     const BoatCast *cast;
     double time;
     BoatRockedOne people[BOAT_CAST_PEOPLE], boats[BOAT_CAST_BOATS];
+    short aboard[BOAT_CAST_PEOPLE]; // Which of the boats each of the people is in, or -1.
 } BoatRocked;
 
 // Up to TIME, with the player at POSITION making SPEED, whose waves are the first emitter's of

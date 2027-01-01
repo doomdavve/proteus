@@ -39,10 +39,11 @@ typedef struct {
 bool boat_plugin_revision_set_source(BoatPluginRevision *revision, const char *source, size_t size);
 // Count one more owner of what REVISION refers to, for a struct that is about to be assigned.
 void boat_plugin_revision_retain(const BoatPluginRevision *revision);
-// Drop the source, the texts and the music. The rest of the revision holds no references. NULL is
-// allowed.
+// Drop the source, the texts, the music and a free package's cast. The rest of the revision holds
+// no references. NULL is allowed.
 void boat_plugin_revision_release(BoatPluginRevision *revision);
-// DESTINATION lets go of its own source, texts and music and shares SOURCE's.
+// DESTINATION lets go of its own source, texts, music and cast and shares SOURCE's. For a free
+// package the rest of its record is the caller's to copy, over the cast too.
 void boat_plugin_revision_share(BoatPluginRevision *destination, const BoatPluginRevision *source);
 
 #endif

@@ -230,8 +230,10 @@ static bool start_with(BoatPluginHost *host, const BoatWorldDefinition *location
         return false;
     host->kind = boat_plugin_kind_parse(manifest.kind);
     BoatPluginRevision revision = { 0 };
-    if (!load_revision(host, bundle, asset, asset_size, &revision))
+    if (!load_revision(host, bundle, asset, asset_size, &revision)) {
+        boat_plugin_revision_release(&revision);
         return false;
+    }
     copy_revision(host, &host->slots[0], &revision);
     boat_plugin_revision_release(&revision);
     host->slots[0].number = host->numbered = 1;
@@ -289,6 +291,8 @@ BoatPluginHostMemory boat_plugin_host_memory(const BoatPluginHost *host)
         if (live) {
             ++memory.retained_revisions;
             memory.retained_source_bytes += host->slots[slot].source_size;
+            if (host->kind == BOAT_PLUGIN_KIND_FREE)
+                memory.retained_cast_bytes += boat_cast_bytes(&host->slots[slot].free.cast);
         }
     }
     return memory;
@@ -325,6 +329,7 @@ static bool stage_with(
 {
     BoatPluginRevision candidate = { 0 };
     if (!load_revision(host, bundle, asset, asset_size, &candidate)) {
+        boat_plugin_revision_release(&candidate);
         boat_plugin_host_discard(host);
         return false;
     }

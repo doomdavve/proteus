@@ -35,10 +35,10 @@ typedef struct {
 } BoatPluginHost;
 
 // Fixed native reservation includes all ten revision slots, whether live or retired, but not their
-// sources, which are allocated to size. RETAINED counts only reachable history and a distinct held
-// candidate; Undo never counts a slot twice.
+// sources and casts, which are allocated to size. RETAINED counts only reachable history and a
+// distinct held candidate; Undo never counts a slot twice.
 typedef struct {
-    size_t reserved_bytes, retained_source_bytes;
+    size_t reserved_bytes, retained_source_bytes, retained_cast_bytes;
     unsigned retained_revisions;
 } BoatPluginHostMemory;
 BoatPluginHostMemory boat_plugin_host_memory(const BoatPluginHost *host);

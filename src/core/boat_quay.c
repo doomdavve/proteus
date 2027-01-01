@@ -206,6 +206,8 @@ static int find_cast_greeter(
         const bool visible = boat_cast_anyone(view) ? boat_cast_here(view, i) : !p->hidden;
         if (p->aboard[0] || !visible || strcmp(p->place, place_name) != 0)
             continue;
+        if (!boat_cast_always(p->hours)) // They have a day of their own.
+            continue;
         if (p->manner == BOAT_CAST_FISHES || p->manner == BOAT_CAST_SITS
             || p->manner == BOAT_CAST_SLEEPS || p->manner == BOAT_CAST_ROWS)
             continue;
@@ -366,7 +368,8 @@ static float nearest_cast_dist(
     for (unsigned i = 0; i < cast->person_count; ++i) {
         const BoatCastPerson *p = &cast->people[i];
         const bool visible = boat_cast_anyone(view) ? boat_cast_here(view, i) : !p->hidden;
-        if (p->aboard[0] || !visible || strcmp(p->place, place_name) != 0)
+        if (p->aboard[0] || !visible || strcmp(p->place, place_name) != 0
+            || !boat_cast_always(p->hours))
             continue;
         const float d = hypotf(p->spot.x - pos.x, p->spot.z - pos.y);
         if (d < best) {

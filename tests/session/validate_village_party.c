@@ -870,14 +870,14 @@ static const BoatConvoyWater *water(void)
 
 static bool open_water(BoatVec2 p, float room) { return boat_map_water(water()->map, p, room); }
 
-// The boats of the story come first, then those that have work to do.
-enum { STORY = 15, TRADE = 13 };
+// The boats of the story come first, then those that have work to do, then everyday life.
+enum { STORY = 15, TRADE = 13, EVERYDAY = 8 };
 
 static int berths(void)
 {
     const BoatCast *cast = &revision.free.cast;
     const BoatSceneDefinition *life = pack.world.life;
-    CHECK(life && cast->boat_count == STORY + TRADE);
+    CHECK(life && cast->boat_count == STORY + TRADE + EVERYDAY);
     // Where the player lies to be at the table, and the way in to there.
     const BoatVec2 table = quay_of("GJESTEHAVN");
     unsigned party_boats = 0;
@@ -936,7 +936,7 @@ static int routes(void)
         &pack.resources.map, (BoatRoutePoint) { pack.definition.spawn.x, pack.definition.spawn.y });
     CHECK(chart);
     unsigned routed = 0;
-    for (unsigned i = STORY; i < cast->boat_count; ++i) { // They lie to in open water.
+    for (unsigned i = STORY; i < STORY + TRADE; ++i) { // They lie to in open water.
         const BoatCastBoat *b = &cast->boats[i];
         const BoatVec2 *p = b->route.points;
         const unsigned last = b->route.count - 1;
@@ -1225,12 +1225,12 @@ static void turn_page(void)
     linger(.5f);
 }
 
-// The whole tour under way, and the last of it from TO: they follow, and find their places.
-static void tour(const int route[SEVEN])
+// The whole tour under way from START, and the last of it: they follow to Gjestehavn.
+static void fetch_all(const int route[SEVEN], double start)
 {
     begin(HEAVY, ", boat = 'plan_b'");
     convoy = (BoatConvoy) { 0 };
-    now = 100;
+    now = start;
     player = (BoatConvoyPlayer) { quay_of("GRYTHOLMEN"), 0, 9.4f, 3.2f };
     ring();
     player.position = quay_of("GJESTEHAVN");
@@ -1247,6 +1247,12 @@ static void tour(const int route[SEVEN])
         linger(4);
     }
     sail_to("GJESTEHAVN");
+}
+
+// They find their places.
+static void tour(const int route[SEVEN])
+{
+    fetch_all(route, 100);
     unsigned close = 0;
     for (unsigned i = 0; i < 12; ++i)
         close += convoy.shown[i].shown
@@ -1283,6 +1289,26 @@ static void tour(const int route[SEVEN])
     CHECK(arrived() == 12);
 }
 
+// Ten boats round the same jetty at once, when they once held each other there for ever: all get
+// in.
+static int no_knot(void)
+{
+    static const struct {
+        int route[SEVEN];
+        double start;
+    } tours[] = { { { 3, 2, 1, 4, 0, 6, 5 }, 151 }, { { 3, 2, 1, 4, 0, 6, 5 }, 169 },
+        { { 3, 5, 2, 4, 0, 6, 1 }, 307 }, { { 3, 5, 2, 4, 0, 6, 1 }, 399 } };
+    for (unsigned i = 0; i < sizeof(tours) / sizeof(*tours); ++i) {
+        fetch_all(tours[i].route, tours[i].start);
+        go("GJESTEHAVN");
+        linger(150);
+        if (getenv("PARTY_REPORT"))
+            fprintf(stderr, "from %.0f s: %u in\n", tours[i].start, arrived());
+        CHECK(arrived() == 10);
+    }
+    return 0;
+}
+
 static int tour_nordvaag(void)
 {
     tour((const int[]) { 4, 2, 6, 0, 1, 5, 3 });
@@ -1316,7 +1342,7 @@ static void traffic(const char *const tour_of[], int legs, double start)
     double dinner = INFINITY;
     for (int leg = 1; leg <= legs; ++leg) {
         const int count = find_way(player.position, quay_of(tour_of[leg]));
-        unsigned near = 0;
+        uint64_t near = 0;
         for (int i = 1; i < count;) {
             const BoatVec2 off = boat_vec2_sub(way[i], player.position);
             const float left = boat_vec2_dist(way[count - 1], player.position);
@@ -1341,10 +1367,10 @@ static void traffic(const char *const tour_of[], int legs, double start)
                 const BoatModelSpec *hull = &cast->boats[b].look;
                 CHECK(a->shown);
                 if (boat_vec2_dist(a->position, player.position) < 350)
-                    near |= 1u << b;
+                    near |= UINT64_C(1) << b;
                 for (unsigned o = 0; o < b; ++o) {
-                    if (!convoy.shown[o].shown)
-                        continue;
+                    if (!convoy.shown[o].hull || !a->hull)
+                        continue; // Those asleep pass through each other.
                     closest = fminf(closest,
                         boat_convoy_gap(a->position, a->heading, hull->length, hull->beam,
                             convoy.shown[o].position, convoy.shown[o].heading,
@@ -1403,7 +1429,7 @@ static int trade(void)
     player = (BoatConvoyPlayer) { pack.definition.spawn, 0, 4.2f, 1.6f };
     const BoatWater sea = { .crowd = &convoy.wakes };
     float felt = 0;
-    unsigned raising = 0;
+    unsigned raising = 0, woke = 0;
     for (int i = 0; i < 30 * 240; ++i) {
         if (i < 5)
             go("SALTVIKA");
@@ -1412,8 +1438,10 @@ static int trade(void)
         for (unsigned b = STORY; i > 60 && b < STORY + TRADE; ++b)
             CHECK(view.orders[b].errand == BOAT_CAST_SAILS && convoy.shown[b].shown);
         for (unsigned b = 0; b < STORY + TRADE; ++b)
-            if (convoy.wakes.boats[b].live > 8)
-                raising |= 1u << b;
+            if (convoy.shown[b].hull) { // Those far away are asleep, and raise none.
+                woke |= (i > 30 * 60 && convoy.shown[b].speed > 2 ? 1u : 0) << b;
+                raising |= (convoy.wakes.boats[convoy.shown[b].hull - 1].live > 8 ? 1u : 0) << b;
+            }
         if (i % 15)
             continue;
         // Beside the one that passes nearest to the player's own village.
@@ -1429,8 +1457,10 @@ static int trade(void)
     unsigned count = 0;
     for (unsigned b = 0; b < 32; ++b)
         count += raising >> b & 1;
+    if (getenv("PARTY_REPORT"))
+        fprintf(stderr, "%u raise waves, %x of %x, felt %.2f\n", count, raising, woke, felt);
     // Where two of them meet, their waves add up.
-    CHECK(count == TRADE && felt > .2f && felt < 1.8f);
+    CHECK(count >= 5 && !(woke & ~raising) && felt > .2f && felt < 1.8f);
     return 0;
 }
 
@@ -1470,6 +1500,101 @@ static int no_jams(void)
     if (getenv("PARTY_REPORT"))
         fprintf(stderr, "%u of %d got there, longest standstill %.0f s\n", there, TRADE, longest);
     CHECK(there == TRADE && longest < 45);
+    return 0;
+}
+
+static unsigned boat_of(const char *id)
+{
+    const BoatCast *cast = &revision.free.cast;
+    for (unsigned i = 0; i < cast->boat_count; ++i)
+        if (!strcmp(cast->boats[i].id, id))
+            return i;
+    CHECK(!"no such boat");
+    return 0;
+}
+
+// How far the boat ID is from its berth.
+static float from_home(const char *id)
+{
+    const unsigned i = boat_of(id);
+    return boat_vec2_dist(convoy.shown[i].position, revision.free.cast.boats[i].berths[0].position);
+}
+
+// A day in Seilhavn with the player lying off the pier: everybody is where they should be at that
+// hour, and nobody runs into anything.
+static int everyday(void)
+{
+    static const char *const school[]
+        = { "the red pupil", "the yellow pupil", "the blue pupil", "the teacher's boat" };
+    const BoatCast *cast = &revision.free.cast;
+    const BoatSceneDefinition *life = pack.world.life;
+    CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
+    boat_calls_begin(&calls);
+    for (unsigned i = STORY + TRADE; i < cast->boat_count; ++i) {
+        const BoatCastBoat *b = &cast->boats[i];
+        const BoatVec2 at = b->berths[0].position;
+        CHECK(!b->hidden && b->sails == (b->route.count > 0));
+        CHECK(open_water(at, b->look.beam / 2));
+        if (b->sails && !boat_convoy_route_clear(b, water())) {
+            fprintf(stderr, "%s: its route is not clear\n", b->id);
+            return 1;
+        }
+        for (unsigned m = 0; m < life->berth_count; ++m) {
+            const BoatModelSpec spec = boat_scene_berth_resolve(&life->berths[m]);
+            CHECK(boat_convoy_gap(at, b->berths[0].heading, b->look.length, b->look.beam,
+                      (BoatVec2) { life->berths[m].x, life->berths[m].z }, life->berths[m].heading,
+                      spec.length, spec.beam)
+                > .3f);
+        }
+    }
+    convoy = (BoatConvoy) { 0 };
+    now = 0; // Nine o'clock.
+    speed = 0;
+    player = (BoatConvoyPlayer) { { 4190, 2850 }, 0, 4.2f, 1.6f };
+    const unsigned guest = boat_of("the evening boat");
+    const BoatVec2 table = cast->boats[guest].route.points[cast->boats[guest].route.count - 1];
+    float closest = INFINITY, moored = INFINITY;
+    for (int hour = 9; hour < 9 + 24; ++hour) {
+        for (int n = 0; n < 60 * 30; ++n) {
+            frame();
+            if (n % 15)
+                continue;
+            for (unsigned i = STORY + TRADE; i < cast->boat_count; ++i) {
+                const BoatCastAfloat *a = &convoy.shown[i];
+                const BoatModelSpec *look = &cast->boats[i].look;
+                CHECK(a->shown && a->hull);
+                for (unsigned k = STORY + TRADE; k < i; ++k)
+                    closest = fminf(closest,
+                        boat_convoy_gap(a->position, a->heading, look->length, look->beam,
+                            convoy.shown[k].position, convoy.shown[k].heading,
+                            cast->boats[k].look.length, cast->boats[k].look.beam));
+                for (unsigned m = 0; m < life->berth_count; ++m) {
+                    const BoatModelSpec spec = boat_scene_berth_resolve(&life->berths[m]);
+                    moored = fminf(moored,
+                        boat_convoy_gap(a->position, a->heading, look->length, look->beam,
+                            (BoatVec2) { life->berths[m].x, life->berths[m].z },
+                            life->berths[m].heading, spec.length, spec.beam));
+                }
+            }
+        }
+        const int clock = (hour + 1) % 24;
+        unsigned out = 0;
+        for (int i = 0; i < 4; ++i)
+            out += from_home(school[i]) > 12;
+        const float dinner = boat_vec2_dist(convoy.shown[guest].position, table);
+        if (getenv("PARTY_REPORT"))
+            fprintf(stderr, "%02d:00 school %u out, fisher %.0f m, milk %.0f m, guest %.0f m off\n",
+                clock, out, from_home("the early fisher"), from_home("the rowing boat"), dinner);
+        CHECK(clock < 10 || clock > 14 || out == 4);
+        CHECK((clock > 6 && clock < 20) || !out);
+        CHECK((from_home("the early fisher") > 100) == (clock >= 6 && clock <= 11));
+        CHECK(clock != 11 || from_home("the rowing boat") > 60);
+        CHECK(clock < 19 || clock > 21 || dinner < 2);
+        CHECK(clock < 23 || dinner > 200);
+    }
+    if (getenv("PARTY_REPORT"))
+        fprintf(stderr, "%.2f m between, %.2f m to the moored\n", closest, moored);
+    CHECK(closest > .2f && moored > .2f);
     return 0;
 }
 
@@ -1541,9 +1666,9 @@ static int manners(void)
 static const TestCase cases[] = { SLOW_CASE(opening), TEST_CASE(rung), SLOW_CASE(orders),
     SLOW_CASE(little_boat), SLOW_CASE(in_hand), SLOW_CASE(remembers), SLOW_CASE(wander),
     SLOW_CASE(invitations), SLOW_CASE(ever_after), SLOW_CASE(ever_after_heavy), TEST_CASE(berths),
-    TEST_CASE(routes), SLOW_CASE(passage), TEST_CASE(trade), SLOW_CASE(no_jams), TEST_CASE(manners),
-    SLOW_CASE(traffic_all), SLOW_CASE(tour_nordvaag), SLOW_CASE(tour_skjaervik),
-    SLOW_CASE(tour_havnholmen) };
+    TEST_CASE(routes), SLOW_CASE(passage), TEST_CASE(trade), SLOW_CASE(no_jams),
+    SLOW_CASE(everyday), TEST_CASE(manners), SLOW_CASE(traffic_all), SLOW_CASE(no_knot),
+    SLOW_CASE(tour_nordvaag), SLOW_CASE(tour_skjaervik), SLOW_CASE(tour_havnholmen) };
 
 int main(int argc, char **argv)
 {

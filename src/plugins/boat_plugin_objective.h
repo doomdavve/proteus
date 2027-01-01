@@ -49,7 +49,7 @@ typedef struct {
 #define BOAT_PLUGIN_STANDINGS 32
 #define BOAT_PLUGIN_RADIO_TEXT 65
 #define BOAT_PLUGIN_THINGS 64
-#define BOAT_PLUGIN_BOATS BOAT_CAST_BOATS
+#define BOAT_PLUGIN_BOATS 64
 #define BOAT_PLUGIN_HOUR_OVER 60 // Seconds that the light may take to change.
 
 // What is said on a quay and what can be answered. Empty TEXT and no rows: nothing.

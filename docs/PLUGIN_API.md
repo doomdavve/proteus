@@ -53,7 +53,7 @@ rejected. Strings are non-empty printable ASCII.
 | `location` | `"outer"` for voyage; `"basin"` for course; `"outer"` for race; `"basin"`, `"outer"` or `"archipelago"` for free; `"any"` or a supported room location for match |
 | `capabilities` | Voyages use `["voyage.define"]`, optionally followed in order by `"scene.define"`, `"objective.hud"` and `"objective.timers"`. Free, race and match packages use their kind grant (`"free.define"`, `"race.define"` or `"match.define"`), optionally followed by `"scene.define"`; a free package with work sites may follow that with `"objective.hud"` for its [job](#work-site-job-s1c), and one with [marks](#marks-p5a) requests `["free.define", "objective.hud"]` (optionally with `"scene.define"` between them). For the `archipelago`, a free package may instead request `["free.define", "objective.places"]` to [talk at its places](#places-and-the-quay-menu). A course package uses exactly `["course.define"]`. |
 | `state_version` | Objective packages: authored schema integer `1..65535`; descriptor-only packages: `1` |
-| `modules` (optional) | Up to 16 package-local module names, none by default; grammar, files, limits and `require` are in [Package modules](#package-modules-m5). |
+| `modules` (optional) | Up to 24 package-local module names, none by default; grammar, files, limits and `require` are in [Package modules](#package-modules-m5). |
 | `languages` (optional) | Up to 8 different languages as two small letters, such as `["en","sv"]`, each with a file `texts/en.txt`; the first is the original. Only with `objective.places`. See [Texts and languages](#texts-and-languages) |
 
 The manifest requests capabilities and the host grants them. Limits are the host's, never the
@@ -517,8 +517,8 @@ closes, and the old boat stays where it was left until the player is 250 m away.
 ties up next to it. These boats are to look at: nothing hits them, and they are not saved. Without room for two, or
 when either boat is the ordinary speedboat, the hull changes in place. An unknown `boat` shows nothing.
 
-**Cast.** `free = { version = 1, cast = { people = { ... }, things = { ... }, flags = { ... }, boats = { ... } } }` puts up to 80 people, 80 things, 12 flags and
-32 boats into the scene, made of up to 1536 boxes together. They are only drawn in a world where a place called `place` lies within 350 m of
+**Cast.** `free = { version = 1, cast = { people = { ... }, things = { ... }, flags = { ... }, boats = { ... } } }` puts people, things, flags and
+boats into the scene, as many as [the limits](LIMITS.md#the-cast-of-a-package) allow. A cast takes the memory that it needs. They are only drawn in a world where a place called `place` lies within 350 m of
 them. They are to look at: boats do not hit them.
 
 | Field | Of | Meaning |
@@ -534,6 +534,7 @@ them. They are to look at: boats do not hit them.
 | `head`, `body`, `hand` | People | Optional lists of boxes, measured from the chin, the feet and the right hand |
 | `boxes` | Things | A list of boxes, measured from the thing's position |
 | `hidden` | Both | Optional; true until `thing.show`. Two people at one spot, each with a `name` and a look, can be the same person before and after something |
+| `hours` | Both | Optional `{ from, to }`, two different whole hours from 0 to 23, past midnight if `from` is the later: out between them, indoors otherwise, by the world's clock. They come and go while the player is more than 260 m away, and not before their eyes. `aboard` it needs a boat of `cast.boats`, and they go ashore at its first berth. Nobody with hours receives visitors at a quay. Without a world clock they are always out |
 | `clears` | Things | Optional `{ x, y, z, wide, tall, deep }`, a box in the same measures. While the thing is out, no part of the world's own scenery that lies wholly inside is drawn, so that something else can stand there. At most 8 things have one. Land, water, moving things and what boats hit stay as they are |
 
 A box is `{ x, y, z, wide, tall, deep, { r, g, b }, lean, "glows" }`: the middle of its underside, to the side, up and ahead; its
@@ -567,6 +568,7 @@ boats = { {
 | `route` | Optional: 2–24 `points` as `{ x, z }`, `speed` (0.5–10 m/s, 4 if left out) and `rest` at each end (seconds, 60 if left out). With an `hour`, above 0 and below 24, it comes to the last point at that hour of the clock: a round then takes whole days, and the boat rests at the first point for as long as that takes |
 | `boxes` | Optional, measured as for what is [aboard](#aboard) |
 | `hidden` | Optional; true until `boat.show`. Otherwise the boat lies in its first berth from the start |
+| `sails` | Optional; true for a boat that sails its `route` from the start, without a `boat.show`. It cannot be `hidden` |
 
 A `boat.show` with `near` (1–250 whole metres) requests one `boat.near` event when the player
 comes within that distance of the visible boat, measured centre to centre from the latest convoy poses.
@@ -578,6 +580,11 @@ The boats ride the waves. Each under way leaves a wake that rocks the player's b
 faster boat: up to about 1 m. It cannot capsize the dinghy as a storm's sea can. The boats keep clear of the player, of each
 other, of land and of what is moored, and nothing hits them. There are no such wakes in a room.
 
+Only boats near the player are awake: they wake up within 1,500 m and fall asleep beyond 1,600 m. At most 64 are awake at once, first
+those that follow the player and then the nearest. One that is asleep lies in its berth or is where its timetable has it, goes through
+others, and leaves no wake. So a world may have up to 512 boats, as long as few of them meet. On its route a boat is always where the
+world's clock has it, also when the world is opened again, but for what others have held it up since it woke.
+
 - **`lies`**: in the berth. One that is elsewhere within sight sails there; out of sight it is simply there.
   One that lies at one end of its `route`, and is sent to a berth at the other end, goes by the route: so a boat can be seen
   coming in. Both berths are within 3 m of the ends.
@@ -586,6 +593,7 @@ other, of land and of what is moored, and nothing hits them. There are no such w
   hurry when they are behind and stop when the player does. Those that were out of sight, or that are lost, come from behind.
   With a `berth` it follows until the player is within 160 m of that berth. Then it turns off, a few seconds after the one before it, where it sees
   a clear way in, straight or by the berth's `by`, and stays there. So a whole convoy can be brought to a party.
+  Where many come round the same corner, give their `by` points lanes that do not cross.
 - **`sails`**: back and forth along the route for ever, by the world's clock. The package sees to it that the route is in water;
   it is not sought for. A boat waits for whoever is in its way. One with an `hour` that was held up is on time again the next round.
 
@@ -758,7 +766,7 @@ Calling a removed function is an ordinary runtime error on its line.
 A package may split its Lua over a few package-local modules. This section owns the contract; the
 sections that mention modules link here.
 
-**Manifest `modules`.** An optional list of at most 16 module names (none by default; an
+**Manifest `modules`.** An optional list of at most 24 module names (none by default; an
 entry-only package is unchanged and its source stays the raw entry bytes). A name is 1-3
 dot-separated segments of `[a-z][a-z0-9_]*`, at most 32 bytes in all, unique, and never `main`. A
 name maps to a file: `a` is `modules/a.lua` and `a.b.c` is `modules/a/b/c.lua`. The manifest fixes
@@ -1945,7 +1953,7 @@ and the retained source together are what the host holds.
 Native inspection and the benchmark report the complete `WakePlugin` reservation (all ten
 revision slots, files, state/pending output, events, diagnostics and trace) plus the single
 allowed Lua heap as `owned_ceiling`. A compile-time assertion keeps the native owner within
-2.5 MiB, whatever the packages hold; the retained sources come beside it; Lua adds at most 2 MiB. This is owned storage, excluding allocator metadata, C stack,
+1.5 MiB, whatever the packages hold; the retained sources and casts come beside it; Lua adds at most 2 MiB. This is owned storage, excluding allocator metadata, C stack,
 borrowed directory/map/world/view resources and process RSS. Stack scratch includes candidate
 revisions, transaction copies and recursive state decoding; the validators also run under a
 1 MiB stack limit. Preview checkpoints own another full plugin/session/wake copy; their
@@ -2366,7 +2374,7 @@ for, or holds without a declaration, naming the file. Staging writes `plugin.jso
 
 The editor caps a bundle manifest at 4096 bytes and its source at 262144 bytes; with modules,
 the entry, all modules and the source image's framing (6 header bytes, then 1 + name + 4 bytes per
-file) share the 262144 bytes, at most 16 modules, as `boat_plugin_read` counts them, and the
+file) share the 262144 bytes, at most 24 modules, as `boat_plugin_read` counts them, and the
 messages name the file ("modules/route.lua is larger than the N bytes left of the 262144-byte
 source budget ..."). The worker and the Wasm side hold the source as the native side does: the
 entry text without modules, a source image with them, so the native worker stays the authority. A stage result may

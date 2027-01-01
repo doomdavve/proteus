@@ -1915,6 +1915,7 @@ BoatPluginStatus boat_plugin_decode_free(const BoatPluginManifest *manifest,
             return diagnose(d, BOAT_PLUGIN_SCHEMA, manifest->entry, "free.cast",
                 "%s is aboard no boat of free.cast.boats or free.boats, or of both", stray);
         candidate.cast = data->cast;
+        boat_cast_retain(&candidate.cast); // Nothing below fails.
     }
     candidate.digest = candidate.scene_digest;
     if (cast)

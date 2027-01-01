@@ -9,15 +9,19 @@
 #include "core/geometry3d.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
-#define BOAT_CAST_PEOPLE 80
-#define BOAT_CAST_THINGS 80
+// A cast takes the memory that it needs. These are bounds on what a package may ask for:
+// docs/LIMITS.md.
+#define BOAT_CAST_PEOPLE 1024
+#define BOAT_CAST_THINGS 1024
 #define BOAT_CAST_FLAGS 12
-#define BOAT_CAST_BOATS 32 // At most 32: BoatCastView has a bit for each.
+#define BOAT_CAST_BOATS 512
 #define BOAT_CAST_BERTHS 4 // Of one boat.
 #define BOAT_CAST_ROUTE 24 // Points of one boat's route.
-#define BOAT_CAST_BOXES 1536 // Of all of them together.
+#define BOAT_CAST_BOXES 16384 // Of all of them together.
+#define BOAT_CAST_WORN 512 // Boxes of one person.
 #define BOAT_CAST_TEXT 24 // Ids and names, with the terminator.
 #define BOAT_CAST_REACH 350.0f // Metres from their place that they may be.
 #define BOAT_CAST_FLAG_COLORS 3
@@ -60,6 +64,12 @@ typedef struct {
     // and 0 looks ahead.
 } BoatCastSpot;
 
+// Whole hours of the day between which somebody is out, FROM 22 TO 6 past midnight. The same twice:
+// always.
+typedef struct {
+    unsigned char from, to;
+} BoatCastHours;
+
 typedef struct {
     char id[BOAT_CAST_TEXT], place[BOAT_CAST_TEXT];
     char aboard[BOAT_CAST_TEXT]; // A boat of the cast or of free.boats, instead of PLACE; or "".
@@ -68,6 +78,7 @@ typedef struct {
     BoatCastSpot spot;
     BoatCastManner manner;
     bool hidden; // Until the package shows them.
+    BoatCastHours hours;
     BoatColor coat, trousers, skin;
     float wide, tall; // 1 is everybody else.
     float size; // Of all of it, so that they can be told apart from a boat.
@@ -80,6 +91,7 @@ typedef struct {
     float sinks;
     BoatCastSpot spot;
     bool hidden; // Until the package shows it.
+    BoatCastHours hours;
     BoatCastBoxes boxes;
     // While the thing is there, what the world itself has built wholly inside this space is not
     // drawn. A SIZE of 0 clears nothing.
@@ -110,7 +122,8 @@ typedef struct {
     char id[BOAT_CAST_TEXT];
     BoatModelSpec look;
     BoatCastBoxes boxes; // As somebody's aboard: to starboard, up from the waterline, ahead.
-    bool hidden; // Until the package shows it. Else it lies in its first berth.
+    bool hidden; // Until the package shows it. Else it lies in its first berth,
+    bool sails; // or sails its route, without being told.
     BoatCastBerth berths[BOAT_CAST_BERTHS];
     unsigned berth_count; // At least 1.
     struct {
@@ -132,13 +145,16 @@ typedef enum {
     BOAT_CAST_ERRANDS
 } BoatCastErrand;
 
+// Zero-initialize: nobody. The lists are as long as the counts say. An ordinary assignment refers
+// to the same lists without counting: see boat_cast_retain.
 typedef struct {
-    BoatCastPerson people[BOAT_CAST_PEOPLE];
-    BoatCastThing things[BOAT_CAST_THINGS];
-    BoatCastFlag flags[BOAT_CAST_FLAGS];
-    BoatCastBoat boats[BOAT_CAST_BOATS];
-    BoatCastBox boxes[BOAT_CAST_BOXES];
+    BoatCastPerson *people;
+    BoatCastThing *things;
+    BoatCastFlag *flags;
+    BoatCastBoat *boats;
+    BoatCastBox *boxes;
     unsigned person_count, thing_count, flag_count, boat_count, box_count;
+    struct BoatCastOwners *owners; // Of the lists. NULL: there are none.
 } BoatCast;
 
 typedef struct {
@@ -152,7 +168,8 @@ typedef struct {
 #define BOAT_CAST_WAKE_STEP .6f
 typedef struct {
     bool shown;
-    BoatVec2 position; // Simulation X/Z.
+    unsigned char hull; // 1 and up: its own among those that are awake. 0: asleep, and not drawn.
+    BoatVec2 position; // Simulation X/Z. Of one asleep, as it was up to a second ago.
     float heading, speed, turning; // Radians, metres and radians a second.
     float wake_age; // Seconds since WAKE[0].
     struct {
@@ -168,7 +185,7 @@ typedef struct {
     uint64_t cross[(BOAT_CAST_PEOPLE + 63) / 64]; // Whom the player has rocked: boat_rocked.h.
     uint64_t things[(BOAT_CAST_THINGS + 63) / 64]; // See boat_cast_has.
     uint32_t flags;
-    uint32_t here; // The boats whose places this world has.
+    uint64_t here[(BOAT_CAST_BOATS + 63) / 64]; // The boats whose places this world has.
     BoatCastOrder orders[BOAT_CAST_BOATS];
     const BoatCastAfloat *afloat; // One for each boat, borrowed from a BoatConvoy, or NULL.
     const char *sails; // The boat of free.boats that the player is in, borrowed, or NULL.
@@ -176,9 +193,23 @@ typedef struct {
         greeting_person; // 1-based index into cast->people walking to greet (skip static copy).
 } BoatCastView;
 
+static inline bool boat_cast_always(BoatCastHours hours) { return hours.from == hours.to; }
+
+static inline bool boat_cast_out_at(BoatCastHours hours, unsigned hour)
+{
+    return boat_cast_always(hours)
+        || (hours.from < hours.to ? hour >= hours.from && hour < hours.to
+                                  : hour >= hours.from || hour < hours.to);
+}
+
 static inline bool boat_cast_here(const BoatCastView *view, unsigned person)
 {
     return view->people[person / 64] >> person % 64 & 1;
+}
+
+static inline bool boat_cast_floats(const BoatCastView *view, unsigned boat)
+{
+    return view->here[boat / 64] >> boat % 64 & 1;
 }
 
 static inline bool boat_cast_anyone(const BoatCastView *view)
@@ -193,6 +224,19 @@ static inline bool boat_cast_has(const BoatCastView *view, unsigned thing)
 {
     return view->things[thing / 64] >> thing % 64 & 1;
 }
+
+// An empty CAST gets lists with room for this many, all zero, and keeps its counts at 0. False
+// without memory, or for more than the bounds; then it stays empty.
+bool boat_cast_create(BoatCast *cast, unsigned people, unsigned things, unsigned flags,
+    unsigned boats, unsigned boxes);
+// Room for COUNT boxes, more or fewer than there was, but never fewer than are in use. Only for the
+// one owner of CAST. False without memory, changing nothing.
+bool boat_cast_box_room(BoatCast *cast, unsigned count);
+// Count one more owner of the lists, for a struct that is about to be assigned; and one fewer. The
+// last one frees them. Release empties CAST.
+void boat_cast_retain(const BoatCast *cast);
+void boat_cast_release(BoatCast *cast);
+size_t boat_cast_bytes(const BoatCast *cast); // That its lists take.
 
 // Counts, unique ids, finite and bounded values. WHY may be NULL, and gets static text.
 bool boat_cast_validate(const BoatCast *cast, const char **why);

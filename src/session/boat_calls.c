@@ -134,7 +134,7 @@ bool boat_calls_start(BoatCalls *calls, const BoatPluginRevision *revision,
             here = here && home_at(calls, b->place, b->position.x, b->position.y) >= 0;
         }
         if (here)
-            calls->cast.here |= 1u << i;
+            calls->cast.here[i / 64] |= UINT64_C(1) << i % 64;
     }
     for (unsigned i = 0; i < cast->flag_count; ++i) {
         const BoatCastFlag *f = &cast->flags[i];
@@ -317,7 +317,7 @@ static bool afloat(const BoatCalls *calls, const char *id)
     const BoatCast *cast = calls->cast.cast;
     for (unsigned i = 0; i < cast->boat_count; ++i)
         if (!strcmp(cast->boats[i].id, id))
-            return calls->cast.here >> i & 1;
+            return boat_cast_floats(&calls->cast, i);
     return true;
 }
 
@@ -326,12 +326,53 @@ static void send_boats(BoatCalls *calls)
     const BoatPluginObjective *o = &calls->objective;
     const BoatCast *cast = calls->cast.cast;
     for (unsigned i = 0; i < cast->boat_count; ++i) {
-        BoatCastOrder order = { .errand = cast->boats[i].hidden ? BOAT_CAST_AWAY : BOAT_CAST_LIES };
+        const BoatCastBoat *b = &cast->boats[i];
+        BoatCastOrder order = { .errand = b->hidden ? BOAT_CAST_AWAY
+                : b->sails                          ? BOAT_CAST_SAILS
+                                                    : BOAT_CAST_LIES };
         for (unsigned k = 0; k < o->boat_count; ++k)
             if (!strcmp(o->boats[k].id, cast->boats[i].id))
                 order = o->boats[k].order;
         calls->cast.orders[i] = order;
     }
+}
+
+// Bring IN up to date for somebody at SPOT, or aboard the boat ABOARD, who go ashore at its first
+// berth. True when it changes.
+static bool keep_hour(const BoatCalls *calls, BoatCastHours hours, const BoatCastSpot *spot,
+    const char *aboard, const BoatVec2 *player, uint64_t *in, unsigned i)
+{
+    enum { UNSEEN = 260 }; // Metres.
+    const uint64_t bit = UINT64_C(1) << i % 64;
+    const bool was_in = in[i / 64] & bit;
+    if (was_in != boat_cast_out_at(hours, calls->objective.clock_hour))
+        return false;
+    BoatVec2 at = { spot->x, spot->z };
+    const BoatCast *cast = calls->cast.cast;
+    for (unsigned k = 0; aboard[0] && k < cast->boat_count; ++k)
+        if (!strcmp(cast->boats[k].id, aboard))
+            at = cast->boats[k].berths[0].position;
+    if (player && boat_vec2_dist(*player, at) < UNSEEN)
+        return false;
+    in[i / 64] ^= bit;
+    return true;
+}
+
+static bool keep_hours(BoatCalls *calls, const BoatVec2 *player)
+{
+    const BoatCast *cast = calls->cast.cast;
+    bool changed = false;
+    for (unsigned i = 0; i < cast->person_count; ++i) {
+        const BoatCastPerson *p = &cast->people[i];
+        if (!boat_cast_always(p->hours))
+            changed |= keep_hour(calls, p->hours, &p->spot, p->aboard, player, calls->people_in, i);
+    }
+    for (unsigned i = 0; i < cast->thing_count; ++i) {
+        const BoatCastThing *t = &cast->things[i];
+        if (!boat_cast_always(t->hours))
+            changed |= keep_hour(calls, t->hours, &t->spot, t->aboard, player, calls->things_in, i);
+    }
+    return changed;
 }
 
 static void show_cast(BoatCalls *calls)
@@ -343,12 +384,12 @@ static void show_cast(BoatCalls *calls)
     for (unsigned i = 0; i < cast->person_count; ++i) {
         const BoatCastPerson *p = &cast->people[i];
         if ((p->aboard[0] ? afloat(calls, p->aboard) : calls->homes[i] >= 0)
-            && (!p->hidden || brought_out(o, p->id)))
+            && (!p->hidden || brought_out(o, p->id)) && !(calls->people_in[i / 64] >> i % 64 & 1))
             calls->cast.people[i / 64] |= UINT64_C(1) << i % 64;
     }
     for (unsigned i = 0; i < cast->thing_count; ++i) {
         const BoatCastThing *t = &cast->things[i];
-        if ((!t->hidden || brought_out(o, t->id))
+        if ((!t->hidden || brought_out(o, t->id)) && !(calls->things_in[i / 64] >> i % 64 & 1)
             && (t->aboard[0] ? afloat(calls, t->aboard)
                              : home_at(calls, t->place, t->spot.x, t->spot.z) >= 0))
             calls->cast.things[i / 64] |= UINT64_C(1) << i % 64;
@@ -427,6 +468,7 @@ bool boat_calls_advance_morning(
         return false;
     const uint64_t woke = boat_next_hour_tick(current_tick, target_hour);
     boat_calls_set_world_tick(calls, woke, true);
+    calls->hours_kept = false; // Nobody saw them go to bed.
     if (next_tick)
         *next_tick = woke;
     return true;
@@ -886,6 +928,17 @@ static void update_legacy(BoatCalls *calls, BoatVec2 position, float speed, Boat
     calls->open = (again || calls->eager) && boat_calls_quay(calls);
 }
 
+// Those with hours go out and in, seen from where the player is.
+static void come_and_go(BoatCalls *calls, BoatVec2 player)
+{
+    if (!calls->objective.clock_hour_set)
+        return;
+    const bool changed = keep_hours(calls, calls->hours_kept ? &player : NULL);
+    calls->hours_kept = true;
+    if (changed)
+        show_cast(calls);
+}
+
 void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMotionState motion,
     const BoatExplored *explored, double seconds)
 {
@@ -900,6 +953,7 @@ void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMot
         handle(calls, motion, seconds);
     if (!calls->revision)
         return;
+    come_and_go(calls, position);
     update_legacy(calls, position, speed, motion, explored, seconds, false);
 }
 
@@ -925,6 +979,7 @@ void boat_calls_update_pose(BoatCalls *calls, const Boat *boat, const BoatHandli
         handle(calls, boat->motion_state, seconds);
     if (!calls->revision)
         return;
+    come_and_go(calls, boat->position);
     if (calls->throttle_hint > 0)
         calls->throttle_hint = fmax(0.0, calls->throttle_hint - seconds);
     if (calls->cast_off_cooldown > 0) {

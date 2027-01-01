@@ -1,8 +1,10 @@
 // The people that the village favours put into the shipped Lofoten: they are all there, a boat can
 // lie by them, what they do depends on the boat, and nobody else's world has them.
+#include "core/boat_convoy.h"
 #include "core/boat_math.h"
 #include "plugins/boat_plugin_catalog.h"
 #include "render/boat_cast_view.h"
+#include "render/boat_figure.h"
 #include "render/boat_quay_view.h"
 #include "scenery/boat_world_pack.h"
 #include "session/boat_calls.h"
@@ -11,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define CHECK(condition)                                                                           \
     do {                                                                                           \
@@ -49,7 +52,9 @@ static void look(const BoatCastView *view, double time, BoatVec3 player, BoatVec
 static float top(const BoatCastPerson *p, double time, float away, float speed)
 {
     const BoatCast *cast = &revision.free.cast;
-    const BoatCastView view = { .cast = cast, .people = { UINT64_C(1) << (p - cast->people) } };
+    BoatCastView view = { .cast = cast };
+    const size_t who = (size_t)(p - cast->people);
+    view.people[who / 64] = UINT64_C(1) << who % 64;
     const BoatVec3 ahead = { -sinf(p->spot.heading), 0, -cosf(p->spot.heading) };
     const BoatVec3 at = { -p->spot.x, p->spot.y, p->spot.z };
     look(&view, time, boat_vec3_add(at, boat_vec3_scale(ahead, away)),
@@ -76,6 +81,21 @@ static float restless(const BoatCastPerson *p, float away, float speed)
         high = fmaxf(high, y);
     }
     return high - low;
+}
+
+// What leans, leans ahead of whoever has it, whichever way they face.
+static void check_leaning(void)
+{
+    for (float heading = 0; heading < 6; heading += .5f) {
+        frame = (WaterfrontSceneFrame) { 0 };
+        boat_figure_part(&frame, (BoatVec3) { 0 }, heading, (BoatVec3) { 0, 0, 1 },
+            (BoatVec3) { 1, 1, 1 }, (BoatColor) { 0 }, .9f);
+        const Transform3D *t = &frame.scenery[0].transform;
+        const BoatVec3 top
+            = boat_vec3_transform((BoatVec3) { 0, 1, 0 }, boat_mat4_rotate_xyz(t->rotation));
+        CHECK(fabsf(top.x - sinf(.9f) * t->position.x) < 1e-4f);
+        CHECK(fabsf(top.z - sinf(.9f) * t->position.z) < 1e-4f);
+    }
 }
 
 static void check_manners(void)
@@ -273,7 +293,8 @@ static void check_story(void)
 // What is aboard goes with its boat, a lamp shines after dark, and a load presses a boat down.
 static void check_afloat(void)
 {
-    static BoatCast cast;
+    BoatCast cast;
+    CHECK(boat_cast_create(&cast, 0, 2, 0, 1, 1));
     cast.box_count = 1;
     cast.boxes[0] = (BoatCastBox) { .size = { 1, 1, 1 }, .glows = true };
     cast.thing_count = 2;
@@ -287,9 +308,10 @@ static void check_afloat(void)
     cast.boat_count = 1;
     strcpy(cast.boats[0].id, "skiff");
     cast.boats[0].look = boat_model_preset(BOAT_MODEL_SKIFF);
-    BoatCastAfloat afloat[BOAT_CAST_BOATS] = { { .shown = true, .position = { 30, 0 } } };
+    BoatCastAfloat afloat[BOAT_CAST_BOATS]
+        = { { .shown = true, .hull = 1, .position = { 30, 0 } } };
     afloat[0].heading = BOAT_PI / 2; // East, which is towards -X here.
-    BoatCastView view = { .cast = &cast, .things = { 3 }, .here = 1, .afloat = afloat };
+    BoatCastView view = { .cast = &cast, .things = { 3 }, .here = { 1 }, .afloat = afloat };
     look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
     CHECK(frame.scenery_count == 1 && frame.harbor.berth_count == 1 && frame.harbor.visible[0]);
     CHECK(fabsf(frame.scenery[0].transform.position.x + 32) < .1f);
@@ -330,9 +352,98 @@ static void check_afloat(void)
     afloat[0].shown = false;
     look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
     CHECK(frame.harbor.berth_count == 1 && !frame.harbor.visible[0]);
-    view.here = 0;
+    view.here[0] = 0;
     look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
     CHECK(!frame.harbor.berth_count);
+    boat_cast_release(&cast);
+}
+
+// Five hundred boats with somebody in each, 64 of them awake and twenty of those near enough for
+// one to see who it is: what it costs to draw them, and that nobody else is drawn.
+static void check_inhabited(void)
+{
+    enum { MANY = 500, NEAR = 20, FRAMES = 200 };
+    const BoatCast *own = &revision.free.cast;
+    BoatCast cast;
+    static BoatCastAfloat afloat[BOAT_CAST_BOATS];
+    CHECK(boat_cast_create(&cast, MANY, 0, 0, MANY, (unsigned)own->box_count));
+    memcpy(cast.boxes, own->boxes, own->box_count * sizeof(*cast.boxes));
+    cast.box_count = own->box_count;
+    cast.person_count = cast.boat_count = MANY;
+    BoatCastView view = { .cast = &cast, .afloat = afloat };
+    memset(view.here, 255, sizeof(view.here));
+    memset(view.people, 255, sizeof(view.people));
+    unsigned hull = 0;
+    for (unsigned i = 0; i < MANY; ++i) {
+        BoatCastBoat *b = &cast.boats[i];
+        BoatCastPerson *p = &cast.people[i];
+        snprintf(b->id, sizeof(b->id), "boat %u", i);
+        b->look = boat_model_preset(BOAT_MODEL_SKIFF);
+        *p = own->people[i % own->person_count];
+        snprintf(p->aboard, sizeof(p->aboard), "boat %u", i);
+        p->place[0] = 0;
+        p->spot = (BoatCastSpot) { 0 };
+        const bool awake = i % 7 == 0 && hull < BOAT_CONVOY_AWAKE;
+        hull += awake;
+        afloat[i] = (BoatCastAfloat) { .shown = true,
+            .hull = (unsigned char)(awake ? hull : 0),
+            .position = { !awake  ? 3000
+                    : hull > NEAR ? 700
+                                  : 20.f * (float)hull,
+                20 } };
+    }
+    CHECK(hull == BOAT_CONVOY_AWAKE);
+    const clock_t started = clock();
+    for (int n = 0; n < FRAMES; ++n)
+        look(&view, n * .016, (BoatVec3) { 0 }, (BoatVec3) { 0 });
+    const double spent = 1000. * (double)(clock() - started) / CLOCKS_PER_SEC / FRAMES;
+    unsigned visible = 0;
+    for (int i = 0; i < frame.harbor.berth_count; ++i)
+        visible += frame.harbor.visible[i];
+    CHECK(frame.harbor.berth_count == BOAT_CONVOY_AWAKE && visible == BOAT_CONVOY_AWAKE);
+    const int parts = frame.scenery_count;
+    CHECK(parts > NEAR);
+    for (unsigned i = 0; i < MANY; ++i) // Asleep, all those far away: as many people as before.
+        if (!afloat[i].hull)
+            afloat[i].position = (BoatVec2) { 50, 50 };
+    look(&view, FRAMES * .016, (BoatVec3) { 0 }, (BoatVec3) { 0 });
+    CHECK(frame.scenery_count == parts);
+    printf("%d boats, %u awake, %d near: %.3f ms a picture, %d parts\n", MANY, hull, NEAR, spent,
+        parts);
+    boat_cast_release(&cast);
+}
+
+// Everyday life keeps its hours: whoever is indoors comes out while the player is elsewhere.
+static void check_hours(void)
+{
+    const unsigned polisher = (unsigned)(person("the polisher") - revision.free.cast.people);
+    const unsigned fisher = (unsigned)(person("early fisher") - revision.free.cast.people);
+    const BoatVec2 pier = { 4080, 2950 }, away = { 3000, 2000 };
+    const struct {
+        int hour;
+        BoatVec2 player;
+        bool polishes, fishes;
+    } day[] = {
+        { 9, pier, true, true }, // As the world has it when one comes there.
+        { 20, pier, true, true }, // Nobody vanishes before one's eyes.
+        { 20, away, false, false },
+        { 5, pier, false, false },
+        { 5, away, false, true },
+        { 8, away, true, true },
+        { 14, away, true, false },
+    };
+    BoatPluginDiagnostic d = { 0 };
+    CHECK(boat_calls_start(&calls, &revision, &pack.world, &d));
+    for (unsigned i = 0; i < sizeof(day) / sizeof(*day); ++i) {
+        const int since = (day[i].hour - BOAT_START_HOUR + 24) % 24;
+        boat_calls_set_world_tick(&calls, (uint64_t)since * BOAT_HOUR_TICKS, false);
+        if (!i)
+            boat_calls_begin(&calls);
+        boat_calls_update(&calls, day[i].player, 9, BOAT_WATERBORNE, NULL, .1);
+        const BoatCastView view = boat_calls_cast(&calls);
+        CHECK(boat_cast_here(&view, polisher) == day[i].polishes);
+        CHECK(boat_cast_here(&view, fisher) == day[i].fishes);
+    }
 }
 
 int main(void)
@@ -354,15 +465,19 @@ int main(void)
     CHECK(cast->person_count > 14);
     for (unsigned i = 0; i < cast->person_count; ++i) {
         const BoatCastView view = boat_calls_cast(&calls);
-        const bool steers = strstr(cast->people[i].id, " crew") && !cast->people[i].hidden;
-        CHECK(boat_cast_here(&view, i) == (steers || (i < 64 && there >> i & 1)));
+        const BoatCastPerson *p = &cast->people[i];
+        const bool steers = strstr(p->id, " crew") && !p->hidden;
+        const bool everyday = !p->hidden && !boat_cast_always(p->hours);
+        CHECK(boat_cast_here(&view, i) == (steers || everyday || (i < 64 && there >> i & 1)));
     }
     check_things();
     check_clearing();
     check_flags();
+    check_leaning();
     check_manners();
     check_portraits();
     check_afloat();
+    check_inhabited();
     // Whoever lies off the quay in front of somebody gets to talk to that very person.
     for (unsigned i = 0; i < cast->person_count; ++i) {
         const BoatCastPerson *p = &cast->people[i];
@@ -381,12 +496,17 @@ int main(void)
         CHECK(!boat_calls_quay(&calls));
     }
     check_story();
+    check_hours();
     // In a world where NORDVÅG is somewhere else, there is no Ingrid on the open sea.
     const BoatArchipelagoPlace elsewhere = { "NORDVÅG", { 0, 0 }, 70 };
     const BoatGeneratedWorld other = { .places = &elsewhere, .place_count = 1 };
     CHECK(boat_calls_start(&calls, &revision, &other, &d));
     boat_calls_begin(&calls);
     CHECK(!boat_calls_cast(&calls).people[0] && !boat_calls_cast(&calls).things[0]);
+    printf("of the cast's limits it uses: people %u of %d, things %u of %d, boats %u of %d, "
+           "flags %u of %d, boxes %u of %d\n",
+        cast->person_count, BOAT_CAST_PEOPLE, cast->thing_count, BOAT_CAST_THINGS, cast->boat_count,
+        BOAT_CAST_BOATS, cast->flag_count, BOAT_CAST_FLAGS, cast->box_count, BOAT_CAST_BOXES);
     boat_plugin_revision_release(&revision);
     CHECK(boat_world_pack_leave(&pack));
     puts("village cast: who is there, their manners, their portraits and their things passed");

@@ -5,7 +5,10 @@
 #include "core/waterfront_service.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
+
+_Static_assert(BOAT_CONVOY_AWAKE + BOAT_SCENE_VESSELS <= BOAT_CROWD_BOATS, "a wake for each");
 
 enum { GONE, LYING, UNDER_WAY, ON_ROUTE };
 
@@ -13,6 +16,9 @@ enum { GONE, LYING, UNDER_WAY, ON_ROUTE };
 static const float FASTEST = 14, GATHER = 1.8f, SLOW_DOWN = 3; // m/s, and m/s2.
 static const float FIRST = 14, SPACING = 9; // Metres along the trail behind the player.
 static const float APART = 3; // Seconds between two that turn off to their berths.
+// Seconds without getting on, after which a boat on its way in, or on its route, pushes; and how
+// many seconds of its route the latter gets on before it stops.
+static const float HELD = 5, PUSHES = 6;
 static const float NEAR_BERTH = 160; // So near the player is when followers go to their berths.
 static const float ROUTE_GATHER = .4f;
 static const int SMOOTH = 4; // Crumbs to each side.
@@ -385,8 +391,8 @@ static bool in_the_way(const Step *s, unsigned i, unsigned *next, Hull *other)
         *other = player_hull(c);
         return true;
     }
-    while (*next <= BOAT_CAST_BOATS) {
-        const unsigned k = (*next)++ - 1;
+    while (*next <= c->awake_count) {
+        const unsigned k = c->awake[(*next)++ - 1];
         const unsigned char mine = c->boats[i].state, state = c->boats[k].state;
         if (k == i || state == GONE || mine == LYING)
             continue;
@@ -395,7 +401,7 @@ static bool in_the_way(const Step *s, unsigned i, unsigned *next, Hull *other)
             return true;
         }
     }
-    const unsigned vessel = *next - 1 - BOAT_CAST_BOATS;
+    const unsigned vessel = *next - 1 - c->awake_count;
     if (c->boats[i].state == LYING || vessel >= s->vessel_count)
         return false;
     ++*next;
@@ -470,10 +476,14 @@ static bool crowds(const Step *s, unsigned i, BoatVec2 p)
         if (left < near && left < gap(&now, &other, 0) - 1e-4f)
             return true;
     }
+    // Two that wait for each other would do so for ever: then those after it are nudged aside.
+    if (s->c->boats[i].held > HELD)
+        return false;
     // Those that make way for it do not get out of its way at once.
     const float least = s->c->boats[i].state == ON_ROUTE ? fmaxf(near / 2, .25f) : near / 2;
-    for (unsigned k = i + 1; k < BOAT_CAST_BOATS; ++k) {
-        if (s->c->boats[k].state == GONE || boat_vec2_dist(p, s->c->boats[k].at) > 30)
+    for (unsigned n = 0; n < s->c->awake_count; ++n) {
+        const unsigned k = s->c->awake[n];
+        if (k <= i || s->c->boats[k].state == GONE || boat_vec2_dist(p, s->c->boats[k].at) > 30)
             continue;
         other = hull_of(s->c, k);
         const float left = gap(&then, &other, 0);
@@ -570,10 +580,13 @@ static float squeeze(const Step *s, unsigned i, BoatVec2 p, float *fast)
     float sum = 0;
     *fast = 1;
     me.at = p;
-    for (unsigned k = 0; k <= BOAT_CAST_BOATS; ++k) {
-        const bool player = k == BOAT_CAST_BOATS;
+    for (unsigned n = 0; n <= c->awake_count; ++n) {
+        const bool player = n == c->awake_count;
+        const unsigned k = player ? 0 : c->awake[n];
         if (!player && (k == i || c->boats[k].state == GONE))
             continue;
+        if (!player && k > i && c->boats[i].held > HELD && c->boats[k].state != LYING)
+            continue; // That one has to move.
         const Hull other = player ? player_hull(c) : hull_of(c, k);
         if (boat_vec2_dist(p, other.at) > 40)
             continue;
@@ -622,22 +635,28 @@ static void put(BoatConvoyBoat *b, unsigned char state, BoatVec2 at, float headi
         .heading_was = heading,
         .turn = old.turn,
         .clock = old.clock,
+        .looked = old.looked,
+        .hull = old.hull,
         .berth = old.berth };
 }
 
 static unsigned rank_of(const Step *s, unsigned i)
 {
     unsigned rank = 0;
-    for (unsigned k = 0; k < BOAT_CAST_BOATS; ++k)
+    for (unsigned k = 0; k < s->c->cast->boat_count; ++k)
         rank += k != i && s->c->boats[k].turn && s->c->boats[k].turn < s->c->boats[i].turn;
     return rank;
 }
 
-// The nearest crumb, from FROM on, with clear water in a straight line to P; or -1.
+// The nearest crumb, from FROM on, with clear water in a straight line to P, and no player who lies
+// across it; or -1.
 static long way_to(const Step *s, unsigned i, BoatVec2 p, long from)
 {
     const BoatConvoy *c = s->c;
     const BoatModelSpec *look = &c->cast->boats[i].look;
+    const BoatConvoyPlayer *player = &c->player;
+    const float berth = player->length * .5f + look->beam + 2;
+    const bool around = c->player_speed < 1 && boat_vec2_dist(p, player->position) > 2 * berth;
     long best = -1;
     float least = 160;
     if (from < c->tail)
@@ -647,7 +666,8 @@ static long way_to(const Step *s, unsigned i, BoatVec2 p, long from)
     for (long n = from; n < c->done; n += 3) {
         const BoatVec2 sea = c->path[slot(n)];
         const float away = boat_vec2_dist(p, sea);
-        if (away < least && clear_line(s->water, p, sea, look)) {
+        if (away < least && !(around && to_line(player->position, p, sea) < berth)
+            && clear_line(s->water, p, sea, look)) {
             least = away;
             best = n;
         }
@@ -661,7 +681,7 @@ static void appear(const Step *s, unsigned i)
     BoatConvoy *c = s->c;
     BoatConvoyBoat *b = &c->boats[i];
     unsigned before = 0;
-    for (unsigned k = 0; k < BOAT_CAST_BOATS; ++k)
+    for (unsigned k = 0; k < c->cast->boat_count; ++k)
         before += k != i && c->boats[k].turn;
     const double behind = FIRST + SPACING * before + 45;
     const double along = fmax(along_of(c->tail), c->player_along - behind);
@@ -670,7 +690,7 @@ static void appear(const Step *s, unsigned i)
     const BoatVec2 p = trail_at(c, along);
     if (boat_vec2_dist(p, c->player.position) < 50)
         return;
-    for (unsigned k = 0; k < BOAT_CAST_BOATS; ++k)
+    for (unsigned k = 0; k < c->cast->boat_count; ++k)
         if (k != i && c->boats[k].state != GONE && boat_vec2_dist(c->boats[k].at, p) < 14)
             return;
     const BoatVec2 way = boat_vec2_sub(trail_at(c, along + 4), p);
@@ -694,6 +714,16 @@ static void lie(const Step *s, unsigned i, unsigned berth)
     b->berth = (unsigned char)berth;
 }
 
+// Where its timetable has boat I now, on the clock of its route. They do not all leave at once.
+static double timetable(const BoatConvoy *c, unsigned i, float length)
+{
+    const BoatCastBoat *cast = &c->cast->boats[i];
+    if (cast->route.hour > 0)
+        return route_timed(cast, length, c->time);
+    const double round = route_round(cast, length);
+    return fmod(fmax(0, c->time) + round * fmod(.13 + .618034 * i, 1), round);
+}
+
 static void begin_route(const Step *s, unsigned i, double clock)
 {
     BoatConvoyBoat *b = &s->c->boats[i];
@@ -709,6 +739,7 @@ static void begin_route(const Step *s, unsigned i, double clock)
                                        cast->route.points[cast->route.count - 2]);
     put(b, ON_ROUTE, p, atan2f(way.x, -way.y));
     b->clock = clock;
+    b->looked = s->c->time;
     b->left = later == along ? 0 : 100;
 }
 
@@ -736,6 +767,19 @@ static void come_in(const Step *s, unsigned i, unsigned berth)
         b->by = in->by;
         at = way_to(s, i, b->by, ahead_of);
     }
+    // It has come past the last place from where it sees the way, and the player lies still: back.
+    if (at < 0 && c->player_speed < .4f && b->speed < .4f) {
+        at = way_to(s, i, in->round ? in->by : in->position, c->tail);
+        const BoatVec2 sea = at < 0 ? b->at : c->path[slot(at)];
+        if (at < 0 || !clear_line(s->water, b->at, sea, &c->cast->boats[i].look))
+            return;
+        b->from = b->at;
+        b->joining = true;
+        b->join = along_of(at);
+        b->along = b->join - boat_vec2_dist(b->from, sea);
+        b->off = b->drift = (BoatVec2) { 0, 0 };
+        b->speed = 0;
+    }
     // Behind the player for as long as that lasts.
     if (at < 0 || (c->player_speed > 1 && along_of(at) > b->along + 40))
         return;
@@ -752,8 +796,8 @@ static void take_order(const Step *s, unsigned i, BoatCastOrder order)
     BoatConvoy *c = s->c;
     BoatConvoyBoat *b = &c->boats[i];
     const BoatCastBoat *cast = &s->cast->cast->boats[i];
-    // One boat looks for its way in each step.
-    const bool looks = c->steps % BOAT_CAST_BOATS == i;
+    // Once a second, and not all in the same step.
+    const bool looks = c->steps % 32 == i % 32;
     const bool now = b->state == GONE || order.now;
     switch (order.errand) {
     case BOAT_CAST_LIES: {
@@ -862,10 +906,7 @@ static void take_order(const Step *s, unsigned i, BoatCastOrder order)
             return;
         }
         const float length = route_length(cast);
-        // They do not all leave at once.
-        const double clock = cast->route.hour > 0
-            ? route_timed(cast, length, c->time)
-            : route_round(cast, length) * fmod(.13 + .618034 * i, 1);
+        const double clock = timetable(c, i, length);
         const BoatVec2 p = route_at(cast, route_along(cast, length, clock), length);
         if (now || (out_of_sight(s, b->at) && out_of_sight(s, p))) {
             begin_route(s, i, clock);
@@ -918,10 +959,12 @@ static float headway(const Step *s, unsigned i)
     const Hull me = hull_of(c, i);
     const BoatVec2 bow = ahead(me.heading);
     float most = FASTEST;
-    for (unsigned k = 0; k <= BOAT_CAST_BOATS; ++k) {
-        if (k < BOAT_CAST_BOATS && (k == i || c->boats[k].state == GONE))
+    for (unsigned n = 0; n <= c->awake_count; ++n) {
+        const bool player = n == c->awake_count;
+        const unsigned k = player ? 0 : c->awake[n];
+        if (!player && (k == i || c->boats[k].state == GONE))
             continue;
-        const Hull other = k < BOAT_CAST_BOATS ? hull_of(c, k) : player_hull(c);
+        const Hull other = player ? player_hull(c) : hull_of(c, k);
         const BoatVec2 to = boat_vec2_sub(other.at, me.at);
         const float away = boat_vec2_len(to);
         if (away > 40 || boat_vec2_dot(to, bow) < .75f * away || gap(&me, &other, 1.5f) > 1)
@@ -975,6 +1018,11 @@ static void sail_on(const Step *s, unsigned i)
             return;
         }
     }
+    if (!b->leaving || fabs(b->along - b->got) > 2) {
+        b->got = b->along;
+        b->held = 0;
+    }
+    b->held += DT;
     const BoatVec2 way = path_way(c, b, b->along);
     // Turn first, then go.
     const float facing = boat_vec2_dot(way, ahead(b->heading));
@@ -982,6 +1030,8 @@ static void sail_on(const Step *s, unsigned i)
     if (b->left < 70) // Not at full speed among the piers.
         most = fminf(most, 6);
     most *= b->astern ? .15f : boat_clamp(.2f + .8f * facing, .15f, 1);
+    if (b->held > HELD && !b->astern) // Slower than this it cannot turn to where it is going.
+        most = fmaxf(most, .8f);
     const float behind = (float)(to - b->along);
     float speed = (b->leaving ? most : c->player_speed + .2f * behind);
     if (!b->leaving && c->player_speed < .4f && behind < 1.5f)
@@ -1039,9 +1089,11 @@ static void slip_past(const Step *s, unsigned i, float length)
     const BoatVec2 p = route_at(cast, route_along(cast, length, clock), length);
     if (!out_of_sight(s, b->at) || !out_of_sight(s, p))
         return;
-    for (unsigned k = 0; k < BOAT_CAST_BOATS; ++k)
+    for (unsigned n = 0; n < s->c->awake_count; ++n) {
+        const unsigned k = s->c->awake[n];
         if (k != i && s->c->boats[k].state != GONE && boat_vec2_dist(s->c->boats[k].at, p) < 14)
             return;
+    }
     begin_route(s, i, clock);
 }
 
@@ -1078,9 +1130,15 @@ static void sail_route(const Step *s, unsigned i)
     } else {
         b->speed = fmaxf(0, b->speed - DT);
         b->stuck = fminf(30, b->stuck + DT);
-        if (b->stuck >= 20)
+        if (b->held >= 20)
             slip_past(s, i, length);
     }
+    // Two that are in each other's way creep now and then, which is not getting on.
+    if (fabs(b->clock - b->got) > (b->held > HELD ? PUSHES : 1)) {
+        b->got = b->clock;
+        b->held = 0;
+    }
+    b->held += DT;
 }
 
 static void leave_wake(BoatConvoyBoat *b)
@@ -1102,14 +1160,104 @@ static void raise_wake(BoatConvoy *c, unsigned i)
     const BoatConvoyBoat *b = &c->boats[i];
     const BoatVec2 way = ahead(b->heading);
     const float length = c->cast->boats[i].look.length;
-    boat_wake_crowd_move(&c->wakes, i, plus(b->at, way, -.5f * length),
+    boat_wake_crowd_move(&c->wakes, b->hull - 1u, plus(b->at, way, -.5f * length),
         boat_wake_crowd_crest(length, boat_vec2_dot(b->velocity, way)));
 }
 
 static BoatCastOrder order_of(const BoatCastView *cast, unsigned i)
 {
-    return i < cast->cast->boat_count && cast->here >> i & 1 ? cast->orders[i]
-                                                             : (BoatCastOrder) { 0 };
+    return i < cast->cast->boat_count && boat_cast_floats(cast, i) ? cast->orders[i]
+                                                                   : (BoatCastOrder) { 0 };
+}
+
+// --- who is awake -----------------------------------------------------------------------------
+
+// Boat I, asleep on its route, gets as far as it would have by now: where its timetable has it, or,
+// while the player could see that it is not there or it is on its way to a berth, as late as it
+// was.
+static void look_up(const Step *s, unsigned i)
+{
+    BoatConvoy *c = s->c;
+    BoatConvoyBoat *b = &c->boats[i];
+    const BoatCastBoat *cast = &c->cast->boats[i];
+    const float length = route_length(cast);
+    const double timed = timetable(c, i, length);
+    const BoatVec2 p = route_at(cast, route_along(cast, length, timed), length);
+    const double late = fmod(b->clock + c->time - b->looked, route_round(cast, length));
+    const bool on_time = order_of(s->cast, i).errand == BOAT_CAST_SAILS
+        && boat_vec2_dist(p, c->player.position) > BOAT_CONVOY_WAKES
+        && boat_vec2_dist(b->at, c->player.position) > BOAT_CONVOY_WAKES;
+    begin_route(s, i, on_time ? timed : late);
+}
+
+static void fall_asleep(const Step *s, unsigned i)
+{
+    BoatConvoy *c = s->c;
+    BoatConvoyBoat *b = &c->boats[i];
+    boat_wake_crowd_move(&c->wakes, b->hull - 1u, b->at, 0);
+    b->hull = 0;
+    if (b->state == LYING)
+        lie(s, i, b->berth);
+    b->velocity = (BoatVec2) { 0, 0 };
+    b->was = b->at;
+    b->looked = c->time;
+}
+
+typedef struct {
+    float away;
+    unsigned short boat;
+} Near;
+
+static int nearer(const void *a, const void *b)
+{
+    const Near *p = a, *q = b;
+    return p->away != q->away ? (p->away > q->away) - (p->away < q->away) : p->boat - q->boat;
+}
+
+// Who follows the player, then the nearest, as many as there are hulls for.
+static void rouse(const Step *s)
+{
+    BoatConvoy *c = s->c;
+    Near near[BOAT_CAST_BOATS];
+    bool awake[BOAT_CAST_BOATS] = { false }, taken[BOAT_CONVOY_AWAKE] = { false };
+    unsigned count = 0;
+    for (unsigned i = 0; i < c->cast->boat_count; ++i) {
+        const BoatConvoyBoat *b = &c->boats[i];
+        const float away = boat_vec2_dist(b->at, c->player.position);
+        if (b->state == UNDER_WAY)
+            near[count++] = (Near) { -1, (unsigned short)i };
+        else if (b->state != GONE && away < (b->hull ? BOAT_CONVOY_SLEEPS : BOAT_CONVOY_WAKES))
+            near[count++] = (Near) { b->hull ? .9f * away : away, (unsigned short)i };
+    }
+    if (count > BOAT_CONVOY_AWAKE) {
+        qsort(near, count, sizeof(*near), nearer);
+        count = BOAT_CONVOY_AWAKE;
+    }
+    for (unsigned n = 0; n < count; ++n)
+        awake[near[n].boat] = true;
+    for (unsigned i = 0; i < c->cast->boat_count; ++i) {
+        if (c->boats[i].hull && !awake[i])
+            fall_asleep(s, i);
+        else if (c->boats[i].hull)
+            taken[c->boats[i].hull - 1] = true;
+    }
+    c->awake_count = 0;
+    unsigned hull = 0;
+    for (unsigned i = 0; i < c->cast->boat_count; ++i) {
+        BoatConvoyBoat *b = &c->boats[i];
+        if (!awake[i])
+            continue;
+        c->awake[c->awake_count++] = (unsigned short)i;
+        if (b->hull)
+            continue;
+        while (taken[hull])
+            ++hull;
+        b->hull = (unsigned char)(++hull);
+        if (b->state == ON_ROUTE && b->looked < c->time) {
+            look_up(s, i);
+            b->speed = 1; // It has been under way all the time.
+        }
+    }
 }
 
 static void step(Step *s, BoatVec2 player)
@@ -1142,10 +1290,13 @@ static void step(Step *s, BoatVec2 player)
         b->was = b->at;
         b->heading_was = b->heading;
         take_order(s, i, order);
-        if (b->state == GONE) {
-            boat_wake_crowd_move(&c->wakes, i, b->at, 0);
-            continue;
-        }
+        if (b->state == ON_ROUTE && !b->hull && c->steps % 30 == i % 30)
+            look_up(s, i);
+    }
+    rouse(s);
+    for (unsigned n = 0; n < c->awake_count; ++n) {
+        const unsigned i = c->awake[n];
+        BoatConvoyBoat *b = &c->boats[i];
         const BoatVec2 from = b->at;
         if (b->state == UNDER_WAY)
             sail_on(s, i);
@@ -1166,7 +1317,7 @@ static void step(Step *s, BoatVec2 player)
     for (unsigned v = 0; v < BOAT_SCENE_VESSELS; ++v) { // The world's own, after the cast's.
         const Hull *h = &s->vessels[v];
         const float going = v < s->vessel_count ? boat_vec2_dot(h->velocity, ahead(h->heading)) : 0;
-        boat_wake_crowd_move(&c->wakes, BOAT_CAST_BOATS + v,
+        boat_wake_crowd_move(&c->wakes, BOAT_CONVOY_AWAKE + v,
             v < s->vessel_count ? plus(h->at, ahead(h->heading), -.5f * h->length)
                                 : (BoatVec2) { 0, 0 },
             v < s->vessel_count ? boat_wake_crowd_crest(h->length, going) : 0);
@@ -1177,10 +1328,19 @@ static void step(Step *s, BoatVec2 player)
 static void show(BoatConvoy *c, double time)
 {
     const float t = boat_clamp((float)((time - c->time) / BOAT_CONVOY_STEP), 0, 1);
-    for (unsigned i = 0; i < BOAT_CAST_BOATS; ++i) {
+    for (unsigned i = 0; i < c->cast->boat_count; ++i) {
         const BoatConvoyBoat *b = &c->boats[i];
         BoatCastAfloat *a = &c->shown[i];
+        if (!b->hull) {
+            a->shown = b->state != GONE;
+            a->hull = 0;
+            a->position = b->at;
+            a->heading = b->heading;
+            a->speed = a->turning = 0;
+            continue;
+        }
         *a = b->wake;
+        a->hull = b->hull;
         a->shown = b->state != GONE;
         a->position = between(b->was, b->at, t);
         a->heading = b->heading_was + remainderf(b->heading - b->heading_was, 2 * BOAT_PI) * t;

@@ -23,6 +23,7 @@ typedef struct {
     BoatPluginVoyageData *data;
     BoatPluginRaceData *race;
     BoatPluginFreeData *free;
+    unsigned box_room; // Of FREE's cast.
     BoatPluginCourseData *course;
     BoatPluginMatchData *match;
     BoatPluginDiagnostic *diagnostic;
@@ -2042,13 +2043,13 @@ static bool free_marks(lua_State *L, Vm *vm, int free, BoatPluginFreeData *d)
 }
 
 static const char *const CAST[] = { "people", "things", "flags", "boats", NULL };
-static const char *const CAST_PERSON[]
-    = { "id", "place", "name", "x", "y", "z", "heading", "manner", "hidden", "coat", "trousers",
-          "skin", "wide", "tall", "size", "head", "body", "hand", "aboard", "sinks", NULL };
+static const char *const CAST_PERSON[] = { "id", "place", "name", "x", "y", "z", "heading",
+    "manner", "hidden", "coat", "trousers", "skin", "wide", "tall", "size", "head", "body", "hand",
+    "aboard", "sinks", "hours", NULL };
 static const char *const CAST_THING[] = { "id", "place", "x", "y", "z", "heading", "hidden",
-    "boxes", "clears", "aboard", "sinks", NULL };
+    "boxes", "clears", "aboard", "sinks", "hours", NULL };
 static const char *const CAST_BOAT[] = { "id", "model", "length", "beam", "engines", "name", "hull",
-    "deck", "trim", "boxes", "hidden", "berths", "route", NULL };
+    "deck", "trim", "boxes", "hidden", "sails", "berths", "route", NULL };
 static const char *const CAST_BERTH[] = { "place", "x", "z", "heading", "by", NULL };
 static const char *const CAST_ROUTE[] = { "points", "speed", "rest", "hour", NULL };
 static const char *const CAST_FLAG[]
@@ -2117,6 +2118,13 @@ static bool cast_boxes(lua_State *L, Vm *vm, int owner, const char *path, const 
     unsigned count;
     if (!cast_list(L, vm, owner, path, key, BOAT_CAST_BOXES - cast->box_count, at, &count))
         return false;
+    const unsigned needed = cast->box_count + count;
+    if (needed > vm->box_room) { // Twice as many each time, so that many lists are not many copies.
+        const unsigned twice = needed < BOAT_CAST_BOXES / 2 ? needed * 2 : BOAT_CAST_BOXES;
+        if (!boat_cast_box_room(cast, twice))
+            return reject(vm, at, "takes more memory than there is");
+        vm->box_room = twice;
+    }
     out->first = (unsigned short)cast->box_count;
     out->count = (unsigned short)count;
     for (unsigned i = 0; i < count; ++i) {
@@ -2178,16 +2186,22 @@ static bool cast_spot(lua_State *L, Vm *vm, int entry, const char *path, BoatCas
     return true;
 }
 
-// Whether an entry stays away until thing.show or boat.show.
-static bool cast_hidden(lua_State *L, Vm *vm, int entry, const char *path, bool *out)
+static bool cast_flagged(
+    lua_State *L, Vm *vm, int entry, const char *path, const char *key, bool *out)
 {
     char at[64];
-    const int type = field(L, entry, "hidden", path, at);
+    const int type = field(L, entry, key, path, at);
     if (type != LUA_TNIL && type != LUA_TBOOLEAN)
         return reject(vm, at, "must be a boolean, not a %s", lua_typename(L, type));
     *out = lua_toboolean(L, -1);
     lua_pop(L, 1);
     return true;
+}
+
+// Whether an entry stays away until thing.show or boat.show.
+static bool cast_hidden(lua_State *L, Vm *vm, int entry, const char *path, bool *out)
+{
+    return cast_flagged(L, vm, entry, path, "hidden", out);
 }
 
 // Either a place, or a boat with, optionally, how much it sinks under this.
@@ -2205,6 +2219,21 @@ static bool cast_place(lua_State *L, Vm *vm, int entry, const char *path,
         return reject(vm, at, "is left out for what is aboard a boat");
     return string(L, vm, entry, path, "aboard", aboard, BOAT_CAST_TEXT)
         && optional_positive(L, vm, entry, path, "sinks", sinks);
+}
+
+// Optional { from, to }: whole hours of the day.
+static bool cast_hours(lua_State *L, Vm *vm, int entry, const char *path, BoatCastHours *out)
+{
+    char at[64];
+    double v[2] = { 0 };
+    const int type = field(L, entry, "hours", path, at);
+    if (type != LUA_TNIL
+        && (!cast_numbers(L, v, 2) || !(v[0] >= 0 && v[0] < 24 && v[1] >= 0 && v[1] < 24)
+            || v[0] != floor(v[0]) || v[1] != floor(v[1]) || v[0] == v[1]))
+        return reject(vm, at, "must be { from, to }, two different whole hours from 0 to 23");
+    *out = (BoatCastHours) { (unsigned char)v[0], (unsigned char)v[1] };
+    lua_pop(L, 1);
+    return true;
 }
 
 static bool cast_person(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
@@ -2236,7 +2265,7 @@ static bool cast_person(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
             "sleeps, rows or dances");
     }
     p->manner = (BoatCastManner)m;
-    return cast_hidden(L, vm, entry, path, &p->hidden)
+    return cast_hidden(L, vm, entry, path, &p->hidden) && cast_hours(L, vm, entry, path, &p->hours)
         && optional_rgb(L, vm, entry, path, "coat", &p->coat)
         && optional_rgb(L, vm, entry, path, "trousers", &p->trousers)
         && optional_rgb(L, vm, entry, path, "skin", &p->skin)
@@ -2282,7 +2311,8 @@ static bool cast_thing(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
         || !cast_place(L, vm, entry, path, t->place, t->aboard, &t->sinks)
         || !cast_spot(L, vm, entry, path, &t->spot))
         return false;
-    return cast_hidden(L, vm, entry, path, &t->hidden) && cast_clears(L, vm, entry, path, t)
+    return cast_hidden(L, vm, entry, path, &t->hidden) && cast_hours(L, vm, entry, path, &t->hours)
+        && cast_clears(L, vm, entry, path, t)
         && cast_boxes(L, vm, entry, path, "boxes", cast, &t->boxes);
 }
 
@@ -2394,6 +2424,7 @@ static bool cast_boat(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
         return false;
     b->look = boat_cast_look(&look);
     return cast_hidden(L, vm, entry, path, &b->hidden)
+        && cast_flagged(L, vm, entry, path, "sails", &b->sails)
         && cast_boxes(L, vm, entry, path, "boxes", cast, &b->boxes)
         && cast_berths(L, vm, entry, path, b) && cast_route(L, vm, entry, path, b);
 }
@@ -2446,7 +2477,16 @@ static bool free_cast(lua_State *L, Vm *vm, int free, BoatCast *cast)
     } lists[]
         = { { "people", BOAT_CAST_PEOPLE, cast_person }, { "things", BOAT_CAST_THINGS, cast_thing },
               { "flags", BOAT_CAST_FLAGS, cast_flag }, { "boats", BOAT_CAST_BOATS, cast_boat } };
-    for (size_t k = 0; k < sizeof(lists) / sizeof(lists[0]); ++k) {
+    enum { LISTS = sizeof(lists) / sizeof(lists[0]) };
+    unsigned counts[LISTS];
+    for (size_t k = 0; k < LISTS; ++k) {
+        if (!cast_list(L, vm, owner, at, lists[k].key, lists[k].most, list, &counts[k]))
+            return false;
+        lua_pop(L, 1);
+    }
+    if (!boat_cast_create(cast, counts[0], counts[1], counts[2], counts[3], 0))
+        return reject(vm, at, "takes more memory than there is");
+    for (size_t k = 0; k < LISTS; ++k) {
         unsigned count;
         if (!cast_list(L, vm, owner, at, lists[k].key, lists[k].most, list, &count))
             return false;
@@ -2461,6 +2501,7 @@ static bool free_cast(lua_State *L, Vm *vm, int free, BoatCast *cast)
         lua_pop(L, 1);
     }
     lua_pop(L, 1);
+    (void)boat_cast_box_room(cast, cast->box_count); // No more than it holds, if that can be had.
     return true;
 }
 
@@ -2697,6 +2738,8 @@ BoatPluginStatus boat_plugin_lua_free(const char *source, size_t size, const cha
         .fields = vm.fields };
     if (status == BOAT_PLUGIN_OK)
         *out = data;
+    else
+        boat_cast_release(&data.cast);
     return status;
 }
 

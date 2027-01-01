@@ -52,13 +52,15 @@ unsigned boat_rocked_update(BoatRocked *r, BoatCastView *view, const BoatWakeObj
     const double seconds = time - r->time;
     if (r->cast != cast || !(seconds >= 0 && seconds < 1)) {
         *r = (BoatRocked) { .cast = cast, .time = time };
+        for (unsigned i = 0; i < cast->person_count; ++i)
+            r->aboard[i] = (short)boat_of(cast, cast->people[i].aboard);
         return 0;
     }
     r->time = time;
     Passing p = { wakes, position, speed, (float)seconds, news, 0 };
     for (unsigned i = 0; i < cast->boat_count; ++i) {
         const BoatCastAfloat *a = view->afloat ? &view->afloat[i] : NULL;
-        if (a && a->shown)
+        if (a && a->shown && a->hull)
             one(&p, &r->boats[i], cast->boats[i].id, a->position);
         else
             r->boats[i] = (BoatRockedOne) { 0 };
@@ -68,7 +70,7 @@ unsigned boat_rocked_update(BoatRocked *r, BoatCastView *view, const BoatWakeObj
         BoatRockedOne *o = &r->people[i];
         const bool there = boat_cast_here(view, i);
         if (who->aboard[0]) {
-            const int boat = boat_of(cast, who->aboard);
+            const int boat = r->aboard[i];
             *o = (BoatRockedOne) { .cross = there && boat >= 0 ? r->boats[boat].cross : 0 };
         } else if (there)
             one(&p, o, who->id, (BoatVec2) { who->spot.x, who->spot.z });

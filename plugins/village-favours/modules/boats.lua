@@ -60,7 +60,9 @@ local function boat(id, mine, x, z, heading, wrong, look)
   look.id, look.hidden = id, true
   look.berths = { home[mine], berth(HOST, x, z, heading), home[wrong] }
   look.route = routes[id]
-  look.berths[2].by = { 3740, -2176 } -- Round the end of the longest jetty, for whoever comes from the south.
+  -- Round the end of the longest jetty, for whoever comes from the south: the farther along it a berth is,
+  -- the wider, so that nobody crosses the way of another.
+  look.berths[2].by = z > -2192 and { 3740, -2176 } or z > -2208 and { 3734, -2175 } or { 3728, -2174 }
   return look
 end
 local function caller(id, mine, x, z, heading, points, look)

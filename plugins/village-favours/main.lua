@@ -838,11 +838,14 @@ end
 -- player, and nobody minds anything.
 local THANKS = 3
 local homes = {} -- Whose village it is, by the ID of a boat or of somebody ashore.
-for _, list in ipairs({ boats.cast, boats.trade }) do
+local everyday = require("everyday").boats
+for _, list in ipairs({ boats.cast, boats.trade, everyday }) do
   for _, boat in ipairs(list) do homes[boat.id] = boat.berths[1].place end
 end
 local works = { lark = true, sprat = true } -- The others of boats.cast have somebody aboard after the party.
-for _, boat in ipairs(boats.trade) do works[boat.id] = true end
+for _, list in ipairs({ boats.trade, everyday }) do
+  for _, boat in ipairs(list) do works[boat.id] = true end
+end
 local ashore = {}
 for _, one in ipairs(scene.cast.people) do homes[one.id], ashore[one.id] = one.place, true end
 

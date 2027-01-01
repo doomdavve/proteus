@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define CHECK(condition)                                                                           \
     do {                                                                                           \
@@ -242,12 +243,12 @@ static int berths(void)
     frame();
     frame();
     CHECK(!convoy.shown[0].shown && !convoy.shown[FLEET - 1].shown);
-    view.here = 0; // Another world.
+    view.here[0] = 0; // Another world.
     order(BOAT_CAST_LIES, false);
     frame();
     frame();
     CHECK(!convoy.shown[0].shown);
-    view.here = (1u << FLEET) - 1;
+    view.here[0] = (1u << FLEET) - 1;
     return 0;
 }
 
@@ -264,7 +265,7 @@ static int routes(void)
     view.orders[0] = (BoatCastOrder) { .errand = BOAT_CAST_SAILS };
     const BoatVec2 ends[] = { cast.boats[0].route.points[0],
         cast.boats[0].route.points[cast.boats[0].route.count - 1] };
-    player.position = boat_vec2_add(ends[0], (BoatVec2) { 1000, 1000 });
+    player.position = boat_vec2_add(ends[0], (BoatVec2) { 700, 700 }); // It is awake.
     unsigned calls[2] = { 0 }, still = 0;
     int at = -1;
     for (int n = 0; n < 60 * 700; ++n) {
@@ -307,7 +308,8 @@ static int on_time(void)
         now = 100 + 400 * start;
         order(BOAT_CAST_AWAY, false);
         view.orders[0] = (BoatCastOrder) { .errand = BOAT_CAST_SAILS };
-        player.position = boat_vec2_add(b->route.points[0], (BoatVec2) { 1000, 1000 });
+        player.position
+            = boat_vec2_add(b->route.points[0], (BoatVec2) { 700, 700 }); // It is awake.
         unsigned calls = 0;
         double late = 0;
         bool there = true, held = false;
@@ -415,6 +417,7 @@ static void build(void)
     static const BoatSceneWorkModel models[] = { BOAT_SCENE_WORK_MODEL_SKIFF,
         BOAT_SCENE_WORK_MODEL_RUNABOUT, BOAT_SCENE_WORK_MODEL_WORKBOAT };
     const BoatVec2 spawn = pack.definition.spawn;
+    CHECK(boat_cast_create(&cast, 0, 0, 0, FLEET, 0));
     cast.boat_count = FLEET;
     for (unsigned i = 0; i < FLEET; ++i) {
         BoatCastBoat *b = &cast.boats[i];
@@ -458,11 +461,138 @@ static void build(void)
     cast.boats[0].route.rest = 30;
     const char *why = NULL;
     CHECK(boat_cast_validate(&cast, &why));
-    view = (BoatCastView) { .cast = &cast, .here = (1u << FLEET) - 1 };
+    view = (BoatCastView) { .cast = &cast, .here = { (1u << FLEET) - 1 } };
+}
+
+// Far from the player a boat is where its timetable has it, whoever looks and when, and lays no
+// waves. On the way there and back it is never seen to leap.
+static int asleep(void)
+{
+    begin();
+    frame_seconds = .1;
+    order(BOAT_CAST_AWAY, false);
+    view.orders[0] = (BoatCastOrder) { .errand = BOAT_CAST_SAILS };
+    view.orders[1] = (BoatCastOrder) { .errand = BOAT_CAST_LIES };
+    const BoatVec2 home = cast.boats[0].route.points[0];
+    player.position = boat_vec2_add(home, (BoatVec2) { 2500, 0 });
+    for (int n = 0; n < 3000; ++n) {
+        frame();
+        CHECK(convoy.shown[0].shown && !convoy.shown[0].hull && !convoy.shown[1].hull);
+        CHECK(!convoy.awake_count && !convoy.wakes.boats[0].live);
+    }
+    const BoatVec2 there = convoy.shown[0].position;
+    convoy = (BoatConvoy) { 0 }; // Opened again: it is in the same place, but for the last second.
+    frame();
+    CHECK(boat_vec2_dist(convoy.shown[0].position, there) < 1.5f * cast.boats[0].route.speed);
+    // The player comes nearer, holds it up, and goes away again.
+    BoatVec2 was = convoy.shown[0].position;
+    unsigned woken = 0;
+    for (float off = 2500; off > -2500; off -= 2) {
+        const bool awake = convoy.shown[0].hull;
+        player.position = boat_vec2_add(home, (BoatVec2) { fabsf(off), 40 });
+        frame();
+        const BoatCastAfloat *a = &convoy.shown[0];
+        const float away = boat_vec2_dist(a->position, player.position);
+        woken += a->hull && !awake;
+        CHECK(a->hull ? away < BOAT_CONVOY_SLEEPS + 20 : away > BOAT_CONVOY_WAKES - 20);
+        CHECK(away > BOAT_CONVOY_WAKES - 20 || boat_vec2_dist(a->position, was) < 2);
+        was = a->position;
+        if (off == 400) { // As if it had waited for somebody.
+            convoy.boats[0].clock -= 20;
+            frame();
+            was = convoy.shown[0].position;
+        }
+    }
+    CHECK(woken == 1 && !convoy.awake_count);
+    frame_seconds = 1.0 / 60;
+    return 0;
+}
+
+// Five hundred boats in the whole world, and a player who crosses it: as many are awake as there
+// are hulls for, the nearest, each with one of its own that it keeps.
+static int inhabited(void)
+{
+    const BoatCast few = cast;
+    const BoatCastView before = view;
+    enum { MANY = 500, SECONDS = 240 };
+    CHECK(boat_cast_create(&cast, 0, 0, 0, MANY, 0));
+    unsigned random = 1;
+    const float span = 7000;
+    while (cast.boat_count < MANY) {
+        random = random * 1103515245u + 12345u;
+        const float x = (float)(random >> 16) / 65535;
+        random = random * 1103515245u + 12345u;
+        const float z = (float)(random >> 16) / 65535;
+        const BoatVec2 p = boat_vec2_add(
+            pack.definition.spawn, (BoatVec2) { (x - .3f) * span, (z - .5f) * span });
+        for (float a = 0; a < 6.2f; a += .8f) {
+            float r = 0;
+            while (r < 500 && open_water(boat_vec2_add(p, ahead(a, r)), 6))
+                r += 5;
+            if (r < 200)
+                continue;
+            BoatCastBoat *b = &cast.boats[cast.boat_count++];
+            *b = few.boats[cast.boat_count % FLEET];
+            snprintf(b->id, sizeof(b->id), "boat %u", cast.boat_count);
+            b->berths[0].position = p;
+            b->sails = cast.boat_count % 3; // Every third one lies there.
+            b->route.count = 2;
+            b->route.points[0] = p;
+            b->route.points[1] = boat_vec2_add(p, ahead(a, r - 10));
+            b->route.speed = 4;
+            b->route.rest = 40;
+            break;
+        }
+    }
+    const char *why = NULL;
+    CHECK(boat_cast_validate(&cast, &why));
+    view = (BoatCastView) { .cast = &cast };
+    memset(view.here, 255, sizeof(view.here));
+    for (unsigned i = 0; i < MANY; ++i)
+        view.orders[i].errand = cast.boats[i].sails ? BOAT_CAST_SAILS : BOAT_CAST_LIES;
+    begin();
+    unsigned most = 0, sum = 0;
+    unsigned char hulls[MANY] = { 0 };
+    const clock_t started = clock();
+    for (int n = 0; n < SECONDS * 30; ++n) {
+        now += 1.0 / 30;
+        player.position = boat_vec2_add(
+            pack.definition.spawn, (BoatVec2) { -1500 + 5000 * (float)n / (SECONDS * 30), 300 });
+        boat_convoy_update(&convoy, &view, &water, player, now);
+        bool taken[BOAT_CONVOY_AWAKE + 1] = { false };
+        float awake_to = 0, asleep_from = INFINITY;
+        unsigned awake = 0;
+        for (unsigned i = 0; i < MANY; ++i) {
+            const BoatCastAfloat *a = &convoy.shown[i];
+            const float away = boat_vec2_dist(a->position, player.position);
+            CHECK(a->shown && a->hull <= BOAT_CONVOY_AWAKE && (!a->hull || !taken[a->hull]));
+            CHECK(!a->hull || !hulls[i] || a->hull == hulls[i]);
+            hulls[i] = a->hull;
+            taken[a->hull] = a->hull;
+            awake += a->hull != 0;
+            if (a->hull)
+                awake_to = fmaxf(awake_to, away);
+            else
+                asleep_from = fminf(asleep_from, away);
+        }
+        CHECK(awake == convoy.awake_count);
+        CHECK(asleep_from > BOAT_CONVOY_WAKES - 20
+            || (awake == BOAT_CONVOY_AWAKE && asleep_from > .85f * awake_to));
+        most = awake > most ? awake : most;
+        sum += awake;
+    }
+    printf("%d boats, %u awake, at most %u: %.3f ms a step, %zu bytes\n", MANY,
+        sum / (SECONDS * 30), most,
+        1000. * (double)(clock() - started) / CLOCKS_PER_SEC / (SECONDS * 30), sizeof(convoy));
+    boat_cast_release(&cast);
+    cast = few;
+    view = before;
+    return 0;
 }
 
 static const TestCase cases[] = { TEST_CASE(follows), TEST_CASE(steady), TEST_CASE(berths),
-    TEST_CASE(routes), TEST_CASE(on_time), TEST_CASE(calls_in), TEST_CASE(into) };
+    TEST_CASE(routes), TEST_CASE(on_time), TEST_CASE(calls_in), TEST_CASE(into), TEST_CASE(asleep),
+    TEST_CASE(inhabited) };
 
 int main(int argc, char **argv)
 {

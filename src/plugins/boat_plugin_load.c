@@ -56,7 +56,9 @@ BoatPluginStatus boat_plugin_load_free(const BoatPluginBundle *bundle,
         bundle->source, bundle->source_size, manifest.entry, bounded(limits), &data, d);
     if (status != BOAT_PLUGIN_OK)
         return status;
-    return boat_plugin_decode_free(&manifest, &data, out, d);
+    status = boat_plugin_decode_free(&manifest, &data, out, d);
+    boat_cast_release(&data.cast);
+    return status;
 }
 
 BoatPluginStatus boat_plugin_load_course(const BoatPluginBundle *bundle,

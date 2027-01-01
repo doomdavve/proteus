@@ -34,9 +34,12 @@ typedef struct {
 size_t boat_plugin_wire_size(const BoatPluginDecoded *decoded);
 bool boat_plugin_wire_encode(
     const BoatPluginDecoded *decoded, unsigned char *bytes, size_t capacity, size_t *size);
-// Reject truncation, extra bytes, non-finite values, out-of-range counts and unknown enums.
+// Reject truncation, extra bytes, non-finite values, out-of-range counts and unknown enums. DECODED
+// is overwritten without looking at it, and is the caller's to release after a success.
 bool boat_plugin_wire_decode(const unsigned char *bytes, size_t size, BoatPluginDecoded *decoded,
     BoatPluginDiagnostic *diagnostic);
+// Let go of the cast. The rest holds no references. NULL is allowed.
+void boat_plugin_decoded_release(BoatPluginDecoded *decoded);
 // Apply the full native schema checks to decoded values without opening a Lua VM.
 bool boat_plugin_decoded_revision(const BoatPluginDecoded *decoded, BoatPluginRevision *revision,
     BoatPluginDiagnostic *diagnostic);

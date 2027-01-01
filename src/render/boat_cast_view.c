@@ -1,5 +1,6 @@
 #include "render/boat_cast_view.h"
 
+#include "core/boat_convoy.h"
 #include "core/boat_math.h"
 #include "core/boat_pose.h"
 #include "render/boat_archipelago_view.h"
@@ -143,7 +144,7 @@ static void person(const BoatCast *cast, const BoatCastPerson *p, bool cross, do
     boat_figure_draw(frame, &figure, position, heading, pose);
 }
 
-_Static_assert(BOAT_CAST_BOATS <= WATERFRONT_HARBOR_CAST, "every boat has a hull slot");
+_Static_assert(BOAT_CONVOY_AWAKE <= WATERFRONT_HARBOR_CAST, "every boat has a hull slot");
 _Static_assert(BOAT_CAST_CLEARINGS <= WATERFRONT_CLEARINGS, "every clearing has room");
 
 int boat_cast_clearings(const BoatCastView *view, WaterfrontClearing out[WATERFRONT_CLEARINGS])
@@ -250,19 +251,25 @@ static void boats(const BoatCastView *view, BoatWater water, double time, BoatVe
 {
     WaterfrontHarborFrame *harbor = &frame->harbor;
     const BoatCast *cast = view->cast;
-    // The renderers keep a model for each slot, so a boat has one while it is away too.
-    for (unsigned i = 0; view->here && i < cast->boat_count; ++i) {
+    // The renderers keep a model for each slot, so a boat keeps its own for as long as it is awake.
+    const int first_slot = harbor->berth_count;
+    for (unsigned i = 0; view->afloat && i < cast->boat_count; ++i) {
         const BoatCastBoat *b = &cast->boats[i];
-        const BoatCastAfloat *a = view->afloat ? &view->afloat[i] : NULL;
-        if (harbor->berth_count >= WATERFRONT_HARBOR_HULLS)
-            return;
-        const int slot = harbor->berth_count++;
-        const BoatVec3 middle
-            = a ? (BoatVec3) { -a->position.x, 0, a->position.y } : (BoatVec3) { 0 };
+        const BoatCastAfloat *a = &view->afloat[i];
+        if (!a->hull || !boat_cast_floats(view, i)
+            || first_slot + a->hull > WATERFRONT_HARBOR_HULLS)
+            continue;
+        const int slot = first_slot + a->hull - 1;
+        for (; harbor->berth_count <= slot; ++harbor->berth_count) { // Nobody's, so far.
+            harbor->recipes[harbor->berth_count] = BOAT_SCENE_BERTH_WORKBOAT;
+            harbor->specs[harbor->berth_count] = boat_scene_berth_spec(BOAT_SCENE_BERTH_WORKBOAT);
+            harbor->visible[harbor->berth_count] = false;
+            harbor->boats[harbor->berth_count] = (Transform3D) { .scale = { 1, 1, 1 } };
+        }
+        const BoatVec3 middle = { -a->position.x, 0, a->position.y };
         harbor->recipes[slot] = BOAT_SCENE_BERTH_WORKBOAT;
         harbor->specs[slot] = b->look;
-        harbor->visible[slot] = a && a->shown && !far_off(middle, player, 1500);
-        harbor->boats[slot] = (Transform3D) { .scale = { 1, 1, 1 } };
+        harbor->visible[slot] = a->shown && !far_off(middle, player, 1500);
         if (!harbor->visible[slot])
             continue;
         Transform3D pose
