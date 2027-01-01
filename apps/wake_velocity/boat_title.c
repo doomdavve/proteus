@@ -3490,11 +3490,17 @@ bool boat_title_load_wordmark_image(BoatImage *out)
     return true;
 }
 
-static bool open_title(Title *t, const BoatTitleSettings *s, bool touch, WakeSdlHost *host)
+static bool open_title(
+    Title *t, const BoatTitleSettings *s, bool touch, WakeSdlHost *host, bool use_default_data_dir)
 {
     *t = (Title) { .touch = touch, .width = WIDTH, .height = HEIGHT };
     title_set_resolution(t, s->resolution);
-    t->view = wake_title_view_open(host);
+    char default_data[1024] = "";
+    const char *data_dir = s->data_dir;
+    if (!data_dir && use_default_data_dir
+        && boat_replay_data_directory(default_data, sizeof(default_data)))
+        data_dir = default_data;
+    t->view = wake_title_view_open(host, data_dir);
     return t->view != NULL;
 }
 
@@ -4208,7 +4214,7 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window, WakeSdl
 {
     s->handoff = (WakeTitleHandoff) { 0 };
     Title t;
-    if (!open_title(&t, s, s->touch, host))
+    if (!open_title(&t, s, s->touch, host, true))
         return BOAT_TITLE_EXIT;
     if (host)
         t.tagline = (unsigned)((uint32_t)time(NULL) ^ (uint32_t)(uintptr_t)&t) % TAGLINE_COUNT;
@@ -4339,7 +4345,7 @@ bool boat_title_screenshot(
         return false;
     }
     Title t;
-    bool ok = open_title(&t, settings, settings->touch, host);
+    bool ok = open_title(&t, settings, settings->touch, host, false);
     if (ok) {
         if (t.touch) {
             t.width = width;

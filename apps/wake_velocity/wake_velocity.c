@@ -3882,6 +3882,18 @@ static int run_session(
                 .start_height = title_handoff->height,
                 .start_focus = boat_vec2_add(title_handoff->boat_position, title_handoff->aside),
             };
+        } else {
+            const float start_heading = session.boat.heading - 0.55f;
+            const BoatVec2 aside = { -cosf(start_heading) * 4.5f, -sinf(start_heading) * 4.5f };
+            play.title_intro = (WakeTitleIntro) {
+                .active = true,
+                .elapsed = 0.0f,
+                .duration = WAKE_TITLE_INTRO_DURATION,
+                .start_heading = start_heading,
+                .start_distance = 19.5f,
+                .start_height = 6.0f,
+                .start_focus = boat_vec2_add(session.boat.position, aside),
+            };
         }
     }
 #ifdef PROTEUS_BOAT_NET

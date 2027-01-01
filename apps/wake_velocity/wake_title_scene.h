@@ -13,9 +13,10 @@
 typedef struct WakeSdlHost WakeSdlHost;
 typedef struct WakeTitleSceneState WakeTitleSceneState;
 
-// Load assets/worlds/lofoten/world.pack and resolve Saltvika's guest quay.
-// Returns NULL (allowing static title art fallback) when the pack cannot be loaded.
-WakeTitleSceneState *wake_title_scene_open(WakeSdlHost *host);
+// Load assets/worlds/lofoten/world.pack and resolve the framed village guest quay (from DATA_DIR's
+// HALVFEM favours save when present, falling back to Saltvika). Returns NULL (allowing static
+// title art fallback) when the pack cannot be loaded.
+WakeTitleSceneState *wake_title_scene_open(WakeSdlHost *host, const char *data_dir);
 // Destroys WakeSdlRenderer before leaving the BoatWorldPack.
 void wake_title_scene_close(WakeTitleSceneState *state);
 

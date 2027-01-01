@@ -18,5 +18,8 @@ bool boat_calls_open(BoatCallsSave *save, BoatCalls *calls, const BoatPluginRevi
     BoatPluginDiagnostic *diagnostic);
 // Write only when something changed, including a passing boat's story event.
 void boat_calls_keep(BoatCallsSave *save, const BoatCalls *calls);
+// Read the saved anchor pose from PATH (or its backup) without starting Lua.
+// Returns true when the save records an anchored pose and writes ANCHOR and HEADING when non-NULL.
+bool boat_calls_saved_anchor(const char *path, BoatVec2 *anchor, float *heading);
 
 #endif

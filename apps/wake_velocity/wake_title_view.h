@@ -41,7 +41,8 @@ typedef struct {
 typedef void WakeTitleDraw(BoatUiCanvas *canvas, const WakeTitleArt *art, void *context);
 
 // NULL, with a message on stderr, when an asset is missing. HOST must outlive the view.
-WakeTitleView *wake_title_view_open(WakeSdlHost *host);
+// DATA_DIR may be NULL (deterministic Saltvika framing, e.g. in screenshot captures).
+WakeTitleView *wake_title_view_open(WakeSdlHost *host, const char *data_dir);
 void wake_title_view_close(WakeTitleView *view);
 bool wake_title_view_has_live_backdrop(const WakeTitleView *view);
 // Copy the last rendered live HALVFEM camera pose into OUT, returning false if none was active.

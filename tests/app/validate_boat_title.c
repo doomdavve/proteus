@@ -78,9 +78,10 @@ void frame_pacer_wait(FramePacer *pacer, double now)
     (void)pacer;
     (void)now;
 }
-WakeTitleView *wake_title_view_open(WakeSdlHost *host)
+WakeTitleView *wake_title_view_open(WakeSdlHost *host, const char *data_dir)
 {
     (void)host;
+    (void)data_dir;
     return (WakeTitleView *)&no_art;
 }
 void wake_title_view_close(WakeTitleView *view) { (void)view; }

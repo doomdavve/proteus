@@ -18,6 +18,8 @@
 #include "render/boat_view.h"
 #include "render/waterfront_lighting.h"
 #include "scenery/boat_world_pack.h"
+#include "session/boat_calls_save.h"
+#include "session/boat_made_worlds.h"
 #include "wake_velocity/boat_title.h"
 #include "wake_velocity/wake_sdl_host.h"
 #include "wake_velocity/wake_velocity_sdl.h"
@@ -67,7 +69,36 @@ static bool load_halvfem_pack(BoatWorldPack *pack)
     return boat_world_pack_load(pack, "assets/worlds/lofoten/world.pack", &failure);
 }
 
-static void resolve_saltvika_pose(WakeTitleSceneState *s)
+static const BoatVisitorQuay *saved_title_quay(
+    const WakeTitleSceneState *s, const char *data_dir, float *saved_heading)
+{
+    if (!data_dir || !data_dir[0])
+        return NULL;
+    char path[1100];
+    if (!boat_world_file(data_dir, "lofoten", false, BOAT_MADE_FAVOURS, path, sizeof(path)))
+        return NULL;
+    BoatVec2 anchor = { 0 };
+    float heading = 0.0f;
+    if (!boat_calls_saved_anchor(path, &anchor, &heading))
+        return NULL;
+    const BoatVisitorQuay *best = NULL;
+    float best_dist = 350.0f;
+    for (unsigned k = 0; k < s->quay_count; ++k) {
+        const BoatVisitorQuay *q = &s->quays[k];
+        if (!q->valid)
+            continue;
+        float dist = hypotf(anchor.x - q->wall.x, anchor.y - q->wall.y);
+        if (dist < best_dist) {
+            best = q;
+            best_dist = dist;
+        }
+    }
+    if (best && saved_heading)
+        *saved_heading = heading;
+    return best;
+}
+
+static void resolve_title_pose(WakeTitleSceneState *s, const char *data_dir)
 {
     s->moored_quay = -1;
     s->boat_pos = s->pack.definition.spawn;
@@ -91,23 +122,28 @@ static void resolve_saltvika_pose(WakeTitleSceneState *s)
     handling.open_rail = true;
 
     s->quay_count = boat_quay_resolve(&s->pack.world, &s->world, NULL, s->quays);
-    const BoatVisitorQuay *saltvika = boat_quay_for_place(s->quays, s->quay_count, 0);
-    if (!saltvika)
+    float saved_heading = 0.0f;
+    const BoatVisitorQuay *target = saved_title_quay(s, data_dir, &saved_heading);
+    const bool has_saved = target != NULL;
+    if (!target)
+        target = boat_quay_for_place(s->quays, s->quay_count, 0);
+    if (!target)
         return;
 
-    if (boat_quay_berth_pose(saltvika, &s->world, &handling, saltvika->heading, 0.0, &s->boat_pos,
-            &s->boat_heading)) {
-        s->moored_quay = (int)(saltvika - s->quays);
+    const float preferred_heading = has_saved ? saved_heading : target->heading;
+    if (boat_quay_berth_pose(
+            target, &s->world, &handling, preferred_heading, 0.0, &s->boat_pos, &s->boat_heading)) {
+        s->moored_quay = (int)(target - s->quays);
     } else {
         (void)boat_quay_approach_launch(
-            saltvika, &s->world, &handling, 0.0, &s->boat_pos, &s->boat_heading);
+            target, &s->world, &handling, 0.0, &s->boat_pos, &s->boat_heading);
     }
-    // Look from open water inward toward Saltvika's guest quay and village at a 3/4 angle.
-    BoatVec2 inward = { -saltvika->outward.x, -saltvika->outward.y };
+    // Look from open water inward toward the framed village's guest quay at a 3/4 angle.
+    BoatVec2 inward = { -target->outward.x, -target->outward.y };
     s->base_camera_heading = atan2f(inward.x, -inward.y) + TITLE_CAMERA_ANGLE_OFFSET;
 }
 
-WakeTitleSceneState *wake_title_scene_open(WakeSdlHost *host)
+WakeTitleSceneState *wake_title_scene_open(WakeSdlHost *host, const char *data_dir)
 {
     WakeTitleSceneState *s = calloc(1, sizeof(*s));
     if (!s)
@@ -120,7 +156,7 @@ WakeTitleSceneState *wake_title_scene_open(WakeSdlHost *host)
     BoatWater water = boat_world_test_water(&s->pack.definition, true, false, false);
     boat_world_init(&s->world, &s->pack.resources, water);
     s->world.scene = &s->pack.life;
-    resolve_saltvika_pose(s);
+    resolve_title_pose(s, data_dir);
     return s;
 }
 

@@ -27,7 +27,7 @@ static GpuSdlTexture *upload(WakeSdlHost *host, BoatImage *image, BoatUiTexture 
     return texture;
 }
 
-WakeTitleView *wake_title_view_open(WakeSdlHost *host)
+WakeTitleView *wake_title_view_open(WakeSdlHost *host, const char *data_dir)
 {
     WakeTitleView *view = calloc(1, sizeof(*view));
     if (!view)
@@ -45,7 +45,7 @@ WakeTitleView *wake_title_view_open(WakeSdlHost *host)
         wake_title_view_close(view);
         return NULL;
     }
-    view->live = wake_title_scene_open(host);
+    view->live = wake_title_scene_open(host, data_dir);
     return view;
 }
 
