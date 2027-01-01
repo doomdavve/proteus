@@ -834,37 +834,32 @@ static bool local_eligible(const WakePlay *play)
 }
 #endif
 
-// Change to the boat a village lets the player have, or back, and step the camera with it.
-static void adjust_boat_camera(WakePlay *play, BoatVec2 before)
+// Step the camera to the boat that the player has now, and keep how far they have zoomed.
+static void adjust_boat_camera(WakePlay *play)
 {
     WakeLaunchOptions *options = play->options;
-    const bool dinghy = wake_village_boat_is_dinghy(play->village_boat);
-    const BoatVec2 offset = wake_village_boat_camera(play->village_boat);
     BoatCamera *base = &options->camera_default, *camera = &options->camera_settings;
-    const float distance = dinghy ? BOAT_DINGHY_DISTANCE
-        : base->dinghy            ? options->location->camera_distance + offset.x
-                                  : base->distance + offset.x - before.x;
-    const float height = dinghy ? BOAT_DINGHY_HEIGHT
-        : base->dinghy          ? BOAT_CAMERA_HEIGHT + offset.y
-                                : base->height + offset.y - before.y;
-    if (!options->camera_distance_set)
-        camera->distance = boat_clamp(
-            camera->distance + (distance - base->distance), dinghy ? BOAT_DINGHY_DISTANCE : 8, 48);
-    if (!options->camera_height_set)
-        camera->height = boat_clamp(
-            camera->height + (height - base->height), dinghy ? BOAT_DINGHY_HEIGHT : 4, 36);
-    base->distance = distance;
-    base->height = height;
-    base->dinghy = camera->dinghy = dinghy;
+    const BoatCamera last = *base, asked = *camera;
+    *base = wake_village_boat_camera(play->village_boat, options->camera_own);
+    base->fixed_fov = last.fixed_fov;
+    *camera = *base;
+    camera->fixed_fov = asked.fixed_fov;
+    camera->distance = options->camera_distance_set
+        ? asked.distance
+        : boat_clamp(
+              base->distance + (asked.distance - last.distance), fminf(8, base->distance), 48);
+    camera->height = options->camera_height_set
+        ? asked.height
+        : boat_clamp(base->height + (asked.height - last.height), fminf(4, base->height), 36);
 }
 
+// Change to the boat a village lets the player have, or back.
 static void follow_village_boat(WakePlay *play)
 {
-    const BoatVec2 before = wake_village_boat_camera(play->village_boat);
     if (!wake_village_boat_update(play->village_boat, play->calls, play->session))
         return;
     play->camera_left = play->options->camera_settings;
-    adjust_boat_camera(play, before);
+    adjust_boat_camera(play);
 }
 
 static bool piloted(const WakePlay *play) { return play->pilot->open && play->pilot->pilot.active; }
@@ -905,7 +900,7 @@ static BoatCamera view_camera(const WakePlay *play)
         camera.distance = boat_lerp(play->title_intro.start_distance, camera.distance, s);
         camera.height = boat_lerp(play->title_intro.start_height, camera.height, s);
         camera.fixed_fov = true;
-        if (camera.dinghy)
+        if (camera.close)
             camera.unsettled = 1.0f - s;
         return camera;
     }
@@ -913,7 +908,7 @@ static BoatCamera view_camera(const WakePlay *play)
     if (fast > 0) { // Farther off and steadier the faster the time goes.
         camera.distance = boat_lerp(camera.distance, 25, fast);
         camera.height = boat_lerp(camera.height, 9, fast);
-        camera.unsettled = camera.dinghy ? fast : 0;
+        camera.unsettled = camera.close ? fast : 0;
         return camera;
     }
     if (!wake_village_boat_transfer_active(play->village_boat) || play->session->runs.playing)
@@ -923,7 +918,7 @@ static BoatCamera view_camera(const WakePlay *play)
     camera.aside = boat_vec2_sub(at, play->session->boat.position);
     camera.distance = boat_lerp(camera.distance, play->camera_left.distance, left);
     camera.height = boat_lerp(camera.height, play->camera_left.height, left);
-    camera.unsettled = camera.dinghy != play->camera_left.dinghy ? left : 0;
+    camera.unsettled = camera.close != play->camera_left.close ? left : 0;
     return camera;
 }
 
@@ -1354,12 +1349,10 @@ static bool frame_input(WakePlay *play, WakeControls *controls, WakeDisplay *dis
                 || host_input_key_down(&app_window.input, HOST_KEY_KP_ADD));
         int elevation = host_input_key_down(&app_window.input, HOST_KEY_PAGE_UP)
             - host_input_key_down(&app_window.input, HOST_KEY_PAGE_DOWN);
-        options->camera_settings.distance
-            = fmaxf(options->camera_settings.dinghy ? BOAT_DINGHY_DISTANCE : 8,
-                fminf(48, options->camera_settings.distance + zoom * 12 * dt));
-        options->camera_settings.height
-            = fmaxf(options->camera_settings.dinghy ? BOAT_DINGHY_HEIGHT : 4,
-                fminf(36, options->camera_settings.height + elevation * 8 * dt));
+        options->camera_settings.distance = fmaxf(fminf(8, options->camera_default.distance),
+            fminf(48, options->camera_settings.distance + zoom * 12 * dt));
+        options->camera_settings.height = fmaxf(fminf(4, options->camera_default.height),
+            fminf(36, options->camera_settings.height + elevation * 8 * dt));
         if (host_input_key_pressed(&app_window.input, HOST_KEY_C))
             options->camera_settings = options->camera_default;
     }
@@ -3426,14 +3419,14 @@ static bool configure_play(WakePlay *play)
     *play->village_boat = (WakeVillageBoat) { 0 };
     if (options->trial.sea) {
         wake_wave_boat(play->village_boat, session, options->trial);
-        adjust_boat_camera(play, (BoatVec2) { 0 });
+        adjust_boat_camera(play);
     } else if (play->calls->revision) {
         if (options->pilot.boat && strcmp(options->pilot.boat, "own"))
             snprintf(play->calls->objective.boat, sizeof(play->calls->objective.boat), "%s",
                 options->pilot.boat);
         if (play->calls->rescue) {
             wake_village_boat_resume(play->village_boat, session, play->calls);
-            adjust_boat_camera(play, (BoatVec2) { 0 });
+            adjust_boat_camera(play);
         } else
             wake_village_boat_open(play->village_boat, session);
         boat_calls_bind_world(play->calls, &session->world);

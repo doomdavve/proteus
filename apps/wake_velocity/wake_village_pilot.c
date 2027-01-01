@@ -232,7 +232,7 @@ bool wake_village_pilot_go(
     v->told[1] = true;
     // A little under what each makes at full throttle.
     const BoatSceneWorkBoat *lent = boat_calls_boat(v->calls);
-    const float cruise = !lent ? 4.5f : !strcmp(lent->id, "fishing") ? 7.8f : 11.5f;
+    const float cruise = !lent ? 4.5f : !strcmp(lent->id, "fishing") ? 13.5f : 11.5f;
     boat_pilot_start(&v->pilot, boat, handling, cruise, length, time);
     return true;
 }

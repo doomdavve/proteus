@@ -322,7 +322,7 @@ In a fresh solo story, start in the dinghy. The competitive speedboat remains in
 | Boat | What it feels like | What it opens up |
 | --- | --- | --- |
 | Patched 3.2 m open dinghy, old 9-knot outboard | Low seat, lively roll, quick turns, bucket and oars | Short sheltered errands and shallow shortcuts |
-| HALV FEM, 5.5 m wooden fishing boat, about 16 knots | Swept bow and canvas hood | Longer island hops after any two favours |
+| HALV FEM, 5.5 m wooden fishing boat, about 30 knots since [HB1](HALVFEM_BOATS_PLAN.md#hb1) | Light and planing, leaps off swells. Swept bow and canvas hood | Longer island hops after any two favours |
 | PLAN B, 9.4 m workboat, about 24 knots | Heavy, slower to turn, high sides and a wheelhouse | Heavy cargo and exposed passages |
 
 [Change boats](PLAYING.md#explore) at a village with no favour in hand and room to float.
@@ -339,7 +339,8 @@ HALV FEM time for the crossing on a direct run. Cold soup still counts.
 On 2026-12-30 on macOS, the native route search on the shipped mesh used coordinates
 scaled by three for a finer grid, with about 5 m of shore clearance. Distances run
 centre to centre using the Saltvika launch. Times assume constant speed and exclude
-docking, dialogue and time lost to waves. See the
+docking, dialogue and time lost to waves. They are from when HALV FEM made 16 knots;
+at her 30 knots of [HB1](HALVFEM_BOATS_PLAN.md#hb1) hers are about half as long. See the
 [automated round trip](LIFE_BETWEEN_VILLAGES_PLAN.md#verification-log) for measured opening times.
 
 | Leg | Distance | Estimate |
@@ -353,7 +354,7 @@ docking, dialogue and time lost to waves. See the
 
 Wider routes can take much longer. Check loaded approaches and the remaining story
 destinations by hand. The boat skin checks passed. In `village_boat.fishing`, HALV FEM
-reached 15.98 knots after 15 seconds at full throttle.
+reached 15.98 knots after 15 seconds at full throttle (before HB1).
 
 On 2026-12-30 on macOS Debug, all 769 tests in `ctest --preset full` passed, including
 older saves and loan changes. Muted Lofoten captures on CPU (1 s) and Metal (60 frames)

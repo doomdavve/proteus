@@ -1,9 +1,9 @@
 # Boats worth earning in HALVFEM
 
 **State** — Agreed 2027-01-01 ("Let's do all of these suggestions"). In progress on `feat/halvfem-boats`.
-**Open** — HB1 to HB5 below; then the user's play of each boat.
+**Open** — HB2 to HB5 below; then the user's play of each boat.
 **Done when** — Each new boat feels like a big step at the helm, every boat lies in one place, and the user finds going by boat exciting.
-**Next** — HB1.
+**Next** — HB2.
 
 ## What the user found
 
@@ -20,7 +20,7 @@ revolutionary. PLAN B is no speedboat either. The dinghy could be had back in ev
 | Speedboat, not in the story | about 40 kn | 12 m | 1.7 | Yes |
 
 The camera drew back as much as the boats gained, so the water passed equally fast in all three. HALV FEM got about 1.5 of the
-7 degrees that the lens widens with speed. Figures from the source and `validate_village_boat`, 2027-01-01.
+7 degrees that the lens widens with speed. Figures from the source and `validate_village_boat`, 2027-01-01, before HB1.
 
 ## Decisions
 
@@ -47,11 +47,35 @@ One commit each, with the tests and documents that it touches.
 
 | Step | Result | Status |
 | --- | --- | --- |
-| HB1 | HALV FEM planes at about 30 kn; camera and lens per boat | Pending |
+| HB1 | HALV FEM planes at about 30 kn; camera and lens per boat | Done 2027-01-01, [results](#hb1); the user's play is owed |
 | HB2 | One boat, one place: state, drawing, chart, notebook, old saves, party | Pending |
 | HB3 | PLAN B has weight; PLAN A is added, with its words in both languages | Pending |
 | HB4 | A boat sailed over by morning; the costs of speed | Pending |
 | HB5 | Close: full suite, GPU look at every boat, contracts moved to the specs | Pending |
+
+## HB1
+
+Implemented and measured 2027-01-01 on macOS Debug. Whether it is exciting is for the user to say at the helm.
+
+| Boat | Top speed, calm open water | On the plane | 90° turn at full speed | Camera distance | Speed ÷ distance | Lens |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dinghy, unchanged | 9 kn | Never | | 5.9 m | 0.8 | up to +7° |
+| HALV FEM | 31 kn | 2.2 s | 2.1 s | 7.2 m | 2.2 | +12° |
+| PLAN B, handling unchanged | 29 kn | 3.2 s | 3.0 s | 10.9 m | 1.4 | +11° |
+
+- **PLAN B is nearly as fast as HALV FEM.** In deep calm water she makes 29 knots, not the 24 to 26 that her texts and the tests
+  said. HB3 has to slow her for the two to differ as decided.
+- **In the swell.** 144 runs of 28 s over Halvfem's water at full throttle, in the game's own solver with its wakes, half of them
+  with the wheel thrown from lock to lock: no capsizes. In the open sea HALV FEM spent 18% of the time in the air
+  running straight, about 15 landings a minute and 2.3 s at the longest, rolled 30° at most and averaged 27 knots.
+  In half-sheltered water it was 4% and 5 landings a minute. `village_boat.swell` keeps six such runs.
+- **The camera** takes its distance from the length of the boat and its lens from the top speed that her handling gives
+  (`wake_village_boat_camera`), so a 50-knot boat needs no more than her entry in the package. It keeps to the boat over
+  crests, as it did in the dinghy only. The player's zoom and `--fixed-fov` work as before.
+- **Pip** steers HALV FEM at 13.5 m/s, 7.8 before.
+- **Looked at**: GPU stills of the three boats at rest and at full speed in the open sea, and with the gauges at Saltvika. The frames
+  of the dinghy, the course, the basin, Gothenburg and Skerry Reach are byte for byte those of the commit before. Stills do not
+  show speed.
 
 ## Defers
 

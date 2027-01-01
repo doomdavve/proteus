@@ -91,6 +91,7 @@ typedef struct {
     const BoatPluginCatalogEntry *catalog;
     bool pack_world, hdr;
     BoatCamera camera_default;
+    BoatCamera camera_own; // The default in the boat that the player starts with.
 #ifdef PROTEUS_BOAT_NET
     NetHostOptions host_options;
     char host_endpoint[32];

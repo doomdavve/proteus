@@ -104,7 +104,6 @@ static int change(void)
     CHECK(wake_village_boat_update(&village, &calls, &session));
     CHECK(wake_village_boat_shown(&village) && calls.sequence == told + 3);
     CHECK(session.handling->thrust == handling.thrust && session.handling->hull->bow > 4);
-    CHECK(wake_village_boat_camera(&village).x > 2);
     CHECK(!wake_village_boat_update(&village, &calls, &session));
     // The authority and the prediction both sail her: no correction to speak of.
     CHECK(drive(12, 1));
@@ -217,7 +216,6 @@ static int fishing(void)
     CHECK(wake_village_boat_update(&village, &calls, &session));
     CHECK(wake_village_boat_is_fishing(&village));
     CHECK(session.handling->hull->bow == 2.75f && !session.handling->open_rail);
-    CHECK(wake_village_boat_camera(&village).x < 0);
     want("plan_b");
     CHECK(wake_village_boat_update(&village, &calls, &session));
     CHECK(!wake_village_boat_is_fishing(&village) && session.handling->hull->bow > 4);
@@ -229,14 +227,104 @@ static int fishing(void)
     want("fishing");
     wake_village_boat_resume(&village, &session, &calls);
     CHECK(wake_village_boat_is_fishing(&village) && session.handling->hull->bow == 2.75f);
-    CHECK(drive(15, 1));
+    // Off the line: on the plane before a slow boat is at full speed.
+    double planed = 0;
+    for (; planed < 4 && session.boat.planing < 1; planed += .1)
+        CHECK(drive(.1, 1));
+    CHECK(planed < 3);
+    CHECK(drive(12, 1));
     const float knots = boat_vec2_len(session.boat.velocity) * 1.94384449f;
     const float error = local.local.client.prediction.stats.max_error;
-    printf("fishing: %.2f knots, largest correction %.4f m\n", knots, error);
-    CHECK(knots > 15 && knots < 17 && error < .05f);
+    printf(
+        "fishing: planed in %.1f s, %.2f knots, largest correction %.4f m\n", planed, knots, error);
+    CHECK(knots > 29 && knots < 33 && session.boat.planing == 1 && error < .05f);
     wake_local_close(&local);
     boat_session_destroy(&session);
     boat_plugin_revision_release(&revision);
+    return 0;
+}
+
+// Each boat goes by the water faster than the one before, as the player sees it: the view stays
+// close and widens to the top speed of that very boat.
+static int camera(void)
+{
+    CHECK(prepare(test_world(BOAT_LOCATION_ARCHIPELAGO)) == 0);
+    const BoatCamera own = { .distance = 12, .height = 5 };
+    wake_village_boat_open_dinghy(&village, &session);
+    const BoatCamera dinghy = wake_village_boat_camera(&village, own);
+    CHECK(dinghy.close && dinghy.distance == BOAT_DINGHY_DISTANCE && !dinghy.lens);
+    village.lent = true;
+    village.boat = boat_cargo_workboat_from(&revision.free.boats[1]);
+    const BoatCamera fishing = wake_village_boat_camera(&village, own);
+    village.boat = boat_cargo_workboat_from(&revision.free.boats[0]);
+    const BoatCamera plan_b = wake_village_boat_camera(&village, own);
+    printf("camera: fishing %.1f m and %.1f degrees wider at %.1f m/s, plan_b %.1f, %.1f, %.1f\n",
+        fishing.distance, fishing.lens, fishing.lens_speed, plan_b.distance, plan_b.lens,
+        plan_b.lens_speed);
+    CHECK(fishing.close && fishing.distance < 8 && fishing.height < 4);
+    CHECK(fishing.lens_speed / fishing.distance > 2 && fishing.lens > 10);
+    CHECK(plan_b.close && plan_b.distance < own.distance && plan_b.distance > 9.4f);
+    CHECK(plan_b.lens_speed / plan_b.distance > 1.1f);
+    // Room above for one of 50 knots.
+    village.boat.visual.length = 8;
+    village.boat.handling.thrust = 14;
+    const BoatCamera racer = wake_village_boat_camera(&village, own);
+    CHECK(racer.lens > fishing.lens && racer.lens <= 18 && racer.lens_speed > 23);
+    CHECK(racer.lens_speed / racer.distance > fishing.lens_speed / fishing.distance);
+    village.lent = false;
+    village.own.hull = NULL; // The player's own speedboat.
+    CHECK(!wake_village_boat_camera(&village, own).close);
+    boat_session_destroy(&session);
+    boat_plugin_revision_release(&revision);
+    return 0;
+}
+
+// HALV FEM at full throttle in the open sea off Badehus, every way the sea can come from, straight
+// on and then with the wheel hard over. She leaves the water, and comes down the right way up.
+static int swell(void)
+{
+    static BoatWorldPack pack;
+    CHECK(
+        boat_world_pack_load(&pack, PROTEUS_SOURCE_DIR "/assets/worlds/lofoten/world.pack", NULL));
+    BoatCoast coast = { 0 };
+    CHECK(boat_coast_init(&coast, &pack.resources.map));
+    CHECK(prepare(&pack.resources) == 0);
+    const BoatCargoWorkboat boat = boat_cargo_workboat_from(&revision.free.boats[1]);
+    const BoatHandling handling = boat_cargo_handling(&boat);
+    int airborne = 0, ticks = 0;
+    float roll = 0;
+    for (int way = 0; way < 6; ++way) {
+        boat_session_destroy(&session);
+        boat_session_init(
+            &session, &pack.resources, (BoatWater) { .swell_scale = 1, .coast = &coast });
+        object_study_reset(
+            &objects, &session, false, BOAT_OBJECT_LIFE_TICKS, BOAT_OBJECT_DEFAULT_HEIGHT);
+        session.handling = &handling;
+        Boat *b = &session.boat;
+        boat_session_set_launch(
+            &session, (BoatVec2) { 5170, -1850 }, (float)way * 60 * BOAT_DEG2RAD);
+        const BoatWaterSample water
+            = boat_water_query_borrowed(&session.world.water, b->position, 0);
+        b->height = water.height;
+        b->vertical_velocity = water.velocity.y;
+        for (int tick = 0; tick < 18 * BOAT_TICK_HZ; ++tick, ++ticks) {
+            BoatFrameMetrics metrics = { 0 };
+            b->throttle = 1;
+            timed_boat_step(&session,
+                (BoatInput) { .steering_rate = tick > 12 * BOAT_TICK_HZ ? 1 : 0 }, &metrics,
+                &objects);
+            CHECK(b->motion_state != BOAT_CAPSIZED);
+            airborne += b->motion_state == BOAT_AIRBORNE;
+            roll = fmaxf(roll, fabsf(remainderf(b->roll, 2 * BOAT_PI)));
+        }
+    }
+    printf("swell: airborne %.0f%% of %d s, rolled %.0f degrees at most\n", 100. * airborne / ticks,
+        ticks / BOAT_TICK_HZ, roll / BOAT_DEG2RAD);
+    CHECK(airborne > ticks / 20 && roll < 60 * BOAT_DEG2RAD);
+    boat_coast_destroy(&coast);
+    boat_session_destroy(&session);
+    boat_plugin_revision_release(&revision);
+    CHECK(boat_world_pack_leave(&pack));
     return 0;
 }
 
@@ -1110,8 +1198,9 @@ static int sailing_sv(void) { return round_trip("sv"); }
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = { { "change", change, false }, { "fishing", fishing, false },
-        { "mooring", mooring, false }, { "spray", spray, false }, SLOW_CASE(sailing_en),
-        SLOW_CASE(pilot_dinghy), SLOW_CASE(pilot_plan_b), SLOW_CASE(sailing_sv) };
+        { "camera", camera, false }, { "swell", swell, false }, { "mooring", mooring, false },
+        { "spray", spray, false }, SLOW_CASE(sailing_en), SLOW_CASE(pilot_dinghy),
+        SLOW_CASE(pilot_plan_b), SLOW_CASE(sailing_sv) };
     int result = test_cases_main(cases, sizeof(cases) / sizeof(cases[0]), argc, argv);
     test_worlds_close();
     return result;

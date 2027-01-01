@@ -598,15 +598,16 @@ static void resolve_camera(WakeLaunchOptions *o)
         o->camera_default.height += 4;
     }
     if (o->trial.sea && !o->trial.plan_b) {
-        o->camera_default.distance = BOAT_DINGHY_DISTANCE;
-        o->camera_default.height = BOAT_DINGHY_HEIGHT;
-        o->camera_default.dinghy = o->camera_settings.dinghy = true;
+        o->camera_default = BOAT_CAMERA_DINGHY;
     }
     o->camera_default.fixed_fov = o->camera_settings.fixed_fov;
-    if (!o->camera_distance_set)
-        o->camera_settings.distance = o->camera_default.distance;
-    if (!o->camera_height_set)
-        o->camera_settings.height = o->camera_default.height;
+    o->camera_own = o->camera_default;
+    const BoatCamera asked = o->camera_settings;
+    o->camera_settings = o->camera_default;
+    if (o->camera_distance_set)
+        o->camera_settings.distance = asked.distance;
+    if (o->camera_height_set)
+        o->camera_settings.height = asked.height;
 }
 
 static WakeLaunchResult validate_launch(WakeLaunchOptions *o, int argc)

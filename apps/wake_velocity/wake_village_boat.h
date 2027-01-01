@@ -4,6 +4,7 @@
 // The boat a village lets the player have (boat.take, docs/PLUGIN_API.md): its handling in the
 // session and its look in place of the player's own.
 #include "core/boat_cargo.h"
+#include "render/boat_view.h"
 #include "session/boat_calls.h"
 #include "session/boat_session.h"
 
@@ -81,7 +82,8 @@ float wake_village_boat_transfer_progress(const WakeVillageBoat *v);
 BoatVec2 wake_village_boat_transfer_view(const WakeVillageBoat *v, float *left);
 // The boat to draw and allow space for, or NULL for the standard speedboat.
 const BoatCargoWorkboat *wake_village_boat_shown(const WakeVillageBoat *v);
-// Camera distance and height offsets from the location defaults.
-BoatVec2 wake_village_boat_camera(const WakeVillageBoat *v);
+// The camera for the boat that the player has: low and close, with a lens for that boat's own
+// speed. OWN is the one for their first boat when that is not the dinghy.
+BoatCamera wake_village_boat_camera(const WakeVillageBoat *v, BoatCamera own);
 
 #endif

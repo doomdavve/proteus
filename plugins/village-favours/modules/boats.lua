@@ -1,4 +1,6 @@
 -- LENT is what a village lets a well-known sailor have, in the format of scene.work.boats.
+-- HALV FEM is light and has far too much engine: 31 knots, on the plane in two seconds and off the
+-- top of every swell.
 -- PLAN B is steadier than she is fast: about 24 knots, and room behind the wheelhouse. She turns
 -- like the cabin boat; a longer support_fore makes her stiff, and a wider support_across lean.
 local lent = {
@@ -10,8 +12,9 @@ local lent = {
       max_engine_angle = .62, wake_scale = 1.3, planing = { enter = 7.5, exit = 6 } } },
   { id = "fishing", model = "skiff", length = 5.5, beam = 2.1, name = "HALV FEM",
     hull = { 156, 80, 42 }, deck = { 206, 172, 118 }, trim = { 246, 232, 198 },
-    handling = { thrust = 3.5, support_fore = 1.75, support_across = .75,
-      pitch_inertia = 3, roll_inertia = .75, engine_arm = 2.4, wake_scale = .7, planing = false } }
+    handling = { thrust = 6.2, support_fore = 1.6, support_across = .7,
+      pitch_inertia = 2.6, roll_inertia = .7, engine_arm = 2.4, lateral_grip = .85,
+      max_engine_angle = .6, wake_scale = .7, planing = { enter = 5, exit = 4 } } }
 }
 
 -- CAST are the villages' own, which are only looked at. modules/guests.lua says when they are where.

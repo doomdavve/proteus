@@ -11,16 +11,20 @@
 
 #define BOAT_DINGHY_DISTANCE 5.85f
 #define BOAT_DINGHY_HEIGHT 2.65f
+#define BOAT_CAMERA_DINGHY                                                                         \
+    ((BoatCamera) { .distance = BOAT_DINGHY_DISTANCE, .height = BOAT_DINGHY_HEIGHT, .close = true })
 #define BOAT_CAMERA_DEFAULT ((BoatCamera) { .distance = 20, .height = 14 })
 
 typedef struct {
-    float distance; // Horizontal distance behind the boat, 8..48 (dinghy minimum 5.85).
-    float height; // Height above the water, 4..36 (dinghy minimum 2.65).
+    float distance; // Horizontal distance behind the boat, 8..48, or from a nearer default.
+    float height; // Height above the water, 4..36, or from a lower default.
     bool fixed_fov; // Disable the modest speed lens for a constant 55-degree vertical view.
-    bool dinghy; // Short arm and a closer aim, following the small boat over crests.
+    bool close; // Short arm and a closer aim, following the boat over crests.
+    float lens; // Degrees that the view widens by at full speed. 0 for the 7 that other boats get.
+    float lens_speed; // Full speed, in m/s. 0 for the 18 of other boats.
     BoatVec2
         aside; // Simulation metres from the boat to look at instead, while the crew changes boat.
-    float unsettled; // 1..0 while DINGHY has just changed: how much of the other view is left.
+    float unsettled; // 1..0 while CLOSE has just changed: how much of the other view is left.
     bool rear_view; // Stern-mounted, level aft view; independent of chase-camera smoothing.
 } BoatCamera;
 

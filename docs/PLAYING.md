@@ -217,8 +217,8 @@ were. Pip's voice only knows English, so in Swedish he is read, not heard, when 
 
 **Boat choices.** For two short trips in Halvfem, ask **CAN I HELP?** in Saltvika. Take the clock to Båtvik,
 then ask there for the key to bring back. Before taking lunch aboard in Saltvika, choose
-**TAKE HALV FEM** (**TA HALV FEM** in Swedish). This wooden fishing boat makes about
-16 knots, handy for the longer crossings. The soup from Grytholmen stays hot for seven
+**TAKE HALV FEM** (**TA HALV FEM** in Swedish). This light wooden boat has far too
+much engine: about 30 knots, on the plane in two seconds and off the top of the swells. The soup from Grytholmen stays hot for seven
 minutes. Skjærvik will still take it cold.
 
 On a daytime clock run, Liv may pass you in her red skiff. Look for Odd's net floats

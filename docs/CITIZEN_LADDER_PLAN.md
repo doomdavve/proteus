@@ -463,7 +463,7 @@ That work is on `plan/halvfem-dangerous-waters`, with its own plan. What the sto
 - **A capsize** sends `boat.capsized`, and only with something aboard. The package then breaks a `gentle` parcel, as for a leap; any other favour goes on
   untouched. Nothing is returned to a quay: a rescue must decide whether a cake survives it.
 - **The soup is hot for 300 s.** Grytholmen to Skjærvik is about 2.5 km, so it takes 8.4 m/s, or 16 knots. The 9-knot dinghy always
-  brings it cold, and the 16-knot boat nearly always. Cold soup is delivered all the same, with other words.
+  brings it cold, and a 16-knot boat nearly always. Cold soup is delivered all the same, with other words.
 - **PLAN B comes after five favours**, in Gjestehavn, with nothing in hand. She carries the big stories, and the party cannot be fetched without her.
   Five favours in the dinghy come first.
 - **`hour.hold` has the light** from the bell until the morning after. Only the light and Pip's watch: the world's clock goes on, and so do

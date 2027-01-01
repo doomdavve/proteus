@@ -715,7 +715,8 @@ session light as well as the world because both use fixed ticks.
 
 Camera distance accepts 8–48 units, height 4–36. The default height is 5 everywhere, and the default
 distance 20 in the basin and 12 elsewhere. Grodan adds 12 and 4.
-`--fixed-fov` holds 55° instead of widening with speed.
+`--fixed-fov` holds 55° instead of widening with speed. In HALVFEM the camera follows low and close by the length of
+each boat, and the lens widens by 7 to 18° over that boat's own range of speed; a distance or height given here still holds.
 `--fps sync` (default) requests display sync during native gameplay. `--fps 60` and
 `--fps 120` pace to the requested target. `--fps uncapped` disables the frame pacer.
 All three request immediate presentation, falling back to mailbox and then sync

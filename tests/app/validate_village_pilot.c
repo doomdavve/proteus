@@ -82,7 +82,7 @@ static BoatVec2 gate_of(const BoatVisitorQuay *q, double time)
 
 static float cruise(const char *boat)
 {
-    return !boat[0] ? 4.5f : !strcmp(boat, "fishing") ? 7.8f : 11.5f;
+    return !boat[0] ? 4.5f : !strcmp(boat, "fishing") ? 13.5f : 11.5f;
 }
 
 typedef struct {

@@ -1,6 +1,7 @@
 #include "wake_velocity/wake_village_boat.h"
 
 #include "core/boat_convoy.h"
+#include "core/boat_math.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -315,10 +316,27 @@ const BoatCargoWorkboat *wake_village_boat_shown(const WakeVillageBoat *v)
     return v->open && v->lent ? &v->boat : NULL;
 }
 
-BoatVec2 wake_village_boat_camera(const WakeVillageBoat *v)
+// What a planing hull makes at full throttle on calm water, in m/s. See add_hull_resistance().
+static float top_speed(const BoatHandling *h)
 {
-    if (wake_village_boat_is_fishing(v))
-        return (BoatVec2) { -2, -1 }; // Keep the open boat and its crew in view.
-    const float more = v->open && v->lent ? fmaxf(0, v->boat.visual.length - 4) : 0;
-    return (BoatVec2) { more * .9f, more * .32f };
+    const float linear = h->drag_linear > 0 ? h->drag_linear : .22f;
+    const float quadratic = h->drag_quadratic > 0 ? h->drag_quadratic : .025f;
+    const float thrust = h->displacement ? h->thrust : h->thrust / .62f;
+    return (sqrtf(linear * linear + 4 * quadratic * thrust) - linear) / (2 * quadratic);
+}
+
+BoatCamera wake_village_boat_camera(const WakeVillageBoat *v, BoatCamera own)
+{
+    if (wake_village_boat_is_dinghy(v))
+        return BOAT_CAMERA_DINGHY;
+    if (!v->open || !v->lent)
+        return own;
+    // Only the hull's length moves the eye back. Speed widens the view instead, so that the water
+    // goes by faster in a faster boat.
+    const float length = v->boat.visual.length, top = top_speed(&v->boat.handling);
+    return (BoatCamera) { .distance = 2 + .95f * length,
+        .height = 1.5f + .27f * length,
+        .close = true,
+        .lens = boat_clamp(top - 4, 7, 18),
+        .lens_speed = fmaxf(.95f * top, 8) };
 }
