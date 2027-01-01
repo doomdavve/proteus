@@ -292,7 +292,7 @@ static void quay_command(
             && !(say
                 && (!strcmp(key, "who") || !strcmp(key, "face") || !strcmp(key, "text")
                     || !strcmp(key, "regard")))
-            && !(row && (!strcmp(key, "id") || !strcmp(key, "label") || !strcmp(key, "boat"))))
+            && !(row && (!strcmp(key, "id") || !strcmp(key, "label"))))
             invalid_field(L, t, path, "unknown command field");
     }
     if (say) {
@@ -312,15 +312,19 @@ static void quay_command(
         const unsigned at = quay->row_count;
         command_text(L, t, command, "id", quay->rows[at].id);
         command_text(L, t, command, "label", quay->rows[at].label);
-        lua_getfield(L, command, "boat");
-        if (!lua_isnil(L, -1))
-            command_text(L, t, command, "boat", quay->rows[at].boat);
-        lua_pop(L, 1);
         for (unsigned i = 0; i < at; ++i)
             if (!strcmp(quay->rows[i].id, quay->rows[at].id))
                 invalid_field(L, t, path, "conflicting commands for one resource id");
         ++quay->row_count;
     }
+}
+
+static bool known_place(const Transition *t, const char *name)
+{
+    for (unsigned i = 0; i < t->place_count; ++i)
+        if (!strcmp(t->places[i].name, name))
+            return true;
+    return false;
 }
 
 // place.set: what the scene and the radio make of the player's standing at one of context.places.
@@ -340,10 +344,7 @@ static void place_command(
     }
     BoatPluginStanding next = { 0 };
     command_text(L, t, command, "id", next.place);
-    unsigned known = 0;
-    while (known < t->place_count && strcmp(t->places[known].name, next.place))
-        ++known;
-    if (known == t->place_count)
+    if (!known_place(t, next.place))
         invalid_field(L, t, path, "place.set id must be one of context.places");
     next.regard = regard_field(L, t, command, path);
     lua_getfield(L, command, "radio");
@@ -464,6 +465,44 @@ static void place_fields(lua_State *L, Transition *t, int command, const char *p
         const char *key = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : "";
         if (strcmp(key, "kind") && strcmp(key, "generation") && !named(key, fields))
             invalid_field(L, t, path, "unknown command field");
+    }
+}
+
+// boat.lies: the place where a boat that the player is not in lies. Without one it is nowhere.
+static void berth_command(
+    lua_State *L, Transition *t, int command, const char *path, char touched[BOAT_PLUGIN_TEXT])
+{
+    static const char *const fields[] = { "id", "place", "mark", NULL };
+    BoatPluginObjective *o = &t->next;
+    place_fields(L, t, command, path, "boat.lies", fields);
+    BoatPluginBerth next = { 0 };
+    command_text(L, t, command, "id", next.id);
+    lua_getfield(L, command, "place");
+    const bool somewhere = !lua_isnil(L, -1);
+    lua_pop(L, 1);
+    if (somewhere) {
+        command_text(L, t, command, "place", next.place);
+        if (!known_place(t, next.place))
+            invalid_field(L, t, path, "boat.lies place must be one of context.places");
+    }
+    lua_getfield(L, command, "mark");
+    if (!lua_isnil(L, -1) && !lua_isboolean(L, -1))
+        invalid_field(L, t, path, "boat.lies mark must be a boolean");
+    next.mark = lua_toboolean(L, -1);
+    lua_pop(L, 1);
+    memcpy(touched, next.id, BOAT_PLUGIN_TEXT);
+
+    unsigned at = 0;
+    while (at < o->berth_count && strcmp(o->berths[at].id, next.id))
+        ++at;
+    if (somewhere) {
+        if (at == BOAT_PLUGIN_BERTHS)
+            invalid_field(L, t, path, "berth capacity exceeded");
+        o->berths[at] = next;
+        o->berth_count += at == o->berth_count;
+    } else if (at < o->berth_count) {
+        o->berths[at] = o->berths[--o->berth_count];
+        o->berths[o->berth_count] = (BoatPluginBerth) { 0 };
     }
 }
 
@@ -650,6 +689,7 @@ static void commands(lua_State *L, Transition *t, int list)
         bool closing = !strcmp(kind, "quay.close");
         bool quay = closing || !strcmp(kind, "quay.say") || !strcmp(kind, "quay.row");
         bool place = !strcmp(kind, "place.set"), take = !strcmp(kind, "boat.take");
+        bool lying = !strcmp(kind, "boat.lies");
         bool showing = !strcmp(kind, "thing.show");
         bool thing = showing || !strcmp(kind, "thing.hide");
         bool radio = !strcmp(kind, "radio.say");
@@ -660,7 +700,7 @@ static void commands(lua_State *L, Transition *t, int list)
         bool sleep = !strcmp(kind, "day.sleep");
         bool keeping = !strcmp(kind, "pilot.hold");
         bool pilot = keeping || !strcmp(kind, "pilot.release");
-        bool world = place || take || thing || radio || afloat || hour || sleep || pilot;
+        bool world = place || take || lying || thing || radio || afloat || hour || sleep || pilot;
         if (kind_len != strlen(kind)
             || (!timer && !remove && !work && !music && !quay && !world
                 && strcmp(kind, "hud.set"))) {
@@ -691,7 +731,8 @@ static void commands(lua_State *L, Transition *t, int list)
         lua_pop(L, 1);
         if (quay || world) {
             touched[i][0] = 0;
-            space[i] = pilot ? 15
+            space[i] = lying ? 16
+                : pilot      ? 15
                 : sleep      ? 14
                 : hour       ? 13
                 : afloat     ? 12
@@ -705,6 +746,11 @@ static void commands(lua_State *L, Transition *t, int list)
                     if (space[j] == 9)
                         invalid_field(L, t, cmd_path, "one boat.take per batch");
                 boat_command(L, t, command, cmd_path);
+            } else if (lying) {
+                berth_command(L, t, command, cmd_path, touched[i]);
+                for (unsigned j = 0; j < i; ++j)
+                    if (space[j] == 16 && !strcmp(touched[j], touched[i]))
+                        invalid_field(L, t, cmd_path, "conflicting commands for one resource id");
             } else if (radio) {
                 for (unsigned j = 0; j < i; ++j)
                     if (space[j] == 11)

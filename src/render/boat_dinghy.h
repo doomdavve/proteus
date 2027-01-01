@@ -11,10 +11,6 @@ void boat_dinghy(BoatModel *model, const Boat *boat, double time);
 // Wooden fishing boat with the same crew at the wheel.
 void boat_fishing(BoatModel *model, const Boat *boat, double time);
 
-// Uncrewed wooden fishing boat (planking, teal canvas hood, net floats, helm, radio bench and
-// stern staff) in local hull space (-Z bow, Y=0 waterline) for moored cast boats in CPU and GPU.
-void boat_fishing_uncrewed(BoatModel *model);
-
 typedef enum {
     BOAT_CREW_HULL_NONE,
     BOAT_CREW_HULL_DINGHY,

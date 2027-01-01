@@ -51,11 +51,12 @@ have only the names of the lines, such as `"people.saltvika.hello"`: which line 
   `after` waits for a story, and `from` and `to` say where it can go. `party.lua` also has next year's letters: when the harbour master asks, and the round.
 - `modules/renamed.lua` gives saves from before the Norwegian names of the villages the new ones. Saves from before `texts/` had sentences where there are names now; `name_lines` in `main.lua` finds the names.
 - `main.lua` has the rules: what a favour needs, what late and broken mean, regard, directions, and who gets each boat.
-  After two favours (`EARLY`), any staffed quay lends HALV FEM between jobs. Five (`EARNED`) unlock PLAN B at
-  Gjestehavn (`GIVER`) or, in worlds without it, at a friendly quay. PLAN B leads the party.
-  Where the children answer, `call_tore` and `call_host` put the player through to the lender
-  before the usual boat choices appear. `offers` names the boat of such a choice, so that the game ties it up
-  beside the player's.
+  One row of the menu, `swap`, changes boat; `other_boats` says which of them lie here. Where the children answer, it puts the player through
+  to the lender first. A favour that needs PLAN B says where she lies.
+- `modules/fleet.lua` has where each boat lies, in `lies` of the state, and when it can be had: HALV FEM in Saltvika after two favours (`EARLY`), PLAN B in
+  Gjestehavn after five (`EARNED`), or in a world without those villages where most people live. `settle` runs at every update and gives a boat
+  without a place its home, which is also what an old save gets. To have somebody sail a boat over, put another place in `lies`.
+  `show` in `main.lua` tells the game with `boat.lies`. A new boat needs an entry in `boats.lua`, and here in `all`, `rows`, `HOME`, `NTH`, `is_there` and `may`.
 - A place without residents has a note on its door.
 
 To add a story, copy one that carries, asks or makes rounds, and give it an `id` of its own. A saved game remembers

@@ -296,6 +296,77 @@ static void draw_places(
     }
 }
 
+// What speaks against a small boat in the middle of X, Y: land under it, or worse, blank paper.
+static int aground(const BoatMinimap *minimap, const BoatMinimapLayer *layer, int x, int y)
+{
+    int land = 0;
+    bool blank = false;
+    for (int dy = -2; dy <= 1; ++dy)
+        for (int dx = -3; dx <= 3; ++dx) {
+            if (!boat_minimap_inside(layer, x + dx, y + dy))
+                return 4000;
+            land += !shade_at(layer, x + dx, y + dy);
+            blank |= !seen_pixel(minimap, layer, x + dx, y + dy);
+        }
+    return blank * 2000 + land * 4; // No farther off than it must be, or it lies somewhere else.
+}
+
+// Whether BOX lies under one of NAMES, or NULL for none.
+static bool named_over(const BoatMinimapLayer *layer, const BoatGeneratedWorld *world,
+    const BoatMinimapName *names, Box box)
+{
+    for (size_t n = 0; names && n < world->place_count && n < BOAT_MINIMAP_KINDS; ++n) {
+        const int half = 2 * (int)strlen(world->places[n].name) + 2;
+        const int x = names[n].x - layer->origin_x, top = names[n].top - layer->origin_y;
+        if (names[n].top && !apart(box, (Box) { x - half, top - 1, x + half, top + 6 }))
+            return true;
+    }
+    return false;
+}
+
+// The player's other boats, small and in their own colours, each next to its place, on water if it
+// can.
+static void draw_boats(const BoatMinimap *minimap, BoatMinimapLayer *layer,
+    const BoatGeneratedWorld *world, const BoatMinimapName *names)
+{
+    Box used[BOAT_MINIMAP_KINDS];
+    unsigned count = 0;
+    for (unsigned n = 0; n < minimap->boat_count && count < BOAT_MINIMAP_KINDS; ++n) {
+        const BoatMinimapBoat *boat = &minimap->boats[n];
+        const BoatVec2 p = at(layer, boat->place);
+        const int px = (int)floorf(p.x), py = (int)floorf(p.y);
+        if (!seen_place(minimap, boat->place) || !boat_minimap_inside(layer, px, py))
+            continue;
+        int best = INT_MAX, x = px, y = py + 5;
+        for (int dy = -14; dy <= 14; ++dy)
+            for (int dx = -16; dx <= 16; ++dx) {
+                int off = dx * dx + 2 * dy * dy; // Rather beside it than above or below.
+                const Box box = { px + dx - 4, py + dy - 3, px + dx + 4, py + dy + 2 };
+                if (off < 40 || off >= best)
+                    continue;
+                off += aground(minimap, layer, px + dx, py + dy);
+                off += 1500 * named_over(layer, world, names, box);
+                if (off >= best)
+                    continue;
+                bool free = true;
+                for (unsigned i = 0; i < count && free; ++i)
+                    free = apart(box, used[i]);
+                if (free) {
+                    best = off;
+                    x = px + dx;
+                    y = py + dy;
+                }
+            }
+        used[count++] = (Box) { x - 4, y - 3, x + 4, y + 2 };
+        box(layer, x, y, 7, 1, ink);
+        box(layer, x, y, 5, 1, boat->hull);
+        box(layer, x, y + 1, 5, 1, ink);
+        box(layer, x, y - 1, 7, 1, ink);
+        box(layer, x, y - 1, 5, 1, boat->hull);
+        box(layer, x - 1, y - 2, 3, 1, white);
+    }
+}
+
 enum { SPOTS = 12, UNNAMED = 1000, TRIES = 400000 };
 
 typedef struct {
@@ -648,6 +719,10 @@ void boat_minimap_cartoon_compose(BoatMinimap *minimap, BoatMinimapMode mode,
     if (chart && minimap->way)
         draw_way(minimap, layer);
     draw_places(minimap, layer, world);
+    draw_boats(minimap, layer, world,
+        !chart      ? NULL
+            : close ? minimap->close_names
+                    : minimap->names);
     if (chart && minimap->bound)
         draw_bound(minimap, layer, world);
     if (chart)

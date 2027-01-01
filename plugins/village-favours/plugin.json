@@ -4,7 +4,7 @@
   "api": 1,
   "kind": "free",
   "entry": "main.lua",
-  "modules": ["people", "changed", "favours", "boats", "talk", "tale", "chapters", "known", "letters",
+  "modules": ["people", "fleet", "changed", "favours", "boats", "talk", "tale", "chapters", "known", "letters",
     "party", "feast", "cast", "guests", "chairs", "boxes", "renamed", "everyday"],
   "languages": ["en","sv"],
   "location": "archipelago",

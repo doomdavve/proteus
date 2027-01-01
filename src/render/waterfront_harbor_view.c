@@ -1,7 +1,5 @@
 #include "render/waterfront_harbor_view.h"
 
-#include "render/boat_dinghy.h"
-
 #include <stdlib.h>
 #include <string.h>
 
@@ -33,19 +31,13 @@ bool waterfront_harbor_models_prepare(WaterfrontHarborModels *candidate,
             candidate->boats[i] = active->boats[i];
             continue;
         }
-        const bool halvfem = !strcmp(spec.name, "HALV FEM");
         BoatModelSpec base = boat_scene_berth_spec((BoatSceneBerthRecipe)frame->recipes[i]);
-        if (!halvfem && boat_model_spec_equal(&spec, &base))
+        if (boat_model_spec_equal(&spec, &base))
             continue;
         candidate->boats[i] = malloc(sizeof(BoatModel));
         if (!candidate->boats[i])
             goto failed;
-        if (halvfem) {
-            boat_fishing_uncrewed(candidate->boats[i]);
-            if (candidate->boats[i]->overflow)
-                goto failed;
-        } else if (!boat_model_generate_oriented(
-                       candidate->boats[i], spec, active->mirror_lettering))
+        if (!boat_model_generate_oriented(candidate->boats[i], spec, active->mirror_lettering))
             goto failed;
         ++candidate->builds;
     }

@@ -231,7 +231,8 @@ static void fishing_transfer(void)
     static BoatModel crewed, uncrewed, xfer_start, xfer_mid, xfer_end;
     const Boat b = { 0 };
     boat_fishing(&crewed, &b, 12);
-    boat_fishing_uncrewed(&uncrewed);
+    boat_model_begin(&uncrewed);
+    boat_crew_hull_moored(&uncrewed, BOAT_CREW_HULL_FISHING, &(Boat) { 0 });
     assert(!uncrewed.overflow && uncrewed.mesh.triangle_count > 100);
     assert(uncrewed.mesh.triangle_count < crewed.mesh.triangle_count);
     for (size_t i = 0; i < uncrewed.mesh.triangle_count; ++i) {

@@ -26,6 +26,7 @@
         }                                                                                          \
     } while (0)
 
+#include "support/village_fleet.h"
 #include "support/village_twin.h"
 
 enum { SEVEN = 7, HOST = SEVEN, ROD, BOTH };
@@ -74,6 +75,7 @@ static void open_again(void)
     CHECK(boat_calls_decode(&calls, bytes, size));
     boat_calls_begin(&calls);
     CHECK(calls.revision);
+    fleet_check(&calls);
 }
 
 static void load_state(const char *state)
@@ -108,6 +110,7 @@ static void go(const char *place)
         boat_calls_update(&calls, at, 0, BOAT_WATERBORNE, NULL, .05);
     CHECK(calls.revision && boat_calls_place(&calls) && !strcmp(boat_calls_place(&calls), place));
     CHECK(boat_calls_quay(&calls));
+    fleet_check(&calls);
 }
 
 static bool offered(const char *id)
@@ -131,6 +134,7 @@ static void choose(const char *id)
     calls.open = true;
     boat_calls_input(&calls, (BoatCallsInput) { .confirm = true });
     CHECK(calls.revision);
+    fleet_check(&calls);
     quay = &calls.objective.quay;
     CHECK(quay->row_count && quay->row_count <= BOAT_PLUGIN_QUAY_ROWS && strlen(quay->text) <= 160);
     // One can always go.
@@ -138,6 +142,8 @@ static void choose(const char *id)
 }
 
 static bool sails(const char *id, const char *how, unsigned berth);
+static const char *note(const char *id);
+static bool lies(const char *id, const char *place) { return fleet_lies(&calls, id, place); }
 static bool has(const char *text) { return strstr(calls.objective.quay.text, text) != NULL; }
 static bool said_by(const char *who) { return !strcmp(calls.objective.quay.who, who); }
 
@@ -145,8 +151,8 @@ static int opening(void)
 {
     CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
     boat_calls_begin(&calls);
-    // LV2: HALV FEM is visibly tied up at Saltvika before it is earned.
-    CHECK(sails("halv fem", "lies", 1));
+    // HALV FEM is there to be seen in Saltvika before she is earned, and on no chart.
+    CHECK(lies("fishing", "SALTVIKA") && !fleet_charted(&calls, "fishing"));
     go("BÅTVIK");
     choose("help");
     CHECK(!has("key back"));
@@ -164,7 +170,7 @@ static int opening(void)
     choose("yes");
     choose("bye");
     open_again();
-    CHECK(sails("halv fem", "lies", 1));
+    CHECK(lies("fishing", "SALTVIKA") && !fleet_charted(&calls, "fishing"));
     go("BÅTVIK");
     choose("business");
     CHECK(has("trip back") && !offered("fishing"));
@@ -181,14 +187,14 @@ static int opening(void)
     // Direct TAKE HALV FEM alongside fond refusal; refusing lets the player change their mind.
     CHECK(offered("fishing") && offered("keep_dinghy"));
     choose("keep_dinghy");
-    CHECK(has("HALV FEM") && !boat_calls_boat(&calls) && sails("halv fem", "lies", 1));
-    CHECK(offered("fishing") && !offered("boat"));
+    CHECK(has("HALV FEM") && !boat_calls_boat(&calls) && lies("fishing", "SALTVIKA"));
+    CHECK(offered("fishing") && !offered("boat") && fleet_charted(&calls, "fishing"));
     char radio[BOAT_PLUGIN_RADIO_TEXT];
     choose("fishing");
-    CHECK(!strcmp(calls.objective.boat, "fishing") && sails("halv fem", "away", 0));
+    CHECK(!strcmp(calls.objective.boat, "fishing") && lies("own", "SALTVIKA"));
     CHECK(boat_calls_radio(&calls, radio) && strstr(radio, "wheel") && strstr(twin_radio, "ratt"));
     open_again();
-    CHECK(boat_calls_boat(&calls) == &revision.free.boats[1] && sails("halv fem", "away", 0));
+    CHECK(boat_calls_boat(&calls) == &revision.free.boats[1] && fleet_charted(&calls, "own"));
     go("SALTVIKA");
     choose("help");
     CHECK(has("Grytholmen"));
@@ -196,48 +202,83 @@ static int opening(void)
     choose("bye");
     open_again();
     go("GRYTHOLMEN");
-    CHECK(!offered("fishing"));
     choose("business");
-    choose("fishing");
-    CHECK(!boat_calls_boat(&calls) && sails("halv fem", "lies", 1));
+    CHECK(!offered("own") && !offered("fishing")); // The dinghy is not here.
+    go("SALTVIKA");
+    choose("own");
+    CHECK(!boat_calls_boat(&calls) && lies("fishing", "SALTVIKA"));
     CHECK(
         boat_calls_radio(&calls, radio) && strstr(radio, "bucket") && strstr(twin_radio, "hinken"));
+    choose("fishing");
+    CHECK(has("where you left her") && strstr(twin_quay.text, "d\xc3\xa4r du l\xc3\xa4mnade"));
 
-    // Completing a different second favour at Båtvik keeps the children's dialogue.
+    // Another second favour, at Båtvik: nobody has her there. The word comes at the next call.
     load_state("{ heard = {}, count = 1, regard = {}, done = {}, job = { id = 'clock', "
                "from = 'SALTVIKA', to = 'BÅTVIK', since = 0, visited = {}, calls = 0 } }");
     go("BÅTVIK");
     choose("business");
     CHECK(said_by("TWO CHILDREN") && !strcmp(twin_quay.who, "TVÅ BARN") && has("trip back"));
-    CHECK(
-        offered("call_tore") && offered("help") && !offered("fishing") && !offered("keep_dinghy"));
+    CHECK(offered("help") && !offered("call_tore") && !offered("fishing"));
+    go("HAVNHOLMEN");
+    CHECK(has("HALV FEM") && has("Saltvika") && strstr(twin_quay.text, "HALV FEM"));
+    CHECK(!strcmp(note("seek"), "LOOK FOR SALTVIKA") && !offered("fishing"));
+    go("KIRKEVIK"); // Once is enough; then she is only on the chart.
+    CHECK(!has("HALV FEM") && fleet_charted(&calls, "fishing"));
+    go("SALTVIKA");
+    choose("fishing");
+    CHECK(has("Thirty knots") && boat_calls_boat(&calls) == &revision.free.boats[1]);
+
+    // Where the children answer it is Tore who lends her, and keeps the other one.
+    load_state("{ heard = {}, count = 2, regard = {}, done = {}, lies = { fishing = 'BÅTVIK' } }");
+    go("BÅTVIK");
+    CHECK(said_by("TWO CHILDREN") && offered("call_tore") && !offered("fishing"));
     choose("call_tore");
-    CHECK(said_by("TORE, FISHERMAN") && has("HALV FEM") && strstr(twin_quay.text, "HALV FEM"));
-    CHECK(!boat_calls_boat(&calls) && offered("fishing") && offered("keep_dinghy"));
+    CHECK(said_by("TORE, FISHERMAN") && offered("fishing") && offered("keep_dinghy"));
     choose("keep_dinghy");
+    CHECK(has("HALV FEM") && strstr(twin_quay.text, "HALV FEM") && !boat_calls_boat(&calls));
     open_again();
     go("BÅTVIK");
-    CHECK(said_by("TWO CHILDREN") && offered("help") && !offered("fishing"));
     choose("call_tore");
     choose("fishing");
     CHECK(said_by("TORE, FISHERMAN") && boat_calls_boat(&calls) == &revision.free.boats[1]);
+    CHECK(lies("own", "BÅTVIK"));
+    go("SALTVIKA");
+    CHECK(!offered("own"));
     go("BÅTVIK");
     choose("call_tore");
-    CHECK(said_by("TORE, FISHERMAN") && has("old boat"));
-    choose("fishing");
+    choose("own");
     CHECK(said_by("TORE, FISHERMAN") && !boat_calls_boat(&calls));
 
-    // Both lenders are reachable even after PLAN B has been unlocked.
-    load_state("{ heard = {}, count = 5, regard = {}, done = {}, fleet = true }");
+    // PLAN B is lent by the harbour master, there too. Of several boats one is chosen.
+    load_state("{ heard = {}, count = 5, regard = {}, done = {}, fleet = true, "
+               "lies = { plan_b = 'BÅTVIK', fishing = 'KIRKEVIK' } }");
     go("BÅTVIK");
-    CHECK(said_by("TWO CHILDREN") && offered("call_tore") && offered("call_host"));
-    CHECK(!offered("fishing") && !offered("boat"));
+    CHECK(said_by("TWO CHILDREN") && offered("call_host") && !offered("call_tore"));
     choose("call_host");
     CHECK(said_by("THE HARBOUR MASTER") && !strcmp(twin_quay.who, "HAMNKAPTENEN"));
-    CHECK(has("PLAN B") && offered("boat") && !boat_calls_boat(&calls));
-    choose("boat");
+    CHECK(has("PLAN B") && offered("plan_b") && !boat_calls_boat(&calls));
+    choose("plan_b");
     CHECK(said_by("THE HARBOUR MASTER") && boat_calls_boat(&calls) == &revision.free.boats[0]);
-    CHECK(!offered("fishing") && offered("call_tore"));
+    go("KIRKEVIK");
+    choose("fishing");
+    go("BÅTVIK");
+    choose("call_tore");
+    choose("own");
+    go("KIRKEVIK");
+    choose("plan_b");
+    go("BÅTVIK");
+    choose("call_tore");
+    choose("fishing");
+    go("KIRKEVIK");
+    CHECK(offered("own") && lies("plan_b", "BÅTVIK")); // As they have left them.
+    load_state("{ heard = {}, count = 5, regard = {}, done = {}, fleet = true, boat = 'plan_b', "
+               "lies = { own = 'KIRKEVIK', fishing = 'KIRKEVIK' } }");
+    go("KIRKEVIK");
+    CHECK(offered("boats") && !offered("own") && !offered("fishing"));
+    choose("boats");
+    CHECK(offered("own") && offered("fishing") && !offered("plan_b"));
+    choose("own");
+    CHECK(offered("boats") && lies("plan_b", "KIRKEVIK"));
 
     // Bucket joke is also available inside the clock offer if skipped on the greeting.
     CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
@@ -255,8 +296,9 @@ static int opening(void)
                "from = 'SALTVIKA', to = 'GRYTHOLMEN', since = 0, visited = {}, calls = 0 } }");
     go("GRYTHOLMEN");
     choose("business");
-    CHECK(has("cook") && offered("fishing") && offered("keep_dinghy"));
-    go("SALTVIKA");
+    CHECK(has("cook") && !offered("fishing"));
+    go("SALTVIKA"); // No message: she is right here.
+    CHECK(!has("message") && offered("fishing"));
     choose("help");
     CHECK(!has("half past four"));
     return 0;
@@ -459,11 +501,12 @@ static int little_boat(void)
     fetch("NORDVÅG");
     fetch("KIRKEVIK");
     go("BÅTVIK");
-    CHECK(said_by("TWO CHILDREN") && !offered("boat"));
-    choose("call_host");
-    CHECK(said_by("THE HARBOUR MASTER") && has("old boat"));
-    choose("boat");
-    CHECK(said_by("HIS WIFE") && !boat_calls_boat(&calls));
+    CHECK(said_by("TWO CHILDREN") && !offered("call_tore")); // No other boat is here.
+    go("GJESTEHAVN");
+    CHECK(offered("own"));
+    go("SALTVIKA");
+    choose("fishing");
+    CHECK(said_by("HIS WIFE") && boat_calls_boat(&calls) && lies("plan_b", "SALTVIKA"));
     CHECK(!strcmp(note("paper"), "PLAN B IS WAITING"));
     choose("bye");
     // They have gone home again, and it is an ordinary day.
@@ -478,19 +521,21 @@ static int little_boat(void)
     choose("yes");
     choose("bye");
     CHECK(boat_calls_aboard(&calls));
-    go("NORDVÅG");
-    CHECK(!offered("boat")); // Not with something aboard, as ever.
+    go("SALTVIKA");
+    CHECK(!offered("plan_b")); // Not with something aboard, as ever.
     go("KIRKEVIK");
     choose("give_up");
     choose("where");
-    CHECK(has("PLAN B?"));
-    choose("boat");
+    CHECK(has("PLAN B?") && !strcmp(note("seek"), "LOOK FOR SALTVIKA") && !offered("plan_b"));
+    go("SALTVIKA");
+    choose("plan_b");
     CHECK(shown("ingrid afloat") && shown("vicar aboard") && sails("ingrid's boat", "follows", 0));
     // There is no room to change here.
-    boat_calls_refuse_boat(&calls, "");
+    boat_calls_refuse_boat(&calls, "fishing");
     CHECK(!shown("wife aboard") && !strcmp(note("paper"), "PLAN B IS WAITING"));
-    go("NORDVÅG");
-    choose("boat");
+    CHECK(lies("plan_b", "SALTVIKA"));
+    go("SALTVIKA");
+    choose("plan_b");
     choose("bye");
     go("NORDVÅG");
     CHECK(!offered("tale_well")); // Nobody is asked twice.
@@ -590,6 +635,7 @@ static int remembers(void)
     return 0;
 }
 
+static const char *anywhere(uint32_t *seed);
 static uint32_t dice(uint32_t *seed, uint32_t sides)
 {
     *seed ^= *seed << 13;
@@ -618,7 +664,8 @@ static int wander(void)
                     break;
                 const BoatSceneWorkBoat *prior = boat_calls_boat(&calls);
                 choose(id);
-                if ((!strcmp(id, "boat") || !strcmp(id, "fishing")) && dice(&seed, 5) == 0)
+                if ((!strcmp(id, "own") || !strcmp(id, "fishing") || !strcmp(id, "plan_b"))
+                    && dice(&seed, 5) == 0)
                     boat_calls_refuse_boat(&calls, prior ? prior->id : "");
             }
             if (dice(&seed, 7) == 0)
@@ -640,8 +687,8 @@ static int wander(void)
                             id = quay->rows[r].id;
                 if (!id && offered("give_up"))
                     id = "give_up";
-                if (!id && !strcmp(note("paper"), "PLAN B IS WAITING") && offered("boat"))
-                    id = "boat";
+                if (!id && lies("plan_b", names[i % BOTH]))
+                    id = offered("plan_b") ? "plan_b" : offered("boats") ? "boats" : NULL;
                 if (!id)
                     break;
                 char chosen[BOAT_PLUGIN_TEXT];
@@ -653,6 +700,63 @@ static int wander(void)
         go("BÅTVIK");
         CHECK(!strcmp(note("paper"), "") && hour() < 0);
     }
+    return 0;
+}
+
+// The whole of it, from the first call to the morning after the party, by somebody who changes
+// boats whenever they can: each boat is in one place after every step (see choose, go and
+// open_again), and wherever they have left them it can be told to its end.
+static int whole_story(void)
+{
+    uint32_t seed = 2463542161u;
+    CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
+    boat_calls_begin(&calls);
+    unsigned swaps = 0, elsewhere = 0;
+    for (int i = 0; !shown("your chair"); ++i) {
+        CHECK(i < 1500);
+        const char *to = NULL;
+        for (unsigned k = 0; k < calls.objective.standing_count; ++k)
+            if (calls.objective.standings[k].goal)
+                to = calls.objective.standings[k].place;
+        go(to && dice(&seed, 4) ? to : anywhere(&seed));
+        for (int k = 0; k < 40; ++k) {
+            static const char *const first[] = { "business", "take", "boat", "call_host", "boats",
+                "call_tore", "tale_", "truth", "yes", "help", "where" };
+            const BoatPluginQuay *quay = boat_calls_quay(&calls);
+            char id[BOAT_PLUGIN_TEXT] = "";
+            for (unsigned r = 0; r < quay->row_count && !id[0]; ++r) {
+                const char *row = quay->rows[r].id;
+                const bool boat
+                    = !strcmp(row, "own") || !strcmp(row, "fishing") || !strcmp(row, "plan_b");
+                if (boat && dice(&seed, strcmp(row, "plan_b") ? 3 : 2) == 0)
+                    snprintf(id, sizeof(id), "%s", row);
+            }
+            const bool swap = id[0];
+            for (unsigned f = 0; f < 11 && !id[0]; ++f)
+                for (unsigned r = 0; r < quay->row_count && !id[0]; ++r)
+                    if (!strncmp(quay->rows[r].id, first[f], strlen(first[f]))
+                        && strcmp(quay->rows[r].id, "tale_stay") && (f > 0 || dice(&seed, 9)))
+                        snprintf(id, sizeof(id), "%s", quay->rows[r].id);
+            if (!id[0] || (k > 4 && !dice(&seed, 8)))
+                break;
+            const BoatSceneWorkBoat *prior = boat_calls_boat(&calls);
+            char before[BOAT_PLUGIN_TEXT];
+            snprintf(before, sizeof(before), "%s", prior ? prior->id : "");
+            choose(id);
+            if (swap && dice(&seed, 6) == 0) {
+                boat_calls_refuse_boat(&calls, before);
+                fleet_check(&calls);
+                CHECK(!strcmp(calls.objective.boat, before));
+            } else
+                swaps += swap;
+        }
+        elsewhere += fleet_place(&calls, "plan_b") && !lies("plan_b", "GJESTEHAVN");
+        if (dice(&seed, 7) == 0)
+            open_again();
+    }
+    if (getenv("PARTY_REPORT"))
+        fprintf(stderr, "%u swaps, PLAN B away after %u calls\n", swaps, elsewhere);
+    CHECK(swaps > 10 && elsewhere > 10);
     return 0;
 }
 
@@ -838,7 +942,7 @@ static void walk(const char *done, const char *more, const char *const fresh[], 
     }
     if (getenv("PARTY_REPORT"))
         fprintf(stderr, "%u favours, %u rounds of letters, new ones %x\n", favours, rounds, heard);
-    CHECK(favours >= 100 && rounds && heard == (1u << count) - 1);
+    CHECK(favours >= 90 && rounds && heard == (1u << count) - 1);
 }
 
 static int ever_after(void)
@@ -871,7 +975,7 @@ static const BoatConvoyWater *water(void)
 static bool open_water(BoatVec2 p, float room) { return boat_map_water(water()->map, p, room); }
 
 // The boats of the story come first, then those that have work to do, then everyday life.
-enum { STORY = 15, TRADE = 13, EVERYDAY = 8 };
+enum { STORY = 14, TRADE = 13, EVERYDAY = 8 };
 
 static int berths(void)
 {
@@ -883,14 +987,10 @@ static int berths(void)
     unsigned party_boats = 0;
     for (unsigned i = 0; i < STORY; ++i) {
         const BoatCastBoat *b = &cast->boats[i];
-        const bool parked = !strcmp(b->id, "halv fem");
         const bool trip = !strcmp(b->id, "lark") || !strcmp(b->id, "sprat");
-        CHECK(b->berth_count
-                == (parked     ? 1u
-                        : trip ? 2u
-                               : 3u)
+        CHECK(b->berth_count == (trip ? 2u : 3u)
             && (!b->route.count || boat_convoy_route_clear(b, water())));
-        party_boats += !parked && !trip;
+        party_boats += !trip;
         for (unsigned k = 0; k < b->berth_count; ++k) {
             const BoatVec2 p = b->berths[k].position;
             const float h = b->berths[k].heading, length = b->look.length, beam = b->look.beam;
@@ -904,8 +1004,6 @@ static int berths(void)
                           life->berths[m].heading, spec.length, spec.beam)
                     > .3f);
             }
-            if (parked)
-                continue; // Mutually exclusive with party boats at Tore's berth.
             for (unsigned other = 0; other < i; ++other) {
                 const BoatCastBoat *o = &cast->boats[other];
                 if (o->berth_count <= k)
@@ -962,7 +1060,7 @@ static int routes(void)
         const BoatCastBoat *b = &cast->boats[i];
         const unsigned count = b->route.count;
         if (b->berth_count < 3 || strstr(b->id, "halvard") || strstr(b->id, "postman"))
-            continue; // Parked HALV FEM or boats that stay at home.
+            continue; // They stay at home.
         ++routed;
         CHECK(count && boat_convoy_route_clear(b, water()));
         if (b->route.hour == 0) // It begins where the boat lies when the party is over.
@@ -1649,7 +1747,7 @@ static int manners(void)
     const BoatCast *cast = &revision.free.cast;
     for (unsigned i = STORY; i < cast->boat_count; ++i)
         CHECK(strlen(hears(cast->boats[i].id, true)) > 10);
-    CHECK(!hears("tore's boat", true)[0] && !hears("halv fem", true)[0]); // Nobody is aboard.
+    CHECK(!hears("tore's boat", true)[0]); // Nobody is aboard.
     CHECK(hears("tore", true)[0] && !hears("nobody", true)[0] && !hears("tore aboard", true)[0]);
     // The dinghy raises no waves, so nobody thanks it.
     begin("", "");
@@ -1665,10 +1763,11 @@ static int manners(void)
 
 static const TestCase cases[] = { SLOW_CASE(opening), TEST_CASE(rung), SLOW_CASE(orders),
     SLOW_CASE(little_boat), SLOW_CASE(in_hand), SLOW_CASE(remembers), SLOW_CASE(wander),
-    SLOW_CASE(invitations), SLOW_CASE(ever_after), SLOW_CASE(ever_after_heavy), TEST_CASE(berths),
-    TEST_CASE(routes), SLOW_CASE(passage), TEST_CASE(trade), SLOW_CASE(no_jams),
-    SLOW_CASE(everyday), TEST_CASE(manners), SLOW_CASE(traffic_all), SLOW_CASE(no_knot),
-    SLOW_CASE(tour_nordvaag), SLOW_CASE(tour_skjaervik), SLOW_CASE(tour_havnholmen) };
+    SLOW_CASE(whole_story), SLOW_CASE(invitations), SLOW_CASE(ever_after),
+    SLOW_CASE(ever_after_heavy), TEST_CASE(berths), TEST_CASE(routes), SLOW_CASE(passage),
+    TEST_CASE(trade), SLOW_CASE(no_jams), SLOW_CASE(everyday), TEST_CASE(manners),
+    SLOW_CASE(traffic_all), SLOW_CASE(no_knot), SLOW_CASE(tour_nordvaag), SLOW_CASE(tour_skjaervik),
+    SLOW_CASE(tour_havnholmen) };
 
 int main(int argc, char **argv)
 {

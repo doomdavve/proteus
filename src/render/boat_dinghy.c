@@ -358,15 +358,6 @@ void boat_fishing(BoatModel *m, const Boat *boat, double time)
         (BoatVec3) { -boat->position.x, boat->height, boat->position.y });
 }
 
-void boat_fishing_uncrewed(BoatModel *m)
-{
-    boat_model_begin(m);
-    fishing_hull_body(m, false);
-    helm_console(m, 0.0f, NULL, NULL);
-    box(m, -.42f, .385f, -.11f, .67f, .51f, .36f, oak);
-    staff(m, true);
-}
-
 static void append_parcel(BoatModel *m, const Boat *boat, BoatVec3 at, float size)
 {
     const BoatColor paper = { 205, 152, 86, 255 }, string = { 112, 72, 38, 255 };

@@ -188,8 +188,6 @@ return { lent = lent, trade = traders, crew = crew, minds = minds, cast = {
     { model = "skiff", length = 4.2, engines = 0, hull = black, deck = { 74, 66, 60 }, trim = black }),
   caller("postman's boat", "postman", 3762.4, -2168.5, 105, { { 3664, -2190 }, { 3730, -2178 }, { 3762.4, -2168.5 } },
     { model = "skiff", length = 4.4, hull = { 200, 48, 38 }, deck = pine, trim = white, boxes = lantern(-1.8) }),
-  { id = "halv fem", model = "skiff", length = 5.5, beam = 2.1, name = "HALV FEM", engines = 0,
-    hull = { 156, 80, 42 }, deck = pine, trim = { 246, 232, 198 }, hidden = true, berths = { home.tore } },
   { id = "lark", model = "skiff", name = "LARK", length = 5.6, hull = red, deck = pine, trim = white, hidden = true,
     berths = { berth("SALTVIKA", 18, -36, 157), berth("BÅTVIK", -500, 273, 245) },
     route = { speed = 9, points = { { 18, -36 }, { 43, 26 }, { 47, 53 }, { 34, 128 }, { 7, 182 },

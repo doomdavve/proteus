@@ -44,6 +44,11 @@ typedef struct {
     short x, top; // The name's middle and upper edge; TOP 0 without room.
 } BoatMinimapName;
 
+typedef struct {
+    BoatVec2 place; // Simulation X/Z of the place where it lies.
+    BoatColor hull;
+} BoatMinimapBoat;
+
 // Caller-owned; zero-initialized is an empty minimap that composes nothing. Owns its layer
 // BoatImage buffers; release with boat_minimap_destroy.
 typedef struct {
@@ -61,6 +66,10 @@ typedef struct {
     const BoatExplored *sailed;
     const BoatVec2 *way;
     unsigned way_count;
+    // On every chart of a generated world, borrowed like the marks: the player's other boats. Each
+    // is drawn on the water by its place, once that has been seen.
+    const BoatMinimapBoat *boats;
+    unsigned boat_count;
     const char *bound; // The name of a place to ring, if it is on the chart.
     // Set by the caller before each composition of a generated world's chart. TIME is the world's,
     // which places its craft. CLOCK is unpaused seconds, for the surf and the rest that moves by

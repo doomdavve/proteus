@@ -995,12 +995,13 @@ void boat_archipelago_moorings_evaluate(const BoatMooringView *mooring, const Bo
         }
     }
 
-    if (mooring->beside_length > 0 && mooring->beside_quay >= 0
-        && (unsigned)mooring->beside_quay < mooring->quay_count
-        && mooring->quays[mooring->beside_quay].valid)
-        moor_lines(frame, &mooring->quays[mooring->beside_quay], &mooring->beside,
-            (BoatVec3) { mooring->beside_beam, fmaxf(.35f, mooring->beside_beam * .24f),
-                mooring->beside_length });
+    for (unsigned i = 0; i < mooring->left_count; ++i) {
+        const int quay = mooring->left[i].quay;
+        const float beam = mooring->left[i].beam;
+        if (quay >= 0 && (unsigned)quay < mooring->quay_count && mooring->quays[quay].valid)
+            moor_lines(frame, &mooring->quays[quay], &mooring->left[i].boat,
+                (BoatVec3) { beam, fmaxf(.35f, beam * .24f), mooring->left[i].length });
+    }
 
     // Active mooring lines and walking greeter at the moored visitor quay.
     if (!mooring->moored || mooring->moored_quay < 0

@@ -225,21 +225,18 @@ On a daytime clock run, Liv may pass you in her red skiff. Look for Odd's net fl
 near the bend. He shifts his nets for the trip home. Give him room if you like.
 You can miss both boats and still finish the favours.
 
-Any two completed favours unlock HALV FEM at any village. After five, ask the harbour
-master in Gjestehavn for **PLAN B**. In worlds without Gjestehavn, ask where you have
-friends. Only PLAN B can carry heavy loads and lead the party.
+After two completed favours Tore has a boat for you: **HALV FEM**, in Saltvika. After five, ask the harbour master in
+Gjestehavn for **PLAN B**. In worlds without those villages they lie in the ones with the most people. Only PLAN B can
+carry heavy loads and lead the party.
 
-To switch, lie still with room for the boat and finish or return your current favour.
-If the children greet you, choose **CALL TORE** for HALV FEM or **CALL HARBOUR MASTER**
-for PLAN B. Choose the boat once the lender answers. When you change boats at a
-visitors' quay, the conversation closes so you can see the handover and read Pip's
-captions. The next boat is tied up beside yours. You carry Pip over to it, and the boat you
-leave stays at the quay until you are well away. Press **E** to read the reply or **F** to
-cast off.
-**MY OLD BOAT, PLEASE** brings back your starting boat. **MY BIG BOAT, PLEASE** brings
-back PLAN B once earned. The game remembers your choice. During the party HALV FEM
-stays at the quay. When the menu fills up, look under **I WANTED TO ASK...** for
-news or, when a story choice is showing, the option to switch to or from HALV FEM.
+**Each boat is in one place.** The one you change from stays at that quay until you come back for it, and the chart has
+a small boat in its colour beside the place. To change, sail there, finish or return your current favour, and choose
+**TAKE HALV FEM**, **TAKE PLAN B** or **MY OWN BOAT, PLEASE**; with two to choose from there, **ANOTHER BOAT, PLEASE** comes first.
+Where the children greet you, **CALL TORE** or **CALL HARBOUR MASTER**. The conversation closes so you can see
+Pip being carried over. Press **E** to read the reply or **F** to cast off. When somebody has a heavy thing and PLAN B
+lies elsewhere, they say where.
+When the menu fills up, look under **I WANTED TO ASK...** for news or, when a story choice is showing, for the other boat.
+In a game saved before boats stayed where they were left, those that you are not in are back where you got them.
 
 **Follow the story.** In Halvfem one of the heavy things leads to something longer. It has a line of its own in the notebook, goes
 on beside the favours and never runs out. **WHERE SHOULD I GO?** and **WHERE WAS I GOING?** help with both: ask again,

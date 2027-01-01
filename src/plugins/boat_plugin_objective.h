@@ -50,6 +50,7 @@ typedef struct {
 #define BOAT_PLUGIN_RADIO_TEXT 65
 #define BOAT_PLUGIN_THINGS 64
 #define BOAT_PLUGIN_BOATS 64
+#define BOAT_PLUGIN_BERTHS (BOAT_SCENE_WORK_BOATS + 1) // All of free.boats and their own.
 #define BOAT_PLUGIN_HOUR_OVER 60 // Seconds that the light may take to change.
 
 // What is said on a quay and what can be answered. Empty TEXT and no rows: nothing.
@@ -59,7 +60,6 @@ typedef struct {
     unsigned regard; // How well the speaker thinks of the player, 0..BOAT_PLUGIN_REGARD.
     struct {
         char id[BOAT_PLUGIN_TEXT], label[BOAT_PLUGIN_TEXT];
-        char boat[BOAT_PLUGIN_TEXT]; // The boat it offers, as boat.take names it, or "".
     } rows[BOAT_PLUGIN_QUAY_ROWS];
     unsigned row_count;
 } BoatPluginQuay;
@@ -78,6 +78,13 @@ typedef struct {
     BoatCastOrder order;
     unsigned near; // Metres for a one-shot boat.near event. Zero leaves it off.
 } BoatPluginBoat;
+
+// Where boat.lies has one of the player's boats while they are in another.
+typedef struct {
+    char id[BOAT_PLUGIN_TEXT],
+        place[BOAT_PLUGIN_TEXT]; // As boat.take names it, or BOAT_PLUGIN_OWN_BOAT.
+    bool mark; // On the chart.
+} BoatPluginBerth;
 
 // A one-shot overnight sleep request emitted by day.sleep {hour, caption?}.
 typedef struct {
@@ -111,7 +118,7 @@ typedef struct {
     // batch, and keeps the previous checkpoint if it cannot.
     bool work_enabled;
     // Host grant (objective.places): context.places, and quay.say {who, text, regard?}, quay.row
-    // {id, label, boat?} and quay.close {}. A batch with any of them replaces QUAY whole. QUAY is
+    // {id, label} and quay.close {}. A batch with any of them replaces QUAY whole. QUAY is
     // presentation: it is in the digest but not in the byte codec, since a boat that resumes calls
     // anew. The same goes for STANDINGS, by place.set {id, regard?, radio?, goal?}, each of which
     // replaces what was set for that place.
@@ -121,6 +128,10 @@ typedef struct {
     unsigned standing_count;
     char boat[BOAT_PLUGIN_TEXT]; // By boat.take {id}: one of free.boats, or "" for the own boat.
                                  // As STANDINGS, not in the codec. The host may refuse it.
+    // By boat.lies {id, place?, mark?}: the boats that the player is not in, until told otherwise.
+    // As STANDINGS.
+    BoatPluginBerth berths[BOAT_PLUGIN_BERTHS];
+    unsigned berth_count;
     // What thing.show {id} brought out and thing.hide {id} has not put away again. As STANDINGS.
     char things[BOAT_PLUGIN_THINGS][BOAT_PLUGIN_TEXT];
     unsigned thing_count;

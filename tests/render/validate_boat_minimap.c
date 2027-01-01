@@ -236,6 +236,59 @@ static int close_up(BoatMinimap *minimap, const BoatGeneratedWorld *world)
     return 0;
 }
 
+static int coloured(const BoatImage *image, BoatColor colour)
+{
+    int count = 0;
+    for (int y = 0; y < image->height; ++y)
+        for (int x = 0; x < image->width; ++x)
+            count += same(pixel(image, (BoatVec2) { (float)x, (float)y }), colour);
+    return count;
+}
+
+// The player's other boats: each whole beside the next, in its colour, where the place is seen.
+static int other_boats(BoatMinimap *minimap, const BoatGeneratedWorld *world, BoatVec2 boat)
+{
+    enum { HULL = 10 }; // Pixels of a hull's own colour.
+    static const BoatColor colours[]
+        = { { 251, 1, 2, 255 }, { 1, 252, 3, 255 }, { 2, 3, 253, 255 } };
+    BoatMinimapBoat boats[3];
+    for (size_t n = 0; n < world->place_count; ++n) {
+        const BoatVec2 place = world->places[n].position;
+        for (int i = 0; i < 3; ++i)
+            boats[i] = (BoatMinimapBoat) { place, colours[i] };
+        for (int mode = BOAT_MINIMAP_CHART; mode <= BOAT_MINIMAP_CLOSE; ++mode) {
+            // Up close the boat itself lies there, and may hide one of them.
+            const BoatVec2 at = mode == BOAT_MINIMAP_CLOSE
+                ? place
+                : (BoatVec2) { minimap->extent.x, minimap->extent.y };
+            minimap->boats = boats;
+            minimap->boat_count = 3;
+            const BoatImage *now = boat_minimap_compose(minimap, mode, NULL, at, 0);
+            int shown = 0;
+            for (int i = 0; i < 3; ++i) {
+                const int hull = coloured(now, colours[i]);
+                CHECK(hull <= HULL);
+                shown += hull > 0;
+            }
+            if (shown < 3)
+                fprintf(stderr, "%s, mode %d: %d of 3\n", world->places[n].name, mode, shown);
+            CHECK(shown >= 3 - (mode == BOAT_MINIMAP_CLOSE));
+            minimap->boat_count = 0;
+            CHECK(!coloured(boat_minimap_compose(minimap, mode, NULL, at, 0), colours[0]));
+        }
+    }
+    static BoatExplored nowhere;
+    CHECK(boat_explored_init(&nowhere, minimap->extent));
+    const BoatExplored *before = minimap->explored;
+    minimap->explored = &nowhere;
+    minimap->boat_count = 3;
+    CHECK(!coloured(boat_minimap_compose(minimap, BOAT_MINIMAP_CHART, NULL, boat, 0), colours[0]));
+    minimap->explored = before;
+    minimap->boats = NULL;
+    minimap->boat_count = 0;
+    return 0;
+}
+
 // A generated world's chart: clear of the radio's caption, framed, and alive.
 static int cartoon(const char *path)
 {
@@ -268,6 +321,7 @@ static int cartoon(const char *path)
         }
     }
     CHECK(close_up(&minimap, world) == 0);
+    CHECK(other_boats(&minimap, world, spawn) == 0);
     for (int mode = BOAT_MINIMAP_CORNER; mode <= BOAT_MINIMAP_CLOSE; ++mode) {
         BoatImage rest = { 0 }, was = { 0 };
         minimap.trail_count = 0;

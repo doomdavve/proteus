@@ -18,6 +18,7 @@
         }                                                                                          \
     } while (0)
 
+#include "support/village_fleet.h"
 #include "support/village_twin.h"
 
 // East is -X. NORDVÅG lies 3 km north-east of HAVNHOLMEN; HOLMEN is a made-up name; BADEHUS is
@@ -95,6 +96,7 @@ static void choose(const char *id)
         press((BoatCallsInput) { .down = true });
     press((BoatCallsInput) { .confirm = true });
     CHECK(calls.revision); // Still running.
+    fleet_check(&calls);
 }
 
 static bool offered(const char *id)
@@ -335,6 +337,7 @@ static void check_favours(void)
     memset(record + 4, 255, 4); // Non-finite position. Only the landing is lost.
     CHECK(boat_calls_decode(&calls, record, size) && !calls.anchored);
     CHECK(!strcmp(aboard(), "WEDDING CAKE"));
+    boat_calls_begin(&calls);
     go(HAVNHOLMEN);
     choose("business");
     CHECK(!aboard()[0] && !strstr(quay->text, "bungalow"));
@@ -827,16 +830,11 @@ static void tell_story(int late)
     CHECK(has("Gjestehavn") && has("in the cod") && !strcmp(note("seek"), "LOOK FOR GJESTEHAVN"));
     go(GJESTEHAVN);
     CHECK(has("it is not cod"));
-    choose("ask");
-    CHECK(offered("fishing"));
-    choose("enough");
+    CHECK(!offered("fishing") && !offered("own")); // They lie in Saltvika.
     choose("tale_paper");
     CHECK(has("photograph") && has(late ? "full of" : "corner") && offered("bye"));
     choose("tale_no");
-    CHECK(!offered("tale_paper") && offered("fishing") && offered("boat") && offered("where"));
-    choose("ask");
-    CHECK(offered("news"));
-    choose("enough");
+    CHECK(!offered("tale_paper") && offered("news") && offered("where"));
     CHECK(shown("newspaper"));
     sleep_on_it();
     go(GJESTEHAVN);
@@ -1255,9 +1253,10 @@ static int letters_since(void)
     snprintf(state, sizeof(state), OLD_FRIEND, WITH_LETTER ", letters = true", TALE);
     open_old(state, 2);
     go(Y);
-    CHECK(offered("call_host") && !offered("boat") && boat_calls_boat(&calls));
-    choose("call_host");
-    choose("boat"); // Small ones are asked of whoever comes in their own boat.
+    CHECK(!offered("call_host") && !offered("call_tore") && boat_calls_boat(&calls));
+    go(SALTVIKA);
+    choose("boats");
+    choose("own"); // Small ones are asked of whoever comes in their own boat.
     CHECK(!boat_calls_boat(&calls));
     for (int n = 0, seen = 0; seen < 3; ++n) {
         CHECK(n < 60);
@@ -1409,24 +1408,26 @@ static void check_bigger_boat(void)
         { KIRKEVIK, HAVNHOLMEN }, { SALTVIKA, GRYTHOLMEN }, { GRYTHOLMEN, SKJAERVIK } };
     for (int n = 0; n < 5; ++n) {
         go(X);
-        CHECK(!summoned(quay->text) && !offered("boat"));
-        CHECK(offered("fishing") == (n >= 2));
+        CHECK(!summoned(quay->text) && !offered("boat") && !offered("fishing"));
         go(GJESTEHAVN);
-        CHECK(!offered("boat"));
+        CHECK(!offered("boat") && !fleet_place(&calls, "plan_b"));
         take(carried[n][0]);
         go(carried[n][1]);
         choose("business");
         if (n == 1) {
-            // LV2: any two favours offer TAKE HALV FEM directly alongside fond refusal,
-            // refusing a swap clears Pip's radio remark, accepting plays it, and heavy cargo
+            // The second one ends where HALV FEM lies: she is offered beside a fond refusal. A
+            // refused swap clears Pip's radio remark and puts both boats back, and heavy cargo
             // remains exclusive to PLAN B even while sailing HALV FEM.
             char pip_line[BOAT_PLUGIN_RADIO_TEXT];
             CHECK(offered("fishing") && offered("keep_dinghy"));
             choose("keep_dinghy");
             CHECK(offered("fishing") && !boat_calls_boat(&calls));
             choose("fishing");
+            CHECK(fleet_lies(&calls, "own", names[SALTVIKA]));
             boat_calls_refuse_boat(&calls, "");
+            fleet_check(&calls);
             CHECK(!boat_calls_boat(&calls) && !boat_calls_radio(&calls, pip_line));
+            CHECK(fleet_lies(&calls, "fishing", names[SALTVIKA]));
             choose("fishing");
             CHECK(boat_calls_boat(&calls) == &revision.free.boats[1]);
             CHECK(boat_calls_radio(&calls, pip_line) && strstr(pip_line, "wheel"));
@@ -1434,13 +1435,17 @@ static void check_bigger_boat(void)
             choose("help");
             CHECK(!strstr(quay->text, "piano"));
             choose("no");
-            choose("fishing");
+            CHECK(!offered("own")); // It lies where it was left.
+            go(SALTVIKA);
+            choose("own");
             CHECK(!boat_calls_boat(&calls));
             CHECK(boat_calls_radio(&calls, pip_line) && strstr(pip_line, "bucket"));
         }
     }
+    CHECK(fleet_lies(&calls, "plan_b", names[GJESTEHAVN]) && !fleet_charted(&calls, "plan_b"));
     go(Y);
     CHECK(summoned(quay->text) && !strcmp(note("seek"), "LOOK FOR GJESTEHAVN") && note("way")[0]);
+    CHECK(fleet_charted(&calls, "plan_b"));
     choose("where");
     CHECK(strstr(quay->text, "Gjestehavn?"));
     sleep_on_it();
@@ -1454,45 +1459,58 @@ static void check_bigger_boat(void)
     choose("no");
     choose("boat");
     choose("take");
-    CHECK(boat_calls_boat(&calls) == &revision.free.boats[0] && offered("boat"));
-    CHECK(!strcmp(quay->who, "THE HARBOUR MASTER"));
+    CHECK(boat_calls_boat(&calls) == &revision.free.boats[0] && offered("own"));
+    CHECK(!strcmp(quay->who, "THE HARBOUR MASTER") && !offered("boat"));
 
     // No room for her there: they stay in the old one, and may ask again.
     boat_calls_refuse_boat(&calls, "");
+    fleet_check(&calls);
     CHECK(!boat_calls_boat(&calls) && strstr(quay->text, "farther out") && calls.open);
-    choose("boat");
+    choose("plan_b");
     CHECK(boat_calls_boat(&calls));
     boat_calls_refuse_boat(&calls, NULL);
-    choose("boat");
+    choose("plan_b");
 
     // She is remembered, and carries what the small one cannot. Not while something is aboard.
     sleep_on_it();
-    CHECK(boat_calls_boat(&calls));
+    CHECK(boat_calls_boat(&calls) && fleet_lies(&calls, "own", names[GJESTEHAVN]));
     go(GJESTEHAVN); // His wife has a word about it.
     CHECK(!strcmp(quay->who, "HIS WIFE") && strstr(quay->text, "never for a cow"));
     go(GJESTEHAVN);
     CHECK(!strcmp(quay->who, "THE HARBOUR MASTER"));
-    // A declined piano stays ashore when we switch. Either direct swap can be refused.
+    // A declined piano stays ashore when we switch. Who comes without her hears where she is.
     choose("help");
     CHECK(strstr(quay->text, "piano"));
     choose("no");
+    choose("own");
+    choose("help");
+    CHECK(strstr(quay->text, "over there") && offered("help") && offered("plan_b"));
+    choose("help"); // Something smaller, then.
+    CHECK(strstr(quay->text, "guest book"));
+    choose("no");
+    go(KIRKEVIK);
+    choose("help");
+    CHECK(strstr(quay->text, "PLAN B is in Gjestehavn"));
+    CHECK(!strcmp(note("seek"), "LOOK FOR GJESTEHAVN"));
+    go(GJESTEHAVN);
+    choose("plan_b");
+    boat_calls_refuse_boat(&calls, "");
+    CHECK(!boat_calls_boat(&calls) && fleet_lies(&calls, "plan_b", names[GJESTEHAVN]));
+    choose("plan_b");
+    sleep_on_it();
+    // A new launch has no previous loan: they begin in their own, and she lies at home.
+    boat_calls_refuse_boat(&calls, "");
+    fleet_check(&calls);
+    CHECK(!boat_calls_boat(&calls) && fleet_lies(&calls, "plan_b", names[GJESTEHAVN]));
+    // From one lent boat to the other, and both ways again.
+    go(SALTVIKA);
+    choose("fishing");
+    go(GJESTEHAVN);
+    choose("plan_b");
+    CHECK(fleet_lies(&calls, "fishing", names[GJESTEHAVN]) && offered("fishing"));
     choose("fishing");
     boat_calls_refuse_boat(&calls, "plan_b");
     CHECK(boat_calls_boat(&calls) == &revision.free.boats[0]);
-    choose("fishing");
-    choose("help");
-    CHECK(strstr(quay->text, "guest book"));
-    choose("no");
-    choose("boat");
-    boat_calls_refuse_boat(&calls, "fishing");
-    CHECK(boat_calls_boat(&calls) == &revision.free.boats[1]);
-    choose("boat");
-    sleep_on_it();
-    boat_calls_refuse_boat(&calls, ""); // A new launch has no previous loan.
-    go(GJESTEHAVN);
-    choose("fishing");
-    CHECK(boat_calls_boat(&calls) == &revision.free.boats[1]);
-    choose("boat");
     static const int heavy[][2] = { { GJESTEHAVN, KIRKEVIK }, { SALTVIKA, HAVNHOLMEN },
         { KIRKEVIK, GRYTHOLMEN }, { NORDVAAG, GJESTEHAVN } };
     static const char *const loads[] = { "PIANO FOR KIRKEVIK", "COW FOR HAVNHOLMEN",
@@ -1501,7 +1519,7 @@ static void check_bigger_boat(void)
         take(heavy[n][0]);
         CHECK(!strcmp(aboard(), loads[n]));
         press((BoatCallsInput) { .toggle = true });
-        CHECK(!offered("boat") && !offered("fishing"));
+        CHECK(!offered("own") && !offered("fishing")); // Not with something aboard.
         go(heavy[n][1]);
         choose("business");
         CHECK(!aboard()[0]);
@@ -1510,20 +1528,121 @@ static void check_bigger_boat(void)
     CHECK(aboard()[0] && !strstr(aboard(), "MITTENS"));
     press((BoatCallsInput) { .toggle = true });
     choose("give_up");
-    choose("boat"); // Back to the own one, also when that is refused.
+    go(SALTVIKA);
+    choose("own"); // Back to the own one, also when that is refused.
     CHECK(!boat_calls_boat(&calls));
     boat_calls_refuse_boat(&calls, "plan_b");
     CHECK(boat_calls_boat(&calls));
-    choose("boat");
-    CHECK(!boat_calls_boat(&calls));
-    // There was no room for her where the next session began.
-    choose("boat");
-    lie((BoatVec2) { 0, 5000 }, 20, .1);
-    sleep_on_it();
-    boat_calls_refuse_boat(&calls, "");
-    CHECK(calls.revision && !boat_calls_boat(&calls) && !boat_calls_quay(&calls));
+    choose("own");
+    CHECK(!boat_calls_boat(&calls) && fleet_lies(&calls, "plan_b", names[SALTVIKA]));
     go(X);
-    CHECK(offered("boat"));
+    CHECK(!offered("plan_b"));
+
+    // An own boat and PLAN B in waiting at the same quay, with the long story going on: all can be
+    // had, some of it under I WANTED TO ASK.
+    open_old("{ heard = {}, count = 9, regard = {}, boat = 'fishing', knows = { soup = true },"
+             "done = { exhibition = true }, lies = { own = 'GJESTEHAVN' } }",
+        2);
+    go(GJESTEHAVN);
+    CHECK(offered("tale_paper") && offered("boat") && !offered("own"));
+    choose("ask");
+    CHECK(offered("own"));
+    choose("own");
+    CHECK(!boat_calls_boat(&calls) && fleet_lies(&calls, "fishing", names[GJESTEHAVN]));
+}
+
+// What saves from before each boat had its place say of the boats, and where they are then.
+static void check_old_fleets(void)
+{
+    static const struct {
+        const char *state, *boat, *own, *fishing, *plan_b;
+    } saves[] = {
+        { "count = 0, done = {}", "", NULL, "SALTVIKA", NULL },
+        { "count = 3, done = {}", "", NULL, "SALTVIKA", NULL },
+        { "count = 3, done = {}, boat = 'fishing'", "fishing", "SALTVIKA", NULL, NULL },
+        { "count = 6, done = {}, boat = 'fishing', summoned = true", "fishing", "SALTVIKA", NULL,
+            "GJESTEHAVN" },
+        { "count = 9, done = {}, fleet = true", "", NULL, "SALTVIKA", "GJESTEHAVN" },
+        { "count = 9, done = {}, fleet = true, boat = 'plan_b'", "plan_b", "SALTVIKA", "SALTVIKA",
+            NULL },
+        // In the middle of the party, in her and out of her, and when it is over.
+        { "count = 20, done = { ready = true, rung = true }, fleet = true, boat = 'plan_b', "
+          "party = { got = { SALTVIKA = true } }",
+            "plan_b", "SALTVIKA", "SALTVIKA", NULL },
+        { "count = 20, done = { ready = true, rung = true }, fleet = true, "
+          "party = { got = { SALTVIKA = true } }",
+            "", NULL, "SALTVIKA", "GJESTEHAVN" },
+        { "count = 20, done = { ready = true, rung = true, party = true }, fleet = true, "
+          "boat = 'fishing'",
+            "fishing", "SALTVIKA", NULL, "GJESTEHAVN" },
+        // The place was there once, or nobody lives there.
+        { "count = 9, done = {}, fleet = true, lies = { plan_b = 'NOWHERE', fishing = 'X' }", "",
+            NULL, "X", "GJESTEHAVN" },
+    };
+    for (unsigned n = 0; n < sizeof(saves) / sizeof(*saves); ++n) {
+        char state[600];
+        snprintf(state, sizeof(state), "{ heard = {}, regard = {}, %s }", saves[n].state);
+        open_old(state, 2);
+        for (int pass = 0; pass < 2; ++pass) { // And once more: now it is kept.
+            fleet_check(&calls);
+            CHECK(!strcmp(calls.objective.boat, saves[n].boat));
+            const char *const ids[] = { "own", "fishing", "plan_b" };
+            const char *const want[] = { saves[n].own, saves[n].fishing, saves[n].plan_b };
+            for (int i = 0; i < 3; ++i) {
+                const char *at = fleet_place(&calls, ids[i]);
+                CHECK(!at == !want[i] && (!at || !strcmp(at, want[i])));
+            }
+            sleep_on_it();
+        }
+    }
+}
+
+// A world with other villages: the boats wait where most people live, always at the same place.
+static void check_other_world(void)
+{
+    BoatPluginDiagnostic d = { 0 };
+    CHECK(boat_calls_start(&calls, &revision, &world, &d));
+    boat_calls_begin(&calls);
+    calls.eager = true;
+    fleet_check(&calls);
+    const char *first = fleet_place(&calls, "fishing");
+    CHECK(first);
+    char kept[BOAT_PLUGIN_TEXT];
+    snprintf(kept, sizeof(kept), "%s", first);
+    unsigned home = 0;
+    while (strcmp(calls.places[home].name, kept))
+        ++home;
+    for (unsigned i = 0; i < calls.place_count; ++i)
+        CHECK(calls.places[i].people <= calls.places[home].people);
+    // All of it, once: seven small favours, and each boat where it is first said to be.
+    for (int n = 0; n < 7; ++n) {
+        unsigned from = 0;
+        while (!calls.places[from].people)
+            ++from;
+        lie((BoatVec2) { 0, 5000 }, 20, .1);
+        lie(calls.circles[from].position, 0, 1.2);
+        if (!offered("help")) // A message, or something to hear out first.
+            choose("bye");
+        choose("help");
+        choose("yes");
+        for (unsigned to = 0; to < calls.place_count && !offered("business"); ++to) {
+            lie((BoatVec2) { 0, 5000 }, 20, .1);
+            lie(calls.circles[to].position, 0, 1.2);
+        }
+        choose("business");
+        fleet_check(&calls);
+    }
+    const char *big = fleet_place(&calls, "plan_b");
+    CHECK(big && fleet_lies(&calls, "fishing", kept));
+    unsigned at = 0;
+    while (strcmp(calls.places[at].name, big))
+        ++at;
+    lie((BoatVec2) { 0, 5000 }, 20, .1);
+    lie(calls.circles[at].position, 0, 1.2);
+    choose(offered("boat") ? "boat" : "call_host");
+    choose("take");
+    CHECK(boat_calls_boat(&calls) == &revision.free.boats[0]);
+    CHECK(fleet_lies(&calls, "own", calls.places[at].name));
 }
 
 // As many places as there may be, with everybody a friend: what is told at once must fit a batch.
@@ -1773,17 +1892,19 @@ CASE(favours, check_favours())
 CASE(bigger_boat, check_bigger_boat())
 CASE(crowd, check_crowd())
 CASE(file, check_file(folder))
+CASE(old_fleets, check_old_fleets())
+CASE(other_world, check_other_world())
 CASE(night_rhythm, check_night_rhythm())
 
 // The first argument is a folder to write in; the rest is that of support/boat_test_cases.h.
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = { TEST_CASE(calling), TEST_CASE(talk), TEST_CASE(older_saves),
-        TEST_CASE(file), TEST_CASE(night_rhythm), SLOW_CASE(everyone), SLOW_CASE(questions),
-        SLOW_CASE(postman), SLOW_CASE(carried), SLOW_CASE(story), SLOW_CASE(story_late),
-        SLOW_CASE(letters_cod), SLOW_CASE(letters_lamp), SLOW_CASE(letters_way),
-        SLOW_CASE(letters_since), SLOW_CASE(letters_wander), SLOW_CASE(favours),
-        SLOW_CASE(bigger_boat), SLOW_CASE(crowd) };
+        TEST_CASE(file), TEST_CASE(old_fleets), TEST_CASE(other_world), TEST_CASE(night_rhythm),
+        SLOW_CASE(everyone), SLOW_CASE(questions), SLOW_CASE(postman), SLOW_CASE(carried),
+        SLOW_CASE(story), SLOW_CASE(story_late), SLOW_CASE(letters_cod), SLOW_CASE(letters_lamp),
+        SLOW_CASE(letters_way), SLOW_CASE(letters_since), SLOW_CASE(letters_wander),
+        SLOW_CASE(favours), SLOW_CASE(bigger_boat), SLOW_CASE(crowd) };
     CHECK(argc >= 2);
     folder = argv[1];
     world = (BoatGeneratedWorld) { .places = places,

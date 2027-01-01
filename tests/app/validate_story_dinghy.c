@@ -34,28 +34,26 @@ int main(void)
     CHECK(!loaded.overflow && loaded.mesh.triangle_count > crew.mesh.triangle_count);
     CHECK(!memcmp(loaded.vertices, crew.vertices, 3 * crew.mesh.triangle_count * sizeof(BoatVec3)));
 
-    // The fullest quay: a crewed HALV FEM with a parcel, or the crew on its way, beside PLAN B.
+    // The fullest crew, and the fullest quay: every boat there is, and as many again of one kind.
     static BoatModel quay;
     const BoatCargoWorkboat plan_b = boat_cargo_workboat_from(&(BoatSceneWorkBoat) {
         .id = "plan_b", .model = BOAT_SCENE_WORK_MODEL_WORKBOAT, .length = 9.4f, .beam = 3.2f });
     boat_cargo_view_fishing(&quay, &s.boat, 1, true);
-    boat_crew_hull_moored(&quay, BOAT_CREW_HULL_DINGHY, &s.boat);
     BoatFlag flag = { 0 };
     boat_flag_reset(&flag, boat_pose_hull(&s.boat), boat_pose_velocity(&s.boat), 1);
     boat_crew_flag(&quay, &s.boat, &flag.surface, true);
     CHECK(!quay.overflow);
-    boat_cargo_view_dinghy(&quay, &s.boat, 1, true);
-    boat_crew_hull_moored(&quay, BOAT_CREW_HULL_FISHING, &s.boat);
-    boat_crew_flag(&quay, &s.boat, &flag.surface, false);
-    CHECK(!quay.overflow);
-    boat_cargo_view_fishing(&quay, &s.boat, 1, true);
-    boat_cargo_view_moored(&quay, &s.boat, &plan_b);
-    CHECK(!quay.overflow);
-    const BoatTransferVisual across = { .from_hull = BOAT_CREW_HULL_NONE,
+    const BoatTransferVisual across = { .from_hull = BOAT_CREW_HULL_DINGHY,
         .to_hull = BOAT_CREW_HULL_FISHING,
         .quay_outward = { 1, 0 },
         .parcel = true };
     boat_transfer_mesh(&quay, &across, 1, true);
+    boat_crew_flag(&quay, &s.boat, &flag.surface, true);
+    CHECK(!quay.overflow);
+    boat_model_begin(&quay);
+    boat_crew_hull_moored(&quay, BOAT_CREW_HULL_DINGHY, &s.boat);
+    boat_crew_hull_moored(&quay, BOAT_CREW_HULL_FISHING, &s.boat);
+    boat_cargo_view_moored(&quay, &s.boat, &plan_b);
     boat_cargo_view_moored(&quay, &s.boat, &plan_b);
     CHECK(!quay.overflow);
 

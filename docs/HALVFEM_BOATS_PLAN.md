@@ -1,9 +1,9 @@
 # Boats worth earning in HALVFEM
 
 **State** — Agreed 2027-01-01 ("Let's do all of these suggestions"). In progress on `feat/halvfem-boats`.
-**Open** — HB2 to HB5 below; then the user's play of each boat.
+**Open** — HB3 to HB5 below; then the user's play of each boat.
 **Done when** — Each new boat feels like a big step at the helm, every boat lies in one place, and the user finds going by boat exciting.
-**Next** — HB2.
+**Next** — HB3.
 
 ## What the user found
 
@@ -48,7 +48,7 @@ One commit each, with the tests and documents that it touches.
 | Step | Result | Status |
 | --- | --- | --- |
 | HB1 | HALV FEM planes at about 30 kn; camera and lens per boat | Done 2027-01-01, [results](#hb1); the user's play is owed |
-| HB2 | One boat, one place: state, drawing, chart, notebook, old saves, party | Pending |
+| HB2 | One boat, one place: state, drawing, chart, notebook, old saves, party | Done 2027-01-01, [results](#hb2); the user's play is owed |
 | HB3 | PLAN B has weight; PLAN A is added, with its words in both languages | Pending |
 | HB4 | A boat sailed over by morning; the costs of speed | Pending |
 | HB5 | Close: full suite, GPU look at every boat, contracts moved to the specs | Pending |
@@ -76,6 +76,25 @@ Implemented and measured 2027-01-01 on macOS Debug. Whether it is exciting is fo
 - **Looked at**: GPU stills of the three boats at rest and at full speed in the open sea, and with the gauges at Saltvika. The frames
   of the dinghy, the course, the basin, Gothenburg and Skerry Reach are byte for byte those of the commit before. Stills do not
   show speed.
+
+## HB2
+
+Implemented 2027-01-01 on macOS Debug. The rules are in `modules/fleet.lua`, and the game is told with the new command
+[`boat.lies`](PLUGIN_API.md#where-boats-lie).
+
+- **One place.** The state has a village for every boat but the one that the player is in. They change boat only where the other one lies. HALV FEM is no
+  longer lent out in every village, nor are PLAN B and the dinghy. Before she has been taken, Tore's message says that HALV FEM waits; nobody else has her.
+- **Old saves** get every boat that they are not in back at its home: the dinghy and HALV FEM in Saltvika, PLAN B in Gjestehavn.
+- **The party** needs PLAN B, and the harbour master says where she lies. HALV FEM and the dinghy stay where they were left all evening; the
+  separate HALV FEM of the cast is gone, so that there is never a second one.
+- **Berths.** Three boats, and a fourth of 7 m for HB3, have room at all twelve quays whichever the player comes in (`village_boat.mooring`), with the middle
+  free. At Saltvika PLAN B lies some 18 m along from it, and at Grytholmen and Nordvåg off the wall. Looking through the timetable takes 39 ms a
+  boat, so it is spread over some twenty frames while the boat is still 600 m away; at a start it is done at once.
+- **Checked**: `village_party.whole_story` plays from a fresh save to the end of the party with swaps, refusals and reloads, and asks after every choice
+  whether each boat is in exactly one place. `boat_calls.old_fleets` and `other_world` cover old saves and worlds without the villages.
+- **Looked at**: GPU stills of left boats after a reload at Saltvika, Kirkevik and Havnholmen, and of the marks on the chart.
+- **Known limits**: nothing hits a boat that lies at a quay, as before. In a world whose own boat is the ordinary speedboat, that boat
+  lies there in the standard look, whatever skin the player has chosen.
 
 ## Defers
 
