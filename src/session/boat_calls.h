@@ -100,8 +100,8 @@ void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMot
 // Physical mooring + legacy fallback update with full boat pose, handling and world time.
 void boat_calls_update_pose(BoatCalls *calls, const Boat *boat, const BoatHandling *handling,
     const BoatWorld *world, const BoatExplored *explored, double seconds, double world_time);
-// Test the player's distance to the last convoy poses. At most one boat.near per update.
-void boat_calls_meet(BoatCalls *calls, const Boat *player, const BoatCastAfloat *afloat);
+// Test the player's distance to the last convoy poses. At most one boat.near per update: then true.
+bool boat_calls_meet(BoatCalls *calls, const Boat *player, const BoatCastAfloat *afloat);
 // On a new call or mooring, keep a safe landing. On load or rescue, try it with the requested hull.
 // BOAT already holds the reset launch to keep if the quay is no longer clear.
 void boat_calls_land(BoatCalls *calls, const Boat *boat, const BoatWorld *world,
@@ -151,6 +151,11 @@ bool boat_calls_radio(BoatCalls *calls, char out[BOAT_PLUGIN_RADIO_TEXT]);
 // The menu of the place called at, open or not, or NULL.
 const BoatPluginQuay *boat_calls_quay(const BoatCalls *calls);
 const char *boat_calls_place(const BoatCalls *calls); // Its name, or NULL.
+// The package's line NAME in that language, with ARG for {1}. False when it has none that fits.
+bool boat_calls_line(
+    const BoatCalls *calls, const char *name, const char *arg, char *out, size_t size);
+// Why Pip may not steer now, or NULL.
+const char *boat_calls_pilot_held(const BoatCalls *calls);
 const char *boat_calls_language(const BoatCalls *calls); // That they speak: "en", "sv" and so on.
 
 typedef struct {

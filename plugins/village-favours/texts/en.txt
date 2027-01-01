@@ -1311,3 +1311,25 @@ manners.sore.3 = That big boat of yours has a big wave behind it. You never see 
 manners.thanks.1 = You slow down for people. We noticed. We sat very still so that you would not see us notice.
 manners.thanks.2 = Nobody here has spilled any coffee because of you. That is the nicest thing we say about anyone.
 manners.thanks.3 = A big boat and a small wave. My mother said that such people existed. I owe her a letter.
+
+# Pip, when he can steer: {1} is the village. The game says the first ones, so they need not be in the Lua
+wheel.offer [64] = {1}? I know the way. Press 1 and I steer.
+wheel.hint [64] = I know some of this water. Press 2 and I name a village.
+wheel.where [64] = Where to? Press 2 and I name a village.
+wheel.nowhere [64] = I know no way from here yet. Show me one.
+wheel.new [64] = I have not been that way. Show me once.
+wheel.lost [64] = I do not know this bit. Show me, and I take over.
+wheel.first [64] = I have her. Steer to take over, or press 2 to skip ahead.
+wheel.mine [64] = I have her.
+wheel.heavy [64] = Heavy sea ahead. This bit is yours, skipper.
+wheel.rough [64] = Too rough here for a robot with no arms. You steer.
+wheel.calm [64] = Calmer now. Press 1 and I steer to {1}.
+wheel.meet [64] = Somebody ahead. Take her, and look friendly.
+wheel.past [64] = That went well. Press 1 and I steer to {1}.
+wheel.watch [64] = Not now. I want to see who that is.
+wheel.stuck [64] = I am stuck. Your turn.
+# Why he does not
+wheel.soup [64] = Hot soup? I only do lukewarm. You steer.
+wheel.cake [64] = Not with that cake. I have been blamed for cakes before.
+wheel.cod [64] = I am not steering a famous cod. Think of the headlines.
+wheel.party [64] = They are following you tonight. Not the radio.

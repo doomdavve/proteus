@@ -933,6 +933,7 @@ void boat_scene_frame(const BoatViewState *view, const BoatPresentation *present
         waterfront_scene_evaluate_ground_scene(
             view->scene, time, world->water, waterfront_kit_ground(world->definition->map), frame);
     frame->camera = boat_view_camera(boat, presentation, world, time, camera);
+    frame->breeze = boat_presentation_breeze(presentation, world->definition, time);
     frame->player_active = true;
     frame->hide_player = view->props && view->props->hide_player;
     if (!world->definition->mapped)
@@ -1160,8 +1161,8 @@ static bool draw_cpu_river_kit(Renderer3D *renderer, BoatCpuView *cpu, const Boa
 }
 
 static bool draw_cpu_archipelago(Renderer3D *renderer, BoatCpuView *cpu, const BoatViewState *view,
-    const BoatWorld *world, const BoatGeneratedWorld *generated, bool mirror,
-    const WaterfrontLighting *lighting)
+    const BoatPresentation *presentation, const BoatWorld *world,
+    const BoatGeneratedWorld *generated, bool mirror, const WaterfrontLighting *lighting)
 {
     const Boat *boat = &view->boat;
     double time = view->time;
@@ -1169,6 +1170,7 @@ static bool draw_cpu_archipelago(Renderer3D *renderer, BoatCpuView *cpu, const B
     life = (WaterfrontSceneFrame) { 0 };
     life.camera = renderer->camera;
     life.lighting = *lighting;
+    life.breeze = boat_presentation_breeze(presentation, world->definition, time);
     boat_archipelago_evaluate(generated, world->water, time,
         (BoatVec3) { -boat->position.x, boat->height, boat->position.y },
         (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, view->saltvik, view->standings,
@@ -1331,8 +1333,8 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, BoatColor *pixels, 
         return false;
     const BoatGeneratedWorld *generated = boat_generated_world(world->definition->map);
     if (generated
-        && !draw_cpu_archipelago(
-            renderer, cpu, view, world, generated, camera_settings.rear_view, &lighting))
+        && !draw_cpu_archipelago(renderer, cpu, view, presentation, world, generated,
+            camera_settings.rear_view, &lighting))
         return false;
     if (view->props)
         draw_cpu_work_props(renderer, view->props, &lighting);

@@ -357,8 +357,18 @@ bool wake_title_scene_render(WakeTitleSceneState *state, const WakeTitleScene *s
     boat.roll = 0.7f * atan2f(w.normal.x * rx + w.normal.z * rz, ny);
 
     // Build the HALVFEM wooden dinghy + stern flag in props so it matches story mode.
+    double breeze_hour = TITLE_DEFAULT_HOUR;
+    int explicit_hour = boat_title_lighting_hour(scene->lighting);
+    if (explicit_hour >= 0)
+        breeze_hour = (double)explicit_hour;
+    else if (scene->lighting == BOAT_TITLE_LIGHTING_DUSK)
+        breeze_hour = 21.0;
+    else if (scene->lighting == BOAT_TITLE_LIGHTING_SUNSET)
+        breeze_hour = 19.5;
+    else if (state->saved_world_tick_set)
+        breeze_hour = boat_archipelago_hour(boat_tick_seconds(state->saved_world_tick));
     boat_cargo_view_dinghy(&state->dinghy_model, &boat, t, false);
-    BoatFlag flag = { .breeze = boat_archipelago_breeze(state->world.definition) };
+    BoatFlag flag = { .breeze = boat_archipelago_breeze(state->world.definition, breeze_hour) };
     boat_flag_reset(&flag, boat_pose_hull(&boat), boat_pose_velocity(&boat), t);
     boat_crew_flag(&state->dinghy_model, &boat, &flag.surface, false);
 

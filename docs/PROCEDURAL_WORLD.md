@@ -300,8 +300,10 @@ A dressed world also has life, which the pack holds as data:
 
 - `RESD`: people who walk the footways to the water and pace the wharves. Where steep ground left few footways, some
   potter about before their homes. Harbours and marinas have one person each.
-- `PROP`: smoke from chimneys, flags and washing. The flags have a Nordic cross in the village's two colours. One steady wind
-  (`boat_archipelago_breeze`) moves all of it and the boat's own flag. It moves no boat, and other places keep their calm.
+- `PROP`: smoke from chimneys, flags and washing. The flags have a Nordic cross in the village's two colours. One wind
+  (`boat_archipelago_breeze`) moves all of it and the boat's own flag: 9 m/s by day, falling from 18:00 to next to nothing
+  at 21:00 and rising again from 05:00 to 08:00, by the hour that the light shows. A village's flag hangs as far down as the
+  boat's [simulated cloth](BOAT_FLAG.md) does in the same wind. It moves no boat, and other places keep their calm.
 - `LANT`: the lamp of a lighthouse. `DECK`: the sea below the timber docks.
 
 The game moves them all from the simulation time and the boat's position and speed alone
@@ -1104,6 +1106,10 @@ What the player has seen of a generated world is a grid of at most 256 x 256 cel
 - A record holds its own grid. When a world is baked again, what was seen stays seen where the new chart covers it.
 - A damaged file is set aside as `NAME.rejected`, and the backup before it is used.
 - Runs with `--demo` or `--frames` start blank and write nothing unless `--data-dir DIR` says where.
+
+In the HALVFEM story the water that the player has *sailed* is kept too, for [Pip to steer](PLAYING.md#pip-steers) in: a second grid
+of 8 m cells, of which a boat gets to know 32 m to either side. It has the same rules and a file of its own beside the chart,
+`lofoten.sailed` (at most 128 KB).
 
 ### The player's favours
 

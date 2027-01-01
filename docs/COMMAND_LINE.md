@@ -244,6 +244,20 @@ its wake. Chop can add peaks. Zero means fewer than two peaks. Recovery is the l
 completed time from landing to waterborne within 10° of level roll. `recovering=1` marks
 an unfinished recovery and `capsized=1` an overturned boat.
 
+### Pip at the wheel, a trial
+
+`--world lofoten --pilot-trial dinghy|fishing|plan-b` begins the HALVFEM story in that boat, with a whole chart and with Pip
+[knowing all the water](PLAYING.md#pip-steers). It is for trying how he steers ([plan](PIP_TAKES_THE_WHEEL_PLAN.md)). It needs a
+window, and reads and writes no saves. The keys are the same as in play.
+
+- `--pilot-go PLACE` lets him steer there without a key. Give the name as on the chart, such as `KIRKEVIK` or `BÅTVIK`.
+- `--pilot-cut` skips ahead after a few seconds: to the quay, or to where he hands over.
+- Each trip ends with a `pilot=` line on stderr: how it ended, metres, real and simulated seconds and the fastest rate.
+
+```sh
+./build/wake_velocity --world lofoten --pilot-trial fishing --pilot-go KIRKEVIK
+```
+
 ### Saltvik replay and inspection
 
 For a native [Saltvik replay](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds), use `--world lofoten` with

@@ -485,13 +485,15 @@ On updates, `context.story` is true in the local HALVFEM session with rescue, in
 | `quay.say` | `who` (1–23 characters), `text` (1–160), optional `regard` (0–5) and `face` (1–23) | What is said, once in a batch, and how well the speaker thinks of the player. `face` is the speaker's `name` in the cast, for their portrait, when `who` is a translation of it |
 | `quay.row` | `id`, `label` (1–23 each), optional `boat` | An answer, up to 6, in order; IDs differ. `boat` is the one that the answer offers, named as in `boat.take`: at a visitors' quay it lies [beside the player's](#beside) while they make up their mind |
 | `quay.close` | None | Nobody is there; the batch's only quay command |
-| `place.set` | `id` (one of `context.places`), optional `regard` (0–5) and `radio` (1–64 characters) | How that place stands to the player, replacing what was set for it. Better regard makes its residents wave and hop sooner; `radio` is what [Pip](RADIO.md#small-talk) says on the way in, instead of words of his own |
+| `place.set` | `id` (one of `context.places`), optional `regard` (0–5), `radio` (1–64 characters) and `goal` (a boolean) | How that place stands to the player, replacing what was set for it. Better regard makes its residents wave and hop sooner; `radio` is what [Pip](RADIO.md#small-talk) says on the way in, instead of words of his own. `goal = true` is for where the player is on the way to: the chart rings it, and Pip offers to steer there |
 | `boat.take` | `id`: one of `free.boats`, or `own` for the boat the player came in; once in a batch | The boat the player sails from now on. See below |
 | `thing.show`, `thing.hide` | `id`: one of `free.cast.things` or `free.cast.people`; each at most once in a batch, and 64 shown at a time | Bring out a thing or a person that is declared `hidden`, or put it away again. IDs that the cast does not have do nothing |
 | `boat.show` | `id`: one of `free.cast.boats`, at most once in a batch; optional `how`, `berth`, `now` and `near` | What a [cast boat](#cast-boats) does from now on: `how` is `"lies"` (if left out), `"follows"` or `"sails"`. `berth` (1–4) is which of its berths: for `lies` the one that it lies in, for `follows` the one that it goes into at the end. With `now = true` it is there at once |
 | `boat.hide` | `id`: as above | A boat that is declared `hidden` is gone; another one is back in its first berth |
 | `hour.hold` | `hour` (0 to below 24), optional `over` (0–60 seconds, 6 if left out); one hour command in a batch | The [light](#the-hour) goes over to that hour and stays there |
 | `hour.release` | Optional `over` | The light goes back to the world's own clock |
+| `pilot.hold` | `text` (1–64 characters); one pilot command in a batch | [Pip does not steer](#pip-at-the-wheel), and says `text` when he is asked to |
+| `pilot.release` | None | He may again |
 | `day.sleep` | `hour` (0 to below 24), optional `caption` (1–64 characters); once in a batch | Ask the host to advance the world clock forward to `hour` with a short overnight transition (showing `caption` if given). Ignored while an authored `hour.hold` is active |
 | `radio.say` | `text` (1–64 characters); once in a batch | Something for Pip to say [on the radio](RADIO.md#small-talk) now. It waits for what is being said, and is dropped within ten seconds of the last one or while one is waiting, so nothing that the player must know can be said here alone. A quay menu with more than three rows covers its caption |
 | `hud.set`, `hud.remove` | As [elsewhere](#objective-transactions-p31--p32) | A line of the player's notebook. A value of 0 is not shown. Lines are in the order of their IDs. The row `aboard` is a parcel, which also lies in the boat |
@@ -586,6 +588,20 @@ other, of land and of what is moored, and nothing hits them. There are no such w
   a clear way in, straight or by the berth's `by`, and stays there. So a whole convoy can be brought to a party.
 - **`sails`**: back and forth along the route for ever, by the world's clock. The package sees to it that the route is in water;
   it is not sought for. A boat waits for whoever is in its way. One with an `hour` that was held up is on time again the next round.
+
+#### Pip at the wheel
+
+In the local HALVFEM session [Pip can steer](PLAYING.md#pip-steers) to places that the player has sailed to. The game does the sailing,
+and the package has its say in three ways:
+
+- **Where to**: `goal` in `place.set` is the place that he offers first.
+- **Not this trip**: from `pilot.hold` until `pilot.release` he does not steer, whatever the place. He says `text` when the player casts off for a place that
+  he knows the way to, and when asked. If he is steering at the time he gives the wheel back with those words. Like an hour it is not saved: say it again at `world.opened`.
+- **Stop here**: a `boat.show` with `near` is a meeting. He slows down and hands over where his way comes within that distance, and a skip ends there
+  too. While such a boat is under way he does not skip. The words about it are the package's `radio.say` on `boat.near`.
+
+What he says about steering is in the package's [texts](#texts-and-languages), under names that begin with `wheel.`: see `plugins/village-favours/texts/en.txt`. The game asks for
+them by name, with the village for `{1}`. He is silent where there is no such line.
 
 #### Aboard
 

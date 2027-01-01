@@ -243,13 +243,17 @@ static void check_favours(void)
     CHECK(!strcmp(aboard(), "LUNCH FOR GRYTHOLMEN") && strstr(quay->text, "Go west"));
     CHECK(strstr(quay->text, "sweet shop") && !strstr(quay->text, "you are close"));
     CHECK(!strcmp(note("way"), "WEST OF SALTVIKA") && strstr(standing(GRYTHOLMEN).radio, "Lunch"));
+    CHECK(standing(GRYTHOLMEN).goal && !standing(SALTVIKA).goal && !standing(X).goal);
+    CHECK(!boat_calls_pilot_held(&calls)); // Anybody can carry a lunch.
     choose("bye");
     press((BoatCallsInput) { .toggle = true });
     choose("give_up");
     CHECK(!aboard()[0] && offered("help") && !note("way")[0] && !standing(GRYTHOLMEN).radio);
+    CHECK(!standing(GRYTHOLMEN).goal);
     take(SALTVIKA);
     sleep_on_it();
     CHECK(!strcmp(aboard(), "LUNCH FOR GRYTHOLMEN") && standing(GRYTHOLMEN).radio);
+    CHECK(standing(GRYTHOLMEN).goal);
     go(X); // The wrong place.
     CHECK(!offered("business") && !offered("help"));
     choose("remind");
@@ -287,10 +291,12 @@ static void check_favours(void)
         boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 9, BOAT_LANDING, &explored, .1);
     }
     CHECK(!strcmp(aboard(), "WEDDING CAKE"));
+    CHECK(strstr(boat_calls_pilot_held(&calls), "that cake")); // Pip will not, until it is broken.
     const int64_t told = calls.sequence;
     for (int i = 0; i < 9; ++i)
         boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 9, BOAT_AIRBORNE, &explored, .1);
     CHECK(!strcmp(aboard(), "WEDDING CAKE, LOWER") && calls.sequence == told + 1);
+    CHECK(!boat_calls_pilot_held(&calls));
     for (int i = 0; i < 9; ++i)
         boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 0, BOAT_CAPSIZED, &explored, .1);
     CHECK(calls.sequence == told + 2);
@@ -634,9 +640,10 @@ static void check_carried(void)
         CHECK(!strstr(quay->text, "hooks"));
         take(NORDVAAG);
         CHECK(!strcmp(aboard(), "THE COD FOR GJESTEHAVN") && cod_is("away"));
+        CHECK(strstr(boat_calls_pilot_held(&calls), "famous cod"));
         press((BoatCallsInput) { .toggle = true });
         choose("give_up");
-        CHECK(cod_is("home"));
+        CHECK(cod_is("home") && !boat_calls_pilot_held(&calls));
         take(NORDVAAG);
         for (int i = 0; broken && i < 9; ++i)
             boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 9, BOAT_AIRBORNE, &explored, .1);

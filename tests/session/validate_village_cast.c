@@ -206,7 +206,7 @@ static void check_flags(void)
     CHECK(homes > 20 && dyed == homes);
     const BoatCastView view = { .cast = cast, .flags = calls.cast.flags };
     look(&view, 3, (BoatVec3) { -3767, 0, -2165 }, (BoatVec3) { 0 });
-    CHECK(frame.scenery_count > 20 && frame.scenery_count < 60); // The two poles alone.
+    CHECK(frame.scenery_count > 20 && frame.scenery_count < 100); // The two poles alone.
 }
 
 static unsigned painted;

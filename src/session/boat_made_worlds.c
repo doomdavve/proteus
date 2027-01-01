@@ -86,7 +86,7 @@ bool boat_world_file(const char *data_directory, const char *id, bool made, cons
     return count > 0 && (size_t)count < size;
 }
 
-static const char *const extras[] = { BOAT_MADE_CHART, BOAT_MADE_FAVOURS };
+static const char *const extras[] = { BOAT_MADE_CHART, BOAT_MADE_SAILED, BOAT_MADE_FAVOURS };
 enum { EXTRAS = sizeof(extras) / sizeof(*extras) };
 
 static void remove_extras(const char *folder, const char *id)

@@ -11,6 +11,7 @@
 #define BOAT_MADE_NAME 24 // A name or an id, with its zero byte.
 // What the player has done in it: files of the same name with these in place of .pack.
 #define BOAT_MADE_CHART ".chart" // Seen (boat_chart_save.h).
+#define BOAT_MADE_SAILED ".sailed" // Sailed: what Pip knows (boat_chart_save.h).
 #define BOAT_MADE_FAVOURS ".favours" // Done for its people (boat_calls_save.h).
 
 typedef struct {

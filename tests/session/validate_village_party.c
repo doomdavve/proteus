@@ -318,6 +318,7 @@ static void cast_off(void)
     choose("tale_go5");
     CHECK(shown("wife aboard") && !shown("his wife") && !offered("fishing"));
     CHECK(!strcmp(calls.objective.boat, "plan_b") && !boat_calls_aboard(&calls));
+    CHECK(strstr(boat_calls_pilot_held(&calls), "following you"));
     choose("bye");
 }
 

@@ -380,6 +380,7 @@ def schema():
                               "thing.show": [], "thing.hide": [],
                               "boat.show": [], "boat.hide": [],
                               "hour.hold": ["hour"], "hour.release": [],
+                              "pilot.hold": ["text"], "pilot.release": [],
                               "radio.say": ["text"]}},
                 "command_constraints": ["Generation must equal context.generation",
                     "Quay commands require objective.places; quay.say and quay.close take no id",
@@ -392,6 +393,8 @@ def schema():
                     "how is lies, follows or sails; berth 1..4 only with lies; now is a boolean",
                     "hour.hold and hour.release require objective.places, take no id, and come once per",
                     "batch; hour is 0..24, over 0..60 seconds",
+                    "pilot.hold and pilot.release require objective.places, take no id, and come once per",
+                    "batch; text 1..64 characters",
                     "place.set requires objective.places; id is one of context.places; optional "
                     "regard 0..5 and radio 1..64 characters",
                     "Timer commands require objective.timers; tick > context.tick",

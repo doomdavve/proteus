@@ -63,6 +63,8 @@ playground for iterating on effects, timing, audio, and presentation.
   client mirror for the game (ledger L3).
 - `apps/wake_velocity/wake_velocity_work.[ch]`: the game's glue for the working-harbour session (`--work`); it
   copies the session into the game's `BoatSession` and hands renderers `BoatViewProps`.
+- `src/core/boat_pilot.[ch]`: a helm that finds its way over water the player has sailed and steers it, clear of boats and
+  steep seas. `apps/wake_velocity/wake_village_pilot.[ch]` is Pip in the HALVFEM story, who uses it.
 - `src/session/boat_made_worlds.[ch]` (`proteus_made_worlds`): the folder of the worlds a player has made.
 - `src/session/boat_calls.[ch]` (`proteus_calls`): calling at the places of a generated world; runs the bundled
   `plugins/village-favours`, whose Lua owns who lives there, what they say and the favours they ask.

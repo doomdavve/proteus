@@ -377,6 +377,8 @@ uint64_t boat_plugin_objective_digest(const BoatPluginObjective *objective)
             hash_bytes(&hash, s->place, sizeof(s->place));
             hash_integer(&hash, s->regard);
             hash_bytes(&hash, s->radio, sizeof(s->radio));
+            if (s->goal)
+                hash_integer(&hash, 1);
         }
         if (objective->boat[0])
             hash_bytes(&hash, objective->boat, sizeof(objective->boat));
@@ -399,6 +401,10 @@ uint64_t boat_plugin_objective_digest(const BoatPluginObjective *objective)
             hash_bytes(&hash, "hour", 4);
             memcpy(&bits, &objective->hour.hour, sizeof(bits));
             hash_integer(&hash, bits);
+        }
+        if (objective->pilot_held[0]) {
+            hash_bytes(&hash, "pilot", 5);
+            hash_bytes(&hash, objective->pilot_held, sizeof(objective->pilot_held));
         }
         if (objective->sleep.requested) {
             uint32_t bits;

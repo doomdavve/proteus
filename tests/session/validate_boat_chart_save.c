@@ -61,6 +61,34 @@ static void check_looking(void)
     CHECK(other.count == before);
 }
 
+// Sailed water is a narrow band, in a file of its own, and no cell of it is lost over the years.
+static void check_sailed(const char *data)
+{
+    char path[1100];
+    CHECK(boat_world_file(data, "lofoten", false, BOAT_MADE_SAILED, path, sizeof(path)));
+    boat_file_remove_save(path);
+    boat_chart_open_sailed(&chart, extent, path, 0);
+    CHECK(chart.explored.cell == BOAT_SAILED_CELL);
+    for (int n = 0; n <= 100; ++n)
+        boat_chart_look(&chart, (BoatVec2) { 10.f * (float)n, 300 }, 1);
+    for (int n = 0; n <= 1000; n += 7) {
+        const float x = (float)n;
+        CHECK(boat_explored_seen(&chart.explored, (BoatVec2) { x, 300 + 20 }));
+        CHECK(boat_explored_seen(&chart.explored, (BoatVec2) { x, 300 - 20 }));
+        CHECK(!boat_explored_seen(&chart.explored, (BoatVec2) { x, 300 + 45 }));
+        CHECK(!boat_explored_seen(&chart.explored, (BoatVec2) { x, 300 - 45 }));
+    }
+    const unsigned count = chart.explored.count;
+    boat_chart_close(&chart);
+    for (int n = 0; n < 3; ++n) {
+        boat_chart_open_sailed(&chart, extent, path, 0);
+        CHECK(chart.kept == count && chart.explored.count == count);
+        chart.kept = 0; // Write it again.
+        boat_chart_close(&chart);
+    }
+    CHECK(boat_file_remove_save(path));
+}
+
 static void check_file(const char *data)
 {
     char path[1100], folder[1024], moved[1100], backup[1200];
@@ -127,6 +155,7 @@ int main(int argc, char **argv)
 {
     CHECK(argc == 2);
     check_looking();
+    check_sailed(argv[1]);
     check_file(argv[1]);
     printf("chart_save=ok\n");
     return 0;

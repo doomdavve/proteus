@@ -804,10 +804,12 @@ static int place_standing(void)
 {
     static const char script[]
         = "return {init=function(c) return {}, {} end,update=function(c,s)"
-          " local function set(i,r,w) return {kind='place.set',generation=c.generation,id=i,"
-          "regard=r,radio=w} end;"
+          " local function set(i,r,w,g) return {kind='place.set',generation=c.generation,id=i,"
+          "regard=r,radio=w,goal=g} end;"
           " if c.tick==12 then return s,{set('A',5),set('B',nil,('x'):rep(64))} end;"
           " if c.tick==24 then return s,{set('A')} end;"
+          " if c.tick==48 then return s,{set('A',nil,nil,true)} end;"
+          " if c.tick==60 then return s,{set('A',nil,nil,false)} end;"
           " return s,{} end}";
     static const BoatPluginPlace places[] = { { "A", 1, 2, 0, false }, { "B", -5, 7, 3, true } };
     BoatPluginObjective o = fresh();
@@ -826,11 +828,20 @@ static int place_standing(void)
             && !last->regard && strlen(last->radio) == 64);
         if (tick == 12)
             CHECK(!strcmp(o.standings[0].place, "A") && o.standings[0].regard == 5
-                && !o.standings[0].radio[0]);
+                && !o.standings[0].radio[0] && !o.standings[0].goal);
+    }
+    for (int64_t tick = 48; tick <= 60; tick += 12) { // Being the goal is enough to be kept.
+        CHECK(boat_plugin_objective_step_places(&o, script, strlen(script),
+                  BOAT_PLUGIN_OBJECTIVE_UPDATE, tick, NULL, 0, places, 2, NULL, &diagnostic)
+            == BOAT_PLUGIN_OK);
+        CHECK(o.standing_count == (tick == 48 ? 2u : 1u) && !o.standings[0].goal);
+        if (tick == 48)
+            CHECK(!strcmp(o.standings[1].place, "A") && o.standings[1].goal);
     }
     static const char *const wrong[] = { "id='C',regard=1", "regard=1", "id='A',regard=6",
         "id='A',regard=1.5", "id='A',radio=''", "id='A',radio=('x'):rep(65)", "id='A',who='x'",
-        "id='A'},{kind='place.set',generation=c.generation,id='A',regard=1", "id='A',regard=1" };
+        "id='A',goal=1", "id='A'},{kind='place.set',generation=c.generation,id='A',regard=1",
+        "id='A',regard=1" };
     const unsigned count = sizeof(wrong) / sizeof(*wrong);
     for (unsigned i = 0; i < count; ++i) {
         char source[512];
@@ -956,6 +967,41 @@ static int village_fleet(void)
         CHECK(!o.boat_count && !o.hour.held);
     }
     CHECK(strstr(diagnostic.message, "hour.release requires objective.places"));
+    return 0;
+}
+
+// pilot.hold keeps Pip from steering until pilot.release.
+static int village_wheel(void)
+{
+    static const char script[]
+        = "return {init=function(c) return {}, {{kind='pilot.hold',generation=c.generation,"
+          "text='Not with soup.'}} end,update=function(c,s) if c.tick==24 then return s,"
+          "{{kind='pilot.release',generation=c.generation}} end return s,{} end}";
+    BoatPluginObjective o = fresh();
+    o.state_version = 1;
+    o.places_enabled = true;
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 12, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(!strcmp(o.pilot_held, "Not with soup."));
+    const uint64_t digest = boat_plugin_objective_digest(&o);
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 24, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(!o.pilot_held[0] && boat_plugin_objective_digest(&o) != digest);
+    static const char *const wrong[] = { "'pilot.hold'", "'pilot.hold',text=''",
+        "'pilot.hold',text='a',id='b'", "'pilot.release',text='a'",
+        "'pilot.release'},{kind='pilot.hold',generation=c.generation,text='a'", "'pilot.release'" };
+    const unsigned count = sizeof(wrong) / sizeof(*wrong);
+    for (unsigned i = 0; i < count; ++i) {
+        char source[512];
+        snprintf(source, sizeof(source),
+            "return {init=function(c) return {}, {{generation=c.generation,kind=%s}} "
+            "end,update=function(c,s) return s,{} end}",
+            wrong[i]);
+        o = fresh();
+        o.places_enabled = i + 1 < count; // The last one is right, but not granted.
+        CHECK(step(&o, source, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_SCHEMA);
+        CHECK(!o.pilot_held[0]);
+    }
+    CHECK(strstr(diagnostic.message, "pilot.release requires objective.places"));
     return 0;
 }
 
@@ -1209,6 +1255,7 @@ static const TestCase cases[] = {
     TEST_CASE(village_things),
     TEST_CASE(village_fleet),
     TEST_CASE(village_radio),
+    TEST_CASE(village_wheel),
     TEST_CASE(village_sleep),
     TEST_CASE(music_requests),
     TEST_CASE(work_commands),
