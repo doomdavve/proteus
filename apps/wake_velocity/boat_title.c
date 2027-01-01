@@ -2868,15 +2868,15 @@ static const char *touch_sheet_title(const Title *t, const BoatTitleSettings *s)
         label = "WAVES";
     else if (t->panel == PANEL_OTHER && t->sheet_row == ROW_OTHER_BOAT)
         label = "BOAT";
-    else if (t->sheet_row == ROW_PUBLIC_SERVER)
+    else if (t->panel == PANEL_JOIN && t->sheet_row == ROW_PUBLIC_SERVER)
         label = "SERVER";
-    else if (t->sheet_row == ROW_LAN)
+    else if (t->panel == PANEL_JOIN && t->sheet_row == ROW_LAN)
         label = "LAN";
-    else if (t->sheet_row == ROW_MODE)
+    else if (t->panel == PANEL_HOST && t->sheet_row == ROW_MODE)
         label = "MODE";
-    else if (t->sheet_row == ROW_PLACE)
+    else if (t->panel == PANEL_HOST && t->sheet_row == ROW_PLACE)
         label = "PLACE";
-    else if (t->sheet_row == ROW_WATER)
+    else if (t->panel == PANEL_HOST && t->sheet_row == ROW_WATER)
         label = "WATER";
     (void)s;
     return label;
@@ -2954,7 +2954,8 @@ static void touch_draw_sheet(
     } else if (t->sheet == SHEET_LEAVE) {
         note = "YOUR PROGRESS IS SAVED";
     } else if (t->sheet == SHEET_DELETE) {
-        note = boat_title_place(s);
+        const WakeWorld *w = picked_world(t, s);
+        note = w ? w->title : boat_title_place(s);
     }
     if (note)
         touch_draw_message(canvas, t, l, note);
