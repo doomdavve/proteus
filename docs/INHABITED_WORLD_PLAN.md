@@ -105,3 +105,5 @@ the player lying in the bay: everybody is where they should be at each hour, and
 their routes could hold each other for the rest of the day, because each of them crept now and then and so never counted as stuck. Getting on is
 now measured along the route, and after five seconds the first of them goes ahead, as at the party. `hours` are new in the cast: see
 [the plugin API](PLUGIN_API.md). A package may have 24 modules instead of 16. GPU stills were looked at by day and at dusk; nobody has seen it in motion.
+
+**Before the PR, 2027-01-01, macOS, Debug.** With main merged in, the full preset passed: 800 of 800. Linux and Windows are left to CI.
