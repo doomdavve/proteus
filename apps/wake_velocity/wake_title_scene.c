@@ -40,7 +40,7 @@
 
 struct WakeTitleSceneState {
     WakeSdlHost *host;
-    BoatWorldPack pack;
+    BoatWorldPack *pack;
     BoatWorld world;
     BoatVisitorQuay quays[BOAT_QUAYS_MAX];
     unsigned quay_count;
@@ -49,14 +49,25 @@ struct WakeTitleSceneState {
     float boat_heading;
     float base_camera_heading;
     WakeSdlRenderer *renderer;
+    WakeSdlConfig renderer_config;
     WakeTitleScene applied;
     bool has_applied;
+    bool keep_live;
     int last_target_width;
     int last_target_height;
     bool last_scene_filtered;
     BoatModel dinghy_model;
     WakeTitleHandoff last_pose;
 };
+
+typedef struct {
+    BoatWorldPack *pack;
+    WakeSdlRenderer *renderer;
+    WakeSdlConfig config;
+    bool has_renderer;
+} WakeTitleLiveSlot;
+
+static WakeTitleLiveSlot live_handoff;
 
 static bool load_halvfem_pack(BoatWorldPack *pack)
 {
@@ -101,7 +112,7 @@ static const BoatVisitorQuay *saved_title_quay(
 static void resolve_title_pose(WakeTitleSceneState *s, const char *data_dir)
 {
     s->moored_quay = -1;
-    s->boat_pos = s->pack.definition.spawn;
+    s->boat_pos = s->pack->definition.spawn;
     s->boat_heading = 0.0f;
     s->base_camera_heading = s->boat_heading;
 
@@ -121,7 +132,7 @@ static void resolve_title_pose(WakeTitleSceneState *s, const char *data_dir)
     BoatHandling handling = boat_cargo_handling(&dinghy);
     handling.open_rail = true;
 
-    s->quay_count = boat_quay_resolve(&s->pack.world, &s->world, NULL, s->quays);
+    s->quay_count = boat_quay_resolve(&s->pack->world, &s->world, NULL, s->quays);
     float saved_heading = 0.0f;
     const BoatVisitorQuay *target = saved_title_quay(s, data_dir, &saved_heading);
     const bool has_saved = target != NULL;
@@ -145,17 +156,20 @@ static void resolve_title_pose(WakeTitleSceneState *s, const char *data_dir)
 
 WakeTitleSceneState *wake_title_scene_open(WakeSdlHost *host, const char *data_dir)
 {
+    wake_title_scene_discard_handoff();
     WakeTitleSceneState *s = calloc(1, sizeof(*s));
     if (!s)
         return NULL;
     s->host = host;
-    if (!load_halvfem_pack(&s->pack)) {
+    s->pack = calloc(1, sizeof(*s->pack));
+    if (!s->pack || !load_halvfem_pack(s->pack)) {
+        free(s->pack);
         free(s);
         return NULL;
     }
-    BoatWater water = boat_world_test_water(&s->pack.definition, true, false, false);
-    boat_world_init(&s->world, &s->pack.resources, water);
-    s->world.scene = &s->pack.life;
+    BoatWater water = boat_world_test_water(&s->pack->definition, true, false, false);
+    boat_world_init(&s->world, &s->pack->resources, water);
+    s->world.scene = &s->pack->life;
     resolve_title_pose(s, data_dir);
     return s;
 }
@@ -164,10 +178,25 @@ void wake_title_scene_close(WakeTitleSceneState *state)
 {
     if (!state)
         return;
-    // Destroy renderer first so all scenery views (boat_scenery_views) drop to zero before leave.
-    wake_sdl_renderer_destroy(state->renderer);
-    state->renderer = NULL;
-    (void)boat_world_pack_leave(&state->pack);
+    if (state->keep_live && state->pack && state->pack->arena) {
+        wake_title_scene_discard_handoff();
+        live_handoff.pack = state->pack;
+        live_handoff.renderer = state->renderer;
+        live_handoff.config = state->renderer_config;
+        live_handoff.has_renderer = state->renderer != NULL;
+        state->pack = NULL;
+        state->renderer = NULL;
+    } else {
+        // Destroy renderer first so all scenery views (boat_scenery_views) drop to zero before
+        // leave.
+        wake_sdl_renderer_destroy(state->renderer);
+        state->renderer = NULL;
+        if (state->pack) {
+            (void)boat_world_pack_leave(state->pack);
+            free(state->pack);
+            state->pack = NULL;
+        }
+    }
     free(state);
 }
 
@@ -246,7 +275,7 @@ bool wake_title_scene_prepare(WakeTitleSceneState *state, const WakeTitleScene *
             .cpu = false,
             .resolution = scene->resolution,
             .gpu_aa = scene->resolution == BOAT_RESOLUTION_LOW && scene->smooth_edges,
-            .hdr = false,
+            .hdr = scene->resolution != BOAT_RESOLUTION_LOW,
             .nordic = !scene->classic_water,
             .nordic_options
             = { (float)scene->nordic[NORDIC_RIPPLES], (float)scene->nordic[NORDIC_GLINTS],
@@ -261,6 +290,7 @@ bool wake_title_scene_prepare(WakeTitleSceneState *state, const WakeTitleScene *
             fprintf(stderr, "Cannot prepare the title 3D scene: %s\n", err);
             return false;
         }
+        state->renderer_config = cfg;
         state->applied = *scene;
         state->has_applied = true;
         state->last_target_width = 0;
@@ -365,4 +395,60 @@ bool wake_title_scene_handoff(const WakeTitleSceneState *state, WakeTitleHandoff
         return false;
     *out = state->last_pose;
     return true;
+}
+
+void wake_title_scene_keep(WakeTitleSceneState *state)
+{
+    if (state)
+        state->keep_live = true;
+}
+
+BoatWorldPack *wake_title_scene_take_pack(void)
+{
+    BoatWorldPack *pack = live_handoff.pack;
+    live_handoff.pack = NULL;
+    return pack;
+}
+
+static bool renderer_config_matches(const WakeSdlConfig *a, const WakeSdlConfig *b)
+{
+    if (a->logical_width != b->logical_width || a->logical_height != b->logical_height
+        || a->cpu != b->cpu || a->resolution != b->resolution || a->gpu_aa != b->gpu_aa
+        || a->hdr != b->hdr || a->nordic != b->nordic)
+        return false;
+    if (a->nordic) {
+        for (int i = 0; i < 4; ++i)
+            if (a->nordic_options[i] != b->nordic_options[i])
+                return false;
+    }
+    return true;
+}
+
+WakeSdlRenderer *wake_title_scene_take_renderer(const WakeSdlConfig *config)
+{
+    WakeSdlRenderer *r = live_handoff.renderer;
+    bool ok = r && live_handoff.has_renderer && config
+        && renderer_config_matches(&live_handoff.config, config);
+    live_handoff.renderer = NULL;
+    live_handoff.has_renderer = false;
+    if (ok)
+        return r;
+    if (r)
+        wake_sdl_renderer_destroy(r);
+    return NULL;
+}
+
+void wake_title_scene_discard_handoff(void)
+{
+    // Destroy renderer first so boat_scenery_views drops to zero before leaving the pack.
+    if (live_handoff.renderer) {
+        wake_sdl_renderer_destroy(live_handoff.renderer);
+        live_handoff.renderer = NULL;
+    }
+    live_handoff.has_renderer = false;
+    if (live_handoff.pack) {
+        (void)boat_world_pack_leave(live_handoff.pack);
+        free(live_handoff.pack);
+        live_handoff.pack = NULL;
+    }
 }

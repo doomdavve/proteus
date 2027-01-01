@@ -6,7 +6,9 @@
 // Destroy before closing WakeSdlHost so all scenery views are released before
 // boat_world_pack_leave.
 
+#include "scenery/boat_world_pack.h"
 #include "wake_velocity/wake_title_view.h"
+#include "wake_velocity/wake_velocity_sdl.h"
 
 #include <stdbool.h>
 
@@ -17,7 +19,8 @@ typedef struct WakeTitleSceneState WakeTitleSceneState;
 // HALVFEM favours save when present, falling back to Saltvika). Returns NULL (allowing static
 // title art fallback) when the pack cannot be loaded.
 WakeTitleSceneState *wake_title_scene_open(WakeSdlHost *host, const char *data_dir);
-// Destroys WakeSdlRenderer before leaving the BoatWorldPack.
+// Destroys WakeSdlRenderer before leaving the BoatWorldPack, unless wake_title_scene_keep was
+// called, in which case both are staged for seamless adoption by the upcoming session.
 void wake_title_scene_close(WakeTitleSceneState *state);
 
 // Between frames: sync WakeSdlRenderer with SCENE's graphics settings and resize offscreen
@@ -30,5 +33,16 @@ bool wake_title_scene_render(WakeTitleSceneState *state, const WakeTitleScene *s
 
 // Copy the last rendered camera pose into OUT. Returns false before any live frame has rendered.
 bool wake_title_scene_handoff(const WakeTitleSceneState *state, WakeTitleHandoff *out);
+
+// Mark STATE so wake_title_scene_close stages its live pack and renderer for session handoff.
+void wake_title_scene_keep(WakeTitleSceneState *state);
+// Take the staged heap-allocated HALVFEM pack (caller owns it). NULL if none is staged.
+BoatWorldPack *wake_title_scene_take_pack(void);
+// Take the staged warm WakeSdlRenderer if its creation config matches CONFIG (ignoring lighting,
+// which the caller updates via wake_sdl_renderer_set_lighting). Always clears the slot (destroying
+// the staged renderer if CONFIG does not match). NULL if none was staged or config differed.
+WakeSdlRenderer *wake_title_scene_take_renderer(const WakeSdlConfig *config);
+// Destroy any staged renderer first (releasing scenery views) and leave/free any staged pack.
+void wake_title_scene_discard_handoff(void);
 
 #endif

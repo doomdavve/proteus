@@ -47,6 +47,9 @@ void wake_title_view_close(WakeTitleView *view);
 bool wake_title_view_has_live_backdrop(const WakeTitleView *view);
 // Copy the last rendered live HALVFEM camera pose into OUT, returning false if none was active.
 bool wake_title_view_handoff(const WakeTitleView *view, WakeTitleHandoff *out);
+// Keep the live HALVFEM world pack and warm renderer alive across wake_title_view_close so the
+// upcoming session can adopt them without reloading or re-uploading scenery.
+void wake_title_view_keep_live(WakeTitleView *view);
 // Draw a frame on the window, for wake_window_present to show. Nothing is drawn while it is
 // minimised.
 bool wake_title_view_draw(

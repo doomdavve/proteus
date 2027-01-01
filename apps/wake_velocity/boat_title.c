@@ -4246,8 +4246,12 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window, WakeSdl
         }
     }
     window->text_input = false;
-    if (choice == BOAT_TITLE_SINGLE)
+    if (choice == BOAT_TITLE_SINGLE) {
         (void)wake_title_view_handoff(t.view, &s->handoff);
+        const WakeWorld *world = boat_title_world(s);
+        if (world && !strcmp(world->id, "lofoten"))
+            wake_title_view_keep_live(t.view);
+    }
     close_title(&t);
     return choice;
 }

@@ -75,6 +75,12 @@ bool wake_title_view_handoff(const WakeTitleView *view, WakeTitleHandoff *out)
     return wake_title_scene_handoff(view->live, out);
 }
 
+void wake_title_view_keep_live(WakeTitleView *view)
+{
+    if (view && view->live)
+        wake_title_scene_keep(view->live);
+}
+
 static void draw_whole(BoatUiCanvas *canvas, BoatUiTexture texture, BoatRect destination)
 {
     bool exact

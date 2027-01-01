@@ -97,6 +97,7 @@ bool wake_title_view_handoff(const WakeTitleView *view, WakeTitleHandoff *out)
         *out = (WakeTitleHandoff) { 0 };
     return false;
 }
+void wake_title_view_keep_live(WakeTitleView *view) { (void)view; }
 bool wake_title_view_draw(
     WakeTitleView *view, const WakeTitleFrame *frame, WakeTitleDraw *draw, void *context)
 {

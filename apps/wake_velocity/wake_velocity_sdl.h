@@ -56,6 +56,9 @@ void wake_sdl_renderer_reflection_size(const WakeSdlRenderer *renderer, int *wid
 bool wake_sdl_renderer_resize(WakeSdlRenderer *renderer, const BoatScreenMetrics *layout);
 // --no-far-detail: draw distant scenery at its near level.
 void wake_sdl_renderer_set_far_detail(WakeSdlRenderer *renderer, bool enabled);
+// Update the lighting configuration on an existing renderer (used when adopting from the title).
+void wake_sdl_renderer_set_lighting(
+    WakeSdlRenderer *renderer, float daylight, float hour, bool hour_set);
 // Graphics review: F8's water LAYER (0 shows everything) and F9's baked ambient occlusion.
 void wake_sdl_renderer_set_water_layer(WakeSdlRenderer *renderer, int layer);
 void wake_sdl_renderer_set_ambient_occlusion(WakeSdlRenderer *renderer, bool enabled);

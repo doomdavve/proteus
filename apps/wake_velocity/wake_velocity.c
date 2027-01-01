@@ -49,6 +49,7 @@
 #include "wake_velocity/wake_cpu_mirror.h"
 #include "wake_velocity/wake_language.h"
 #include "wake_velocity/wake_sdl_host.h"
+#include "wake_velocity/wake_title_scene.h"
 #include "wake_velocity/wake_touch_controls.h"
 #include "wake_velocity/wake_velocity_app.h"
 #include "wake_velocity/wake_velocity_assets.h"
@@ -677,6 +678,19 @@ static bool enter_world(const char *id, const char *file, const char *terrain)
             return false;
         }
     }
+    if (id && !strcmp(id, "lofoten") && !file && !terrain) {
+        BoatWorldPack *staged = wake_title_scene_take_pack();
+        if (staged) {
+            if (wake_world_adopt(world, &staged, session_failure, sizeof(session_failure)))
+                return true;
+            wake_title_scene_discard_handoff();
+            (void)boat_world_pack_leave(staged);
+            free(staged);
+            fprintf(stderr, "%s\n", session_failure);
+            return false;
+        }
+    }
+    wake_title_scene_discard_handoff();
     if (app_host) {
         char text[128];
         snprintf(text, sizeof(text), "LOADING %s", world->title);
@@ -2938,12 +2952,14 @@ static bool prepare_worlds(WakePlay *play, WakeDisplay *display)
         if ((options->harbour.options && !wake_world_saltvik(options->harbour.config))
             || !wake_harbour_start(&options->harbour, &wake_world()->life)) {
             fprintf(stderr, "Harbour inspection requires a compatible Saltvik service.\n");
+            wake_title_scene_discard_handoff();
             wake_world_leave();
             return false;
         }
     }
     display->pixels = malloc(display->width * display->height * sizeof(*display->pixels));
     if (!display->pixels) {
+        wake_title_scene_discard_handoff();
         wake_world_leave();
         return false;
     }
@@ -2957,6 +2973,7 @@ static bool prepare_worlds(WakePlay *play, WakeDisplay *display)
                 stderr, "Cannot prepare the %s world.\n", boat_location((BoatLocationId)i)->name);
             while (i--)
                 boat_world_resources_destroy(&play->worlds[i]);
+            wake_title_scene_discard_handoff();
             wake_world_leave();
             free(display->pixels);
             return false;
@@ -2977,6 +2994,7 @@ static bool prepare_worlds(WakePlay *play, WakeDisplay *display)
         snprintf(session_failure, sizeof(session_failure), "Could not load the map. Try again.");
         for (int i = 0; i < BOAT_LOCATION_COUNT; ++i)
             boat_world_resources_destroy(&play->worlds[i]);
+        wake_title_scene_discard_handoff();
         wake_world_leave();
         free(display->pixels);
         return false;
@@ -3462,7 +3480,14 @@ static bool open_renderer(const WakeLaunchOptions *options, WakeDisplay *display
         .hour = options->lighting_hour,
         .hour_set = options->lighting_hour_set,
     };
-    display->sdl = wake_sdl_renderer_create(app_host, &sdl_config, sdl_error, sizeof(sdl_error));
+    display->sdl = wake_title_scene_take_renderer(&sdl_config);
+    if (display->sdl) {
+        wake_sdl_renderer_set_lighting(
+            display->sdl, sdl_config.daylight, sdl_config.hour, sdl_config.hour_set);
+    } else {
+        display->sdl
+            = wake_sdl_renderer_create(app_host, &sdl_config, sdl_error, sizeof(sdl_error));
+    }
     if (!display->sdl) {
         fprintf(stderr, "Could not initialize GPU boating resources: %s\n", sdl_error);
         return false;
@@ -3729,6 +3754,7 @@ static void close_display(WakeDisplay *display, WakeControls *controls)
         wake_console_use_fonts(NULL);
     }
     wake_sdl_renderer_destroy(display->sdl);
+    wake_title_scene_discard_handoff();
     if (display->window_owned) {
         wake_window_attach(NULL);
         wake_sdl_host_close(app_host);
@@ -3843,6 +3869,7 @@ static int run_session(
             fprintf(stderr, "Cannot build the HALVFEM coastal swell field.\n");
             boat_coast_destroy(&coast);
             boat_coast_destroy(&coast_next);
+            wake_title_scene_discard_handoff();
             release_worlds(&play, &display);
             return 1;
         }
@@ -4069,6 +4096,7 @@ static int title_single(const BoatTitleSettings *settings, int extra_count, char
         ? &settings->handoff
         : NULL;
     int result = run_session(count, arguments, defaults, handoff);
+    wake_title_scene_discard_handoff();
     free(arguments);
     return result;
 }
@@ -4351,6 +4379,7 @@ int main(int argc, char **argv)
         wake_window_attach(app_host); // The title's animation starts now, not with the session.
     }
     boat_title_save(&settings); // Also keep settings changed just before Exit.
+    wake_title_scene_discard_handoff();
     wake_servers_stop();
     wake_window_attach(NULL);
     wake_sdl_host_close(app_host);
