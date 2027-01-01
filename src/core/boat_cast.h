@@ -9,15 +9,19 @@
 #include "core/geometry3d.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
-#define BOAT_CAST_PEOPLE 80
-#define BOAT_CAST_THINGS 80
+// A cast takes the memory that it needs. These are bounds on what a package may ask for:
+// docs/LIMITS.md.
+#define BOAT_CAST_PEOPLE 1024
+#define BOAT_CAST_THINGS 1024
 #define BOAT_CAST_FLAGS 12
 #define BOAT_CAST_BOATS 32 // At most 32: BoatCastView has a bit for each.
 #define BOAT_CAST_BERTHS 4 // Of one boat.
 #define BOAT_CAST_ROUTE 24 // Points of one boat's route.
-#define BOAT_CAST_BOXES 1536 // Of all of them together.
+#define BOAT_CAST_BOXES 16384 // Of all of them together.
+#define BOAT_CAST_WORN 512 // Boxes of one person.
 #define BOAT_CAST_TEXT 24 // Ids and names, with the terminator.
 #define BOAT_CAST_REACH 350.0f // Metres from their place that they may be.
 #define BOAT_CAST_FLAG_COLORS 3
@@ -132,13 +136,16 @@ typedef enum {
     BOAT_CAST_ERRANDS
 } BoatCastErrand;
 
+// Zero-initialize: nobody. The lists are as long as the counts say. An ordinary assignment refers
+// to the same lists without counting: see boat_cast_retain.
 typedef struct {
-    BoatCastPerson people[BOAT_CAST_PEOPLE];
-    BoatCastThing things[BOAT_CAST_THINGS];
-    BoatCastFlag flags[BOAT_CAST_FLAGS];
-    BoatCastBoat boats[BOAT_CAST_BOATS];
-    BoatCastBox boxes[BOAT_CAST_BOXES];
+    BoatCastPerson *people;
+    BoatCastThing *things;
+    BoatCastFlag *flags;
+    BoatCastBoat *boats;
+    BoatCastBox *boxes;
     unsigned person_count, thing_count, flag_count, boat_count, box_count;
+    struct BoatCastOwners *owners; // Of the lists. NULL: there are none.
 } BoatCast;
 
 typedef struct {
@@ -193,6 +200,19 @@ static inline bool boat_cast_has(const BoatCastView *view, unsigned thing)
 {
     return view->things[thing / 64] >> thing % 64 & 1;
 }
+
+// An empty CAST gets lists with room for this many, all zero, and keeps its counts at 0. False
+// without memory, or for more than the bounds; then it stays empty.
+bool boat_cast_create(BoatCast *cast, unsigned people, unsigned things, unsigned flags,
+    unsigned boats, unsigned boxes);
+// Room for COUNT boxes, more or fewer than there was, but never fewer than are in use. Only for the
+// one owner of CAST. False without memory, changing nothing.
+bool boat_cast_box_room(BoatCast *cast, unsigned count);
+// Count one more owner of the lists, for a struct that is about to be assigned; and one fewer. The
+// last one frees them. Release empties CAST.
+void boat_cast_retain(const BoatCast *cast);
+void boat_cast_release(BoatCast *cast);
+size_t boat_cast_bytes(const BoatCast *cast); // That its lists take.
 
 // Counts, unique ids, finite and bounded values. WHY may be NULL, and gets static text.
 bool boat_cast_validate(const BoatCast *cast, const char **why);

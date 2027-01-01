@@ -415,6 +415,7 @@ static void build(void)
     static const BoatSceneWorkModel models[] = { BOAT_SCENE_WORK_MODEL_SKIFF,
         BOAT_SCENE_WORK_MODEL_RUNABOUT, BOAT_SCENE_WORK_MODEL_WORKBOAT };
     const BoatVec2 spawn = pack.definition.spawn;
+    CHECK(boat_cast_create(&cast, 0, 0, 0, FLEET, 0));
     cast.boat_count = FLEET;
     for (unsigned i = 0; i < FLEET; ++i) {
         BoatCastBoat *b = &cast.boats[i];

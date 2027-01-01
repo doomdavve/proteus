@@ -49,6 +49,7 @@ static void forget(void) { wet = spared = cross = 0; }
 
 int main(void)
 {
+    CHECK(boat_cast_create(&cast, 4, 0, 0, 1, 0));
     cast.person_count = 4;
     cast.boat_count = 1;
     for (int i = 0; i < 4; ++i)

@@ -55,7 +55,7 @@ typedef struct {
     } marks[BOAT_MARKS_MAX];
     BoatSceneWorkBoat boats[BOAT_SCENE_WORK_BOATS]; // Checked in boat_plugin.c too.
     unsigned boat_count;
-    BoatCast cast; // As BOATS. Empty when absent.
+    BoatCast cast; // As BOATS. Empty when absent. To be released.
 } BoatPluginFreeData;
 
 typedef struct {

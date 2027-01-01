@@ -517,8 +517,8 @@ closes, and the old boat stays where it was left until the player is 250 m away.
 ties up next to it. These boats are to look at: nothing hits them, and they are not saved. Without room for two, or
 when either boat is the ordinary speedboat, the hull changes in place. An unknown `boat` shows nothing.
 
-**Cast.** `free = { version = 1, cast = { people = { ... }, things = { ... }, flags = { ... }, boats = { ... } } }` puts up to 80 people, 80 things, 12 flags and
-32 boats into the scene, made of up to 1536 boxes together. [The limits](LIMITS.md) has the reasons. They are only drawn in a world where a place called `place` lies within 350 m of
+**Cast.** `free = { version = 1, cast = { people = { ... }, things = { ... }, flags = { ... }, boats = { ... } } }` puts people, things, flags and
+boats into the scene, as many as [the limits](LIMITS.md#the-cast-of-a-package) allow. A cast takes the memory that it needs. They are only drawn in a world where a place called `place` lies within 350 m of
 them. They are to look at: boats do not hit them.
 
 | Field | Of | Meaning |
@@ -1945,7 +1945,7 @@ and the retained source together are what the host holds.
 Native inspection and the benchmark report the complete `WakePlugin` reservation (all ten
 revision slots, files, state/pending output, events, diagnostics and trace) plus the single
 allowed Lua heap as `owned_ceiling`. A compile-time assertion keeps the native owner within
-2.5 MiB, whatever the packages hold; the retained sources come beside it; Lua adds at most 2 MiB. This is owned storage, excluding allocator metadata, C stack,
+1.5 MiB, whatever the packages hold; the retained sources and casts come beside it; Lua adds at most 2 MiB. This is owned storage, excluding allocator metadata, C stack,
 borrowed directory/map/world/view resources and process RSS. Stack scratch includes candidate
 revisions, transaction copies and recursive state decoding; the validators also run under a
 1 MiB stack limit. Preview checkpoints own another full plugin/session/wake copy; their

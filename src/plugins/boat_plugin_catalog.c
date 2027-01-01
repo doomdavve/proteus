@@ -76,6 +76,7 @@ bool boat_plugin_catalog_decode(const BoatPluginCatalogEntry *entry, BoatPluginR
         ok = false;
     if (ok)
         ok = boat_plugin_decoded_revision(decoded, revision, diagnostic);
+    boat_plugin_decoded_release(decoded);
     free(decoded);
     if (ok && entry->text_count) {
         revision->texts = boat_plugin_texts_create(&entry->texts[0], NULL, diagnostic);

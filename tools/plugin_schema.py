@@ -298,7 +298,7 @@ def schema():
                 "type": "object", "required": ["place", "x", "y", "z", "field", "edge", "cross"]}},
             "boats": {"type": "array", "maxItems": 16, "items": {
                 "type": "object", "required": ["id", "model", "berths"]}}},
-        "description": "People, things, flags and boats made of at most 1536 boxes; needs objective.places"}
+        "description": "People, things, flags and boats made of boxes, as many as docs/LIMITS.md says; needs objective.places"}
     free["properties"]["marks"]["description"] = "P5a room objective marks; needs objective.hud"
     match = object_schema({"version": {"const": 1}, "rules": match_rules, "combat": combat,
                            "scene": scene}, required=("version", "rules", "combat"))

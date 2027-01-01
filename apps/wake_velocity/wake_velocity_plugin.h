@@ -67,11 +67,11 @@ typedef struct {
 } WakePlugin;
 
 // Persistent native owner (all revision slots, file buffers, state/pending output, events,
-// diagnostics and traces). The slots' sources are allocated beside it, each as large as it is and
-// once for all that share it, as is one 2 MiB Lua heap. C stack and native world/view are separate.
-// Most of it is ten revision slots of 184 KB, each with room for a scene and a village cast, and
-// the buffer that a package is read into, which has room for the largest source.
-_Static_assert(sizeof(WakePlugin) <= (5u << 19), "plugin native owner exceeds 2.5 MiB");
+// diagnostics and traces). The slots' sources and casts are allocated beside it, each as large as
+// it is and once for all that share it, as is one 2 MiB Lua heap. C stack and native world/view are
+// separate. Most of it is ten revision slots of 103 kB, each with room for a scene, and the buffer
+// that a package is read into, which has room for the largest source.
+_Static_assert(sizeof(WakePlugin) <= (3u << 19), "plugin native owner exceeds 1.5 MiB");
 
 // The location DIRECTORY's manifest names, or NULL with the reason printed.
 const BoatWorldDefinition *wake_plugin_location(const char *directory);

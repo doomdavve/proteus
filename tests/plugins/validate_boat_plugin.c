@@ -3377,6 +3377,8 @@ static int free_afloat(void)
         CHECK(boat_plugin_decoded_revision(&back, &revision, &d));
         CHECK(revision.free.digest == free.digest);
         boat_plugin_revision_release(&revision);
+        boat_plugin_decoded_release(&decoded);
+        boat_plugin_decoded_release(&back);
         const uint64_t digest = boat_cast_digest(&free.cast);
         free.cast.boats[0].route.points[1].x += 1;
         CHECK(boat_cast_digest(&free.cast) != digest);
@@ -3386,6 +3388,7 @@ static int free_afloat(void)
         free.cast.boats[0].route.hour = 18.5f;
         free.cast.boxes[boat->boxes.first].glows = false;
         CHECK(boat_cast_digest(&free.cast) != digest);
+        boat_cast_release(&free.cast);
     }
     // Every recipe keeps its proportions at every length that is allowed.
     for (int model = BOAT_SCENE_WORK_MODEL_SKIFF; model < BOAT_SCENE_WORK_MODELS; ++model)
@@ -3475,6 +3478,7 @@ static int free_cast(void)
     CHECK(boat_plugin_load_free(&same, NULL, &pair, &said) == BOAT_PLUGIN_OK);
     CHECK(pair.cast.people[0].manner == BOAT_CAST_SITS
         && pair.cast.people[1].manner == BOAT_CAST_SLEEPS);
+    boat_cast_release(&pair.cast);
     // A look that is written twice is kept once.
     static const char alike[]
         = "local look = { " CAST_BOX ", { 0, 1, 0, 1, 1, 1, { 4, 5, 6 } } } return { " JOB_CALLBACKS
@@ -3489,6 +3493,7 @@ static int free_cast(void)
         && pair.cast.things[1].boxes.count == 1);
     CHECK(!pair.cast.things[2].boxes.first && pair.cast.things[2].boxes.count == 2);
     CHECK(pair.cast.things[3].boxes.first == 2 && pair.cast.boxes[2].color.b == 7);
+    boat_cast_release(&pair.cast);
     static BoatPluginDecoded decoded, back;
     static BoatPluginRevision revision;
     static unsigned char bytes[BOAT_PLUGIN_EVAL_REPLY_MAX * 2];
@@ -3538,7 +3543,115 @@ static int free_cast(void)
         free.cast.boxes[2].color.g ^= 1;
         free.cast.things[0].clears.size.x += 1;
         CHECK(boat_cast_digest(&back.free.cast) != boat_cast_digest(&free.cast));
+        boat_plugin_decoded_release(&decoded);
+        boat_plugin_decoded_release(&back);
+        boat_cast_release(&free.cast);
     }
+    return 0;
+}
+
+// Hundreds who live somewhere: the cast takes what it holds, every owner lets go, and it is the
+// same after the staging wire. PEOPLE and THINGS each have some boxes of their own and share the
+// rest.
+static BoatPluginStatus crowd(int people, int things, BoatPluginFree *out, BoatPluginDiagnostic *d)
+{
+    char source[2048];
+    snprintf(source, sizeof(source),
+        "local people, things, looks = {}, {}, {} "
+        "for n = 1, 20 do local look = {} for k = 1, 12 do "
+        "look[k] = { 0, k, 0, .5, .25, .5, { n, k, 3 } } end looks[n] = look end "
+        "for i = 1, %d do people[i] = { id = 'p' .. i, name = 'P' .. i, manner = "
+        "'waits', " CAST_SPOT
+        ", body = looks[i %% 20 + 1], head = { { 0, 1, 0, 1, 1, 1, { i %% 200, 9, 9 } } } } end "
+        "for i = 1, %d do things[i] = { id = 't' .. i, " CAST_SPOT
+        ", boxes = looks[i %% 20 + 1] } end "
+        "return { " JOB_CALLBACKS
+        " free = { version = 1, cast = { people = people, things = things } } }",
+        people, things);
+    const BoatPluginBundle b
+        = { VILLAGE_MANIFEST, strlen(VILLAGE_MANIFEST), source, strlen(source) };
+    const BoatPluginStatus status = boat_plugin_load_free(&b, NULL, out, d);
+    if (status != BOAT_PLUGIN_OK)
+        return status;
+    BoatPluginDecoded *decoded = calloc(2, sizeof(*decoded)), *back = decoded + 1;
+    BoatPluginRevision *revision = calloc(1, sizeof(*revision));
+    CHECK(decoded && revision);
+    decoded->kind = BOAT_PLUGIN_KIND_FREE;
+    decoded->manifest_size = b.manifest_size;
+    memcpy(decoded->manifest, b.manifest, b.manifest_size);
+    decoded->source_size = b.source_size;
+    memcpy(decoded->source, source, b.source_size);
+    BoatPluginDiagnostic wired;
+    CHECK(boat_plugin_lua_free(source, b.source_size, "main.lua", &boat_plugin_default_limits,
+              &decoded->free, &wired)
+        == BOAT_PLUGIN_OK);
+    size_t size = boat_plugin_wire_size(decoded);
+    unsigned char *bytes = malloc(size);
+    CHECK(bytes && boat_plugin_wire_encode(decoded, bytes, size, &size));
+    CHECK(!boat_plugin_wire_decode(bytes, size - 1, back, &wired) && !back->free.cast.owners);
+    CHECK(boat_plugin_wire_decode(bytes, size, back, &wired));
+    CHECK(boat_plugin_decoded_revision(back, revision, &wired));
+    CHECK(revision->free.digest == out->digest);
+    // The revision keeps the cast when what it was decoded from is gone, and a copy keeps it again.
+    boat_plugin_decoded_release(back);
+    boat_plugin_revision_retain(revision);
+    BoatPluginRevision *copy = malloc(sizeof(*copy));
+    CHECK(copy);
+    *copy = *revision;
+    boat_plugin_revision_release(revision);
+    CHECK(!revision->free.cast.people && copy->free.cast.person_count == (unsigned)people);
+    CHECK(boat_cast_digest(&copy->free.cast) == boat_cast_digest(&out->cast));
+    boat_plugin_revision_release(copy);
+    boat_plugin_decoded_release(decoded);
+    free(copy);
+    free(bytes);
+    free(revision);
+    free(decoded);
+    return status;
+}
+
+static int free_crowd(void)
+{
+    static BoatPluginFree free_package;
+    BoatPluginDiagnostic d;
+    CHECK(crowd(1, 1, &free_package, &d) == BOAT_PLUGIN_OK);
+    CHECK(boat_cast_bytes(&free_package.cast)
+        == sizeof(BoatCastPerson) + sizeof(BoatCastThing) + 13 * sizeof(BoatCastBox));
+    boat_cast_release(&free_package.cast);
+    CHECK(crowd(500, 500, &free_package, &d) == BOAT_PLUGIN_OK);
+    CHECK(free_package.cast.person_count == 500 && free_package.cast.thing_count == 500);
+    CHECK(free_package.cast.box_count == 20 * 12 + 200); // Twenty looks, and 200 kinds of hat.
+    printf("a cast of 500 people and 500 things: %zu bytes, Lua %zu bytes, %llu instructions\n",
+        boat_cast_bytes(&free_package.cast), d.cost.peak_bytes,
+        (unsigned long long)d.cost.instructions);
+    boat_cast_release(&free_package.cast);
+    CHECK(!free_package.cast.people && !free_package.cast.person_count);
+    CHECK(crowd(BOAT_CAST_PEOPLE + 1, 1, &free_package, &d) == BOAT_PLUGIN_SCHEMA
+        && !strcmp(d.field, "free.cast.people"));
+    // Nobody is made of half the cast's boxes.
+    BoatCast cast;
+    const char *why = NULL;
+    CHECK(!boat_cast_create(&cast, 0, 0, 0, BOAT_CAST_BOATS + 1, 0) && !cast.owners);
+    CHECK(
+        boat_cast_create(&cast, 1, 0, 0, 0, 4) && !boat_cast_box_room(&cast, BOAT_CAST_BOXES + 1));
+    CHECK(boat_cast_box_room(&cast, BOAT_CAST_WORN + 1));
+    cast.person_count = 1;
+    cast.box_count = BOAT_CAST_WORN + 1;
+    CHECK(!boat_cast_box_room(&cast, 1)); // They are in use.
+    for (unsigned i = 0; i < cast.box_count; ++i)
+        cast.boxes[i] = (BoatCastBox) { .size = { 1, 1, 1 } };
+    cast.people[0] = (BoatCastPerson) { .id = "a",
+        .name = "A",
+        .place = "A",
+        .wide = 1,
+        .tall = 1,
+        .size = 1,
+        .body = { 0, BOAT_CAST_WORN } };
+    CHECK(boat_cast_validate(&cast, &why));
+    ++cast.people[0].body.count;
+    CHECK(!boat_cast_validate(&cast, &why) && strstr(why, "512"));
+    boat_cast_release(&cast);
+    boat_cast_release(&cast); // Nothing more to let go of.
     return 0;
 }
 
@@ -4103,6 +4216,7 @@ static const TestCase cases[] = {
     TEST_CASE(free_boats),
     TEST_CASE(free_cast),
     TEST_CASE(free_afloat),
+    TEST_CASE(free_crowd),
     TEST_CASE(marks),
     TEST_CASE(hunt_objective),
     TEST_CASE(music_assets_and_wire),

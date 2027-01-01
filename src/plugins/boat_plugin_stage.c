@@ -13,7 +13,8 @@
 
 // Common staging: request/reply wire framing, limits, deadlines and revision validity. Launch,
 // polling, byte transfer and termination live in the CMake-selected backend.
-#define BOAT_PLUGIN_STAGE_RESPONSE_MAX 294912u
+// The largest source and the fullest cast that the bounds allow fit into this.
+#define BOAT_PLUGIN_STAGE_RESPONSE_MAX (2u << 20)
 #define BOAT_PLUGIN_STAGE_SECONDS 5.0 // Acceptance deadline after start.
 
 // Deliberately fieldwise: network-order unsigned integers and IEEE-754 binary64 values;
@@ -208,6 +209,7 @@ int boat_plugin_stage_worker(void)
         snprintf(d.message, sizeof(d.message), "missing or mismatched asset payload");
         goto done;
     }
+    revision->manifest = m; // Says what the release below finds in it.
     decoded->kind = kind;
     decoded->manifest_size = f->manifest_size;
     memcpy(decoded->manifest, f->manifest, f->manifest_size);
@@ -271,7 +273,6 @@ int boat_plugin_stage_worker(void)
         decoded->asset_size = f->asset_size;
         memcpy(decoded->asset, f->asset, f->asset_size);
     }
-    revision->manifest = m;
     if (!boat_world_resources_init(&resources, boat_location_find(m.location))) {
         d.status = BOAT_PLUGIN_MEMORY;
         goto done;
@@ -337,7 +338,9 @@ done:
     if (fflush(output))
         out.ok = false;
     boat_world_resources_destroy(&resources);
+    boat_plugin_revision_release(revision);
     free(revision);
+    boat_plugin_decoded_release(decoded);
     free(decoded);
     free(f);
     return out.ok && d.status == BOAT_PLUGIN_OK ? 0 : 1;
@@ -496,6 +499,7 @@ int boat_plugin_stage_poll(BoatPluginStageJob *j, BoatPluginHost *host, double n
         boat_plugin_host_discard(host);
         host->diagnostic = d;
     }
+    boat_plugin_decoded_release(decoded);
     free(decoded);
     boat_plugin_revision_release(r);
     free(r);

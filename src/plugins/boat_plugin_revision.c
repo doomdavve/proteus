@@ -31,8 +31,16 @@ bool boat_plugin_revision_set_source(BoatPluginRevision *revision, const char *s
     return true;
 }
 
+// The record of another kind has something else where a cast would be.
+static bool has_cast(const BoatPluginRevision *revision)
+{
+    return boat_plugin_kind_parse(revision->manifest.kind) == BOAT_PLUGIN_KIND_FREE;
+}
+
 void boat_plugin_revision_retain(const BoatPluginRevision *revision)
 {
+    if (has_cast(revision))
+        boat_cast_retain(&revision->free.cast);
     boat_plugin_music_retain(revision->music);
     boat_plugin_texts_retain(revision->texts);
     if (revision->text)
@@ -43,6 +51,8 @@ void boat_plugin_revision_release(BoatPluginRevision *revision)
 {
     if (!revision)
         return;
+    if (has_cast(revision))
+        boat_cast_release(&revision->free.cast);
     boat_plugin_music_release(revision->music);
     revision->music = NULL;
     revision->has_music = false;
@@ -60,6 +70,8 @@ void boat_plugin_revision_share(BoatPluginRevision *destination, const BoatPlugi
         return;
     boat_plugin_revision_retain(source); // First, in case both hold the same.
     boat_plugin_revision_release(destination);
+    if (has_cast(source))
+        destination->free.cast = source->free.cast;
     destination->music = source->music;
     destination->has_music = source->has_music;
     destination->texts = source->texts;

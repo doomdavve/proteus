@@ -560,8 +560,8 @@ static void cast_boat_wire(Wire *w, BoatCastBoat *b)
 // boat_plugin_decode_free validates what comes out.
 static void cast_wire(Wire *w, BoatCast *c)
 {
-    c->person_count = (unsigned)integer(w, c->person_count, 1);
-    c->thing_count = (unsigned)integer(w, c->thing_count, 1);
+    c->person_count = (unsigned)integer(w, c->person_count, 2);
+    c->thing_count = (unsigned)integer(w, c->thing_count, 2);
     c->flag_count = (unsigned)integer(w, c->flag_count, 1);
     c->boat_count = (unsigned)integer(w, c->boat_count, 1);
     c->box_count = (unsigned)integer(w, c->box_count, 2);
@@ -571,6 +571,19 @@ static void cast_wire(Wire *w, BoatCast *c)
         w->ok = false;
         c->person_count = c->thing_count = c->flag_count = c->boat_count = c->box_count = 0;
         return;
+    }
+    if (w->reading) {
+        const BoatCast counts = *c;
+        w->ok = w->ok
+            && boat_cast_create(c, counts.person_count, counts.thing_count, counts.flag_count,
+                counts.boat_count, counts.box_count);
+        if (!w->ok)
+            return;
+        c->person_count = counts.person_count;
+        c->thing_count = counts.thing_count;
+        c->flag_count = counts.flag_count;
+        c->boat_count = counts.boat_count;
+        c->box_count = counts.box_count;
     }
     for (unsigned i = 0; i < c->person_count; ++i) {
         BoatCastPerson *p = &c->people[i];
@@ -1008,6 +1021,12 @@ bool boat_plugin_wire_encode(
     return encode(decoded, bytes, capacity, size);
 }
 
+void boat_plugin_decoded_release(BoatPluginDecoded *decoded)
+{
+    if (decoded)
+        boat_cast_release(&decoded->free.cast);
+}
+
 bool boat_plugin_wire_decode(const unsigned char *bytes, size_t size, BoatPluginDecoded *decoded,
     BoatPluginDiagnostic *diagnostic)
 {
@@ -1057,6 +1076,7 @@ bool boat_plugin_wire_decode(const unsigned char *bytes, size_t size, BoatPlugin
     if (w.ok && !verify_decoded_music(decoded, diagnostic))
         w.ok = false;
     if (!w.ok || w.at != w.size) {
+        boat_plugin_decoded_release(decoded);
         if (diagnostic) {
             diagnostic->status = BOAT_PLUGIN_SCHEMA;
             snprintf(diagnostic->file, sizeof(diagnostic->file), "%s", "catalog");
@@ -1107,6 +1127,7 @@ bool boat_plugin_decoded_revision(const BoatPluginDecoded *decoded, BoatPluginRe
         revision->music
             = boat_plugin_music_create(&decoded->music, decoded->asset, decoded->asset_size);
         if (!revision->music) {
+            boat_plugin_revision_release(revision);
             if (diagnostic) {
                 diagnostic->status = BOAT_PLUGIN_MEMORY;
                 snprintf(diagnostic->message, sizeof(diagnostic->message),

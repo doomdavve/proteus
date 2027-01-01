@@ -1120,8 +1120,8 @@ void wake_plugin_draw_canvas(BoatUiCanvas *canvas, const WakePlugin *plugin, int
             i == 0 ? (plugin->alert ? warning : accent) : white);
 }
 
-// Route strings and the counted references to sources and music live in revision storage: ordinary
-// struct assignment is insufficient.
+// A voyage's strings and the counted references to sources, music and casts live in revision
+// storage: ordinary struct assignment is insufficient.
 static void copy_plugin(WakePlugin *destination, const WakePlugin *source)
 {
     for (unsigned i = 0; i < BOAT_PLUGIN_UNDO + 2; ++i)
@@ -1129,7 +1129,9 @@ static void copy_plugin(WakePlugin *destination, const WakePlugin *source)
     for (unsigned i = 0; i < BOAT_PLUGIN_UNDO + 2; ++i)
         boat_plugin_revision_release(&destination->host.slots[i]);
     *destination = *source;
-    for (unsigned i = 0; i < BOAT_PLUGIN_UNDO + 2; ++i)
+    // Any other kind has something else where a voyage's strings would be.
+    for (unsigned i = 0; source->host.kind == BOAT_PLUGIN_KIND_VOYAGE && i < BOAT_PLUGIN_UNDO + 2;
+        ++i)
         boat_plugin_voyage_copy(&destination->host.slots[i].voyage, &source->host.slots[i].voyage);
 }
 
@@ -1230,11 +1232,13 @@ void wake_plugin_inspect(const WakePlugin *p, FILE *output)
 {
     BoatPluginHostMemory memory = boat_plugin_host_memory(&p->host);
     fprintf(output,
-        "memory native=%zu host=%zu revisions=%u source=%zu lua_limit=%zu owned_ceiling=%zu "
+        "memory native=%zu host=%zu revisions=%u source=%zu cast=%zu lua_limit=%zu "
+        "owned_ceiling=%zu "
         "preview=%zu staging_native=%zu\n",
         sizeof(*p), memory.reserved_bytes, memory.retained_revisions, memory.retained_source_bytes,
-        boat_plugin_default_limits.memory_bytes,
-        sizeof(*p) + memory.retained_source_bytes + boat_plugin_default_limits.memory_bytes,
+        memory.retained_cast_bytes, boat_plugin_default_limits.memory_bytes,
+        sizeof(*p) + memory.retained_source_bytes + memory.retained_cast_bytes
+            + boat_plugin_default_limits.memory_bytes,
         sizeof(WakePluginPreview), boat_plugin_stage_bytes(p->staging));
     const BoatPluginRevision *active = boat_plugin_host_active(&p->host);
     // The objective's lines, with the host's scene line after its revision line.

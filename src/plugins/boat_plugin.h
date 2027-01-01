@@ -179,7 +179,9 @@ typedef struct {
     // free.boats: what a package with objective.places can put the player in (boat.take).
     BoatSceneWorkBoat boats[BOAT_SCENE_WORK_BOATS];
     unsigned boat_count;
-    BoatCast cast; // free.cast: people, things and boats for the scene.
+    // free.cast: people, things and boats for the scene. Counted: an ordinary assignment of this
+    // struct shares it without counting, and boat_cast_release lets go of it.
+    BoatCast cast;
     uint64_t digest;
 } BoatPluginFree;
 

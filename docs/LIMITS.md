@@ -24,10 +24,11 @@ How much of the cast the village package uses:
 
 | What | Constant | Value | Kind | Why, and what raising it takes |
 | --- | --- | --- | --- | --- |
-| People | `BOAT_CAST_PEOPLE` | 80 | Reserved | Every revision of a package holds all of them, 160 bytes each. Needs the cast to be stored by what it uses |
-| Things | `BOAT_CAST_THINGS` | 80 | Reserved | As people, 124 bytes each |
-| Boxes, of all together | `BOAT_CAST_BOXES` | 1536 | Reserved | As people, 36 bytes each; the same list is kept once. An index has 16 bits, so at most 65,535 |
-| Boats | `BOAT_CAST_BOATS` | 32 | Reserved | 516 bytes each in a revision. Which boats a world has is a number of 32 bits. Each one, also while it is away, has a hull slot and a model in the renderer and a wake maker, and each that is out looks at all the others 30 times a second |
+| People | `BOAT_CAST_PEOPLE` | 1024 | Ceiling | 160 bytes each. While the package runs there is an index, a mark and a mood for as many as the bound, some 20 kB |
+| Things | `BOAT_CAST_THINGS` | 1024 | Ceiling | 124 bytes each, and a bit for as many as the bound |
+| Boxes, of all together | `BOAT_CAST_BOXES` | 16384 | Ceiling | 36 bytes each; the same list is kept once. An index has 16 bits, so at most 65,535 |
+| Boxes of one person | `BOAT_CAST_WORN` | 512 | Reserved | Room on the stack when somebody is drawn |
+| Boats | `BOAT_CAST_BOATS` | 32 | Reserved | 516 bytes for each that there is. Which boats a world has is a number of 32 bits. Each one, also while it is away, has a hull slot and a model in the renderer and a wake maker, and each that is out looks at all the others 30 times a second |
 | Flags | `BOAT_CAST_FLAGS` | 12 | Reserved | Which are there is a number of 32 bits |
 | Berths of a boat | `BOAT_CAST_BERTHS` | 4 | Reserved | Inside each boat |
 | Points of a route | `BOAT_CAST_ROUTE` | 24 | Reserved | Inside each boat |
@@ -63,8 +64,10 @@ How much of the cast the village package uses:
 | Instructions of a callback | `BOAT_PLUGIN_CALLBACK_INSTRUCTIONS` | 100000 | Ceiling | Keeps a mistake in Lua from stopping the picture |
 
 Reading a package may take 1,000,000 instructions and 2 MiB of Lua memory
-(`boat_plugin_default_limits`). A large cast is made of many small Lua tables, so this memory can
-run out before the cast does.
+(`boat_plugin_default_limits`). A large cast is made of many small Lua tables, so this memory runs
+out before the cast does. Looks that many share cost little: 500 people and 500 things with twenty
+looks between them fit three times over. `plugin_author.py validate PACKAGE --json` prints a
+package's `peak_bytes`.
 
 ## The world around it
 

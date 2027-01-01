@@ -273,7 +273,8 @@ static void check_story(void)
 // What is aboard goes with its boat, a lamp shines after dark, and a load presses a boat down.
 static void check_afloat(void)
 {
-    static BoatCast cast;
+    BoatCast cast;
+    CHECK(boat_cast_create(&cast, 0, 2, 0, 1, 1));
     cast.box_count = 1;
     cast.boxes[0] = (BoatCastBox) { .size = { 1, 1, 1 }, .glows = true };
     cast.thing_count = 2;
@@ -333,6 +334,7 @@ static void check_afloat(void)
     view.here = 0;
     look(&view, 0, (BoatVec3) { 0 }, (BoatVec3) { 0 });
     CHECK(!frame.harbor.berth_count);
+    boat_cast_release(&cast);
 }
 
 int main(void)

@@ -12,7 +12,7 @@ typedef struct {
 } Part;
 
 typedef struct {
-    Part list[BOAT_CAST_BOXES + 20];
+    Part list[BOAT_CAST_WORN + 20]; // And the body itself.
     unsigned count;
     BoatVec3 hand;
 } Parts;

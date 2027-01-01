@@ -23,6 +23,7 @@ typedef struct {
     BoatPluginVoyageData *data;
     BoatPluginRaceData *race;
     BoatPluginFreeData *free;
+    unsigned box_room; // Of FREE's cast.
     BoatPluginCourseData *course;
     BoatPluginMatchData *match;
     BoatPluginDiagnostic *diagnostic;
@@ -2117,6 +2118,13 @@ static bool cast_boxes(lua_State *L, Vm *vm, int owner, const char *path, const 
     unsigned count;
     if (!cast_list(L, vm, owner, path, key, BOAT_CAST_BOXES - cast->box_count, at, &count))
         return false;
+    const unsigned needed = cast->box_count + count;
+    if (needed > vm->box_room) { // Twice as many each time, so that many lists are not many copies.
+        const unsigned twice = needed < BOAT_CAST_BOXES / 2 ? needed * 2 : BOAT_CAST_BOXES;
+        if (!boat_cast_box_room(cast, twice))
+            return reject(vm, at, "takes more memory than there is");
+        vm->box_room = twice;
+    }
     out->first = (unsigned short)cast->box_count;
     out->count = (unsigned short)count;
     for (unsigned i = 0; i < count; ++i) {
@@ -2446,7 +2454,16 @@ static bool free_cast(lua_State *L, Vm *vm, int free, BoatCast *cast)
     } lists[]
         = { { "people", BOAT_CAST_PEOPLE, cast_person }, { "things", BOAT_CAST_THINGS, cast_thing },
               { "flags", BOAT_CAST_FLAGS, cast_flag }, { "boats", BOAT_CAST_BOATS, cast_boat } };
-    for (size_t k = 0; k < sizeof(lists) / sizeof(lists[0]); ++k) {
+    enum { LISTS = sizeof(lists) / sizeof(lists[0]) };
+    unsigned counts[LISTS];
+    for (size_t k = 0; k < LISTS; ++k) {
+        if (!cast_list(L, vm, owner, at, lists[k].key, lists[k].most, list, &counts[k]))
+            return false;
+        lua_pop(L, 1);
+    }
+    if (!boat_cast_create(cast, counts[0], counts[1], counts[2], counts[3], 0))
+        return reject(vm, at, "takes more memory than there is");
+    for (size_t k = 0; k < LISTS; ++k) {
         unsigned count;
         if (!cast_list(L, vm, owner, at, lists[k].key, lists[k].most, list, &count))
             return false;
@@ -2461,6 +2478,7 @@ static bool free_cast(lua_State *L, Vm *vm, int free, BoatCast *cast)
         lua_pop(L, 1);
     }
     lua_pop(L, 1);
+    (void)boat_cast_box_room(cast, cast->box_count); // No more than it holds, if that can be had.
     return true;
 }
 
@@ -2697,6 +2715,8 @@ BoatPluginStatus boat_plugin_lua_free(const char *source, size_t size, const cha
         .fields = vm.fields };
     if (status == BOAT_PLUGIN_OK)
         *out = data;
+    else
+        boat_cast_release(&data.cast);
     return status;
 }
 

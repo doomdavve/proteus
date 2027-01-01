@@ -150,6 +150,7 @@ static bool check_bundled(BoatMusicCatalog *catalog, const BoatRoomMusicRef *ref
         if (ok && decoded->has_music)
             ok = boat_plugin_decoded_revision(decoded, &revision, &diagnostic);
         bool has_music = ok && decoded->has_music && revision.has_music && revision.music;
+        boat_plugin_decoded_release(decoded);
         free(decoded);
         if (!ok) {
             boat_plugin_revision_release(&revision);

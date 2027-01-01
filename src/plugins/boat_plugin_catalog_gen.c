@@ -342,7 +342,8 @@ int main(int argc, char **argv)
         printf("boat_plugin_catalog=%u packages\n", count);
     for (unsigned i = 0; i < count; ++i) {
         free(entries[i].wire);
-        boat_plugin_texts_release(entries[i].revision.texts);
+        boat_plugin_decoded_release(&entries[i].decoded);
+        boat_plugin_revision_release(&entries[i].revision);
         for (unsigned t = 0; t < BOAT_PLUGIN_LANGUAGES_MAX; ++t)
             free((char *)entries[i].texts[t].bytes);
     }
