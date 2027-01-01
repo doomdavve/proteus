@@ -1092,7 +1092,7 @@ static int scenery(void)
     const BoatImage *chart
         = boat_minimap_compose(&minimap, BOAT_MINIMAP_CHART, NULL, location->spawn, 0);
     CHECK(chart && chart->pixels && chart->width > 0 && chart->height > 0);
-    CHECK(boat_minimap_compose(&minimap, BOAT_MINIMAP_CORNER, NULL, location->spawn, 0));
+    CHECK(boat_minimap_compose(&minimap, BOAT_MINIMAP_CLOSE, NULL, location->spawn, 0));
     boat_minimap_destroy(&minimap);
     waterfront_scenery_destroy(&scenery);
     printf("archipelago_scenery=ok triangles=%zu bytes=%zu\n", full->mesh->triangle_count,

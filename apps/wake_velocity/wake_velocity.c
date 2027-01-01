@@ -193,8 +193,8 @@ static BoatWater session_water(const WakeLaunchOptions *options)
 }
 
 static void draw_help(BoatUiCanvas *canvas, int width, int height, bool course, bool voyage,
-    bool minimap, bool deathmatch, bool race, bool networked, bool plugin, bool work, bool villages,
-    bool pip)
+    bool minimap, bool minimap_zoom, bool deathmatch, bool race, bool networked, bool plugin,
+    bool work, bool villages, bool pip)
 {
     if (!canvas)
         return;
@@ -223,7 +223,7 @@ static void draw_help(BoatUiCanvas *canvas, int width, int height, bool course, 
             : race ? "Hold Tab: race standings"
                    : "",
         deathmatch ? "V: toggle rearview mirror (starts hidden)" : "",
-        minimap ? "N: map in corner / large / closer / off" : "",
+        minimap ? (minimap_zoom ? "N: map | scroll/Z: zoom | drag: pan" : "N: map") : "",
         villages ? "J: open / fold the notebook" : "",
         "H: hide / show the instruments and everything else",
         "+/-: zoom | PgUp/PgDn: height",
@@ -942,6 +942,10 @@ typedef struct {
     bool nordic_water, nordic_mapped;
     BoatMinimap minimap;
     BoatMinimapMode minimap_mode;
+    float minimap_zoom;
+    BoatRect minimap_screen;
+    bool minimap_dragging;
+    BoatVec2 minimap_drag_anchor;
     BoatChartSave chart; // What the player has seen of a generated world.
     WakeDiscovery discoveries;
     bool mirror_enabled, ambient_occlusion;
@@ -1263,6 +1267,17 @@ static bool menu_input(
     return true;
 }
 
+// World X/Z focus that keeps simulation point ANCHOR at minimap frame pixel PX at ZOOM.
+static BoatVec2 minimap_focus_for_anchor(
+    const BoatMinimap *minimap, BoatVec2 anchor, BoatVec2 px, float zoom)
+{
+    const BoatMinimapLayer *chart = &minimap->layers[BOAT_MINIMAP_CHART];
+    const float new_scale = chart->scale * zoom;
+    const float cx = (float)BOAT_MINIMAP_TRIM + (float)chart->base.width * 0.5f;
+    const float cy = (float)BOAT_MINIMAP_TRIM + (float)chart->base.height * 0.5f;
+    return (BoatVec2) { anchor.x - (cx - px.x) / new_scale, anchor.y - (cy - px.y) / new_scale };
+}
+
 static bool frame_input(WakePlay *play, WakeControls *controls, WakeDisplay *display,
     WakeProfiling *profile, WakeFrame *frame)
 {
@@ -1324,11 +1339,104 @@ static bool frame_input(WakePlay *play, WakeControls *controls, WakeDisplay *dis
     }
     frame->performance_request
         = frame->active && host_input_key_pressed(&app_window.input, HOST_KEY_F4);
-    if (frame->active && boat_minimap_ready(&display->minimap)
-        && host_input_key_pressed(&app_window.input, HOST_KEY_N))
-        display->minimap_mode = display->hud_hidden
-            ? display->minimap_mode
-            : boat_minimap_next(&display->minimap, display->minimap_mode);
+    if (!frame->active || controls->mouse_captured || display->hud_hidden
+        || display->minimap_mode == BOAT_MINIMAP_HIDDEN)
+        display->minimap_dragging = false;
+    if (frame->active && boat_minimap_ready(&display->minimap)) {
+        const bool can_zoom = boat_minimap_can_zoom(&display->minimap);
+        if (host_input_key_pressed(&app_window.input, HOST_KEY_N)) {
+            const bool open = display->hud_hidden || display->minimap_mode == BOAT_MINIMAP_HIDDEN;
+            display->minimap_dragging = false;
+            if (!open)
+                display->minimap_mode = BOAT_MINIMAP_HIDDEN;
+            else if ((display->minimap_zoom > 1.0f || display->minimap.pinned) && can_zoom) {
+                display->minimap.zoom = display->minimap_zoom;
+                display->minimap_mode = BOAT_MINIMAP_CLOSE;
+            } else {
+                display->minimap_mode = BOAT_MINIMAP_CHART;
+            }
+        } else if (!display->hud_hidden && display->minimap_mode != BOAT_MINIMAP_HIDDEN
+            && can_zoom) {
+            const BoatRect r = display->minimap_screen;
+            const float mx = app_window.input.mouse_x, my = app_window.input.mouse_y;
+            const bool over_chart = !controls->mouse_captured && r.width > 0 && r.height > 0
+                && mx >= r.x && mx < r.x + r.width && my >= r.y && my < r.y + r.height;
+            const BoatRect bounds = boat_minimap_bounds(&display->minimap, display->minimap_mode);
+            const BoatVec2 cursor_px = r.width > 0 && r.height > 0
+                ? (BoatVec2) { (mx - r.x) * bounds.width / r.width,
+                      (my - r.y) * bounds.height / r.height }
+                : (BoatVec2) { 0 };
+            if (host_input_key_pressed(&app_window.input, HOST_KEY_Z)) {
+                display->minimap_dragging = false;
+                display->minimap.pinned = false;
+                if (display->minimap_mode == BOAT_MINIMAP_CLOSE) {
+                    display->minimap_zoom = 1.0f;
+                    display->minimap.zoom = 1.0f;
+                    display->minimap_mode = BOAT_MINIMAP_CHART;
+                } else {
+                    display->minimap_zoom = (float)BOAT_MINIMAP_CLOSER;
+                    display->minimap.zoom = display->minimap_zoom;
+                    display->minimap_mode = BOAT_MINIMAP_CLOSE;
+                }
+            } else {
+                // Click-drag on the chart pans freely across the world.
+                if (over_chart && app_window.input.left_pressed) {
+                    display->minimap_dragging = true;
+                    display->minimap_drag_anchor = boat_minimap_unproject(
+                        &display->minimap, display->minimap_mode, cursor_px);
+                }
+                if (display->minimap_dragging) {
+                    if (!app_window.input.left_down)
+                        display->minimap_dragging = false;
+                    else {
+                        const BoatVec2 focus = minimap_focus_for_anchor(&display->minimap,
+                            display->minimap_drag_anchor, cursor_px, display->minimap_zoom);
+                        const BoatMinimapLayer *chart
+                            = &display->minimap.layers[BOAT_MINIMAP_CHART];
+                        const BoatVec2 centre = boat_minimap_unproject(&display->minimap,
+                            BOAT_MINIMAP_CHART,
+                            (BoatVec2) { (float)BOAT_MINIMAP_TRIM + (float)chart->base.width * 0.5f,
+                                (float)BOAT_MINIMAP_TRIM + (float)chart->base.height * 0.5f });
+                        if (display->minimap_zoom <= 1.0f
+                            && fabsf((focus.x - centre.x) * chart->scale) <= 6.0f
+                            && fabsf((focus.y - centre.y) * chart->scale) <= 6.0f) {
+                            display->minimap.pinned = false;
+                            display->minimap_mode = BOAT_MINIMAP_CHART;
+                        } else {
+                            display->minimap.focus = focus;
+                            display->minimap.pinned = true;
+                            display->minimap.zoom = display->minimap_zoom;
+                            display->minimap_mode = BOAT_MINIMAP_CLOSE;
+                        }
+                    }
+                }
+                // Vertical scroll zooms smoothly; when hovering the chart it zooms toward the
+                // cursor and keeps that center even when zoomed all the way out to 1x.
+                const float wheel = app_window.input.wheel_y;
+                if (wheel != 0) {
+                    float next = fmaxf(1.0f,
+                        fminf((float)BOAT_MINIMAP_CLOSER,
+                            display->minimap_zoom * expf(wheel * 0.25f)));
+                    if (next < 1.02f && wheel < 0)
+                        next = 1.0f;
+                    if (over_chart) {
+                        const BoatVec2 anchor = boat_minimap_unproject(
+                            &display->minimap, display->minimap_mode, cursor_px);
+                        display->minimap.focus
+                            = minimap_focus_for_anchor(&display->minimap, anchor, cursor_px, next);
+                        display->minimap.pinned = true;
+                        if (display->minimap_dragging)
+                            display->minimap_drag_anchor = anchor;
+                    }
+                    display->minimap_zoom = next;
+                    display->minimap.zoom = next;
+                    display->minimap_mode = next <= 1.0f && !display->minimap.pinned
+                        ? BOAT_MINIMAP_CHART
+                        : BOAT_MINIMAP_CLOSE;
+                }
+            }
+        }
+    }
     if (frame->active && play->calls->revision && !options->harbour.inspect
         && host_input_key_pressed(&app_window.input, HOST_KEY_J))
         display->notes_folded = !display->hud_hidden && !display->notes_folded;
@@ -2349,9 +2457,9 @@ static void prepare_view(WakePlay *play, const WakeControls *controls, const Wak
 #ifdef PROTEUS_BOAT_NET
     if (net) {
         wake_room_rivals(net, scene->live.time, &scene->rivals);
-        // The large chart takes the mirror's place while it is open.
+        // The chart takes the mirror's place while it is open.
         scene->mirror_visible = display->mirror_enabled && wake_room_deathmatch(net)
-            && net->own_visible && display->minimap_mode < BOAT_MINIMAP_CHART;
+            && net->own_visible && display->minimap_mode == BOAT_MINIMAP_HIDDEN;
     }
 #endif
     if (options->course && !session->runs.playing && session->runs.ghost_visible
@@ -2782,6 +2890,12 @@ static bool render_screen(WakePlay *play, const WakeControls *controls, WakeDisp
     WakeSdlRenderer *sdl = display->sdl;
     const BoatViewState *view = scene->view;
     int sw = app_window.width, sh = app_window.height;
+    const float hud_to_win = (float)scale / (float)options->hud_scale;
+    display->minimap_screen = frame->minimap_bounds.width > 0 && frame->minimap_bounds.height > 0
+        ? (BoatRect) { destination.x + frame->minimap_bounds.x * hud_to_win,
+              destination.y + frame->minimap_bounds.y * hud_to_win,
+              frame->minimap_bounds.width * hud_to_win, frame->minimap_bounds.height * hud_to_win }
+        : (BoatRect) { 0 };
     int notice_left = 12, notice_top = 36, header_top = 12;
     if (controls->touch_layout.frame_height) { // Beside MENU.
         BoatRect corner = controls->touch_layout.bounds[WAKE_TOUCH_MENU];
@@ -2851,11 +2965,6 @@ static bool render_screen(WakePlay *play, const WakeControls *controls, WakeDisp
             ? (int)destination.y + (GPU_SDL_REARVIEW_BOTTOM + 2) * scale / options->hud_scale
             : header_top;
         int roster_top = scene->mirror_visible || header_top > 12 ? match_top + 28 : 12;
-        if (display->minimap_mode == BOAT_MINIMAP_CORNER) // The roster continues below the map.
-            roster_top = (int)fmaxf((float)roster_top,
-                destination.y
-                    + (frame->minimap_bounds.y + frame->minimap_bounds.height + 2) * scale
-                        / options->hud_scale);
         int feed_top = wake_room_draw_roster_canvas(&screen_canvas, net, sw - 12, roster_top);
         int objective_bottom
             = wake_room_draw_objective_canvas(&screen_canvas, net, sw - 12, feed_top + 8);
@@ -2891,8 +3000,9 @@ static bool render_screen(WakePlay *play, const WakeControls *controls, WakeDisp
 #endif
         draw_help(&screen_canvas, sw, sh, options->course,
             !play->networked && session->voyage.route, boat_minimap_ready(&display->minimap),
-            deathmatch, race, play->networked, play->plugin_active && play->plugin->authoring,
-            options->work_mode, play->calls->revision, play->pilot->open);
+            boat_minimap_can_zoom(&display->minimap), deathmatch, race, play->networked,
+            play->plugin_active && play->plugin->authoring, options->work_mode,
+            play->calls->revision, play->pilot->open);
     }
     if (play->console->open) {
         // Console stays above the HUD, in the same integer-scaled pixel grid as the frame.
@@ -3130,7 +3240,7 @@ static void pilot_input(
     BoatPilot *helm = &pilot->pilot;
     wake_village_pilot_watch(pilot, boat, handling,
         play->convoy->cast == calls->cast.cast ? play->convoy->shown : NULL,
-        display->minimap_mode >= BOAT_MINIMAP_CHART, fminf(app_window.frame_time, .1f), time,
+        display->minimap_mode != BOAT_MINIMAP_HIDDEN, fminf(app_window.frame_time, .1f), time,
         wake_app_now());
     if (helm->active) {
         const bool there = boat_pilot_there(helm, boat);
@@ -3881,6 +3991,11 @@ static bool prepare_window(const WakeLaunchOptions *options, WakeDisplay *displa
     if (boat_minimap_init(&display->minimap, options->location)
         && !wake_sdl_renderer_init_minimap(display->sdl, &display->minimap))
         return false;
+    if (display->minimap_mode == BOAT_MINIMAP_CLOSE && !boat_minimap_can_zoom(&display->minimap))
+        display->minimap_mode = BOAT_MINIMAP_CHART;
+    display->minimap_zoom
+        = display->minimap_mode == BOAT_MINIMAP_CLOSE ? (float)BOAT_MINIMAP_CLOSER : 1.0f;
+    display->minimap.zoom = display->minimap_zoom;
     open_chart(options, display);
     return true;
 }

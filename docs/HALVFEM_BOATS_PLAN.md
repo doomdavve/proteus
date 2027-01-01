@@ -92,7 +92,9 @@ Implemented 2027-01-01 on macOS Debug. The rules are in `modules/fleet.lua`, and
   boat, so it is spread over some twenty frames while the boat is still 600 m away; at a start it is done at once.
 - **Checked**: `village_party.whole_story` plays from a fresh save to the end of the party with swaps, refusals and reloads, and asks after every choice
   whether each boat is in exactly one place. `boat_calls.old_fleets` and `other_world` cover old saves and worlds without the villages.
-- **Looked at**: GPU stills of left boats after a reload at Saltvika, Kirkevik and Havnholmen, and of the marks on the chart.
+- **Looked at**: GPU stills of left boats after a reload at Saltvika, Kirkevik and Havnholmen, and of the marks on the chart
+  that [PR #303](https://github.com/doomdavve/proteus/pull/303) made: 1×, 1.8×, 2.7×, 4×, and panned past the world's edge. `boat_minimap.cartoon` puts three boats at each
+  place at seven zooms, pans them, and takes them off the edge.
 - **Known limits**: nothing hits a boat that lies at a quay, as before. In a world whose own boat is the ordinary speedboat, that boat
   lies there in the standard look, whatever skin the player has chosen.
 

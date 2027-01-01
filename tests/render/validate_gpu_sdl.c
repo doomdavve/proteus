@@ -1740,13 +1740,13 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
     CHECK(boat_scenery_load_location(outer_def, PROTEUS_SOURCE_DIR "/assets/"));
     BoatMinimap minimap = { 0 };
     CHECK(boat_minimap_init(&minimap, outer_def));
-    const BoatImage *chart0 = boat_minimap_compose(
-        &minimap, BOAT_MINIMAP_CORNER, NULL, (BoatVec2) { 0.0f, 0.0f }, 0.3f);
+    const BoatImage *chart0
+        = boat_minimap_compose(&minimap, BOAT_MINIMAP_CHART, NULL, (BoatVec2) { 0.0f, 0.0f }, 0.3f);
     CHECK(chart0 != NULL && boat_image_is_valid(chart0));
     GpuSdlTexture *minimap_tex = gpu_sdl_texture_upload_image(device, chart0, false);
     CHECK(minimap_tex != NULL);
     const BoatImage *chart1 = boat_minimap_compose(
-        &minimap, BOAT_MINIMAP_CORNER, NULL, (BoatVec2) { 25.0f, -15.0f }, 0.85f);
+        &minimap, BOAT_MINIMAP_CHART, NULL, (BoatVec2) { 25.0f, -15.0f }, 0.85f);
     CHECK(chart1 != NULL);
     CHECK(gpu_sdl_texture_update_image(device, minimap_tex, chart1));
 
@@ -1789,7 +1789,7 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
         CHECK(ov != NULL);
         boat_hud_draw_canvas(ov, hud_telem, 320, 200);
         boat_hud_draw_rearview_canvas(ov, gpu_sdl_ui_rearview_texture(rearview), 320, false, false);
-        BoatRect mm_bounds = boat_minimap_bounds(&minimap, BOAT_MINIMAP_CORNER);
+        BoatRect mm_bounds = boat_minimap_bounds(&minimap, BOAT_MINIMAP_CHART);
         mm_bounds.x = 316 - mm_bounds.width, mm_bounds.y = 4;
         boat_ui_canvas_draw_texture(ov, gpu_sdl_ui_wrap_texture(minimap_tex),
             (BoatRect) { 0, 0, (float)chart1->width, (float)chart1->height }, mm_bounds,
@@ -1886,7 +1886,7 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
         CHECK(ov != NULL);
         boat_hud_draw_canvas(ov, hud_telem, 320, 200);
         boat_hud_draw_rearview_canvas(ov, gpu_sdl_ui_rearview_texture(rearview), 320, false, false);
-        BoatRect mm_bounds = boat_minimap_bounds(&minimap, BOAT_MINIMAP_CORNER);
+        BoatRect mm_bounds = boat_minimap_bounds(&minimap, BOAT_MINIMAP_CHART);
         mm_bounds.x = 316 - mm_bounds.width, mm_bounds.y = 4;
         boat_ui_canvas_draw_texture(ov, gpu_sdl_ui_wrap_texture(minimap_tex),
             (BoatRect) { 0, 0, (float)chart1->width, (float)chart1->height }, mm_bounds,

@@ -30,7 +30,7 @@ show and how big it is, the layout decides, and only then is anything drawn. A n
 | Talk | Top, middle | While ashore. Only the instruments stay with it |
 | Mirror | Top, middle | Deathmatch, `V` |
 | Notice, one line at a time: capsized, paused or a place reached when the radio is off | Top left | When there is one. It may lie over the chart, so nothing moves for it |
-| Map, small, large or close | Top right | `N` |
+| Map, whole world or zoomed | Top right | `N` (scroll/`Z` zooms, drag pans) |
 | Sign, **E GO ASHORE** | Bottom left | When somebody is there |
 | Mouse hint | Top left | While the mouse steers and has to be clicked to be caught |
 | Notebook | Left, below the notice | When something is written in it; `J` folds it |
@@ -66,14 +66,12 @@ the whole map. It is baked once from the map triangles (4×4 samples per pixel) 
 frame on the CPU at scene resolution, then uploaded and drawn before integer scaling. Baking
 both layers of both maps takes about 40 ms in Debug.
 
-`N` cycles three states: **corner**, a 96×68-or-smaller frame in the top-right corner without
-labels (about 73 m per pixel on `outer`); **chart**, a larger frame in the same corner
-with labels, a scale bar and a compass rose (about 39 m per pixel on `outer`); and
-**off**. It always starts off; Help lists `N` when a map is available. The user first saw a
-version that opened in the corner on the `outer` voyage and was solo-only, then asked
-(2026-10-28) for it to be available on `N` everywhere with off as the default. In rooms the
-map shows only the own boat and landmarks (no rivals, no voyage); the roster moves below the
-corner map, and the deathmatch rearview mirror is hidden while the chart is open.
+`N` opens or closes the **chart** in the top-right corner with labels, a scale bar and a
+compass rose (about 39 m per pixel on `outer`); it always starts off. Help lists `N` when a
+map is available. In rooms the map shows only the own boat and landmarks (no rivals, no voyage),
+and the deathmatch rearview mirror is hidden while the chart is open. (Earlier builds cycled a
+small unlabelled corner minimap first; removed 2027-01-01 so `N` is a single open/close toggle
+and zoom is separate.)
 
 ### Going ashore
 
@@ -99,22 +97,22 @@ Generated worlds, such as Lofoten, Skerry Reach and the worlds you make, have a 
 - What you have not been within 800 m of is blank parchment with a torn edge. Places and names appear when you
   find them, and boats show only on water that you have seen. The chart remembers from trip to trip
   ([its file](PROCEDURAL_WORLD.md#the-players-chart)). Some blank water carries an old chart maker's guess.
-- Your other boats lie beside the place where you left them, small, each in its own colour, if you know of them and have seen the
-  place. They keep off names and, where there is room, on water. `BoatMinimap.boats` has them.
+- Your other boats lie beside the place where you left them, each in its own colour, if you know of them and have seen the
+  place. They are 7 by 4 pixels at every zoom, move with the chart, and go off its edge with the place. They keep off the names, the
+  houses, each other and the arrow, and on water where there is room. `BoatMinimap.boats` has them, and every composition draws them anew.
 - The orange arrow is you, with a yellow track of where you have been on this trip. Off the chart it waits at the edge.
 - The large chart names every village and marina, and small landings where there is room: the nearest in yellow, the
   others in white. Each name has one place beside its house, worked out for all of them together when the chart is made, so
   names neither cover each other nor move. It sits at the
   top right, clear of the radio's caption and beside the notebook. The widest water is worth watching.
 
-- After the large chart, `N` shows a **close-up** of the same size: four times as large, with the boat in the middle, so that
-  the narrow land between two waters can be seen. It has the same parchment, craft and names, and stops at the edge of the world.
+- While the chart is open, **scrolling** zooms continuously between the whole world (1×) and a **close-up** (4×) of the same frame size, so that narrow land between two waters can be seen. Hovering over the chart zooms toward the cursor, and **click-dragging** pans across the world; **`Z`** toggles quickly between whole world and 4× following the boat. It has the same parchment, craft and names, and stops at the edge of the world. `N` remembers the zoom choice when closing and reopening.
 
-In the HALVFEM story the two large charts also show what [Pip](PLAYING.md#pip-steers) knows: water that the player has sailed is a
+In the HALVFEM story both zoom levels also show what [Pip](PLAYING.md#pip-steers) knows: water that the player has sailed is a
 little lighter, orange dots are the way that he would take, and an orange ring is round the place. If he does not know a way there, the
 ring is round the place that the player is on the way to, once it is on the chart.
 
-`--map corner|chart|close` starts with the map open. To review a chart without a window:
+`--map chart|close` starts with the map open. To review a chart without a window:
 
 ```sh
 ./build/validate_boat_minimap --world-pack assets/worlds/lofoten/world.pack --mode chart --time 300 --clock 14 --screenshot build/chart.png --scale 3

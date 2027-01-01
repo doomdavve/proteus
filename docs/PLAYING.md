@@ -75,7 +75,8 @@ its own long hull and a camera pulled back to see it); timed courses use the sta
 | F | Cast off from a visitors' quay (also offered at the bottom of the quay menu) |
 | 1 | In the HALVFEM story, let [Pip steer](#pip-steers) to the village that he offers |
 | 2 | Have Pip name another village that he knows the way to. While he steers, skip ahead |
-| N | Cycle corner minimap, full chart and off on mapped locations. In generated worlds the [chart is live](BOAT_HUD.md#cartoon-chart), and a close-up round the boat comes after it |
+| N | Open or close the chart on mapped locations. In generated worlds the [chart is live](BOAT_HUD.md#cartoon-chart) and remembers its zoom |
+| Scroll wheel / Z / drag | While the chart is open in a generated world: scroll zooms smoothly (toward the cursor when hovering the chart, up to 4×), click-drag pans when zoomed in, and Z toggles between whole world and 4× round the boat |
 | J | Open or fold the notebook, where villages have favours |
 | H | Hide or show the instruments and everything else on the picture |
 | + / − | Move camera closer / farther |
@@ -88,7 +89,7 @@ its own long hull and a camera pulled back to see it); timed courses use the sta
 | `` ` ``, F2 or § (solo, physical keyboard) | Live Lua console; `/help` explains commands |
 
 Holding both thrust directions selects neutral. Reverse power is weaker than forward;
-Shift selects 5% power in either direction. Outside the console, scrolling is unassigned.
+Shift selects 5% power in either direction. Outside the console and the open chart, scrolling is unassigned.
 
 Press **R** for local game time and speed in knots. **Shift+R** repeats the last call
 with its original readings. [Pip](RADIO.md), the radio robot on channel 16, also
@@ -376,7 +377,7 @@ is also listed under the pause menu's CONTROLS (or `?`).
 | Space | Brake at the helm |
 | J | Choose the next site to steer toward (a marker and distance show it) |
 | P or Escape | Menu, which pauses and saves: RETURN CRATE, RESTART JOB |
-| C, N | Reset the camera, cycle the minimap (as in the rest of the game) |
+| C, N | Reset the camera, open or close the chart (as in the rest of the game) |
 
 Backspace-hold reset is off in the working harbour; the menu restarts the job. Creative/progression worlds, boat trading,
 paid jobs and fuel costs remain planned.
