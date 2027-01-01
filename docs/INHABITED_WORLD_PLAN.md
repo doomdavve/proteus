@@ -2,8 +2,7 @@
 
 **State** — IW1 to IW3 are built locally (2027-01-01): [the limits](LIMITS.md) are on one page that a test holds to the code, a cast takes
 the memory that it needs, and boats far from the player sleep on their timetable, so that a world may have 512 of them.
-**Open** — Nobody new lives there yet, and the sleeping boats have not been seen in play. The convoy to the party
-[can jam off its berths](#results), as it could before this track.
+**Open** — Nobody new lives there yet, and the sleeping boats have not been seen in play.
 **Done when** — Every village and most stretches between them have something going on, the user likes it, and the contract is in
 [the plugin API](PLUGIN_API.md), [the limits](LIMITS.md) and the package's README.
 **Next** — IW4.
@@ -73,10 +72,12 @@ before the last changes to tests). The convoy, cast, rocked and plugin validator
 sanitizers. GPU stills beside the milk boat, the hurried boat and the plank boat have them where their timetable says, with their
 skippers. Not run: the full suite, Linux, Windows, and the game in motion.
 
-- The convoy that the player brings to the party can jam in front of the berths when the last village is Skjærvik, and not every jam clears: after
-  six minutes two of twelve boats were in, in the worst of eight. Of 40 tours that set out at different times 14 had fewer than seven
-  boats in after 70 s, and 20 of 40 before IW3, so it is not new. `TOUR_AT=151 PARTY_REPORT=1 ./build/validate_village_party --case
-  tour_skjaervik` shows it. The test itself sets out at a time without a jam.
+**The jam at the party, 2027-01-01.** The boats that follow the player to the party could hold each other fast in front of the berths for good,
+before this track as well. They all rounded one point; two that waited for each other waited for ever; the last ones did not look
+back for their way in; and the player could lie across it. Now there are three lanes round the jetty, a boat that is held for five
+seconds pushes those after it aside, and a way in goes round the player. Of 60 tours that set out at different times, 59 had all
+ten boats in after two and a half minutes, and one had nine. Two hulls may touch for a moment, by up to 0.2 m. `village_party.no_knot` sails four of the worst.
+
 - Sixty-four may be too few where hundreds are within sight. Then the farthest are not drawn, and a boat can appear nearer than 1,500 m.
 - The `inhabited` case has boats on made-up routes. What a picture costs on the GPU with 20 real ones near is for IW4.
 

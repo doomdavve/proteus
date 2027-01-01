@@ -16,6 +16,7 @@ enum { GONE, LYING, UNDER_WAY, ON_ROUTE };
 static const float FASTEST = 14, GATHER = 1.8f, SLOW_DOWN = 3; // m/s, and m/s2.
 static const float FIRST = 14, SPACING = 9; // Metres along the trail behind the player.
 static const float APART = 3; // Seconds between two that turn off to their berths.
+static const float HELD = 5; // Seconds without getting on, after which a boat on its way in pushes.
 static const float NEAR_BERTH = 160; // So near the player is when followers go to their berths.
 static const float ROUTE_GATHER = .4f;
 static const int SMOOTH = 4; // Crumbs to each side.
@@ -473,6 +474,9 @@ static bool crowds(const Step *s, unsigned i, BoatVec2 p)
         if (left < near && left < gap(&now, &other, 0) - 1e-4f)
             return true;
     }
+    // Two that wait for each other would do so for ever: then those after it are nudged aside.
+    if (s->c->boats[i].held > HELD)
+        return false;
     // Those that make way for it do not get out of its way at once.
     const float least = s->c->boats[i].state == ON_ROUTE ? fmaxf(near / 2, .25f) : near / 2;
     for (unsigned n = 0; n < s->c->awake_count; ++n) {
@@ -579,6 +583,8 @@ static float squeeze(const Step *s, unsigned i, BoatVec2 p, float *fast)
         const unsigned k = player ? 0 : c->awake[n];
         if (!player && (k == i || c->boats[k].state == GONE))
             continue;
+        if (!player && k > i && c->boats[i].held > HELD && c->boats[k].state == UNDER_WAY)
+            continue; // That one has to move.
         const Hull other = player ? player_hull(c) : hull_of(c, k);
         if (boat_vec2_dist(p, other.at) > 40)
             continue;
@@ -640,11 +646,15 @@ static unsigned rank_of(const Step *s, unsigned i)
     return rank;
 }
 
-// The nearest crumb, from FROM on, with clear water in a straight line to P; or -1.
+// The nearest crumb, from FROM on, with clear water in a straight line to P, and no player who lies
+// across it; or -1.
 static long way_to(const Step *s, unsigned i, BoatVec2 p, long from)
 {
     const BoatConvoy *c = s->c;
     const BoatModelSpec *look = &c->cast->boats[i].look;
+    const BoatConvoyPlayer *player = &c->player;
+    const float berth = player->length * .5f + look->beam + 2;
+    const bool around = c->player_speed < 1 && boat_vec2_dist(p, player->position) > 2 * berth;
     long best = -1;
     float least = 160;
     if (from < c->tail)
@@ -654,7 +664,8 @@ static long way_to(const Step *s, unsigned i, BoatVec2 p, long from)
     for (long n = from; n < c->done; n += 3) {
         const BoatVec2 sea = c->path[slot(n)];
         const float away = boat_vec2_dist(p, sea);
-        if (away < least && clear_line(s->water, p, sea, look)) {
+        if (away < least && !(around && to_line(player->position, p, sea) < berth)
+            && clear_line(s->water, p, sea, look)) {
             least = away;
             best = n;
         }
@@ -753,6 +764,19 @@ static void come_in(const Step *s, unsigned i, unsigned berth)
     if (b->round) {
         b->by = in->by;
         at = way_to(s, i, b->by, ahead_of);
+    }
+    // It has come past the last place from where it sees the way, and the player lies still: back.
+    if (at < 0 && c->player_speed < .4f && b->speed < .4f) {
+        at = way_to(s, i, in->round ? in->by : in->position, c->tail);
+        const BoatVec2 sea = at < 0 ? b->at : c->path[slot(at)];
+        if (at < 0 || !clear_line(s->water, b->at, sea, &c->cast->boats[i].look))
+            return;
+        b->from = b->at;
+        b->joining = true;
+        b->join = along_of(at);
+        b->along = b->join - boat_vec2_dist(b->from, sea);
+        b->off = b->drift = (BoatVec2) { 0, 0 };
+        b->speed = 0;
     }
     // Behind the player for as long as that lasts.
     if (at < 0 || (c->player_speed > 1 && along_of(at) > b->along + 40))
@@ -992,6 +1016,11 @@ static void sail_on(const Step *s, unsigned i)
             return;
         }
     }
+    if (!b->leaving || fabs(b->along - b->got) > 2) {
+        b->got = b->along;
+        b->held = 0;
+    }
+    b->held += DT;
     const BoatVec2 way = path_way(c, b, b->along);
     // Turn first, then go.
     const float facing = boat_vec2_dot(way, ahead(b->heading));
@@ -999,6 +1028,8 @@ static void sail_on(const Step *s, unsigned i)
     if (b->left < 70) // Not at full speed among the piers.
         most = fminf(most, 6);
     most *= b->astern ? .15f : boat_clamp(.2f + .8f * facing, .15f, 1);
+    if (b->held > HELD && !b->astern) // Slower than this it cannot turn to where it is going.
+        most = fmaxf(most, .8f);
     const float behind = (float)(to - b->along);
     float speed = (b->leaving ? most : c->player_speed + .2f * behind);
     if (!b->leaving && c->player_speed < .4f && behind < 1.5f)

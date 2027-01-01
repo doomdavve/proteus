@@ -1225,14 +1225,12 @@ static void turn_page(void)
     linger(.5f);
 }
 
-// The whole tour under way, and the last of it from TO: they follow, and find their places.
-static void tour(const int route[SEVEN])
+// The whole tour under way from START, and the last of it: they follow to Gjestehavn.
+static void fetch_all(const int route[SEVEN], double start)
 {
     begin(HEAVY, ", boat = 'plan_b'");
     convoy = (BoatConvoy) { 0 };
-    // From SKJÆRVIK the boats get in each other's way off the berths in about every third tour,
-    // depending on when it is: an open item of docs/INHABITED_WORLD_PLAN.md. TOUR_AT looks for it.
-    now = getenv("TOUR_AT") ? atof(getenv("TOUR_AT")) : 203;
+    now = start;
     player = (BoatConvoyPlayer) { quay_of("GRYTHOLMEN"), 0, 9.4f, 3.2f };
     ring();
     player.position = quay_of("GJESTEHAVN");
@@ -1249,6 +1247,12 @@ static void tour(const int route[SEVEN])
         linger(4);
     }
     sail_to("GJESTEHAVN");
+}
+
+// They find their places.
+static void tour(const int route[SEVEN])
+{
+    fetch_all(route, 100);
     unsigned close = 0;
     for (unsigned i = 0; i < 12; ++i)
         close += convoy.shown[i].shown
@@ -1283,6 +1287,26 @@ static void tour(const int route[SEVEN])
         turn_page();
     linger(50);
     CHECK(arrived() == 12);
+}
+
+// Ten boats round the same jetty at once, when they once held each other there for ever: all get
+// in.
+static int no_knot(void)
+{
+    static const struct {
+        int route[SEVEN];
+        double start;
+    } tours[] = { { { 3, 2, 1, 4, 0, 6, 5 }, 151 }, { { 3, 2, 1, 4, 0, 6, 5 }, 169 },
+        { { 3, 5, 2, 4, 0, 6, 1 }, 307 }, { { 3, 5, 2, 4, 0, 6, 1 }, 399 } };
+    for (unsigned i = 0; i < sizeof(tours) / sizeof(*tours); ++i) {
+        fetch_all(tours[i].route, tours[i].start);
+        go("GJESTEHAVN");
+        linger(150);
+        if (getenv("PARTY_REPORT"))
+            fprintf(stderr, "from %.0f s: %u in\n", tours[i].start, arrived());
+        CHECK(arrived() == 10);
+    }
+    return 0;
 }
 
 static int tour_nordvaag(void)
@@ -1548,7 +1572,7 @@ static const TestCase cases[] = { SLOW_CASE(opening), TEST_CASE(rung), SLOW_CASE
     SLOW_CASE(little_boat), SLOW_CASE(in_hand), SLOW_CASE(remembers), SLOW_CASE(wander),
     SLOW_CASE(invitations), SLOW_CASE(ever_after), SLOW_CASE(ever_after_heavy), TEST_CASE(berths),
     TEST_CASE(routes), SLOW_CASE(passage), TEST_CASE(trade), SLOW_CASE(no_jams), TEST_CASE(manners),
-    SLOW_CASE(traffic_all), SLOW_CASE(tour_nordvaag), SLOW_CASE(tour_skjaervik),
+    SLOW_CASE(traffic_all), SLOW_CASE(no_knot), SLOW_CASE(tour_nordvaag), SLOW_CASE(tour_skjaervik),
     SLOW_CASE(tour_havnholmen) };
 
 int main(int argc, char **argv)

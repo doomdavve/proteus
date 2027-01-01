@@ -38,6 +38,8 @@ typedef struct {
     unsigned char hull; // As BoatCastAfloat.hull.
     unsigned turn; // Followers keep the order in which they set out.
     float stuck; // Seconds that it has got no further because of others.
+    float held; // Seconds on its way in since it last got on, at GOT metres of the trail.
+    double got;
     BoatVec2 at, was, velocity; // Its middle now and a step ago; smoothed metres a second.
     float heading, heading_was, turning;
     BoatVec2 off, drift; // From its path, and how fast that changes.

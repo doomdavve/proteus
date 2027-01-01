@@ -592,6 +592,7 @@ world's clock has it, also when the world is opened again, but for what others h
   hurry when they are behind and stop when the player does. Those that were out of sight, or that are lost, come from behind.
   With a `berth` it follows until the player is within 160 m of that berth. Then it turns off, a few seconds after the one before it, where it sees
   a clear way in, straight or by the berth's `by`, and stays there. So a whole convoy can be brought to a party.
+  Where many come round the same corner, give their `by` points lanes that do not cross.
 - **`sails`**: back and forth along the route for ever, by the world's clock. The package sees to it that the route is in water;
   it is not sought for. A boat waits for whoever is in its way. One with an `hour` that was held up is on time again the next round.
 
