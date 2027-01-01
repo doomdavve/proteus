@@ -2058,6 +2058,21 @@ static Boat moored_pose(const WakePlay *play, const WakeMooredBoat *beside, cons
     return boat;
 }
 
+// The wind calms with the night that VIEW shows, also when a package or an option has chosen it.
+static void follow_light(
+    const WakeLaunchOptions *options, const BoatViewState *view, BoatPresentation *presentation)
+{
+    float shown;
+    double glitter;
+    if (options->lighting_hour_set)
+        shown = options->lighting_hour;
+    else if (options->daylight_set)
+        shown = boat_lerp(12, 22, options->daylight_phase);
+    else if (!boat_view_lighting_clock(view, &shown, &glitter))
+        shown = 12;
+    presentation->light_ahead = shown - boat_archipelago_hour(view->time);
+}
+
 static void show_village_boat(const WakePlay *play, WakeScene *scene)
 {
     const BoatCargoWorkboat *boat = wake_village_boat_shown(play->village_boat);
@@ -2118,7 +2133,8 @@ static void show_village_boat(const WakePlay *play, WakeScene *scene)
         const BoatFlag *flag = &play->session->presentation.flag;
         BoatFlag rest;
         if (!flag->initialized) {
-            rest.breeze = boat_archipelago_breeze(play->session->world.definition);
+            rest.breeze = boat_presentation_breeze(
+                &play->session->presentation, play->session->world.definition, scene->live.time);
             boat_flag_reset(
                 &rest, boat_pose_hull(&laden), boat_pose_velocity(&laden), scene->live.time);
             flag = &rest;
@@ -2207,6 +2223,7 @@ static void prepare_view(WakePlay *play, const WakeControls *controls, const Wak
         scene->live.props = &scene->archipelago_light;
     }
     show_calls(play, scene);
+    follow_light(options, &scene->live, &session->presentation);
 #ifdef PROTEUS_BOAT_NET
     if (net) {
         scene->live.skin = wake_room_skin(net->client.slot); // Every client agrees.
@@ -3553,6 +3570,10 @@ static bool prepare_scene(WakePlay *play, WakeScene *scene)
     scene->archipelago_cycle = boat_generated_world(options->location->map)
         && !options->daylight_set && !options->lighting_hour_set && !options->work_mode
         && !options->course;
+    if (options->lighting_hour_set || options->daylight_set) { // From the capture's first tick on.
+        const BoatViewState first = { .time = boat_session_time(session) };
+        follow_light(options, &first, &session->presentation);
+    }
     if (options->screenshot && !drive_capture(play, scene))
         return false;
     scene->live = boat_session_view(session);
@@ -3567,6 +3588,7 @@ static bool prepare_scene(WakePlay *play, WakeScene *scene)
         scene->live.props = &scene->archipelago_light;
     }
     show_calls(play, scene);
+    follow_light(options, &scene->live, &session->presentation);
     if (scene->view == &scene->playback)
         scene->playback.skin = options->skin;
     if (options->verbose && options->screenshot && options->pack_world)

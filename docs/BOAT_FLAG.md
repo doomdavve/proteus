@@ -19,6 +19,9 @@ The hoist is fixed along the staff; the remaining fabric responds to forces.
 
 World-space air has a prevailing 0.35 m/s X and 0.10 m/s Z component, with gentle,
 continuous gusts and small spatial eddies. This is independent of the water current.
+Generated worlds add their own wind, which calms at night
+([dressed villages](PROCEDURAL_WORLD.md#dressed-villages)). In a steady wind of `v` m/s the cloth settles at
+about `atan(1.85 / v)` below the horizontal; village flags are drawn at that angle, without a simulation.
 Each particle feels the air velocity minus its own world velocity: translation,
 rotation, heave, pitch, and roll enter through the moving hoist and cloth inertia.
 At rest, gravity dominates and the free fabric hangs almost straight down in loose folds.
@@ -82,7 +85,8 @@ edge-on and its cross may be hard to see at native resolution.
 
 `boat_flag_cloth` checks finite, repeatable motion; pinned hoists and bounded extension;
 wind alignment at rest, forward, reverse, and during attitude changes; ongoing flutter;
-near-vertical idle drape and settling after a stop; teleport recovery; and cross topology. The replay validator additionally
+near-vertical idle drape and settling after a stop; a resting boat's flag against a village's from
+midnight to noon; teleport recovery; and cross topology. The replay validator additionally
 checks fixed-tick equivalence at different playback frame rates, pause stability, seek
 repeatability, and exact interpolated hoist attachment. `boat_flag_cpu` and opt-in
 `boat_flag_gpu` capture the close inspection fixtures.

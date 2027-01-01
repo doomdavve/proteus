@@ -1,5 +1,6 @@
 #include "render/boat_archipelago_view.h"
 #include "render/boat_figure.h"
+#include "render/boat_flag.h"
 
 #include "core/boat_archipelago.h"
 #include "core/boat_clock.h"
@@ -16,10 +17,15 @@
 
 static const BoatColor gold_color = { 255, 203, 0, 255 };
 
+double boat_archipelago_hour(double time)
+{
+    return BOAT_START_HOUR + time * (24.0 / BOAT_DAY_SECONDS);
+}
+
 BoatViewProps boat_archipelago_lighting(double time)
 {
     return (BoatViewProps) { .lighting_cycle = isfinite(time),
-        .lighting_hours = BOAT_START_HOUR + time * (24.0 / BOAT_DAY_SECONDS),
+        .lighting_hours = boat_archipelago_hour(time),
         .lighting_cycle_seconds = BOAT_DAY_SECONDS };
 }
 
@@ -485,10 +491,23 @@ static void saltvik_work(const BoatSceneDefinition *life, const WaterfrontServic
 
 static const BoatVec3 wind = { .78f, 0, .62f }; // The way it blows, renderer X/Z.
 
-BoatVec3 boat_archipelago_breeze(const BoatWorldDefinition *location)
+#define DAY_WIND 9.0f // Metres per second, along the unit vector above.
+#define NIGHT_WIND .25f // The villages lie in shelter.
+
+BoatVec3 boat_archipelago_breeze(const BoatWorldDefinition *location, double hour)
 {
-    const bool blows = location && location->mapped && boat_generated_world(location->map);
-    return boat_vec3_scale(wind, blows ? 9 : 0);
+    if (!location || !location->mapped || !boat_generated_world(location->map) || !isfinite(hour))
+        return (BoatVec3) { 0 };
+    float h = (float)fmod(hour, 24);
+    h += h < 0 ? 24 : 0;
+    const float day = ease(h, 5, 8) * (1 - ease(h, 18, 21));
+    return boat_vec3_scale(wind, boat_lerp(NIGHT_WIND, DAY_WIND, day));
+}
+
+// How hard it blows in FRAME, from 0 to 1 for the wind of the day.
+static float blowing(const WaterfrontSceneFrame *frame)
+{
+    return boat_clamp(boat_vec3_len(frame->breeze) / DAY_WIND, 0, 1);
 }
 
 static bool near(BoatVec3 p, BoatVec3 player, float range)
@@ -503,8 +522,9 @@ static void smoke(WaterfrontSceneFrame *frame, const BoatVillageProp *p, double 
     enum { PUFFS = 5 };
     const float life = 6.5f, size = p->size;
     float clock = (float)fmod(time + p->seed % 97 * .31, life) / life;
+    const float lean = 3.6f * blowing(frame);
     for (int i = 0; i < PUFFS; ++i) {
-        float age = fmodf(clock + (float)i / PUFFS, 1), drift = 3.6f * age * age * size;
+        float age = fmodf(clock + (float)i / PUFFS, 1), drift = lean * age * age * size;
         float wobble = sinf(age * 7 + (float)(p->seed % 13)) * .25f * size;
         BoatVec3 at = { p->position.x + wind.x * drift + wind.z * wobble,
             p->position.y + 4.6f * age * sqrtf(size),
@@ -516,8 +536,9 @@ static void smoke(WaterfrontSceneFrame *frame, const BoatVillageProp *p, double 
     }
 }
 
-// A Nordic cross, made of upright pieces of cloth that swing more towards the free end. With an
-// edge to the cross its proportions are Norway's, and otherwise those of the boat's own flag.
+// A Nordic cross, made of upright pieces of cloth that swing more towards the free end, each lower
+// than the one before when there is little wind. With an edge to the cross its proportions are
+// Norway's, and otherwise those of the boat's own flag.
 void boat_archipelago_flag(WaterfrontSceneFrame *frame, BoatVec3 top, float size,
     const BoatColor colors[BOAT_CAST_FLAG_COLORS], uint32_t seed, double time)
 {
@@ -525,25 +546,36 @@ void boat_archipelago_flag(WaterfrontSceneFrame *frame, BoatVec3 top, float size
     static const struct {
         float length;
         int color; // Of the whole height, but for the bands that cross it.
-    } plain[] = { { 5 / 16.f, FIELD }, { 2 / 16.f, CROSS }, { 3 / 16.f, FIELD },
-        { 3 / 16.f, FIELD }, { 3 / 16.f, FIELD } },
-      edged[] = { { 6 / 22.f, FIELD }, { 1 / 22.f, EDGE }, { 2 / 22.f, CROSS }, { 1 / 22.f, EDGE },
-          { 4 / 22.f, FIELD }, { 4 / 22.f, FIELD }, { 4 / 22.f, FIELD } };
+    } plain[]
+        = { { 2.5f / 16, FIELD }, { 2.5f / 16, FIELD }, { 2 / 16.f, CROSS }, { 2.25f / 16, FIELD },
+              { 2.25f / 16, FIELD }, { 2.25f / 16, FIELD }, { 2.25f / 16, FIELD } },
+        edged[] = { { 3 / 22.f, FIELD }, { 3 / 22.f, FIELD }, { 1 / 22.f, EDGE },
+            { 2 / 22.f, CROSS }, { 1 / 22.f, EDGE }, { 3 / 22.f, FIELD }, { 3 / 22.f, FIELD },
+            { 3 / 22.f, FIELD }, { 3 / 22.f, FIELD } };
     const bool edge = memcmp(&colors[FIELD], &colors[EDGE], sizeof(*colors)) != 0;
     const float cross = edge ? .125f : .2f, rim = edge ? .0625f : 0;
     const float tall = size * (edge ? 16 / 22.f : .625f);
     if (!isfinite(time))
         return;
     float clock = (float)fmod(time + seed % 31, 200 * BOAT_PI);
-    float downwind = atan2f(wind.x, wind.z), out = 0;
+    const BoatVec3 air = boat_vec3_add(boat_flag_wind(top, time), frame->breeze);
+    const float speed = hypotf(air.x, air.z), downwind = atan2f(air.x, air.z);
+    // The droop that the cloth of boat_flag settles at in a steady wind of this speed.
+    const float droop = atan2f(1.85f, speed), reach = cosf(droop), fall = sinf(droop);
+    const float flap = boat_clamp(speed / DAY_WIND, .1f, 1), slack = 1 - reach;
+    float out = 0;
     BoatVec3 at = top;
     at.y -= tall / 2;
     const int pieces = edge ? sizeof(edged) / sizeof(edged[0]) : sizeof(plain) / sizeof(plain[0]);
     for (int i = 0; i < pieces; ++i) {
         const float share = edge ? edged[i].length : plain[i].length, length = share * size;
         const int color = edge ? edged[i].color : plain[i].color;
-        float yaw = downwind + sinf(clock * 5 - out * 5.2f) * (.14f + .56f * out);
-        BoatVec3 step = { sinf(yaw) * length, 0, cosf(yaw) * length };
+        // Cloth that hangs lies in folds.
+        float yaw = downwind + sinf(clock * 5 - out * 5.2f) * (.14f + .56f * out) * flap
+            + sinf(out * 14 + .6f * sinf(clock * .7f)) * slack;
+        const float along = length * reach;
+        const float wide = fmaxf(along + .02f * size, .25f * size * slack); // A fold's.
+        BoatVec3 step = { sinf(yaw) * along, -length * fall, cosf(yaw) * along };
         BoatVec3 middle = boat_vec3_add(at, boat_vec3_scale(step, .5f));
         // Down the piece: its own colour, the edge, the cross, the edge and its own colour again.
         const float outer = .5f - cross / 2 - rim;
@@ -556,7 +588,7 @@ void boat_archipelago_flag(WaterfrontSceneFrame *frame, BoatVec3 top, float size
             for (; b < BANDS && (bands[b] == painted || heights[b] == 0); ++b)
                 height += heights[b];
             part(frame, middle, yaw, (BoatVec3) { 0, tall * (from + height / 2), 0 },
-                (BoatVec3) { .07f, tall * height, length + .02f * size }, colors[painted], 0);
+                (BoatVec3) { .07f, tall * height, wide }, colors[painted], 0);
             from += height;
         }
         at = boat_vec3_add(at, step);
@@ -586,12 +618,14 @@ static void washing(WaterfrontSceneFrame *frame, const BoatVillageProp *p, doubl
         { 250, 204, 84, 255 }, { 236, 132, 120, 255 }, { 134, 184, 120, 255 } };
     enum { ITEMS = 5 };
     float clock = (float)fmod(time + p->seed % 53, 200 * BOAT_PI);
+    const float blows = blowing(frame);
     BoatVec3 along = { sinf(p->heading), 0, cosf(p->heading) };
     part(frame, boat_vec3_add(p->position, boat_vec3_scale(along, p->size / 2)), p->heading,
         (BoatVec3) { 0 }, (BoatVec3) { .05f, .05f, p->size }, p->color, 0);
     for (int i = 0; i < ITEMS; ++i) {
         // Cloth hangs across the line, so its swing is about the line's own direction.
-        float swing = .22f + .3f * sinf(clock * 2.6f + i * .9f), yaw = p->heading + BOAT_PI / 2;
+        float swing = blows * (.22f + .3f * sinf(clock * 2.6f + i * .9f)),
+              yaw = p->heading + BOAT_PI / 2;
         BoatVec3 peg = boat_vec3_add(
             p->position, boat_vec3_scale(along, p->size * (.12f + .19f * (float)i)));
         const bool johns = i == (int)(p->seed % ITEMS);
@@ -600,7 +634,7 @@ static void washing(WaterfrontSceneFrame *frame, const BoatVillageProp *p, doubl
         BoatVec3 hang = { 0, -tall / 2 * cosf(swing), -tall / 2 * sinf(swing) };
         part(frame, peg, yaw, hang, (BoatVec3) { .78f, tall, .06f }, color, swing);
         for (int leg = -1; leg <= 1 && johns; leg += 2) {
-            float kick = swing * 1.3f + leg * .25f * sinf(clock * 4 + i);
+            float kick = swing * 1.3f + blows * leg * .25f * sinf(clock * 4 + i);
             BoatVec3 hip = { leg * .22f, -tall * cosf(swing), -tall * sinf(swing) };
             part(frame, peg, yaw,
                 boat_vec3_add(hip, (BoatVec3) { 0, -.4f * cosf(kick), -.4f * sinf(kick) }),

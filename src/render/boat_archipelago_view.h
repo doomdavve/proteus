@@ -28,12 +28,16 @@ void boat_archipelago_rorbu_windows_evaluate(
 void boat_archipelago_lanterns_evaluate(
     const BoatGeneratedWorld *world, double time, WaterfrontSceneFrame *frame);
 
-// The steady wind of a generated world in renderer coordinates, metres per second: what the
-// villages' smoke, washing and flags show, for the boat's flag too. Zero elsewhere. It moves no
-// boat.
-BoatVec3 boat_archipelago_breeze(const BoatWorldDefinition *location);
+// The unwrapped hour of the archipelago's own clock at session TIME.
+double boat_archipelago_hour(double time);
 
-// A flag of SIZE metres that flies in that wind from TOP of its pole, in renderer coordinates.
+// The wind of a generated world at HOUR (any day's) in renderer coordinates, metres per second:
+// what the villages' smoke, washing and flags show, for the boat's flag too. Fresh by day, next to
+// nothing from 21:00 to 05:00. Zero elsewhere. It moves no boat.
+BoatVec3 boat_archipelago_breeze(const BoatWorldDefinition *location, double hour);
+
+// A flag of SIZE metres at TOP of its pole, in renderer coordinates. It streams or hangs in
+// FRAME's breeze and the small gusts of boat_flag_wind as far as the boat's simulated flag does.
 // COLORS as in BoatCastFlag; an edge in the colour of the field is no edge.
 void boat_archipelago_flag(WaterfrontSceneFrame *frame, BoatVec3 top, float size,
     const BoatColor colors[BOAT_CAST_FLAG_COLORS], uint32_t seed, double time);
