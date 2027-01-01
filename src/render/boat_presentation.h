@@ -22,6 +22,8 @@ typedef struct {
 // ticks as physics, immediately after the boat; physics never reads it. Zero is a reset.
 typedef struct {
     BoatFlag flag; // Visual cloth only; never contributes forces to the hull.
+    // Hours that the light shown is ahead of the archipelago's clock: the wind follows the light.
+    double light_ahead;
     float camera_heading; // Smoothed follow direction; replays record it as a view value.
     BoatWaterParticle water[BOAT_WATER_PARTICLES];
     BoatWaterParticle coast_splash[BOAT_COAST_SPLASH_PARTICLES];
@@ -49,6 +51,9 @@ void boat_presentation_reset(BoatPresentation *presentation);
 // leaves the side of HANDLING's hull; NULL is the speedboat.
 void boat_presentation_step(BoatPresentation *presentation, const Boat *boat,
     const BoatHandling *handling, const BoatWorld *world, double now);
+// The wind that the boat's flag feels, for everything else that the wind moves.
+BoatVec3 boat_presentation_breeze(
+    const BoatPresentation *presentation, const BoatWorldDefinition *location, double time);
 // Advance only the cloth; replay views rebuild it from sampled poses.
 void boat_presentation_step_flag(BoatFlag *flag, const Boat *boat, double time);
 

@@ -80,26 +80,75 @@ static int stopping(void)
     return 0;
 }
 
-// Villages have a wind: a boat at rest there flies its flag the way that theirs blow.
-static int village(void)
+// The mean way from the hoist to the fly of a boat's flag at rest in BREEZE, in flag lengths.
+static BoatVec3 at_rest(BoatVec3 breeze)
 {
-    const BoatVec3 breeze = boat_archipelago_breeze(boat_location(BOAT_LOCATION_ARCHIPELAGO));
-    CHECK(boat_vec3_len(boat_archipelago_breeze(boat_location(BOAT_LOCATION_OUTER))) == 0);
+    enum { SETTLED = 1200, TICKS = 3600 };
     BoatFlag flag = { .breeze = breeze };
     Transform3D hull = { .scale = { 1, 1, 1 } };
     BoatVec3 average = { 0 };
-    for (int tick = 0; tick < 1440; ++tick) {
+    for (int tick = 0; tick < TICKS; ++tick) {
         boat_flag_step(&flag, hull, (BoatVec3) { 0 }, tick * BOAT_FLAG_STEP);
-        if (tick >= 1200)
+        const BoatVec3 *row = &flag.surface.points[2 * BOAT_FLAG_COLS];
+        if (tick >= SETTLED)
             average = boat_vec3_add(average,
-                boat_vec3_scale(
-                    boat_vec3_sub(flag.surface.points[BOAT_FLAG_COLS - 1], flag.surface.points[0]),
-                    1 / 240.f));
+                boat_vec3_scale(boat_vec3_sub(row[BOAT_FLAG_COLS - 1], row[0]),
+                    1 / (BOAT_FLAG_WIDTH * (TICKS - SETTLED))));
     }
-    const float reach = hypotf(average.x, average.z);
-    printf("Village flag: reach=%.3fm, drop=%.3fm\n", reach, -average.y);
-    CHECK(reach > .75f * BOAT_FLAG_WIDTH);
-    CHECK((average.x * breeze.x + average.z * breeze.z) / (reach * boat_vec3_len(breeze)) > .95f);
+    return average;
+}
+
+// The same for a village's flag, from its first piece of cloth to its last.
+static BoatVec3 on_pole(BoatVec3 breeze)
+{
+    enum { TIMES = 200, BANDS = 3 }; // A piece's bands are drawn from the bottom up.
+    const BoatColor cloth = { 1, 2, 3, 255 },
+                    colors[BOAT_CAST_FLAG_COLORS] = { cloth, cloth, cloth };
+    static WaterfrontSceneFrame frame;
+    BoatVec3 average = { 0 };
+    for (int n = 0; n < TIMES; ++n) {
+        frame = (WaterfrontSceneFrame) { .breeze = breeze };
+        boat_archipelago_flag(&frame, (BoatVec3) { 0, 9, 0 }, 2.4f, colors, 6, n * .1);
+        const int last = frame.scenery_count - 1;
+        BoatVec3 way = boat_vec3_sub(
+            frame.scenery[last].transform.position, frame.scenery[BANDS - 1].transform.position);
+        // Between the middles of the first and last pieces.
+        average
+            = boat_vec3_add(average, boat_vec3_scale(way, 1 / (2.4f * (1 - 2.375f / 16) * TIMES)));
+    }
+    return average;
+}
+
+// Villages have a wind, which falls asleep at night. Their flags and a resting boat's show the
+// same.
+static int village(void)
+{
+    const BoatWorldDefinition *place = boat_location(BOAT_LOCATION_ARCHIPELAGO);
+    CHECK(boat_vec3_len(boat_archipelago_breeze(boat_location(BOAT_LOCATION_OUTER), 12)) == 0);
+    CHECK(boat_vec3_len(boat_archipelago_breeze(place, NAN)) == 0);
+    const float noon = boat_vec3_len(boat_archipelago_breeze(place, 12));
+    CHECK(fabsf(boat_vec3_len(boat_archipelago_breeze(place, 12 + 48)) - noon) < .001f);
+    CHECK(fabsf(boat_vec3_len(boat_archipelago_breeze(place, 12 - 48)) - noon) < .001f);
+    for (float hour = 0; hour < 24; hour += .05f) { // No sudden squalls, and none at midnight.
+        const float now = boat_vec3_len(boat_archipelago_breeze(place, hour));
+        CHECK(now <= noon + .001f && (now < .5f || (hour > 5 && hour < 21)));
+        CHECK(fabsf(boat_vec3_len(boat_archipelago_breeze(place, hour + .05f)) - now) < .3f);
+    }
+    static const float hours[] = { 0, 6, 6.5f, 12, 19.5f, 22 };
+    for (size_t i = 0; i < sizeof(hours) / sizeof(hours[0]); ++i) {
+        const BoatVec3 breeze = boat_archipelago_breeze(place, hours[i]);
+        const BoatVec3 boat = at_rest(breeze), pole = on_pole(breeze);
+        const float reach = hypotf(boat.x, boat.z), theirs = hypotf(pole.x, pole.z);
+        printf("Flags at %04.1f: boat reach=%.2f drop=%.2f, village reach=%.2f drop=%.2f\n",
+            hours[i], reach, -boat.y, theirs, -pole.y);
+        CHECK(fabsf(reach - theirs) < .25f && fabsf(boat.y - pole.y) < .25f);
+        if (hours[i] == 12) {
+            CHECK(reach > .75f && theirs > .75f);
+            CHECK((boat.x * pole.x + boat.z * pole.z) / (reach * theirs) > .95f);
+        }
+        if (hours[i] == 0 || hours[i] == 22)
+            CHECK(reach < .5f && theirs < .5f && boat.y < -.7f && pole.y < -.7f);
+    }
     return 0;
 }
 

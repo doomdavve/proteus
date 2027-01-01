@@ -104,6 +104,7 @@ typedef struct {
     unsigned int ghost_skin;
     Transform3D ghost_hull, ghost_cabin, ghost_engine;
     BoatFlagSurface ghost_flag;
+    BoatVec3 breeze; // The place's wind now, as the boat's flag feels it: BoatFlag.breeze.
     double time; // World seconds; GPU uploads only reduced float phases and bounded clocks.
     // Optional cycle-driven glitter timeline. Set only when a valid BoatViewProps lighting cycle
     // supplied it; zero/false keeps the legacy phase from TIME and the light's glint_speed.
