@@ -179,7 +179,8 @@ return {
     (0.15–15), `engine_arm` (0.8–8 m, within stern + 0.3 m), `drag_linear` (0.08–1),
     `drag_quadratic` (0.005–0.25), `planing` (`false` for displacement, `true`, or
     `{ enter, exit }` with 1.5 ≤ exit < enter ≤ 20), `lateral_grip` (0.3–3),
-    `max_engine_angle` (0.25–0.85 rad), `wake_scale` (0.1–2) and `precision_speed` (0.5–4 m/s,
+    `max_engine_angle` (0.25–0.85 rad), `wake_scale` (0.1–2, times the height of her wake,
+    at most 3 m, and so from what speed people mind it) and `precision_speed` (0.5–4 m/s,
     reserved S4 low-fuel speed cap).
 
 Cosmetic boat colors and names affect `scene_digest` (and reload checks) but are excluded from

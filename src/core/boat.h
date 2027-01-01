@@ -75,7 +75,7 @@ typedef struct {
     float planing_exit; // Forward speed to drop off plane (m/s); 0 -> 5.0.
     float lateral_grip; // Multiplier on hull lateral grip; 0 -> 1.0.
     float max_engine_angle; // Maximum outboard deflection (rad); 0 -> 0.55.
-    float wake_scale; // Multiplier on emitted physical wake speed; 0 -> 1.0.
+    float wake_scale; // How high its wake objects are, and the legacy wake's speed; 0 -> 1.0.
     float precision_speed; // S4 hook: optional forward speed cap (m/s); 0 -> inactive.
     bool displacement; // True disables planing (rowing skiffs, heavy workboats, barges).
     bool precision_active; // S4 hook: when true and precision_speed > 0, caps forward speed.
@@ -86,6 +86,8 @@ typedef struct {
     float moor_heading;
     bool moor_seated; // Hold the pin exactly: the crew stepped into a boat that already lay there.
 } BoatHandling;
+// How much higher than the speedboat's its wake is: 1 where HANDLING does not say.
+float boat_handling_wake(const BoatHandling *handling);
 extern const BoatHandling boat_handling_speedboat;
 extern const BoatHandling boat_handling_explorer;
 extern const BoatHandling boat_handling_cabin;

@@ -275,6 +275,9 @@ static int launch_options(void)
     CHECK(wake_launch_parse(&options, 8, pilot) == WAKE_LAUNCH_SESSION);
     CHECK(!strcmp(options.pilot.boat, "plan_b") && !strcmp(options.pilot.go, "KIRKEVIK")
         && options.pilot.cut);
+    pilot[4] = "plan-a";
+    CHECK(wake_launch_parse(&options, 7, pilot) == WAKE_LAUNCH_SESSION);
+    CHECK(!strcmp(options.pilot.boat, "plan_a"));
     pilot[2] = "archipelago"; // Only HALVFEM has the two villages.
     CHECK(wake_launch_parse(&options, 7, pilot) != WAKE_LAUNCH_SESSION);
     char *no_pilot[] = { "game", "--world", "lofoten", "--pilot-go", "KIRKEVIK" };

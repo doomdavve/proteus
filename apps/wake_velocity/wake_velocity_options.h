@@ -23,7 +23,8 @@ typedef struct {
 
 // Pip at the wheel where he knows all the water (wake_village_pilot.h). Keeps nothing.
 typedef struct {
-    const char *boat; // "own" (the dinghy), "fishing" or "plan_b"; NULL disables the trial.
+    const char
+        *boat; // "own" (the dinghy), "fishing", "plan_b" or "plan_a"; NULL disables the trial.
     const char *go; // The village to steer to without a key, or NULL.
     bool cut; // And then skip the rest.
 } WakePilotTrial;

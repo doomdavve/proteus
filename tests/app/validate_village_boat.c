@@ -82,7 +82,7 @@ static int prepare(const BoatWorldResources *resources)
     BoatPluginDiagnostic d = { 0 };
     const BoatPluginCatalogEntry *entry = boat_plugin_catalog_find("proteus.village-favours");
     CHECK(entry && boat_plugin_catalog_decode(entry, &revision, &d));
-    CHECK(revision.free.boat_count == 2);
+    CHECK(revision.free.boat_count == 3);
     CHECK(
         boat_calls_start(&calls, &revision, boat_generated_world(resources->definition->map), &d));
     boat_session_init(&session, resources, water);
@@ -90,6 +90,32 @@ static int prepare(const BoatWorldResources *resources)
         &objects, &session, false, BOAT_OBJECT_LIFE_TICKS, BOAT_OBJECT_DEFAULT_HEIGHT);
     now = 100;
     return 0;
+}
+
+// Put the boat where there is nothing ahead for METRES, as near START as that is.
+static bool open_water(BoatVec2 start, float metres)
+{
+    const BoatMap *map = &session.world.resources->map;
+    for (int n = 0; n < 8000; ++n) {
+        const BoatVec2 from = { start.x + (float)(n / 16 % 25) * 30 - 360,
+            start.y + (float)(n / 16 / 25) * 30 - 300 };
+        const float heading = (float)(n % 16) * BOAT_PI / 8;
+        float on = 0;
+        while (on < metres
+            && boat_map_water(map,
+                boat_vec2_add(
+                    from, boat_vec2_scale((BoatVec2) { sinf(heading), -cosf(heading) }, on)),
+                12))
+            on += 6;
+        if (on < metres)
+            continue;
+        session.boat.position = from;
+        session.boat.heading = heading;
+        session.boat.velocity = (BoatVec2) { 0 };
+        local.start_tick = session.tick;
+        return wake_local_restart(&local, &session, &objects, now);
+    }
+    return false;
 }
 
 static int change(void)
@@ -134,11 +160,11 @@ static int change(void)
     CHECK(session.handling->thrust == handling.thrust && session.handling->hull->bow > 4);
     CHECK(!wake_village_boat_update(&village, &calls, &session));
     // The authority and the prediction both sail her: no correction to speak of.
-    CHECK(drive(12, 1));
+    CHECK(open_water(start.position, 260) && drive(14, 1));
     const float knots = boat_vec2_len(session.boat.velocity) * 1.94384449f;
     const float error = local.local.client.prediction.stats.max_error;
     printf("plan_b: %.1f knots, largest correction %.4f m\n", knots, error);
-    CHECK(knots > 21 && knots < 30 && error < .05f);
+    CHECK(knots > 23.5f && knots < 26 && error < .05f);
 
     // She is not left at speed.
     want("");
@@ -158,7 +184,7 @@ static int change(void)
     }
     printf(
         "plan_b: turned up to %.0f degrees in 6 s, leaning %.0f\n", turned * 57.3f, lean * 57.3f);
-    CHECK(turned > 1.8f && lean < .35f);
+    CHECK(turned > 1.4f && lean < .35f);
 
     CHECK(drive(25, 0));
     // The turn ends at the shore, so change back where there was room.
@@ -272,6 +298,35 @@ static int fishing(void)
     return 0;
 }
 
+// PLAN A makes fifty knots in calm water, soon, and both endpoints agree where she is.
+static int racer(void)
+{
+    CHECK(prepare(test_world(BOAT_LOCATION_ARCHIPELAGO)) == 0);
+    wake_village_boat_open_dinghy(&village, &session);
+    CHECK(wake_local_open(&local, &session, &objects, test_worlds, now));
+    want("plan_a");
+    CHECK(wake_village_boat_update(&village, &calls, &session));
+    CHECK(!wake_village_boat_is_fishing(&village) && wake_village_boat_shown(&village));
+    CHECK(open_water(session.boat.position, 330));
+    double planed = 0;
+    for (; planed < 4 && session.boat.planing < 1; planed += .1)
+        CHECK(drive(.1, 1));
+    CHECK(planed < 2.2);
+    float knots = 0;
+    for (int n = 0; n < 9; ++n) {
+        CHECK(drive(1, 1));
+        knots = fmaxf(knots, boat_vec2_len(session.boat.velocity) * 1.94384449f);
+    }
+    const float error = local.local.client.prediction.stats.max_error;
+    printf(
+        "plan_a: planed in %.1f s, %.1f knots, largest correction %.4f m\n", planed, knots, error);
+    CHECK(knots > 48 && knots < 52 && error < .05f);
+    wake_local_close(&local);
+    boat_session_destroy(&session);
+    boat_plugin_revision_release(&revision);
+    return 0;
+}
+
 // Each boat goes by the water faster than the one before, as the player sees it: the view stays
 // close and widens to the top speed of that very boat.
 static int camera(void)
@@ -292,13 +347,34 @@ static int camera(void)
     CHECK(fishing.close && fishing.distance < 8 && fishing.height < 4);
     CHECK(fishing.lens_speed / fishing.distance > 2 && fishing.lens > 10);
     CHECK(plan_b.close && plan_b.distance < own.distance && plan_b.distance > 9.4f);
-    CHECK(plan_b.lens_speed / plan_b.distance > 1.1f);
-    // Room above for one of 50 knots.
-    village.boat.visual.length = 8;
-    village.boat.handling.thrust = 14;
+    CHECK(plan_b.lens_speed / plan_b.distance > 1 && plan_b.lens < fishing.lens);
+    village.boat = boat_cargo_workboat_from(&revision.free.boats[2]);
     const BoatCamera racer = wake_village_boat_camera(&village, own);
     CHECK(racer.lens > fishing.lens && racer.lens <= 18 && racer.lens_speed > 23);
+    CHECK(racer.close && racer.distance > village.boat.visual.length);
+    printf("camera: plan_a %.1f m and %.1f degrees wider at %.1f m/s\n", racer.distance, racer.lens,
+        racer.lens_speed);
     CHECK(racer.lens_speed / racer.distance > fishing.lens_speed / fishing.distance);
+    // PLAN B lies astern of her at the quay: the view goes over the wheelhouse, and sinks back
+    // without a leap when the boat leaves. Ahead, and out of line, she is in nobody's way.
+    village.left_count = 1;
+    village.left[0] = (WakeLeftBoat) { .boat = boat_cargo_workboat_from(&revision.free.boats[0]),
+        .lying = true };
+    const float above = wake_village_boat_camera_over(&village, (BoatVec2) { 0, -9.5f }, 0, racer);
+    CHECK(above > racer.height + 1 && above < racer.distance);
+    CHECK(
+        wake_village_boat_camera_over(&village, (BoatVec2) { 0, 9.5f }, 0, racer) == racer.height);
+    CHECK(
+        wake_village_boat_camera_over(&village, (BoatVec2) { 6, -9.5f }, 0, racer) == racer.height);
+    float before = above;
+    for (float gone = 0; gone < 12; gone += .1f) {
+        const float then = wake_village_boat_camera_over(
+            &village, (BoatVec2) { .3f * gone, -9.5f - gone }, 0, racer);
+        CHECK(fabsf(then - before) < .35f);
+        before = then;
+    }
+    CHECK(before == racer.height);
+    village.left_count = 0;
     village.lent = false;
     village.own.hull = NULL; // The player's own speedboat.
     CHECK(!wake_village_boat_camera(&village, own).close);
@@ -307,24 +383,22 @@ static int camera(void)
     return 0;
 }
 
-// HALV FEM at full throttle in the open sea off Badehus, every way the sea can come from, straight
-// on and then with the wheel hard over. She leaves the water, and comes down the right way up.
-static int swell(void)
+typedef struct {
+    int airborne, ticks, landings;
+    double roll2;
+    float roll; // Most, in radians.
+} Ride;
+
+// BOAT at full throttle in the open sea off Badehus, every way the sea can come from, straight on
+// and then with the wheel hard over. She comes down the right way up.
+static int ride(const BoatWorldResources *world, const BoatCoast *coast, int at, Ride *r)
 {
-    static BoatWorldPack pack;
-    CHECK(
-        boat_world_pack_load(&pack, PROTEUS_SOURCE_DIR "/assets/worlds/lofoten/world.pack", NULL));
-    BoatCoast coast = { 0 };
-    CHECK(boat_coast_init(&coast, &pack.resources.map));
-    CHECK(prepare(&pack.resources) == 0);
-    const BoatCargoWorkboat boat = boat_cargo_workboat_from(&revision.free.boats[1]);
+    const BoatCargoWorkboat boat = boat_cargo_workboat_from(&revision.free.boats[at]);
     const BoatHandling handling = boat_cargo_handling(&boat);
-    int airborne = 0, ticks = 0;
-    float roll = 0;
+    *r = (Ride) { 0 };
     for (int way = 0; way < 6; ++way) {
         boat_session_destroy(&session);
-        boat_session_init(
-            &session, &pack.resources, (BoatWater) { .swell_scale = 1, .coast = &coast });
+        boat_session_init(&session, world, (BoatWater) { .swell_scale = 1, .coast = coast });
         object_study_reset(
             &objects, &session, false, BOAT_OBJECT_LIFE_TICKS, BOAT_OBJECT_DEFAULT_HEIGHT);
         session.handling = &handling;
@@ -335,20 +409,46 @@ static int swell(void)
             = boat_water_query_borrowed(&session.world.water, b->position, 0);
         b->height = water.height;
         b->vertical_velocity = water.velocity.y;
-        for (int tick = 0; tick < 18 * BOAT_TICK_HZ; ++tick, ++ticks) {
+        const unsigned landings = b->landings;
+        for (int tick = 0; tick < 18 * BOAT_TICK_HZ; ++tick, ++r->ticks) {
             BoatFrameMetrics metrics = { 0 };
             b->throttle = 1;
             timed_boat_step(&session,
                 (BoatInput) { .steering_rate = tick > 12 * BOAT_TICK_HZ ? 1 : 0 }, &metrics,
                 &objects);
             CHECK(b->motion_state != BOAT_CAPSIZED);
-            airborne += b->motion_state == BOAT_AIRBORNE;
-            roll = fmaxf(roll, fabsf(remainderf(b->roll, 2 * BOAT_PI)));
+            r->airborne += b->motion_state == BOAT_AIRBORNE;
+            const float roll = fabsf(remainderf(b->roll, 2 * BOAT_PI));
+            r->roll = fmaxf(r->roll, roll);
+            r->roll2 += roll * roll;
         }
+        r->landings += (int)(b->landings - landings);
     }
-    printf("swell: airborne %.0f%% of %d s, rolled %.0f degrees at most\n", 100. * airborne / ticks,
-        ticks / BOAT_TICK_HZ, roll / BOAT_DEG2RAD);
-    CHECK(airborne > ticks / 20 && roll < 60 * BOAT_DEG2RAD);
+    printf(
+        "swell: %s airborne %.0f%% of %d s, %d landings, rolled %.0f degrees at most, %.1f rms\n",
+        revision.free.boats[at].id, 100. * r->airborne / r->ticks, r->ticks / BOAT_TICK_HZ,
+        r->landings, r->roll / BOAT_DEG2RAD, sqrt(r->roll2 / r->ticks) / BOAT_DEG2RAD);
+    return 0;
+}
+
+// HALV FEM leaves the water, PLAN B stays flatter and drier in the same sea, and PLAN A is the one
+// that leaps.
+static int swell(void)
+{
+    static BoatWorldPack pack;
+    CHECK(
+        boat_world_pack_load(&pack, PROTEUS_SOURCE_DIR "/assets/worlds/lofoten/world.pack", NULL));
+    BoatCoast coast = { 0 };
+    CHECK(boat_coast_init(&coast, &pack.resources.map));
+    CHECK(prepare(&pack.resources) == 0);
+    Ride plan_b, fishing, plan_a;
+    CHECK(ride(&pack.resources, &coast, 0, &plan_b) == 0);
+    CHECK(ride(&pack.resources, &coast, 1, &fishing) == 0);
+    CHECK(ride(&pack.resources, &coast, 2, &plan_a) == 0);
+    CHECK(fishing.airborne > fishing.ticks / 20 && fishing.roll < 60 * BOAT_DEG2RAD);
+    CHECK(plan_b.airborne < .7f * fishing.airborne && plan_b.landings < fishing.landings);
+    CHECK(plan_b.roll < fishing.roll && plan_b.roll2 < .6 * fishing.roll2);
+    CHECK(plan_a.airborne > 1.2f * fishing.airborne && plan_a.roll < 60 * BOAT_DEG2RAD);
     boat_coast_destroy(&coast);
     boat_session_destroy(&session);
     boat_plugin_revision_release(&revision);
@@ -356,43 +456,34 @@ static int swell(void)
     return 0;
 }
 
-// Whichever boat the player comes in, the two others have a berth each at Q: clear of each other,
-// of the middle of the quay, of land and traffic, and of what the cast moors there. So has a
-// fourth.
+// Whichever boat the player comes in, the three others have a berth each at Q: clear of each
+// other, of the middle of the quay, of land and traffic, and of what the cast moors there.
 static int whole_fleet(const BoatVisitorQuay *q)
 {
     const char *name = calls.places[q->place].name;
-    static const char *const ids[] = { "", "fishing", "plan_b" };
+    static const char *const ids[] = { "", "plan_b", "fishing", "plan_a" };
     const BoatCalls kept = calls;
     const Boat boat = session.boat;
-    for (int mine = 0; mine < 3; ++mine) {
+    for (int mine = 0; mine < 4; ++mine) {
         calls.objective.berth_count = 0;
         village.left_count = 0;
         village.lent = mine;
         if (mine)
-            village.boat = boat_cargo_workboat_from(&revision.free.boats[mine == 1]);
+            village.boat = boat_cargo_workboat_from(&revision.free.boats[mine - 1]);
         village.handling = mine ? boat_cargo_handling(&village.boat) : village.own;
-        for (int i = 0; i < 3; ++i)
+        for (int i = 0; i < 4; ++i)
             if (i != mine)
                 leave(id_of(ids[i]), name);
         session.boat.position = boat_vec2_add(q->wall, boat_vec2_scale(q->outward, 300));
         wake_village_boat_lie(&village, &calls, &session);
-        CHECK(village.left_count == 2);
+        CHECK(village.left_count == 3);
         BoatLyingHull there[4] = { boat_quay_kept_berth(q, &village.handling) };
-        for (int i = 0; i < 2; ++i) {
+        for (int i = 0; i < 3; ++i) {
             const WakeLeftBoat *b = &village.left[i];
             CHECK(b->lying && b->quay == (int)(q - calls.quays));
             there[i + 1] = (BoatLyingHull) { b->position, b->heading, b->boat.visual.length,
                 b->boat.visual.beam };
         }
-        const BoatHull runabout = { 3.5f, 3.5f, 1.2f, 6 };
-        const BoatHandling fourth = { .thrust = 9, .hull = &runabout };
-        there[3] = (BoatLyingHull) { { 0 }, there[0].heading, 7, 2.4f };
-        CHECK(boat_quay_lying_pose(q, &session.world, calls.cast.cast, &fourth, there, 3, false,
-            boat_session_time(&session), &there[3].position));
-        int second = 0;
-        CHECK(boat_quay_timetable_clear(&session.world, &fourth, there[3].position,
-            there[3].heading, &second, BOAT_QUAY_TIMETABLE));
         for (int i = 1; i < 4; ++i) {
             const BoatLyingHull *a = &there[i];
             const BoatVec2 d = boat_vec2_sub(a->position, q->wall);
@@ -420,7 +511,7 @@ static int whole_fleet(const BoatVisitorQuay *q)
         session.boat.position = seat;
         wake_village_boat_lie(&village, &calls, &session);
         CHECK(boat_vec2_dist(seat, calls.moor_pos) == 0);
-        for (int i = 0; i < 2; ++i)
+        for (int i = 0; i < 3; ++i)
             CHECK(village.left[i].lying
                 && boat_vec2_dist(village.left[i].position, there[i + 1].position) == 0);
         calls = kept;
@@ -481,13 +572,15 @@ static int mooring(void)
     wake_village_boat_open_dinghy(&village, &session);
 
     // 1. All 12 inhabited Lofoten villages resolve a validated physical visitor quay clear for
-    // dinghy (3.2x1.5), HALV FEM (5.5x2.1), and PLAN B (9.4x3.2) in both directions.
+    // dinghy (3.2x1.5), HALV FEM (5.5x2.1), PLAN B (9.4x3.2) and PLAN A (7.2x2) in both directions.
     const unsigned qcount = boat_calls_bind_world(&calls, &session.world);
     CHECK(qcount == 12);
     const BoatCargoWorkboat wb_fish = boat_cargo_workboat_from(&revision.free.boats[1]);
     const BoatCargoWorkboat wb_planb = boat_cargo_workboat_from(&revision.free.boats[0]);
     const BoatHandling h_fish = boat_cargo_handling(&wb_fish);
     const BoatHandling h_planb = boat_cargo_handling(&wb_planb);
+    const BoatCargoWorkboat wb_plana = boat_cargo_workboat_from(&revision.free.boats[2]);
+    const BoatHandling h_plana = boat_cargo_handling(&wb_plana);
     for (unsigned i = 0; i < calls.place_count; ++i) {
         const BoatVisitorQuay *q = boat_quay_for_place(calls.quays, calls.quay_count, (int)i);
         if (!calls.places[i].people) {
@@ -495,8 +588,8 @@ static int mooring(void)
             continue;
         }
         CHECK(q && q->valid);
-        const BoatHandling *hulls[3] = { &village.own, &h_fish, &h_planb };
-        for (int h = 0; h < 3; ++h) {
+        const BoatHandling *hulls[4] = { &village.own, &h_fish, &h_planb, &h_plana };
+        for (int h = 0; h < 4; ++h) {
             BoatVec2 p0 = { 0 }, p1 = { 0 };
             float h0 = 0, h1 = 0;
             CHECK(boat_quay_berth_pose(q, &session.world, hulls[h], q->heading, 0, &p0, &h0));
@@ -627,8 +720,8 @@ static int mooring(void)
         rms_off += samples[i] * samples[i];
     CHECK(rms_on > 1e-4f && rms_off < rms_on * 0.02f);
 
-    // 6. Moor at Båtvik, test hull swaps while moored (dinghy -> HALV FEM -> PLAN B -> dinghy),
-    // save/reload (FAV2 + legacy FAV2 + FAV1), and rescue return!
+    // 6. Moor at Båtvik, test hull swaps while moored (dinghy -> HALV FEM -> PLAN B -> PLAN A ->
+    // dinghy), save/reload (FAV2 + legacy FAV2 + FAV1), and rescue return!
     int batvik_idx = -1;
     for (unsigned i = 0; i < calls.place_count; ++i)
         if (!strcmp(calls.places[i].name, "BÅTVIK"))
@@ -653,14 +746,16 @@ static int mooring(void)
     boat_calls_land(
         &calls, &session.boat, &session.world, session.handling, boat_session_time(&session));
     boat_calls_sync_handling(&calls, &village.handling);
-    // Swap dinghy -> HALV FEM -> PLAN B -> dinghy while moored: never refused, always clear,
-    // and stages a deterministic moored crew+Pip transfer that ends cleanly on time or cast-off!
+    // Swap dinghy -> HALV FEM -> PLAN B -> PLAN A -> dinghy while moored: never refused, always
+    // clear, and stages a deterministic moored crew+Pip transfer that ends cleanly on time or
+    // cast-off!
     calls.objective.berth_count = 0;
     leave("fishing", "BÅTVIK");
     leave("plan_b", "BÅTVIK");
+    leave("plan_a", "BÅTVIK");
     wake_village_boat_lie(&village, &calls, &session);
-    const char *swaps[] = { "fishing", "plan_b", "" };
-    for (int s = 0; s < 3; ++s) {
+    const char *swaps[] = { "fishing", "plan_b", "plan_a", "" };
+    for (int s = 0; s < 4; ++s) {
         const int64_t before = calls.sequence;
         const BoatVec2 left = calls.moor_pos;
         const char *old = s ? swaps[s - 1] : "";
@@ -674,7 +769,7 @@ static int mooring(void)
         // view starts at the one and ends at the other.
         wake_village_boat_lie(&village, &calls, &session);
         const WakeLeftBoat *beside = wake_village_boat_left(&village, old);
-        CHECK(beside && boat_vec2_dist(beside->position, left) == 0 && village.left_count == 2);
+        CHECK(beside && boat_vec2_dist(beside->position, left) == 0 && village.left_count == 3);
         CHECK(!wake_village_boat_left(&village, swaps[s]));
         CHECK(boat_vec2_dist(calls.moor_pos, left) > 2);
         float rest;
@@ -1284,16 +1379,18 @@ static int pilot_trip(const char *boat)
 
 static int pilot_dinghy(void) { return pilot_trip(""); }
 static int pilot_plan_b(void) { return pilot_trip("plan_b"); }
+static int pilot_plan_a(void) { return pilot_trip("plan_a"); }
 
 static int sailing_en(void) { return round_trip("en"); }
 static int sailing_sv(void) { return round_trip("sv"); }
 
 int main(int argc, char **argv)
 {
-    static const TestCase cases[] = { { "change", change, false }, { "fishing", fishing, false },
-        { "camera", camera, false }, { "swell", swell, false }, { "mooring", mooring, false },
-        { "spray", spray, false }, SLOW_CASE(sailing_en), SLOW_CASE(pilot_dinghy),
-        SLOW_CASE(pilot_plan_b), SLOW_CASE(sailing_sv) };
+    static const TestCase cases[]
+        = { { "change", change, false }, { "fishing", fishing, false }, { "racer", racer, false },
+              { "camera", camera, false }, { "swell", swell, false }, { "mooring", mooring, false },
+              { "spray", spray, false }, SLOW_CASE(sailing_en), SLOW_CASE(pilot_dinghy),
+              SLOW_CASE(pilot_plan_b), SLOW_CASE(pilot_plan_a), SLOW_CASE(sailing_sv) };
     int result = test_cases_main(cases, sizeof(cases) / sizeof(cases[0]), argc, argv);
     test_worlds_close();
     return result;

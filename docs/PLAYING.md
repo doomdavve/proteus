@@ -227,12 +227,17 @@ near the bend. He shifts his nets for the trip home. Give him room if you like.
 You can miss both boats and still finish the favours.
 
 After two completed favours Tore has a boat for you: **HALV FEM**, in Saltvika. After five, ask the harbour master in
-Gjestehavn for **PLAN B**. In worlds without those villages they lie in the ones with the most people. Only PLAN B can
+Gjestehavn for **PLAN B**. PLAN B is slow to gather way and makes 24 knots, but she stays flat where HALV FEM jumps, and her wake is huge: go past
+people gently. In worlds without those villages they lie in the ones with the most people. Only PLAN B can
 carry heavy loads and lead the party.
+
+When you have PLAN B and the cod has come to Gjestehavn, look along the quay there for something long and low: **PLAN A**, 50 knots. Ask the
+harbour master **ABOUT PLAN A...**. Where there is no cod to wait for, she is there after eight favours. She leaves the water
+at every swell, and carries what fits beside you: no cows.
 
 **Each boat is in one place.** The one you change from stays at that quay until you come back for it, and the chart has
 a small boat in its colour beside the place. To change, sail there, finish or return your current favour, and choose
-**TAKE HALV FEM**, **TAKE PLAN B** or **MY OWN BOAT, PLEASE**; with two to choose from there, **ANOTHER BOAT, PLEASE** comes first.
+**TAKE HALV FEM**, **TAKE PLAN B**, **TAKE PLAN A** or **MY OWN BOAT, PLEASE**; with two to choose from there, **ANOTHER BOAT, PLEASE** comes first.
 Where the children greet you, **CALL TORE** or **CALL HARBOUR MASTER**. The conversation closes so you can see
 Pip being carried over. Press **E** to read the reply or **F** to cast off. When somebody has a heavy thing and PLAN B
 lies elsewhere, they say where.

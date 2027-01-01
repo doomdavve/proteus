@@ -26,7 +26,6 @@ void wake_village_boat_open_dinghy(WakeVillageBoat *v, BoatSession *session)
         .pitch_inertia = 1.3f,
         .roll_inertia = .32f,
         .engine_arm = 1.45f,
-        .wake_scale = .35f,
         .planing_mode = BOAT_SCENE_PLANING_DISPLACEMENT,
         .hull_color = { 224, 159, 87, 255 } }; // Her planks, for the chart: she is drawn by hand.
     wake_village_boat_open(v, session);
@@ -427,4 +426,31 @@ BoatCamera wake_village_boat_camera(const WakeVillageBoat *v, BoatCamera own)
         .close = true,
         .lens = boat_clamp(top - 4, 7, 18),
         .lens_speed = fmaxf(.95f * top, 8) };
+}
+
+float wake_village_boat_camera_over(
+    const WakeVillageBoat *v, BoatVec2 position, float heading, BoatCamera camera)
+{
+    const float sight = .8f; // Metres above the water, on the boat that is looked at.
+    const BoatVec2 ahead = { sinf(heading), -cosf(heading) }, side = { -ahead.y, ahead.x };
+    float height = camera.height;
+    for (unsigned i = 0; i < v->left_count; ++i) {
+        const WakeLeftBoat *b = &v->left[i];
+        if (!b->lying)
+            continue;
+        const BoatModelSpec *hull = &b->boat.visual;
+        const BoatVec2 off = boat_vec2_sub(position, b->position);
+        const float same = sinf(b->heading) * ahead.x - cosf(b->heading) * ahead.y;
+        const float middle = boat_vec2_dot(off, ahead) + hull->cabin_offset * same;
+        const float half = .5f * (hull->cabin_height > 0 ? hull->cabin_length : hull->length);
+        // Where the line of sight first meets her, and how far she is out of line.
+        const float near = middle - half, far = middle + half;
+        const float aside = fabsf(boat_vec2_dot(off, side)) - .5f * hull->beam;
+        const float top = hull->freeboard + hull->cabin_height + .5f;
+        const float over = sight + (top - sight) * camera.distance / fmaxf(near, 2);
+        const float in_line = boat_clamp(1.5f - aside, 0, 1)
+            * boat_clamp(.5f * (camera.distance + 2 - near), 0, 1) * boat_clamp(far - 1, 0, 1);
+        height = fmaxf(height, boat_lerp(camera.height, fminf(over, camera.distance), in_line));
+    }
+    return height;
 }

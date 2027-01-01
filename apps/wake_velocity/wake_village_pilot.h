@@ -32,6 +32,9 @@ typedef struct {
     BoatLocalScript script; // His helm, for a local authority.
 } WakeVillagePilot;
 
+// How fast he goes in BOAT ("": the dinghy), in metres a second.
+float wake_village_pilot_cruise(const char *boat);
+
 // EXTENT is the chart's. PATH keeps the water (boat_chart_open_sailed); "" keeps nothing. With
 // EVERYWHERE he knows all of it, for a trial. False when memory runs out.
 bool wake_village_pilot_open(WakeVillagePilot *pilot, const BoatCalls *calls,

@@ -28,14 +28,23 @@ void boat_wake_objects_advance(BoatWakeObjects *w)
 bool boat_wake_objects_track(
     BoatWakeObjects *w, unsigned boat, BoatVec2 stern, float speed, float wet)
 {
+    return boat_wake_objects_track_scaled(w, boat, stern, speed, wet, 1);
+}
+
+bool boat_wake_objects_track_scaled(
+    BoatWakeObjects *w, unsigned boat, BoatVec2 stern, float speed, float wet, float scale)
+{
     if (!w || boat >= BOAT_OBJECT_BOATS || !isfinite(stern.x) || !isfinite(stern.y)
-        || !isfinite(speed) || speed < 0 || !isfinite(wet) || wet < 0 || wet > 1)
+        || !isfinite(speed) || speed < 0 || !isfinite(wet) || wet < 0 || wet > 1 || !isfinite(scale)
+        || scale <= 0)
         return false;
     BoatWakeObjectEmitter *e = &w->emitters[boat];
     if (e->initialized && e->tracked == w->tick)
         return false;
     bool restart = !e->initialized || w->tick - e->tracked != 1 || speed <= 3 || wet <= .05f;
-    float target = w->crest_height * boat_clamp((speed - 3) / 12, 0, 1) * wet;
+    const float height = scale == 1 ? w->crest_height // Any height is allowed without a scale.
+                                    : fminf(w->crest_height * scale, BOAT_OBJECT_MAX_HEIGHT);
+    float target = height * boat_clamp((speed - 3) / 12, 0, 1) * wet;
     e->tracked = w->tick;
     e->initialized = true;
     if (restart) {

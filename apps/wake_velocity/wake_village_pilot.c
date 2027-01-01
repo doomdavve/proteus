@@ -206,6 +206,16 @@ bool wake_village_pilot_pick(
     return v->picked = head_for(v, quay, handling, time);
 }
 
+float wake_village_pilot_cruise(const char *boat)
+{
+    // A little under what each makes at full throttle. Not PLAN A: two thirds of it is enough for
+    // him.
+    return !boat[0]                ? 4.5f
+        : !strcmp(boat, "fishing") ? 13.5f
+        : !strcmp(boat, "plan_a")  ? 17
+                                   : 11.5f;
+}
+
 bool wake_village_pilot_go(
     WakeVillagePilot *v, const Boat *boat, const BoatHandling *handling, float length, double time)
 {
@@ -230,10 +240,9 @@ bool wake_village_pilot_go(
     v->waiting = false;
     say(v, v->told[1] ? "wheel.mine" : "wheel.first");
     v->told[1] = true;
-    // A little under what each makes at full throttle.
     const BoatSceneWorkBoat *lent = boat_calls_boat(v->calls);
-    const float cruise = !lent ? 4.5f : !strcmp(lent->id, "fishing") ? 13.5f : 11.5f;
-    boat_pilot_start(&v->pilot, boat, handling, cruise, length, time);
+    boat_pilot_start(
+        &v->pilot, boat, handling, wake_village_pilot_cruise(lent ? lent->id : ""), length, time);
     return true;
 }
 

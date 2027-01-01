@@ -911,14 +911,21 @@ static BoatCamera view_camera(const WakePlay *play)
         camera.unsettled = camera.close ? fast : 0;
         return camera;
     }
-    if (!wake_village_boat_transfer_active(play->village_boat) || play->session->runs.playing)
+    const Boat *boat = &play->session->boat;
+    if (play->session->runs.playing)
         return camera;
+    if (!wake_village_boat_transfer_active(play->village_boat)) {
+        camera.height = wake_village_boat_camera_over(
+            play->village_boat, boat->position, boat->heading, camera);
+        return camera;
+    }
     float left;
     const BoatVec2 at = wake_village_boat_transfer_view(play->village_boat, &left);
-    camera.aside = boat_vec2_sub(at, play->session->boat.position);
+    camera.aside = boat_vec2_sub(at, boat->position);
     camera.distance = boat_lerp(camera.distance, play->camera_left.distance, left);
     camera.height = boat_lerp(camera.height, play->camera_left.height, left);
     camera.unsettled = camera.close != play->camera_left.close ? left : 0;
+    camera.height = wake_village_boat_camera_over(play->village_boat, at, boat->heading, camera);
     return camera;
 }
 
@@ -2337,6 +2344,8 @@ static void show_village_boat(const WakePlay *play, WakeScene *scene)
         boat_cargo_view_dinghy(&scene->aboard, &laden, scene->live.time, aboard);
     } else if (boat || aboard) {
         boat_cargo_view_boat(&scene->aboard, &laden, boat, aboard);
+        if (boat)
+            boat_crew_cockpit(&scene->aboard, &laden, scene->live.time, &boat->visual);
     } else {
         boat_model_begin(&scene->aboard);
     }

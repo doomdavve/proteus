@@ -246,7 +246,7 @@ an unfinished recovery and `capsized=1` an overturned boat.
 
 ### Pip at the wheel, a trial
 
-`--world lofoten --pilot-trial dinghy|fishing|plan-b` begins the HALVFEM story in that boat, with a whole chart and with Pip
+`--world lofoten --pilot-trial dinghy|fishing|plan-b|plan-a` begins the HALVFEM story in that boat, with a whole chart and with Pip
 [knowing all the water](PLAYING.md#pip-steers). It is for trying how he steers ([plan](PIP_TAKES_THE_WHEEL_PLAN.md)). It needs a
 window, and reads and writes no saves. The keys are the same as in play.
 

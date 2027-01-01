@@ -80,11 +80,6 @@ static BoatVec2 gate_of(const BoatVisitorQuay *q, double time)
     return boat_pilot_gate(q, &session.world, session.handling, time);
 }
 
-static float cruise(const char *boat)
-{
-    return !boat[0] ? 4.5f : !strcmp(boat, "fishing") ? 13.5f : 11.5f;
-}
-
 typedef struct {
     float metres, seconds, roll, least; // LEAST: metres to the nearest hull that was under way.
     unsigned touched;
@@ -118,7 +113,8 @@ static float to_others(const Boat *b, double time)
 static int sail(const char *boat, float far, Boat *b, double *time, Trip *trip)
 {
     const BoatCargoWorkboat *hull = wake_village_boat_shown(&village);
-    boat_pilot_start(&pilot, b, session.handling, cruise(boat), hull->visual.length, *time);
+    boat_pilot_start(
+        &pilot, b, session.handling, wake_village_pilot_cruise(boat), hull->visual.length, *time);
     *trip = (Trip) { .metres = pilot.until, .least = INFINITY };
     const double from = *time;
     unsigned ticks = 0;
@@ -135,7 +131,7 @@ static int sail(const char *boat, float far, Boat *b, double *time, Trip *trip)
             trip->touched += !boat_handling_clear(b, &session.world, session.handling, *time);
         }
         if (b->motion_state == BOAT_CAPSIZED || boat_pilot_stuck(&pilot)
-            || *time - from > 200 + 4 * trip->metres / cruise(boat)) {
+            || *time - from > 200 + 4 * trip->metres / wake_village_pilot_cruise(boat)) {
             fprintf(stderr, "%s at %.0f,%.0f, %.0f m of %.0f left after %.0f s\n",
                 b->motion_state == BOAT_CAPSIZED ? "Capsized" : "Stuck", b->position.x,
                 b->position.y, boat_pilot_left(&pilot), trip->metres, *time - from);
@@ -545,15 +541,18 @@ static int story_trip(void)
 static int short_dinghy(void) { return short_trip(""); }
 static int short_fishing(void) { return short_trip("fishing"); }
 static int short_plan_b(void) { return short_trip("plan_b"); }
+static int short_plan_a(void) { return short_trip("plan_a"); }
 static int rough_dinghy(void) { return rough("", 0, 1, 12); }
 static int rough_plan_b(void) { return rough("plan_b", 0, 1, 24); }
+static int rough_plan_a(void) { return rough("plan_a", 0, 1, 24); }
 
 // By hand, as they take minutes: BOAT PART PARTS [narrow|rough], BOAT departures, or chart.
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = { SLOW_CASE(learned), SLOW_CASE(hands_over),
         SLOW_CASE(story_trip), SLOW_CASE(short_dinghy), SLOW_CASE(short_fishing),
-        SLOW_CASE(short_plan_b), SLOW_CASE(rough_dinghy), SLOW_CASE(rough_plan_b) };
+        SLOW_CASE(short_plan_b), SLOW_CASE(short_plan_a), SLOW_CASE(rough_dinghy),
+        SLOW_CASE(rough_plan_b), SLOW_CASE(rough_plan_a) };
     const char *boat = argc > 1 && strcmp(argv[1], "dinghy") ? argv[1] : "";
     if (argc == 5 && !strcmp(argv[4], "rough"))
         return rough(boat, atoi(argv[2]), atoi(argv[3]), 384);

@@ -11,6 +11,10 @@ void boat_dinghy(BoatModel *model, const Boat *boat, double time);
 // Wooden fishing boat with the same crew at the wheel.
 void boat_fishing(BoatModel *model, const Boat *boat, double time);
 
+// Append the same crew, wheel and all, to the open cockpit behind the low cabin of a boat of SPEC.
+// Nobody is added to one with a wheelhouse, which hides them.
+void boat_crew_cockpit(BoatModel *model, const Boat *boat, double time, const BoatModelSpec *spec);
+
 typedef enum {
     BOAT_CREW_HULL_NONE,
     BOAT_CREW_HULL_DINGHY,

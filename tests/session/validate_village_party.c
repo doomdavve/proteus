@@ -711,7 +711,7 @@ static int whole_story(void)
     uint32_t seed = 2463542161u;
     CHECK(boat_calls_start(&calls, &revision, &pack.world, NULL));
     boat_calls_begin(&calls);
-    unsigned swaps = 0, elsewhere = 0;
+    unsigned swaps = 0, elsewhere = 0, last = 0; // And into PLAN A.
     for (int i = 0; !shown("your chair"); ++i) {
         CHECK(i < 1500);
         const char *to = NULL;
@@ -726,12 +726,13 @@ static int whole_story(void)
             char id[BOAT_PLUGIN_TEXT] = "";
             for (unsigned r = 0; r < quay->row_count && !id[0]; ++r) {
                 const char *row = quay->rows[r].id;
-                const bool boat
-                    = !strcmp(row, "own") || !strcmp(row, "fishing") || !strcmp(row, "plan_b");
+                const bool boat = !strcmp(row, "own") || !strcmp(row, "fishing")
+                    || !strcmp(row, "plan_b") || !strcmp(row, "plan_a");
                 if (boat && dice(&seed, strcmp(row, "plan_b") ? 3 : 2) == 0)
                     snprintf(id, sizeof(id), "%s", row);
             }
             const bool swap = id[0];
+            last += !strcmp(id, "plan_a");
             for (unsigned f = 0; f < 11 && !id[0]; ++f)
                 for (unsigned r = 0; r < quay->row_count && !id[0]; ++r)
                     if (!strncmp(quay->rows[r].id, first[f], strlen(first[f]))
@@ -755,8 +756,9 @@ static int whole_story(void)
             open_again();
     }
     if (getenv("PARTY_REPORT"))
-        fprintf(stderr, "%u swaps, PLAN B away after %u calls\n", swaps, elsewhere);
-    CHECK(swaps > 10 && elsewhere > 10);
+        fprintf(stderr, "%u swaps, %u into PLAN A, PLAN B away after %u calls\n", swaps, last,
+            elsewhere);
+    CHECK(swaps > 10 && elsewhere > 10 && last > 2);
     return 0;
 }
 

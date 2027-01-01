@@ -151,7 +151,7 @@ notebook in Hamnholm. Windows, Linux and the browser build were not run.
 
 - **Earning her.** After five favours the next village has a message: the harbour master in Gasthamn has a boat. She is
   free, as decided. In a world without a Gasthamn, any village where the player has a friend offers her.
-- **PLAN B** is a 9.4 m working boat at about 24 knots, against about 40 for the speedboat. She turns like the
+- **PLAN B** is a 9.4 m working boat at about 24 knots (29 in fact until [HB3](HALVFEM_BOATS_PLAN.md#hb3)), against about 40 for the speedboat. She turns like the
   cabin boat. The parcel is tied behind her wheelhouse and is larger there.
 - **What she is for** is carrying: a piano, a cow, a church bell and the plaster cod, and after those an endless supply of
   sofas and half houses. The stories for the small boat wait until it is taken out again.

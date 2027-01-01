@@ -180,6 +180,12 @@ why he thinks that he will need a bigger pot. A cow called Rosa, with a room boo
 on tour, to the harbour that has been able to see it all along. It is under three hundred metres. Ingrid asks you not to
 drive too fast. "The head gets there first," she says. Then she says goodbye to it as if it were going to America.
 
+When the cod is on its jetty, something long and low lies there too. It is PLAN A. He had her lifted, back then, and has
+painted her every spring. He has not sat in her since she met the rock. You ask about her, as you were told not to, and he
+gives her to you on one condition: both hands on the wheel. He does not say why, and it is a while before you know. His
+wife looks after you both. PLAN B was for fetching the others, she says. PLAN A came first, and she was for leaving. Then
+somebody turned up for a weekend.
+
 So the piano is in Kirkevik, the pot is in Grytholmen and the cod is in Gjestehavn, and you are the only one who has seen all
 three. Look at what you have had on deck. An instrument. A pot. A guest who likes to arrive early. The cod. Somebody is
 setting a table, and nobody has noticed, not even the ones who are doing it.
@@ -401,7 +407,7 @@ and Gjestehavn's many jetties. All the favours of LE3 and LE5 fit into chapters 
 | Chapter | The player | What changes in the villages | Needs |
 | --- | --- | --- | --- |
 | 4. Needs | Hears needs in the news, and works out who has what | What was sent can be seen: the vicar's boat, newly tarred; a soup bowl on Halvard's step | A way for the package to change a village |
-| 5. PLAN B | Earns her (LE5), carries the heavy things | Each thing stays where it was left: the pot over the fire in Grytholmen, the piano by the church in Kirkevik, the cod in Gjestehavn | The things themselves, seen aboard and ashore |
+| 5. PLAN B | Earns her (LE5), carries the heavy things, and is lent PLAN A when the cod is there | Each thing stays where it was left: the pot over the fire in Grytholmen, the piano by the church in Kirkevik, the cod in Gjestehavn | The things themselves, seen aboard and ashore |
 | 6. The newspaper | Shows the picture round, asks after the letters, opens the herring, sails to Sildvik | Flags are taken out again | Things to find out, remembered in the notebook |
 | 7. The letters | Takes seven letters round, and carries the confessions | Chairs appear on the quays | Favours that depend on several others |
 | 8. The party | Leads the way in PLAN B, with the heavy things aboard, and sits down | Gjestehavn at night, every jetty taken | Boats that follow the player, and one staged evening |
@@ -421,6 +427,8 @@ and Gjestehavn's many jetties. All the favours of LE3 and LE5 fit into chapters 
 - Things travel, and people do not: no village's boat is seen at another village's quay before the second party.
 - Halvard never says anything that is not true. He is blunt about harmless things from the first visit on, so that players
   have learned it before the question about the cod matters. Others call him old; he never does.
+- PLAN A is offered before anybody has told of the wheel. The harbour master says only that she met a rock; "You know why"
+  is for a player who has heard the rest.
 - Nobody says which year it is now. The salt remark in chapter 3 is all that is said of anybody's age.
 - A player who only wants to sail can ignore all of it, and nothing is ever lost or too late.
 

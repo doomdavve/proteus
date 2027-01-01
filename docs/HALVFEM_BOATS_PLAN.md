@@ -1,9 +1,9 @@
 # Boats worth earning in HALVFEM
 
 **State** — Agreed 2027-01-01 ("Let's do all of these suggestions"). In progress on `feat/halvfem-boats`.
-**Open** — HB3 to HB5 below; then the user's play of each boat.
+**Open** — HB4 and HB5 below; then the user's play of each boat.
 **Done when** — Each new boat feels like a big step at the helm, every boat lies in one place, and the user finds going by boat exciting.
-**Next** — HB3.
+**Next** — HB4.
 
 ## What the user found
 
@@ -30,7 +30,7 @@ This replaces "capability before speed" of November 2026 for HALVFEM: a new boat
 | --- | ---: | --- | --- |
 | Dinghy | 9 kn | Unchanged. The setup of the joke, for two favours | The start |
 | HALV FEM | 30 kn | Small, light, planing, leaps off swells. Tore admits that the engine was meant for something much larger | Two favours, from Tore in Saltvika |
-| PLAN B | 26 kn | Powerful, not fast: shoulders through seas that throw HALV FEM about, a huge wake, heavy cargo | Five favours, in Gjestehavn |
+| PLAN B | 24 kn | Powerful, not fast: shoulders through seas that throw HALV FEM about, a huge wake, heavy cargo | Five favours, in Gjestehavn |
 | PLAN A | 50 kn | The one nobody was to ask about. Long, low, loud | When the cod has reached Gjestehavn |
 
 - **The camera** stays low and close in fast boats, and the lens widens over each boat's own range of speed.
@@ -49,7 +49,7 @@ One commit each, with the tests and documents that it touches.
 | --- | --- | --- |
 | HB1 | HALV FEM planes at about 30 kn; camera and lens per boat | Done 2027-01-01, [results](#hb1); the user's play is owed |
 | HB2 | One boat, one place: state, drawing, chart, notebook, old saves, party | Done 2027-01-01, [results](#hb2); the user's play is owed |
-| HB3 | PLAN B has weight; PLAN A is added, with its words in both languages | Pending |
+| HB3 | PLAN B has weight; PLAN A is added, with its words in both languages | Done 2027-01-01, [results](#hb3); the user's play is owed |
 | HB4 | A boat sailed over by morning; the costs of speed | Pending |
 | HB5 | Close: full suite, GPU look at every boat, contracts moved to the specs | Pending |
 
@@ -97,6 +97,45 @@ Implemented 2027-01-01 on macOS Debug. The rules are in `modules/fleet.lua`, and
   place at seven zooms, pans them, and takes them off the edge.
 - **Known limits**: nothing hits a boat that lies at a quay, as before. In a world whose own boat is the ordinary speedboat, that boat
   lies there in the standard look, whatever skin the player has chosen.
+
+## HB3
+
+Implemented and measured 2027-01-01 on macOS Debug. Each boat ran the open sea off Badehus, from 24 headings for 28 s each at full throttle with its own wake,
+straight on, and again with the wheel thrown from lock to lock. None of them capsized, in 288 runs with half-sheltered water included.
+
+| | HALV FEM | PLAN B | PLAN A |
+| --- | ---: | ---: | ---: |
+| Top speed, calm water | 31.3 kn | 24.4 kn | 50.3 kn |
+| On the plane; 22 knots after | 2.3 s; 2.8 s | 4.3 s; 6.7 s | 1.8 s; 1.2 s |
+| 90° turn at full speed | 2.1 s, 27 m | 4.5 s, 36 m | 2.1 s, 45 m |
+| Leaning in it | 11° | 4° | 12° |
+| Open sea, straight: airborne; landings a minute | 12%; 11 | 5%; 6 | 19%; 19 |
+| Longest leap | 1.7 s | 1.4 s | 2.0 s |
+| Roll, root mean square: straight; lock to lock | 6.9°; 12.2° | 5.1°; 5.3° | 6.3°; 12.8° |
+| Most roll | 29° | 18° | 29° |
+| Camera distance; speed ÷ distance; lens | 7.2 m; 2.2; +12° | 10.9 m; 1.2; +8.5° | 8.8 m; 2.9; +18° |
+| Height of wake at full speed; minded from | 1.2 m; 6 m/s | 1.5 m; 5 m/s | 1.0 m; 7 m/s |
+
+HB1 has 18% in the air for HALV FEM, from other headings and places; only figures of one table compare.
+
+- **`wake_scale` had no effect** on the waves that other boats, people and the player's own boat meet: those are
+  [wake objects](PLUGIN_API.md), and it scaled only the older wake. It now sets their height, in the session, in both endpoints and in rooms. The dinghy
+  and HALV FEM keep their waves: the values that they had, and that did nothing, are gone. Who minds a wake is as in
+  [Many wakes](MANY_WAKES_PLAN.md), which had already promised 5 m/s for PLAN B.
+- **PLAN A** is offered in Gjestehavn when the cod is there, to somebody who has PLAN B; in a world without that story after eight favours, where PLAN B
+  was. Not with something aboard, nor while there are guests to fetch. Old saves get her too, after the party as well. She is on the chart at once, as she cannot be overlooked.
+- **The story** already said that she sank on the evening of 1974, so "he never used her" would not be true. He had her lifted and has not sat in her since:
+  [the story](LOFOTEN_STORY.md#5-plan-b).
+- **The crew sits in her open cockpit**, the same skipper and Pip as in HALV FEM. PLAN B's wheelhouse hides them, as before.
+- **The view at a quay** rises over a boat of the player's that lies astern. PLAN B's wheelhouse filled the screen for whoever lay ahead of her.
+- **Pip** steers PLAN A at 17 m/s. He no longer cuts a corner over the land inside it: with the slower turns of PLAN B he ran aground off Sildvik in 5
+  of 66 trips, and in PLAN A in 2. Since then none of the 66 trips between all quays failed in the dinghy, HALV FEM, PLAN B or PLAN A, nor any of 264
+  departures and 384 crossings of the roughest water in each of the last two.
+- **Checked**: `village_boat` (`change`, `racer`, `camera`, `swell`, `mooring`, `pilot_plan_a`), `village_pilot.short_plan_a` and `rough_plan_a`, `boat_calls`
+  (`last_boat`, `crowded_quay`, `old_fleets`, `other_world`), `village_party.whole_story`, which now changes to PLAN A too, and `boat_rocked`.
+- **Looked at**: GPU stills of PLAN A at rest, at full speed with the gauges, and with PLAN B ahead and astern of her at Gjestehavn. For full speed
+  Pip was made to hurry in a build that was thrown away.
+- **Not looked at**: her parcel, which by its measures clears the skipper's back. All boats still have the same engine sound.
 
 ## Defers
 

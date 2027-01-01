@@ -20,7 +20,7 @@ have only the names of the lines, such as `"people.saltvika.hello"`: which line 
   Only PLAN B gets `big` stories and `bulky` favours.
   What is asked must say what to do and when it is done. One that makes rounds says so again in `how` when it is accepted,
   because any village will do.
-- `modules/boats.lua` describes PLAN B, HALV FEM, Liv's Lark and Odd's Sprat. In the daytime story,
+- `modules/boats.lua` describes PLAN B, HALV FEM, PLAN A, Liv's Lark and Odd's Sprat. In the daytime story,
   `main.lua` sends Liv round the point and moves Odd's nets between the clock and key favours.
   A `boat.near` event gives Pip a chance to comment, and makes him stop if he steers. The twelve party boats each have a berth at
   home, one at the party and one at the wrong home afterwards. `routes` has where ten of them sail after the party, how fast, and at what `hour` if it matters.
@@ -54,9 +54,10 @@ have only the names of the lines, such as `"people.saltvika.hello"`: which line 
   One row of the menu, `swap`, changes boat; `other_boats` says which of them lie here. Where the children answer, it puts the player through
   to the lender first. A favour that needs PLAN B says where she lies.
 - `modules/fleet.lua` has where each boat lies, in `lies` of the state, and when it can be had: HALV FEM in Saltvika after two favours (`EARLY`), PLAN B in
-  Gjestehavn after five (`EARNED`), or in a world without those villages where most people live. `settle` runs at every update and gives a boat
+  Gjestehavn after five (`EARNED`), or in a world without those villages where most people live. PLAN A lies where PLAN B did, for
+  somebody who has PLAN B, once the cod is in Gjestehavn, or after eight (`LATE`) in a world where it never comes. `waiting` is the one to ask the harbour master about. `settle` runs at every update and gives a boat
   without a place its home, which is also what an old save gets. To have somebody sail a boat over, put another place in `lies`.
-  `show` in `main.lua` tells the game with `boat.lies`. A new boat needs an entry in `boats.lua`, and here in `all`, `rows`, `HOME`, `NTH`, `is_there` and `may`.
+  `show` in `main.lua` tells the game with `boat.lies`. A new boat needs an entry in `boats.lua`, and here in `all`, `rows`, `HOME`, `NTH`, `is_there` and `may`. `wake_village_pilot_cruise` has how fast Pip goes in it.
 - A place without residents has a note on its door.
 
 To add a story, copy one that carries, asks or makes rounds, and give it an `id` of its own. A saved game remembers

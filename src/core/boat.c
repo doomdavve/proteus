@@ -479,6 +479,11 @@ bool boat_handling_clear(
     return !hull_contact(boat, hull_of(handling), world, time, &contact);
 }
 
+float boat_handling_wake(const BoatHandling *handling)
+{
+    return handling && handling->wake_scale > 0 ? handling->wake_scale : 1;
+}
+
 static float handling_support_fore(const BoatHandling *handling)
 {
     return handling && handling->support_fore > 0 ? handling->support_fore : 1.4f;

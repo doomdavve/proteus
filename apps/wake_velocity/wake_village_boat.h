@@ -92,5 +92,9 @@ const BoatCargoWorkboat *wake_village_boat_shown(const WakeVillageBoat *v);
 // The camera for the boat that the player has: low and close, with a lens for that boat's own
 // speed. OWN is the one for their first boat when that is not the dinghy.
 BoatCamera wake_village_boat_camera(const WakeVillageBoat *v, BoatCamera own);
+// The height of CAMERA, behind a boat at POSITION, that sees it over the player's other boats lying
+// in between. It rises gradually as they come in line.
+float wake_village_boat_camera_over(
+    const WakeVillageBoat *v, BoatVec2 position, float heading, BoatCamera camera);
 
 #endif

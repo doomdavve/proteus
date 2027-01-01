@@ -324,6 +324,7 @@ In a fresh solo story, start in the dinghy. The competitive speedboat remains in
 | Patched 3.2 m open dinghy, old 9-knot outboard | Low seat, lively roll, quick turns, bucket and oars | Short sheltered errands and shallow shortcuts |
 | HALV FEM, 5.5 m wooden fishing boat, about 30 knots since [HB1](HALVFEM_BOATS_PLAN.md#hb1) | Light and planing, leaps off swells. Swept bow and canvas hood | Longer island hops after any two favours |
 | PLAN B, 9.4 m workboat, about 24 knots | Heavy, slower to turn, high sides and a wheelhouse | Heavy cargo and exposed passages |
+| PLAN A, 7.2 m, about 50 knots since [HB3](HALVFEM_BOATS_PLAN.md#hb3) | Long, low and loud; leaves the water at every swell | Nothing but speed, when the cod is in Gjestehavn |
 
 [Change boats](PLAYING.md#explore) at a village with no favour in hand and room to float.
 HALV FEM is optional and available across village worlds. Only PLAN B takes heavy jobs

@@ -95,7 +95,7 @@ static void usage(void)
         "Trial D swell travel bearing in degrees (0 faces -Z, matching --start)");
     cli_usage_line(stdout, "--trial-wind-shift TO,START,DUR",
         "Trial D smooth wind shift to TO deg starting at START s over DUR s");
-    cli_usage_line(stdout, "--pilot-trial dinghy|fishing|plan-b",
+    cli_usage_line(stdout, "--pilot-trial dinghy|fishing|plan-b|plan-a",
         "HALVFEM with Pip knowing all the water; keeps nothing");
     cli_usage_line(stdout, "--pilot-go PLACE", "Let him steer there without a key");
     cli_usage_line(stdout, "--pilot-cut", "And skip the rest after a few seconds");
@@ -642,7 +642,8 @@ static WakeLaunchResult validate_launch(WakeLaunchOptions *o, int argc)
             || o->harbour.options || o->harbour.inspect || o->harbour.trace || o->skin_set
             || o->waves || o->current || o->crossing_wake || o->demo || o->screenshot) {
             fprintf(stderr,
-                "Use --world lofoten --pilot-trial dinghy|fishing|plan-b, in a window and without "
+                "Use --world lofoten --pilot-trial dinghy|fishing|plan-b|plan-a, in a window and "
+                "without "
                 "other trials.\n");
             return WAKE_LAUNCH_ERROR;
         }
@@ -974,6 +975,7 @@ static bool parse_session_value(WakeLaunchOptions *o, const char *name, const ch
         o->pilot.boat = !strcmp(value, "dinghy") ? "own"
             : !strcmp(value, "fishing")          ? "fishing"
             : !strcmp(value, "plan-b")           ? "plan_b"
+            : !strcmp(value, "plan-a")           ? "plan_a"
                                                  : NULL;
         return o->pilot.boat;
     } else if (!strcmp(name, "--pilot-go")) {

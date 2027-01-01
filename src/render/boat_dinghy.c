@@ -358,6 +358,24 @@ void boat_fishing(BoatModel *m, const Boat *boat, double time)
         (BoatVec3) { -boat->position.x, boat->height, boat->position.y });
 }
 
+void boat_crew_cockpit(BoatModel *m, const Boat *boat, double time, const BoatModelSpec *spec)
+{
+    if (spec->cabin_height > 1)
+        return;
+    // The first seat of boat_model_generate() is where they sit.
+    const float floor = .62f * spec->freeboard, seat = .22f * spec->length;
+    const size_t first = m->mesh.triangle_count;
+    BoatVec3 left = { 0 }, right = { 0 };
+    helm_console(m, boat->wheel, &left, &right);
+    skipper(m, boat, left, right);
+    pose(m, first, boat_mat4_identity(), (BoatVec3) { .06f, floor - .13f, seat - .96f });
+    const size_t radio = m->mesh.triangle_count;
+    pip(m, boat, time);
+    pose(m, radio, boat_mat4_identity(), (BoatVec3) { -.17f, floor - .17f, seat + .78f });
+    pose(m, first, boat_pose_rotation(boat),
+        (BoatVec3) { -boat->position.x, boat->height, boat->position.y });
+}
+
 static void append_parcel(BoatModel *m, const Boat *boat, BoatVec3 at, float size)
 {
     const BoatColor paper = { 205, 152, 86, 255 }, string = { 112, 72, 38, 255 };

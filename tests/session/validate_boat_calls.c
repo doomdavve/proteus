@@ -1399,8 +1399,9 @@ static int letters_wander(void)
 static void check_bigger_boat(void)
 {
     const BoatPluginQuay *quay = &calls.objective.quay;
-    CHECK(revision.free.boat_count == 2 && !strcmp(revision.free.boats[0].id, "plan_b"));
+    CHECK(revision.free.boat_count == 3 && !strcmp(revision.free.boats[0].id, "plan_b"));
     CHECK(!strcmp(revision.free.boats[1].id, "fishing"));
+    CHECK(!strcmp(revision.free.boats[2].id, "plan_a"));
     CHECK(boat_calls_start(&calls, &revision, &all, NULL));
     calls.eager = true;
     // Four favours are not enough, and the fifth is: the word is waiting at the next place.
@@ -1551,33 +1552,170 @@ static void check_bigger_boat(void)
     CHECK(!boat_calls_boat(&calls) && fleet_lies(&calls, "fishing", names[GJESTEHAVN]));
 }
 
+// PLAN A, at Gjestehavn when the cod has come there. What is LIGHT goes in her and nothing heavy.
+static void check_last_boat(void)
+{
+    const BoatPluginQuay *quay = &calls.objective.quay;
+    char pip_line[BOAT_PLUGIN_RADIO_TEXT];
+    // Not before the cod, and the cod is what brings her out.
+    open_old("{ heard = {}, count = 12, regard = {}, fleet = true, boat = 'plan_b', done = {},"
+             "lies = { own = 'SALTVIKA', fishing = 'SALTVIKA' } }",
+        2);
+    go(GJESTEHAVN);
+    CHECK(!offered("boat") && !fleet_place(&calls, "plan_a"));
+    take(NORDVAAG);
+    CHECK(!strcmp(aboard(), "THE COD FOR GJESTEHAVN"));
+    go(GJESTEHAVN);
+    choose("business");
+    CHECK(fleet_lies(&calls, "plan_a", names[GJESTEHAVN]) && fleet_charted(&calls, "plan_a"));
+    CHECK(!boat_calls_boat(&calls) || strcmp(calls.objective.boat, "plan_a"));
+    if (!offered("boat"))
+        choose("ask");
+    choose("boat");
+    CHECK(!strcmp(quay->who, "THE HARBOUR MASTER") && strstr(quay->text, "I said not to ask"));
+    choose("no");
+    go(GJESTEHAVN);
+    if (!offered("boat"))
+        choose("ask");
+    choose("boat");
+    choose("take");
+    CHECK(boat_calls_boat(&calls) == &revision.free.boats[2] && strstr(quay->text, "Do not ask"));
+    CHECK(boat_calls_radio(&calls, pip_line) && strstr(pip_line, "arms"));
+    CHECK(fleet_lies(&calls, "plan_b", names[GJESTEHAVN]) && !fleet_place(&calls, "plan_a"));
+    fleet_check(&calls);
+    // No room: back in PLAN B, and PLAN A is theirs all the same.
+    boat_calls_refuse_boat(&calls, "plan_b");
+    fleet_check(&calls);
+    CHECK(fleet_lies(&calls, "plan_a", names[GJESTEHAVN]) && calls.open);
+    if (!offered("plan_a"))
+        choose("boats");
+    choose("plan_a");
+    CHECK(boat_calls_boat(&calls) == &revision.free.boats[2] && strstr(quay->text, "rocks"));
+    sleep_on_it();
+    fleet_check(&calls);
+    CHECK(!strcmp(calls.objective.boat, "plan_a"));
+    go(GJESTEHAVN);
+    CHECK(!strcmp(quay->who, "HIS WIFE") && strstr(quay->text, "for leaving"));
+    go(GJESTEHAVN);
+    CHECK(strcmp(quay->who, "HIS WIFE"));
+    // She lies where she is left, and nowhere else.
+    go(SALTVIKA);
+    if (!offered("fishing"))
+        choose("boats");
+    choose("fishing");
+    CHECK(fleet_lies(&calls, "plan_a", names[SALTVIKA]));
+    go(KIRKEVIK);
+    CHECK(!offered("plan_a") && !offered("boats"));
+
+    // No cow, no bell, no sofa. Mittens, yes.
+    open_old("{ heard = {}, count = 30, regard = {}, fleet = true, plan_a = true, boat = 'plan_a',"
+             "done = { wheel = true, soup = true }, lies = {} }",
+        2);
+    for (int n = 0; n < 24; ++n) {
+        const int at = n % X;
+        go(at);
+        if (!offered("help") && offered("bye"))
+            choose("bye");
+        if (!offered("help"))
+            continue;
+        choose("help");
+        for (int k = 0; k < 2 && !aboard()[0]; ++k) {
+            if (offered("yes"))
+                choose("yes");
+            else if (offered("help")) // PLAN B is over there; something smaller, then.
+                choose("help");
+        }
+        static const char *const big[] = { "PIANO", "COW", "BELL", "COD FOR", "SOFA" };
+        for (unsigned i = 0; i < sizeof(big) / sizeof(*big); ++i)
+            CHECK(!strstr(aboard(), big[i]));
+        if (aboard()[0]) {
+            if (!offered("give_up"))
+                choose("bye");
+            press((BoatCallsInput) { .toggle = true });
+            choose("give_up");
+        }
+    }
+}
+
+// Every boat at one quay, with the long story, a favour and a boat to ask about: six rows at most,
+// and each of them can be had.
+static void check_crowded_quay(void)
+{
+    static const char *const ids[] = { "own", "fishing", "plan_b", "plan_a" };
+    static const char *const more[] = { "", "plan_a = true, done = { exhibition = true }",
+        "plan_a = true, done = { exhibition = true, ready = true, rung = true, party = true }" };
+    for (int place = 0; place < X; ++place)
+        for (int m = 1; m < 3; ++m)
+            for (int mine = 0; mine < 4; ++mine)
+                for (int to = 0; to < 4; ++to) {
+                    if (to == mine)
+                        continue;
+                    char state[700], lies[300] = "";
+                    for (int i = 0; i < 4; ++i)
+                        if (i != mine)
+                            snprintf(lies + strlen(lies), sizeof(lies) - strlen(lies),
+                                "%s = '%s', ", ids[i], names[place]);
+                    snprintf(state, sizeof(state),
+                        "{ heard = {}, regard = {}, count = 20, fleet = true, %s%s%s%s, %s, "
+                        "lies = { %s } }",
+                        mine ? "boat = '" : "", mine ? ids[mine] : "", mine ? "'" : "",
+                        mine ? "" : "summoned = true", more[m], lies);
+                    open_old(state, 2);
+                    go(place);
+                    for (int k = 0; k < 2 && !offered(ids[to]); ++k) {
+                        CHECK(calls.objective.quay.row_count <= 6);
+                        choose(offered("boats") ? "boats" : offered("ask") ? "ask" : "bye");
+                    }
+                    CHECK(offered(ids[to]));
+                    choose(ids[to]);
+                    fleet_check(&calls);
+                    CHECK(!strcmp(calls.objective.boat[0] ? calls.objective.boat : "own", ids[to]));
+                }
+}
+
 // What saves from before each boat had its place say of the boats, and where they are then.
 static void check_old_fleets(void)
 {
     static const struct {
-        const char *state, *boat, *own, *fishing, *plan_b;
+        const char *state, *boat, *own, *fishing, *plan_b, *plan_a;
     } saves[] = {
-        { "count = 0, done = {}", "", NULL, "SALTVIKA", NULL },
-        { "count = 3, done = {}", "", NULL, "SALTVIKA", NULL },
-        { "count = 3, done = {}, boat = 'fishing'", "fishing", "SALTVIKA", NULL, NULL },
+        { "count = 0, done = {}", "", NULL, "SALTVIKA", NULL, NULL },
+        { "count = 3, done = {}", "", NULL, "SALTVIKA", NULL, NULL },
+        { "count = 3, done = {}, boat = 'fishing'", "fishing", "SALTVIKA", NULL, NULL, NULL },
         { "count = 6, done = {}, boat = 'fishing', summoned = true", "fishing", "SALTVIKA", NULL,
-            "GJESTEHAVN" },
-        { "count = 9, done = {}, fleet = true", "", NULL, "SALTVIKA", "GJESTEHAVN" },
+            "GJESTEHAVN", NULL },
+        { "count = 9, done = {}, fleet = true", "", NULL, "SALTVIKA", "GJESTEHAVN", NULL },
         { "count = 9, done = {}, fleet = true, boat = 'plan_b'", "plan_b", "SALTVIKA", "SALTVIKA",
-            NULL },
+            NULL, NULL },
         // In the middle of the party, in her and out of her, and when it is over.
         { "count = 20, done = { ready = true, rung = true }, fleet = true, boat = 'plan_b', "
           "party = { got = { SALTVIKA = true } }",
-            "plan_b", "SALTVIKA", "SALTVIKA", NULL },
+            "plan_b", "SALTVIKA", "SALTVIKA", NULL, NULL },
         { "count = 20, done = { ready = true, rung = true }, fleet = true, "
           "party = { got = { SALTVIKA = true } }",
-            "", NULL, "SALTVIKA", "GJESTEHAVN" },
+            "", NULL, "SALTVIKA", "GJESTEHAVN", NULL },
         { "count = 20, done = { ready = true, rung = true, party = true }, fleet = true, "
           "boat = 'fishing'",
-            "fishing", "SALTVIKA", NULL, "GJESTEHAVN" },
+            "fishing", "SALTVIKA", NULL, "GJESTEHAVN", NULL },
         // The place was there once, or nobody lives there.
         { "count = 9, done = {}, fleet = true, lies = { plan_b = 'NOWHERE', fishing = 'X' }", "",
-            NULL, "X", "GJESTEHAVN" },
+            NULL, "X", "GJESTEHAVN", NULL },
+        // The cod has arrived: PLAN A is out, also in the middle of the party and after it. Not for
+        // somebody who has never asked for PLAN B.
+        { "count = 9, done = { exhibition = true }, fleet = true", "", NULL, "SALTVIKA",
+            "GJESTEHAVN", "GJESTEHAVN" },
+        { "count = 9, done = { exhibition = true }, fleet = true, boat = 'plan_b'", "plan_b",
+            "SALTVIKA", "SALTVIKA", NULL, "GJESTEHAVN" },
+        { "count = 20, done = { exhibition = true, ready = true, rung = true }, fleet = true, "
+          "boat = 'plan_b', party = { got = { SALTVIKA = true } }",
+            "plan_b", "SALTVIKA", "SALTVIKA", NULL, "GJESTEHAVN" },
+        { "count = 20, done = { exhibition = true, ready = true, rung = true, party = true }, "
+          "fleet = true",
+            "", NULL, "SALTVIKA", "GJESTEHAVN", "GJESTEHAVN" },
+        { "count = 9, done = { exhibition = true }", "", NULL, "SALTVIKA", "GJESTEHAVN", NULL },
+        { "count = 9, done = { exhibition = true }, fleet = true, plan_a = true, boat = 'plan_a', "
+          "lies = { own = 'X', plan_b = 'KIRKEVIK' }",
+            "plan_a", "X", "SALTVIKA", "KIRKEVIK", NULL },
     };
     for (unsigned n = 0; n < sizeof(saves) / sizeof(*saves); ++n) {
         char state[600];
@@ -1586,9 +1724,10 @@ static void check_old_fleets(void)
         for (int pass = 0; pass < 2; ++pass) { // And once more: now it is kept.
             fleet_check(&calls);
             CHECK(!strcmp(calls.objective.boat, saves[n].boat));
-            const char *const ids[] = { "own", "fishing", "plan_b" };
-            const char *const want[] = { saves[n].own, saves[n].fishing, saves[n].plan_b };
-            for (int i = 0; i < 3; ++i) {
+            const char *const ids[] = { "own", "fishing", "plan_b", "plan_a" };
+            const char *const want[]
+                = { saves[n].own, saves[n].fishing, saves[n].plan_b, saves[n].plan_a };
+            for (int i = 0; i < 4; ++i) {
                 const char *at = fleet_place(&calls, ids[i]);
                 CHECK(!at == !want[i] && (!at || !strcmp(at, want[i])));
             }
@@ -1643,6 +1782,37 @@ static void check_other_world(void)
     choose("take");
     CHECK(boat_calls_boat(&calls) == &revision.free.boats[0]);
     CHECK(fleet_lies(&calls, "own", calls.places[at].name));
+    // No cod comes to this world: PLAN A after eight favours, where PLAN B was. They are told.
+    CHECK(!fleet_place(&calls, "plan_a"));
+    for (int n = 0; n < 6 && !fleet_place(&calls, "plan_a"); ++n) {
+        unsigned from = 0;
+        while (!calls.places[from].people)
+            ++from;
+        lie((BoatVec2) { 0, 5000 }, 20, .1);
+        lie(calls.circles[from].position, 0, 1.2);
+        if (!offered("help"))
+            choose("bye");
+        choose("help");
+        if (!offered("yes"))
+            choose("help");
+        choose("yes");
+        for (unsigned to = 0; to < calls.place_count && !offered("business"); ++to) {
+            lie((BoatVec2) { 0, 5000 }, 20, .1);
+            lie(calls.circles[to].position, 0, 1.2);
+        }
+        choose("business");
+        fleet_check(&calls);
+    }
+    CHECK(fleet_lies(&calls, "plan_a", calls.places[at].name));
+    lie((BoatVec2) { 0, 5000 }, 20, .1);
+    lie(calls.circles[at].position, 0, 1.2);
+    for (int n = 0; n < 2 && !offered("boat"); ++n)
+        choose(offered("ask") ? "ask" : "bye");
+    choose("boat");
+    CHECK(strstr(calls.objective.quay.text, "I said not to ask"));
+    choose("take");
+    CHECK(boat_calls_boat(&calls) == &revision.free.boats[2]);
+    CHECK(fleet_lies(&calls, "plan_b", calls.places[at].name));
 }
 
 // As many places as there may be, with everybody a friend: what is told at once must fit a batch.
@@ -1893,6 +2063,8 @@ CASE(bigger_boat, check_bigger_boat())
 CASE(crowd, check_crowd())
 CASE(file, check_file(folder))
 CASE(old_fleets, check_old_fleets())
+CASE(last_boat, check_last_boat())
+CASE(crowded_quay, check_crowded_quay())
 CASE(other_world, check_other_world())
 CASE(night_rhythm, check_night_rhythm())
 
@@ -1900,11 +2072,12 @@ CASE(night_rhythm, check_night_rhythm())
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = { TEST_CASE(calling), TEST_CASE(talk), TEST_CASE(older_saves),
-        TEST_CASE(file), TEST_CASE(old_fleets), TEST_CASE(other_world), TEST_CASE(night_rhythm),
-        SLOW_CASE(everyone), SLOW_CASE(questions), SLOW_CASE(postman), SLOW_CASE(carried),
-        SLOW_CASE(story), SLOW_CASE(story_late), SLOW_CASE(letters_cod), SLOW_CASE(letters_lamp),
-        SLOW_CASE(letters_way), SLOW_CASE(letters_since), SLOW_CASE(letters_wander),
-        SLOW_CASE(favours), SLOW_CASE(bigger_boat), SLOW_CASE(crowd) };
+        TEST_CASE(file), TEST_CASE(old_fleets), TEST_CASE(last_boat), TEST_CASE(crowded_quay),
+        TEST_CASE(other_world), TEST_CASE(night_rhythm), SLOW_CASE(everyone), SLOW_CASE(questions),
+        SLOW_CASE(postman), SLOW_CASE(carried), SLOW_CASE(story), SLOW_CASE(story_late),
+        SLOW_CASE(letters_cod), SLOW_CASE(letters_lamp), SLOW_CASE(letters_way),
+        SLOW_CASE(letters_since), SLOW_CASE(letters_wander), SLOW_CASE(favours),
+        SLOW_CASE(bigger_boat), SLOW_CASE(crowd) };
     CHECK(argc >= 2);
     folder = argv[1];
     world = (BoatGeneratedWorld) { .places = places,

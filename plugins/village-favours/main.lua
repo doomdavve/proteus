@@ -17,8 +17,8 @@ local fleet = require("fleet")
 local shown = renamed.shown
 local SECOND = 120 -- Ticks.
 local FRIEND, MOST = 3, 5 -- Regard.
-local EARLY, EARNED = fleet.EARLY, fleet.EARNED
-local BIG, FISHING, OWN = fleet.BIG, fleet.FAST, fleet.OWN
+local EARLY = fleet.EARLY
+local BIG, FISHING, OWN, LAST = fleet.BIG, fleet.FAST, fleet.OWN, fleet.LAST
 
 -- LINE as it reads by READ, which is context.text or context.original. A name that there is no line
 -- for is said as it is: a place, or a sentence that an older version kept.
@@ -239,13 +239,13 @@ local function lost_interest(t)
 end
 
 -- Whether PLAN B waits for somebody to come and ask for her.
-local function earned(t)
-  local s = t.s
-  return not s.fleet and not s.job and s.count >= EARNED and s.lies[BIG] ~= nil
-end
+local function earned(t) return fleet.waiting(t.s) == BIG end
 
+-- The boat that they can ask about here, or nil. He has no time for it while there are guests to fetch.
 local function boat_here(t)
-  return earned(t) and t.s.lies[BIG] == t.s.at
+  local s, id = t.s, fleet.waiting(t.s)
+  if id == LAST and t.tale and s.done.rung and not s.done.party then return end
+  return id and s.lies[id] == s.at and id or nil
 end
 
 local function saltvika_dinghy(t)
@@ -281,9 +281,16 @@ local function by_hand(t)
 end
 
 -- The word goes round that somebody has a boat to give away: the text, or nil when there is none.
--- Once for each of the two. From then on it is on the chart.
+-- Once for each of them. From then on it is on the chart. In the long story nobody needs to be sent to
+-- Gjestehavn for PLAN A: the cod goes there, and so does what follows.
 local function summons(t)
   local s = t.s
+  if fleet.waiting(s) == LAST and not s.hinted and (not t.tale or s.done.party) then
+    s.hinted = true
+    if s.lies[LAST] == s.at then return end
+    direct(t, find(t.c.places, s.lies[LAST]), true)
+    return { "main.summons.last", shown(s.lies[LAST]) }
+  end
   local lies, line = s.lies[BIG], "main.summons"
   if s.summoned or not earned(t) then
     lies, line = s.lies[FISHING], "main.summons.fishing"
@@ -424,7 +431,7 @@ end
 -- At a quay where the children answer, the lender stays on the radio for the handover.
 local function lender(t, boat)
   if person(t.s, t.c.places, t.s.at)[1] == "who.children" then
-    return boat == BIG and "who.host" or "who.tore"
+    return (boat == BIG or boat == LAST) and "who.host" or "who.tore"
   end
 end
 
@@ -435,7 +442,7 @@ local function other_boats(t)
   if #here == 0 then return end
   local one = #here == 1 and here[1]
   if lender(t, one) then
-    if one == BIG then return "call_host", "row.call_host" end
+    if one == BIG or one == LAST then return "call_host", "row.call_host" end
     return "call_tore", "row.call_tore"
   end
   if one then return one, fleet.rows[one] end
@@ -456,7 +463,7 @@ local function say(t, line, rows, who)
     if id == "swap" then -- Only where there is another boat to step into.
       id, label = other_boats(t)
       if not id then return end
-    elseif id == "boat" and who ~= "who.host" and lender(t, BIG) then
+    elseif id == "boat" and boat_here(t) == BIG and who ~= "who.host" and lender(t, BIG) then
       id, label = "call_host", "row.call_host"
     end
     t.menu[#t.menu + 1] = { kind = "quay.row", generation = g, id = id, label = shown_as(t.c, label, 23) }
@@ -486,7 +493,7 @@ local function say(t, line, rows, who)
   local swap, about = not job and other_boats(t) ~= nil, boat_here(t)
   local crowded = swap and about and next(s.knows)
   if swap and not (id and crowded) then add("swap") end
-  if about then add("boat", "row.boat") end
+  if about then add("boat", about == LAST and "row.last_boat.ask" or "row.boat") end
   -- Count tail rows (ask, where/remind, give_up) so news yields room for STAY THE NIGHT.
   local tail = (next(s.knows) and 1 or 0) + ((not job or not here) and 1 or 0)
     + (job and job.from == s.at and not job.back and 1 or 0)
@@ -681,9 +688,9 @@ local function step_over(t, id)
 end
 
 local function change_boat(t, id, text, rows, who)
-  local of_big = id == BIG or fleet.now(t.s) == BIG
+  local from = fleet.now(t.s)
   step_over(t, id)
-  say(t, text, rows, who or lender(t, of_big and BIG or FISHING))
+  say(t, text, rows, who or lender(t, (id == BIG or id == LAST) and id or from))
 end
 
 -- The row ID of the long story. False when it is none of its rows.
@@ -902,6 +909,11 @@ local function opinion(s, name)
   end
 end
 
+local function pip_says(t, line)
+  if not line then return end
+  t.out[#t.out + 1] = { kind = "radio.say", generation = t.c.generation, text = shown_as(t.c, line, 64) }
+end
+
 -- To the boat ID, which lies here and is theirs already.
 local function swap(t, id)
   local s = t.s
@@ -913,12 +925,9 @@ local function swap(t, id)
     write_tale(t)
     return
   end
-  local line = id == BIG and "main.boat.big" or id == OWN and "main.boat.little"
+  local line = id == BIG and "main.boat.big" or id == LAST and "main.boat.last" or id == OWN and "main.boat.little"
     or s.halvfem and "main.boat.fishing.again" or "main.boat.fishing"
-  local pip = id == FISHING and "main.boat.fishing.pip" or id == OWN and "main.boat.little.pip"
-  if pip then
-    t.out[#t.out + 1] = { kind = "radio.say", generation = t.c.generation, text = shown_as(t.c, pip, 64) }
-  end
+  pip_says(t, id == FISHING and "main.boat.fishing.pip" or id == OWN and "main.boat.little.pip")
   change_boat(t, id, line)
 end
 
@@ -944,6 +953,9 @@ local function called(t, name)
   s.turn, s.pointed = nil, nil
   s.recalled = not (t.tale and party.scene(s, name)) and s.recall and s.recall[name] or nil
   if s.recalled then s.recall[name] = nil end
+  if s.aside and name == "GJESTEHAVN" and not s.recalled and not s.party then
+    s.recalled, s.aside = { "who.wife", "main.last.wife" }, nil
+  end
   if tale.possible(places) then s.recalled = tale.called(s, name, s.recalled) end
   if not s.recalled and not s.party and lived_in(places, name) then s.recalled = opinion(s, name) end
   if s.offer and s.offer.from ~= name then s.offer = nil end
@@ -1027,17 +1039,23 @@ local function selected(t, id)
     else
       say(t, "main.tore.bucket")
     end
-  elseif (id == "boat" or id == "call_host") and boat_here(t) then
-    say(t, "main.boat.offer",
+  elseif id == "boat" and boat_here(t) or id == "call_host" and boat_here(t) == BIG then
+    say(t, boat_here(t) == LAST and "main.last.offer" or "main.boat.offer",
       { { id = "take", label = "row.take_boat" }, { id = "no", label = "row.no" } }, lender(t, BIG))
   elseif id == "boats" and #here > 0 then
     which_boat(t, here, "main.boat.which")
   elseif (id == "call_host" or id == "call_tore") and #here > 0 then
     local big = id == "call_host"
-    which_boat(t, here, big and "main.boat.host" or "main.boat.tore", big and "who.host" or "who.tore")
+    which_boat(t, here, big and (here[1] == LAST and "main.boat.host.last" or "main.boat.host") or "main.boat.tore",
+      big and "who.host" or "who.tore")
   elseif id == "keep_dinghy" and not s.job then
     s.expected = true -- They know where she is, and need no message.
     say(t, "main.boat.keep_dinghy", nil, lender(t, FISHING))
+  elseif id == "take" and boat_here(t) == LAST then
+    s.plan_a = true
+    s.aside = s.at == "GJESTEHAVN" or nil
+    pip_says(t, "main.last.pip")
+    change_boat(t, LAST, s.done.wheel and "main.last.yours.since" or "main.last.yours")
   elseif id == "take" and boat_here(t) then
     s.fleet = true
     if s.at == "GJESTEHAVN" then -- He goes in to look for the key, and she has a word with you the next time.
@@ -1147,6 +1165,7 @@ return {
   -- GREETED with; TURN: whether they were last asked the way in it, and POINTED: how often.
   -- PARTY, WAITING, DAWN and AFTER are in modules/party.lua, and HELD is the hour that the light is
   -- kept at, in hundredths; WHEEL: why Pip does not steer.
+  -- PLAN_A: they have her; HINTED: they have heard of her; ASIDE: his wife has still a word to say about her.
   -- LIES: the place where each boat is that they are not in (modules/fleet.lua). HALVFEM: they have
   -- had HALV FEM, and EXPECTED: they have heard where she waits; HEAVY: the story
   -- that they were last told needs PLAN B.
@@ -1203,7 +1222,7 @@ return {
         if s.party and s.party.taking then s.party = nil end
         hand_back(t)
         if s.party then write_tale(t) end
-        say(t, "main.boat.no_room", nil, lender(t, (e.id == BIG or s.boat == BIG) and BIG or FISHING))
+        say(t, "main.boat.no_room", nil, lender(t, e.id ~= "own" and e.id ~= FISHING and e.id or s.boat or FISHING))
       elseif e.kind == "boat.near" then
         passing(t, e.id)
       elseif e.kind == "place.left" then
