@@ -37,7 +37,8 @@ typedef struct {
     float along[BOAT_PILOT_POINTS]; // Metres to each point.
     unsigned count;
     float length, done; // Metres; DONE only grows.
-    float until; // Metres to where he hands over, before a heavy sea, or LENGTH.
+    float until; // Metres to where he hands over, before a heavy sea or a meeting, or LENGTH.
+    bool meets; // A meeting.
     float cruise, hull; // Metres a second, and half the boat's length.
     float usual; // Of its cruise, what the water here allows.
     // Keeping clear of others: metres to starboard of the track, wished for and now, and how much
@@ -86,8 +87,11 @@ void boat_pilot_start(BoatPilot *pilot, const Boat *boat, const BoatHandling *ha
 // in HANDLING that also ties it up, and turned the right way. True as long as that lasts.
 bool boat_pilot_haul(BoatPilot *pilot, const Boat *boat, BoatHandling *handling, double seconds);
 void boat_pilot_stop(BoatPilot *pilot);
-float boat_pilot_left(const BoatPilot *pilot); // Metres, until the quay or a heavy sea.
-// Whether the track that is laid, or sailed, comes to a heavy sea before its end.
+// Hand over where the track comes within RADIUS of POSITION, if that is still ahead and before
+// anything else. It may be told under way.
+void boat_pilot_meet(BoatPilot *pilot, BoatVec2 position, float radius);
+float boat_pilot_left(const BoatPilot *pilot); // Metres, until the quay or a handover.
+// Whether the track that is laid, or sailed, is the player's before its end.
 bool boat_pilot_hands_over(const BoatPilot *pilot);
 // Where he does, or lies off the quay, and the way the boat then points.
 BoatVec2 boat_pilot_end(const BoatPilot *pilot, float *heading);

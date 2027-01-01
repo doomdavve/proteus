@@ -438,7 +438,7 @@ static int hands_over(void)
     Boat b;
     CHECK(wake_village_pilot_open(&pip, &calls, &session.world, all, "", true, 0));
     CHECK(tied_up(quay_at("SALTVIKA"), false, time, &b) == 0);
-    wake_village_pilot_watch(&pip, &b, session.handling, false, .1f, time, 0);
+    wake_village_pilot_watch(&pip, &b, session.handling, NULL, false, .1f, time, 0);
     CHECK(wake_village_pilot_pick(&pip, "KIRKEVIK", session.handling, time));
     const float length = wake_village_boat_shown(&village)->visual.length;
     CHECK(wake_village_pilot_go(&pip, &b, session.handling, length, time));
@@ -456,23 +456,87 @@ static int hands_over(void)
     wake_village_pilot_stop(&pip, WAKE_PILOT_THERE);
     CHECK(wake_village_pilot_says(&pip, line) && strstr(line, "yours, skipper"));
     for (int n = 0; n < 100; ++n) // It does not nag while the boat lies there.
-        wake_village_pilot_watch(&pip, &b, session.handling, false, .1f, time, 0);
+        wake_village_pilot_watch(&pip, &b, session.handling, NULL, false, .1f, time, 0);
     CHECK(!wake_village_pilot_says(&pip, line));
     CHECK(!wake_village_pilot_go(&pip, &b, session.handling, length, time));
     CHECK(wake_village_pilot_says(&pip, line) && strstr(line, "Too rough"));
 
     b.position = (BoatVec2) { 850, -460 }; // The roughest there is, and then beyond all of it.
-    wake_village_pilot_watch(&pip, &b, session.handling, false, .1f, time, 0);
+    wake_village_pilot_watch(&pip, &b, session.handling, NULL, false, .1f, time, 0);
     CHECK(!wake_village_pilot_go(&pip, &b, session.handling, length, time));
     CHECK(wake_village_pilot_says(&pip, line) && strstr(line, "Too rough"));
     CHECK(wake_village_pilot_to(&pip) == quay_at("KIRKEVIK")); // Still where they are going.
     b.position = gate_of(quay_at("SEILHAVN"), time); // In the lee, and a calm way off.
     pip.to = (int)(quay_at("SILDVIK") - calls.quays);
     for (int n = 0; n < 60; ++n)
-        wake_village_pilot_watch(&pip, &b, session.handling, false, .1f, time, 0);
+        wake_village_pilot_watch(&pip, &b, session.handling, NULL, false, .1f, time, 0);
     CHECK(wake_village_pilot_says(&pip, line) && strstr(line, "steer to SILDVIK"));
     CHECK(wake_village_pilot_go(&pip, &b, session.handling, length, time));
     CHECK(!boat_pilot_hands_over(&pip.pilot));
+    wake_village_pilot_close(&pip);
+    end();
+    return 0;
+}
+
+// Odd has moved his nets on the way from Båtvik. Pip stops before him, also in a skip, does not
+// skip while somebody like that is under way, and steers nothing that the package keeps from him.
+static int story_trip(void)
+{
+    CHECK(begin("fishing") == 0);
+    static WakeVillagePilot pip;
+    static BoatCastAfloat afloat[BOAT_CAST_BOATS];
+    const BoatRect all = { -2500, -4000, 8192, 8192 };
+    char line[BOAT_RADIO_TEXT];
+    double time = 400;
+    Boat b;
+    CHECK(wake_village_pilot_open(&pip, &calls, &session.world, all, "", true, 0));
+    CHECK(tied_up(quay_at("BÅTVIK"), false, time, &b) == 0);
+    const BoatCast *cast = calls.cast.cast;
+    unsigned odd = 0;
+    while (odd < cast->boat_count && strcmp(cast->boats[odd].id, "sprat"))
+        ++odd;
+    CHECK(odd < cast->boat_count && calls.objective.boat_count < BOAT_PLUGIN_BOATS);
+    BoatCastAfloat *nets = &afloat[odd];
+    *nets = (BoatCastAfloat) { .shown = true, .position = cast->boats[odd].berths[1].position };
+    BoatPluginBoat *order = &calls.objective.boats[calls.objective.boat_count++];
+    *order = (BoatPluginBoat) { .id = "sprat", .order = { .errand = BOAT_CAST_LIES }, .near = 85 };
+    const float length = wake_village_boat_shown(&village)->visual.length;
+
+    wake_village_pilot_watch(&pip, &b, session.handling, afloat, false, .1f, time, 0);
+    CHECK(wake_village_pilot_pick(&pip, "SALTVIKA", session.handling, time));
+    strcpy(calls.objective.pilot_held, "Not with soup.");
+    CHECK(!wake_village_pilot_go(&pip, &b, session.handling, length, time));
+    CHECK(wake_village_pilot_says(&pip, line) && !strcmp(line, "Not with soup."));
+    CHECK(!wake_village_pilot_next(&pip, session.handling, time));
+    CHECK(wake_village_pilot_says(&pip, line) && !strcmp(line, "Not with soup."));
+    memset(calls.objective.pilot_held, 0, sizeof(calls.objective.pilot_held));
+
+    CHECK(wake_village_pilot_go(&pip, &b, session.handling, length, time));
+    CHECK(wake_village_pilot_says(&pip, line) && strstr(line, "I have her"));
+    CHECK(pip.pilot.meets && boat_pilot_hands_over(&pip.pilot));
+    float heading;
+    const float off = boat_vec2_dist(boat_pilot_end(&pip.pilot, &heading), nets->position);
+    CHECK(off > 55 && off < 85); // A skip comes out here, where they meet.
+    nets->speed = 5;
+    CHECK(!wake_village_pilot_may_skip(&pip));
+    CHECK(wake_village_pilot_says(&pip, line) && strstr(line, "who that is"));
+    nets->speed = 0;
+    CHECK(wake_village_pilot_may_skip(&pip));
+    while (!boat_calls_meet(&calls, &b, afloat)) {
+        CHECK(time < 2000 && !boat_pilot_there(&pip.pilot, &b));
+        (void)boat_pilot_haul(&pip.pilot, &b, &village.handling, BOAT_TICK_SECONDS);
+        boat_step_handling(
+            &b, &session.world, time, boat_pilot_helm(&pip.pilot, &b, time), session.handling);
+        time += BOAT_TICK_SECONDS;
+    }
+    wake_village_pilot_stop(&pip, WAKE_PILOT_MET);
+    CHECK(wake_village_pilot_says(&pip, line) && strstr(line, "Somebody ahead"));
+    CHECK(wake_village_pilot_to(&pip) == quay_at("SALTVIKA"));
+    b.position = gate_of(quay_at("SKJÆRVIK"), time); // Well past him.
+    pip.to = (int)(quay_at("FISKEVÆR") - calls.quays);
+    for (int n = 0; n < 60; ++n)
+        wake_village_pilot_watch(&pip, &b, session.handling, afloat, false, .1f, time, 0);
+    CHECK(wake_village_pilot_says(&pip, line) && strstr(line, "That went well"));
     wake_village_pilot_close(&pip);
     end();
     return 0;
@@ -488,8 +552,8 @@ static int rough_plan_b(void) { return rough("plan_b", 0, 1, 24); }
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = { SLOW_CASE(learned), SLOW_CASE(hands_over),
-        SLOW_CASE(short_dinghy), SLOW_CASE(short_fishing), SLOW_CASE(short_plan_b),
-        SLOW_CASE(rough_dinghy), SLOW_CASE(rough_plan_b) };
+        SLOW_CASE(story_trip), SLOW_CASE(short_dinghy), SLOW_CASE(short_fishing),
+        SLOW_CASE(short_plan_b), SLOW_CASE(rough_dinghy), SLOW_CASE(rough_plan_b) };
     const char *boat = argc > 1 && strcmp(argv[1], "dinghy") ? argv[1] : "";
     if (argc == 5 && !strcmp(argv[4], "rough"))
         return rough(boat, atoi(argv[2]), atoi(argv[3]), 384);

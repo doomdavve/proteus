@@ -36,7 +36,7 @@ those records still support manual reports.
   time are still spoken.
 - The package may also have Pip say something during a talk on the quay (`radio.say`), at most every ten seconds.
 - In the HALVFEM story he also answers about [steering](PLAYING.md#pip-steers): the offer, "I have her", a heavy sea ahead and calmer water.
-  An answer goes before other calls that wait, and takes the place of the answer before it (`boat_radio_answer`).
+  The words are [the package's](PLUGIN_API.md#pip-at-the-wheel). An answer goes before other calls that wait, and takes the place of the answer before it (`boat_radio_answer`).
 - The words change from call to call in a fixed order, so a replayed trip says the same things. They are in
   [`boat_radio_quips.c`](../src/session/boat_radio_quips.c): plain ASCII sentences of at most 64
   characters, dry, and never about anyone.

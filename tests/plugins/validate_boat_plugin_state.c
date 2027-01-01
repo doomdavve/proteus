@@ -970,6 +970,41 @@ static int village_fleet(void)
     return 0;
 }
 
+// pilot.hold keeps Pip from steering until pilot.release.
+static int village_wheel(void)
+{
+    static const char script[]
+        = "return {init=function(c) return {}, {{kind='pilot.hold',generation=c.generation,"
+          "text='Not with soup.'}} end,update=function(c,s) if c.tick==24 then return s,"
+          "{{kind='pilot.release',generation=c.generation}} end return s,{} end}";
+    BoatPluginObjective o = fresh();
+    o.state_version = 1;
+    o.places_enabled = true;
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 12, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(!strcmp(o.pilot_held, "Not with soup."));
+    const uint64_t digest = boat_plugin_objective_digest(&o);
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 24, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(!o.pilot_held[0] && boat_plugin_objective_digest(&o) != digest);
+    static const char *const wrong[] = { "'pilot.hold'", "'pilot.hold',text=''",
+        "'pilot.hold',text='a',id='b'", "'pilot.release',text='a'",
+        "'pilot.release'},{kind='pilot.hold',generation=c.generation,text='a'", "'pilot.release'" };
+    const unsigned count = sizeof(wrong) / sizeof(*wrong);
+    for (unsigned i = 0; i < count; ++i) {
+        char source[512];
+        snprintf(source, sizeof(source),
+            "return {init=function(c) return {}, {{generation=c.generation,kind=%s}} "
+            "end,update=function(c,s) return s,{} end}",
+            wrong[i]);
+        o = fresh();
+        o.places_enabled = i + 1 < count; // The last one is right, but not granted.
+        CHECK(step(&o, source, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_SCHEMA);
+        CHECK(!o.pilot_held[0]);
+    }
+    CHECK(strstr(diagnostic.message, "pilot.release requires objective.places"));
+    return 0;
+}
+
 // radio.say is there after its own batch, and gone after the next.
 static int village_radio(void)
 {
@@ -1220,6 +1255,7 @@ static const TestCase cases[] = {
     TEST_CASE(village_things),
     TEST_CASE(village_fleet),
     TEST_CASE(village_radio),
+    TEST_CASE(village_wheel),
     TEST_CASE(village_sleep),
     TEST_CASE(music_requests),
     TEST_CASE(work_commands),

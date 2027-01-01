@@ -197,7 +197,8 @@ other boats. Steer or touch the throttle to take over at any time, or press **2*
 trip would have taken. He stops off the visitors' quay, and tying up with **E** is yours.
 
 **Heavy sea is yours.** Before the open sea's swell Pip slows down, stops and gives you the wheel, also when you skip. When you have been
-in calmer water for a while, he offers to go on. New places you have to find yourself. With the radio off he still steers, but says nothing.
+in calmer water for a while, he offers to go on. He also stops when there is somebody on the way whom you have not met there.
+Some trips he leaves to you from the start, and says why: when speed or a soft hand is the whole job, or when others follow you. New places you have to find yourself. With the radio off he still steers, but says nothing.
 
 **Rescue in HALVFEM.** In the solo story, a capsize brings rescue after three
 seconds. You keep your cargo and return safely moored at your last visited village's visitors'

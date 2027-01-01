@@ -268,6 +268,15 @@ local function has_hot_soup(s)
   return s.job ~= nil and favour(s, s.job).warm ~= nil and not s.job.spoiled
 end
 
+-- Why Pip leaves this trip to the player: the line, or nil. He steers slowly and not that softly, and
+-- what has gone cold or to pieces already can come with him.
+local BY_HAND = { soup = "wheel.soup", cake = "wheel.cake", exhibition = "wheel.cod" }
+local function by_hand(t)
+  local job = t.s.job
+  if t.tale and party.phase(t.s) == "out" then return "wheel.party" end
+  return job and not job.spoiled and BY_HAND[job.id] or nil
+end
+
 -- The word goes round that somebody has a boat to give away: the text, or nil when there is none.
 local function summons(t)
   local s = t.s
@@ -763,6 +772,12 @@ local function show(t)
     s.held = held
     t.out[#t.out + 1] = { kind = hour and "hour.hold" or "hour.release", generation = t.c.generation, hour = hour, over = over }
   end
+  local held_back = by_hand(t)
+  if s.wheel ~= held_back then
+    s.wheel = held_back
+    t.out[#t.out + 1] = { kind = held_back and "pilot.hold" or "pilot.release", generation = t.c.generation,
+                          text = held_back and shown_as(t.c, held_back, 64) }
+  end
   for _, boat in ipairs(boats.cast) do
     local how, berth, at_once, near
     if boat.id == "halv fem" then
@@ -1089,7 +1104,7 @@ return {
   -- the links of the long story in DONE are in modules/tale.lua, which also keeps what has been
   -- GREETED with; TURN: whether they were last asked the way in it, and POINTED: how often.
   -- PARTY, WAITING, DAWN and AFTER are in modules/party.lua, and HELD is the hour that the light is
-  -- kept at, in hundredths.
+  -- kept at, in hundredths; WHEEL: why Pip does not steer.
   -- MANNERS and RUDE are what the wakes of the player's boat have led to: see rocked.
   -- All of these may be missing: they are younger than some saves.
   init = function(c)
@@ -1120,7 +1135,7 @@ return {
         called(t, e.id)
       elseif e.kind == "world.opened" then
         if s.liv then s.liv = "in" end
-        s.shown, s.out, s.held = {}, {}, nil -- Nobody has been told yet.
+        s.shown, s.out, s.held, s.wheel = {}, {}, nil, nil -- Nobody has been told yet.
         if s.at then tale.left(s) end
         s.at, s.before = nil, nil
         remember_broken(s)

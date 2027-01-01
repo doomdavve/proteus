@@ -570,6 +570,18 @@ static void sleep_command(lua_State *L, Transition *t, int command, const char *
     t->next.sleep = next;
 }
 
+// pilot.hold and pilot.release: whether Pip may steer, and why not.
+static void pilot_command(lua_State *L, Transition *t, int command, const char *path, bool hold)
+{
+    static const char *const holds[] = { "text", NULL };
+    place_fields(
+        L, t, command, path, hold ? "pilot.hold" : "pilot.release", hold ? holds : holds + 1);
+    memset(t->next.pilot_held, 0, sizeof(t->next.pilot_held));
+    if (hold)
+        bounded_text(L, t, command, "text", t->next.pilot_held, sizeof(t->next.pilot_held),
+            "pilot.hold text requires 1..64 printable ASCII characters");
+}
+
 static void command_music_id(
     lua_State *L, Transition *t, int table, const char *cmd_path, const char *key, char *out)
 {
@@ -646,7 +658,9 @@ static void commands(lua_State *L, Transition *t, int list)
         bool holding = !strcmp(kind, "hour.hold");
         bool hour = holding || !strcmp(kind, "hour.release");
         bool sleep = !strcmp(kind, "day.sleep");
-        bool world = place || take || thing || radio || afloat || hour || sleep;
+        bool keeping = !strcmp(kind, "pilot.hold");
+        bool pilot = keeping || !strcmp(kind, "pilot.release");
+        bool world = place || take || thing || radio || afloat || hour || sleep || pilot;
         if (kind_len != strlen(kind)
             || (!timer && !remove && !work && !music && !quay && !world
                 && strcmp(kind, "hud.set"))) {
@@ -677,7 +691,8 @@ static void commands(lua_State *L, Transition *t, int list)
         lua_pop(L, 1);
         if (quay || world) {
             touched[i][0] = 0;
-            space[i] = sleep ? 14
+            space[i] = pilot ? 15
+                : sleep      ? 14
                 : hour       ? 13
                 : afloat     ? 12
                 : radio      ? 11
@@ -700,6 +715,11 @@ static void commands(lua_State *L, Transition *t, int list)
                     if (space[j] == 13)
                         invalid_field(L, t, cmd_path, "one hour command per batch");
                 hour_command(L, t, command, cmd_path, holding);
+            } else if (pilot) {
+                for (unsigned j = 0; j < i; ++j)
+                    if (space[j] == 15)
+                        invalid_field(L, t, cmd_path, "one pilot command per batch");
+                pilot_command(L, t, command, cmd_path, keeping);
             } else if (sleep) {
                 for (unsigned j = 0; j < i; ++j)
                     if (space[j] == 14)

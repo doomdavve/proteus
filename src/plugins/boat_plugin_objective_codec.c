@@ -402,6 +402,10 @@ uint64_t boat_plugin_objective_digest(const BoatPluginObjective *objective)
             memcpy(&bits, &objective->hour.hour, sizeof(bits));
             hash_integer(&hash, bits);
         }
+        if (objective->pilot_held[0]) {
+            hash_bytes(&hash, "pilot", 5);
+            hash_bytes(&hash, objective->pilot_held, sizeof(objective->pilot_held));
+        }
         if (objective->sleep.requested) {
             uint32_t bits;
             hash_bytes(&hash, "sleep", 5);

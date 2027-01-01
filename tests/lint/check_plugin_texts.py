@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Every line that a package's Lua names is in its first language's file, and every line there is
-named. The menu fonts have every letter of every language. The build checks the files themselves. A
+named, there or in PIP. The menu fonts have every letter of every language. The build checks the files themselves. A
 name may be put together: "wind." .. n names all of wind."""
 
 import argparse
@@ -9,6 +9,7 @@ import pathlib
 import re
 import sys
 
+PIP = "apps/wake_velocity/wake_village_pilot.c"  # Says the lines that begin with "wheel."
 NAME = re.compile(r'"([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*\.?)"')
 LINE = re.compile(r"^([a-z][a-z0-9_.]*)\s*(?:\[\d+\])?\s*=", re.M)
 
@@ -44,6 +45,8 @@ def check(root, package):
         return []
     lua = "\n".join(p.read_text("utf-8") for p in sorted(package.rglob("*.lua")))
     first = (package / "texts" / f"{languages[0]}.txt").read_text("utf-8")
+    if re.search(r"^wheel\.", first, re.M):
+        lua += "\n".join(re.findall(r'"wheel\.[a-z]+"', (root / PIP).read_text("utf-8")))
     found = list(problems(lua, first))
     for language in languages:
         text = (package / "texts" / f"{language}.txt").read_text("utf-8")

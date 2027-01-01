@@ -973,8 +973,8 @@ static int round_trip(const char *language)
 
 static void pilot_watch(WakeVillagePilot *pip, bool chart)
 {
-    wake_village_pilot_watch(
-        pip, &session.boat, session.handling, chart, 1.f / 60, boat_session_time(&session), now);
+    wake_village_pilot_watch(pip, &session.boat, session.handling, NULL, chart, 1.f / 60,
+        boat_session_time(&session), now);
 }
 
 static bool pilot_go(WakeVillagePilot *pip)

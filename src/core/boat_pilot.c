@@ -320,6 +320,7 @@ static void find_heavy_sea(BoatPilot *p)
     enum { STEP = 8, BACK = 160, LEAST = 40 };
     float calm = 0, heavy = 0;
     p->until = p->length;
+    p->meets = false;
     for (float on = 0; p->count && on < p->length; on += STEP) {
         const float swell = boat_pilot_swell(p, at(p, on, NULL));
         if (swell < BOAT_PILOT_CALM)
@@ -327,6 +328,21 @@ static void find_heavy_sea(BoatPilot *p)
         heavy += swell > BOAT_PILOT_WILD ? STEP : 0;
         if (heavy >= LEAST) {
             p->until = fmaxf(calm, on - BACK);
+            return;
+        }
+    }
+}
+
+void boat_pilot_meet(BoatPilot *p, BoatVec2 position, float radius)
+{
+    enum { STEP = 4, INSIDE = 15 }; // He comes to rest a little inside.
+    bool outside = false;
+    for (float on = p->done; p->count && on < p->until; on += STEP) {
+        const float away = boat_vec2_dist(at(p, on, NULL), position);
+        outside |= away > radius;
+        if (outside && away < fmaxf(radius - INSIDE, radius / 2)) {
+            p->until = on;
+            p->meets = true;
             return;
         }
     }

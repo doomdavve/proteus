@@ -469,11 +469,11 @@ static void dispatch(BoatCalls *calls, const char *kind, const char *id)
     tell(calls);
 }
 
-void boat_calls_meet(BoatCalls *calls, const Boat *player, const BoatCastAfloat *afloat)
+bool boat_calls_meet(BoatCalls *calls, const Boat *player, const BoatCastAfloat *afloat)
 {
     if (!calls->revision || !afloat || calls->moor != BOAT_MOOR_FREE || calls->at >= 0
         || player->motion_state == BOAT_CAPSIZED)
-        return;
+        return false;
     const BoatCast *cast = calls->cast.cast;
     for (unsigned k = 0; k < calls->objective.boat_count; ++k) {
         BoatPluginBoat *order = &calls->objective.boats[k];
@@ -485,10 +485,11 @@ void boat_calls_meet(BoatCalls *calls, const Boat *player, const BoatCastAfloat 
             if (boat_vec2_dist(player->position, afloat[i].position) <= (float)order->near) {
                 order->near = 0;
                 dispatch(calls, "boat.near", cast->boats[i].id);
-                return; // A callback can change the entire cast's orders.
+                return true; // A callback can change the entire cast's orders.
             }
         }
     }
+    return false;
 }
 
 void boat_calls_rocked(BoatCalls *calls, const BoatRockedNews *news, unsigned count)
@@ -998,6 +999,25 @@ const BoatPluginQuay *boat_calls_quay(const BoatCalls *calls)
 {
     const BoatPluginQuay *quay = &calls->objective.quay;
     return calls->revision && calls->at >= 0 && quay->text[0] ? quay : NULL;
+}
+
+bool boat_calls_line(
+    const BoatCalls *calls, const char *name, const char *arg, char *out, size_t size)
+{
+    const BoatPluginTexts *texts = calls->revision ? calls->revision->texts : NULL;
+    const char *line = texts ? boat_plugin_texts_line(texts, name, false) : NULL;
+    if (!line)
+        return false;
+    const char *gap = strstr(line, "{1}");
+    const int wrote = gap
+        ? snprintf(out, size, "%.*s%s%s", (int)(gap - line), line, arg ? arg : "", gap + 3)
+        : snprintf(out, size, "%s", line);
+    return wrote >= 0 && (size_t)wrote < size;
+}
+
+const char *boat_calls_pilot_held(const BoatCalls *calls)
+{
+    return calls->revision && calls->objective.pilot_held[0] ? calls->objective.pilot_held : NULL;
 }
 
 const char *boat_calls_language(const BoatCalls *calls)

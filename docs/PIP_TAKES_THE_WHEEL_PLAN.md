@@ -1,12 +1,12 @@
 # Pip takes the wheel
 
-**State** — PW2 is built locally (2027-01-01): in the HALVFEM story Pip learns the water that the player sails, offers on the radio, and
-sails known ways in [fast time](PLAYING.md#pip-steers), with a skip. After the user's first play he leaves heavy seas to the player.
-The user asked for a way to automate travel once a route has been sailed, balanced against story events that make some trips different.
-**Open** — The user's play of the handover. Until PW4, Pip steers any trip.
+**State** — PW2 and PW4 are built locally (2027-01-01): in the HALVFEM story Pip learns the water that the player sails, offers on the
+radio, and sails known ways in [fast time](PLAYING.md#pip-steers), with a skip. He leaves heavy seas to the player, and the story can
+keep a trip from him or have him stop. The user has played the handover at sea: "This works."
+**Open** — The user's play of the refused trips and of the stop. One stop exists; more belong to [later trips](#later-and-where-it-belongs).
 **Done when** — The user goes back to a known village without finding the way there a chore, and still sails by hand
 where something is at stake or something is new.
-**Next** — PW4: the package's say, with soup, cake, the cod's tour and the party sailed by hand.
+**Next** — PW5: the user's play of a story stretch, the full suite, and then a pull request if the user wants one.
 
 ## The problem, measured
 
@@ -113,6 +113,23 @@ fine (2027-01-01), so full physics stays and long trips take longer: by the same
 
 Saves from before PW2 have no sailed water, and start without any: "that's not important. I can restart" (the user, 2027-01-01).
 
+## PW4: the story has its say, 2027-01-01
+
+The contract is in [the plugin API](PLUGIN_API.md#pip-at-the-wheel).
+
+- **No, because**: `pilot.hold` with the reason. Instead of an event that asks before each trip, as proposed above, the package says it when it
+  becomes true, so the answer is there when the player asks. `village-favours` holds him for the soup, the cake and the cod's tour until they
+  are delivered or spoiled, and while the villages follow PLAN B.
+- **Go, and stop at this**: a cast boat with `near`. The stop is Odd, who has moved his nets on the way home from Båtvik: often the first trip on which Pip
+  can steer at all. He hands over some 70 m before the nets and offers again 150 m on.
+- **His words** are all in the package's texts, in English and Swedish.
+- Not built: Pip saying that they would arrive after dark.
+
+Checked on macOS (M1 Max): `village_pilot.story_trip` has the refusal, the stop, the skip and the offer after it; `boat_calls` and `village_party` have when the story
+holds him, in both languages; `boat_plugin_state.village_wheel` has the command. 218 tests of villages, plugins, the radio, charts and module
+boundaries passed (Debug). The full suite was not run. Windowed Metal: from a save with the key aboard, he stopped before Odd and so did the skip, with both lines on
+the radio; stills inspected. The refusals were not seen in the window.
+
 ## PW2: Pip learns the water, 2027-01-01
 
 - **Water**: [`boat_explored`](../src/core/boat_explored.h) has a finer grid for sailed water, 8 m cells and 32 m to either side of the boat,
@@ -150,8 +167,7 @@ Checked on macOS (M1 Max):
   of fast time, both large charts and the arrival after a skip.
 
 Limits: the keys **1** and **2** and taking over were not pressed by the agent, only called from tests and launch options. Not played in
-Swedish, on Windows or on Linux. His words about steering are in C until PW4 lets the package
-say them.
+Swedish, on Windows or on Linux. His words were in C until [PW4](#pw4-the-story-has-its-say-2027-01-01).
 
 ## PW1: the trial, 2027-01-01
 

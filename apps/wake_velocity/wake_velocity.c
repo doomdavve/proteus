@@ -2943,7 +2943,9 @@ static void sync_calls_before_ticks(WakePlay *play, const WakeDisplay *display, 
             fminf(app_window.frame_time, .1f) * (piloted(play) ? play->pilot->pilot.rate : 1),
             boat_session_time(play->session));
     if (frame->active && play->convoy->cast == play->calls->cast.cast)
-        boat_calls_meet(play->calls, &play->session->boat, play->convoy->shown);
+        if (boat_calls_meet(play->calls, &play->session->boat, play->convoy->shown)
+            && piloted(play))
+            wake_village_pilot_stop(play->pilot, WAKE_PILOT_MET);
     follow_village_boat(play);
     wake_village_boat_offer(play->village_boat, play->calls, play->session);
     wake_village_boat_step_transfer(play->village_boat,
@@ -2979,29 +2981,35 @@ static void pilot_input(
     const HostInput *keys = &app_window.input;
     const double time = boat_session_time(play->session);
     BoatPilot *helm = &pilot->pilot;
-    wake_village_pilot_watch(pilot, boat, handling, display->minimap_mode >= BOAT_MINIMAP_CHART,
-        fminf(app_window.frame_time, .1f), time, wake_app_now());
+    wake_village_pilot_watch(pilot, boat, handling,
+        play->convoy->cast == calls->cast.cast ? play->convoy->shown : NULL,
+        display->minimap_mode >= BOAT_MINIMAP_CHART, fminf(app_window.frame_time, .1f), time,
+        wake_app_now());
     if (helm->active) {
         const bool there = boat_pilot_there(helm, boat);
         const bool taken = frame->app_input.throttle_up || frame->app_input.throttle_down
             || frame->app_input.helm_left || frame->app_input.helm_right;
         const bool over = boat->motion_state == BOAT_CAPSIZED;
-        if (there || taken || over || boat_pilot_stuck(helm)) {
+        const bool held = boat_calls_pilot_held(calls) != NULL;
+        if (there || taken || over || held || boat_pilot_stuck(helm)) {
             if (play->options->pilot.boat)
                 fprintf(stderr,
                     "pilot=%s metres=%.0f left=%.0f real=%.1f s simulated=%.0f s "
                     "fastest=%.1fx tick=%.3f ms\n",
-                    there && boat_pilot_hands_over(helm) ? "rough"
-                        : there                          ? "there"
-                        : taken                          ? "taken"
-                        : over                           ? "capsized"
-                                                         : "stuck",
+                    there && helm->meets                       ? "met"
+                        : there && boat_pilot_hands_over(helm) ? "rough"
+                        : there                                ? "there"
+                        : taken                                ? "taken"
+                        : over                                 ? "capsized"
+                        : held                                 ? "held"
+                                                               : "stuck",
                     helm->length, boat_pilot_left(helm), helm->real, helm->simulated, helm->fastest,
                     helm->tick_ms);
             wake_village_pilot_stop(pilot,
-                there                                              ? WAKE_PILOT_THERE
-                    : taken || boat->motion_state == BOAT_CAPSIZED ? WAKE_PILOT_TAKEN
-                                                                   : WAKE_PILOT_STUCK);
+                there               ? WAKE_PILOT_THERE
+                    : taken || over ? WAKE_PILOT_TAKEN
+                    : held          ? WAKE_PILOT_HELD
+                                    : WAKE_PILOT_STUCK);
             return;
         }
     }
@@ -3021,9 +3029,10 @@ static void pilot_input(
     if (!(go || other) || calls->open || controls->menu.open || boat->motion_state == BOAT_CAPSIZED
         || wake_village_boat_transfer_active(play->village_boat))
         return;
-    if (other && helm->active)
-        begin_travel_fade(play, calls->places[wake_village_pilot_to(pilot)->place].name);
-    else if (other)
+    if (other && helm->active) {
+        if (wake_village_pilot_may_skip(pilot))
+            begin_travel_fade(play, calls->places[wake_village_pilot_to(pilot)->place].name);
+    } else if (other)
         (void)wake_village_pilot_next(pilot, handling, time);
     else if (!helm->active
         && wake_village_pilot_go(
