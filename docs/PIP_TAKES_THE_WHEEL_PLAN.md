@@ -3,10 +3,10 @@
 **State** — PW1, the trial, is built locally (2027-01-01): a fast crossing and a cut between Saltvika and Grytholmen,
 [to try](COMMAND_LINE.md#pip-at-the-wheel-a-trial). Nothing of it is in ordinary play. The user asked for a way to automate
 travel in HALVFEM once a route has been sailed, balanced against story events that make some trips different.
-**Open** — The two [decisions](#decisions-for-the-user).
+**Open** — Which trips must be sailed by hand: see [decisions](#decisions-for-the-user).
 **Done when** — The user goes back to a known village without finding the way there a chore, and still sails by hand
 where something is at stake or something is new.
-**Next** — The user tries both ways in motion and picks; then PW2.
+**Next** — PW2: Pip learns the water.
 
 ## The problem, measured
 
@@ -37,7 +37,7 @@ be refused for nearly a third of the distance on water that they know well (84% 
 2. **Pip offers.** On casting off with somewhere to be (what is aboard, or the notebook), and known water all the way:
    "I know the way to Kirkevik. Shall I?" One key accepts. Any other known village can be picked on the chart.
 3. **The crossing runs fast.** A few seconds at normal speed, then the sea, the traffic and the sun speed up and the
-   camera draws back. Every trip takes about 15 to 20 seconds, whatever its length.
+   camera draws back. A trip of 2 km takes about half a minute.
 4. **Something may stop it.** The boat drops to normal speed, Pip says what he sees, and the player has the wheel.
 5. **The arrival is the player's.** Pip stops off the visitors' quay and the player ties up with **E**.
 
@@ -98,8 +98,8 @@ C does the steering, time and safety. Lua decides who may go, what stops them an
 the crossing get fixed homes in [the HUD](BOAT_HUD.md#where-things-go).
 
 **Speed is the limit**, as [the trial](#pw1-the-trial-2027-01-01) shows: with full physics a tick costs about 0.25 ms in the
-game, which holds 60 frames a second to some 19×. 6 km in 20 s needs about 36×. Long trips take longer, or ticks must get
-cheaper, or Pip's boat follows its path without full physics, as the convoy's boats do. To be decided before PW3.
+game, which holds 60 frames a second to some 19×. 6 km in 20 s needs about 36×. The user finds 28 s for 2.2 km
+fine (2027-01-01), so full physics stays and long trips take longer: by the same figures 6 km is about a minute in HALV FEM.
 
 ## Steps
 
@@ -130,12 +130,15 @@ Checked on macOS (M1 Max):
 - The 41 tests of villages, sailing, launch options and module boundaries passed (Debug). The full suite was not run.
 - Inspected stills of all three boats in fast time (the dinghy before the camera was lowered) and of the arrival after a cut, which moved the clock by the 280 s skipped.
 
-Limits: nobody has judged it in motion yet. Taking over with the keys, and skipping halfway with **2**, were not tried by hand. Pip does
+The user tried it on 2027-01-01 and likes it.
+
+Limits: taking over with the keys, and skipping halfway with **2**, were not tried by the agent. Pip does
 not look out for other traffic. The way keeps 12 m from land, so it does not use narrow passes.
 
 ## Decisions for the user
 
-1. **Fast crossing with a skip, or only a cut?** Proposed: the first, settled by the trial in PW1.
+1. **Fast crossing with a skip, or only a cut?** Decided 2027-01-01 after the trial: the fast crossing. "I like it. 28 seconds
+   is fine!"
 2. **Which trips must be sailed by hand?** Proposed: soup, cake, the cod's tour and the party.
 
 ## Later, and where it belongs
