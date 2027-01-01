@@ -55,6 +55,12 @@ void wake_title_view_close(WakeTitleView *view)
     free(view);
 }
 
+bool wake_title_view_has_live_backdrop(const WakeTitleView *view)
+{
+    (void)view;
+    return false;
+}
+
 static void draw_whole(BoatUiCanvas *canvas, BoatUiTexture texture, BoatRect destination)
 {
     bool exact

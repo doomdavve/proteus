@@ -3,6 +3,7 @@
 // The title screen's artwork on the game's window (wake_sdl_host.h), and the way its frames get
 // there or into a capture. boat_title.c draws the menu itself on the canvas it is given.
 
+#include "render/boat_screen_layout.h"
 #include "render/boat_ui_canvas.h"
 
 #include <stdbool.h>
@@ -17,12 +18,23 @@ typedef struct {
 } WakeTitleArt;
 
 typedef struct {
+    BoatResolution resolution;
+    bool smooth_edges;
+    bool classic_water;
+    int nordic[5];
+    unsigned lighting;
+    double time;
+    bool active;
+} WakeTitleScene;
+
+typedef struct {
     int width, height; // The menu's canvas.
     BoatRect destination; // The canvas in target pixels: the window's, or the capture's.
     int target_width, target_height; // Of a capture; a window has its own size.
     // The canvas is transparent, above the full-size backdrop at DESTINATION. Otherwise it holds
     // the whole picture.
     bool layered;
+    WakeTitleScene scene;
 } WakeTitleFrame;
 
 typedef void WakeTitleDraw(BoatUiCanvas *canvas, const WakeTitleArt *art, void *context);
@@ -30,6 +42,7 @@ typedef void WakeTitleDraw(BoatUiCanvas *canvas, const WakeTitleArt *art, void *
 // NULL, with a message on stderr, when an asset is missing. HOST must outlive the view.
 WakeTitleView *wake_title_view_open(WakeSdlHost *host);
 void wake_title_view_close(WakeTitleView *view);
+bool wake_title_view_has_live_backdrop(const WakeTitleView *view);
 // Draw a frame on the window, for wake_window_present to show. Nothing is drawn while it is
 // minimised.
 bool wake_title_view_draw(
