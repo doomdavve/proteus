@@ -6,7 +6,7 @@
 
 enum { HEADER = 28, MAGIC = 0x31504843 }; // "CHP1", little-endian.
 
-bool boat_explored_init(BoatExplored *explored, BoatRect extent)
+static bool init(BoatExplored *explored, BoatRect extent, int most, float cell, float sight)
 {
     *explored = (BoatExplored) { 0 };
     const float side = fmaxf(extent.width, extent.height);
@@ -15,10 +15,21 @@ bool boat_explored_init(BoatExplored *explored, BoatRect extent)
         return false;
     explored->x = extent.x;
     explored->z = extent.y;
-    explored->cell = side / BOAT_EXPLORED_SIDE;
-    explored->columns = (int)fminf(ceilf(extent.width / explored->cell), (float)BOAT_EXPLORED_SIDE);
-    explored->rows = (int)fminf(ceilf(extent.height / explored->cell), (float)BOAT_EXPLORED_SIDE);
+    explored->cell = fmaxf(cell, side / (float)most);
+    explored->sight = sight;
+    explored->columns = (int)fminf(ceilf(extent.width / explored->cell), (float)most);
+    explored->rows = (int)fminf(ceilf(extent.height / explored->cell), (float)most);
     return true;
+}
+
+bool boat_explored_init(BoatExplored *explored, BoatRect extent)
+{
+    return init(explored, extent, BOAT_EXPLORED_COARSE, 0, BOAT_EXPLORED_SIGHT);
+}
+
+bool boat_explored_init_sailed(BoatExplored *explored, BoatRect extent)
+{
+    return init(explored, extent, BOAT_EXPLORED_SIDE, BOAT_SAILED_CELL, BOAT_SAILED_REACH);
 }
 
 static bool bit(const unsigned char *bits, int n) { return bits[n / 8] >> (n % 8) & 1; }
@@ -49,7 +60,7 @@ bool boat_explored_look(BoatExplored *e, BoatVec2 position)
     e->last = position;
     bool found = false;
     // Clamped before the conversion, which a boat far off the chart would overflow.
-    const float reach = BOAT_EXPLORED_SIGHT / e->cell;
+    const float reach = e->sight / e->cell;
     const float at_x = (position.x - e->x) / e->cell, at_z = (position.y - e->z) / e->cell;
     const int left = (int)fminf(fmaxf(at_x - reach, 0), (float)e->columns);
     const int right = (int)fminf(fmaxf(at_x + reach + 1, 0), (float)e->columns);
@@ -58,7 +69,7 @@ bool boat_explored_look(BoatExplored *e, BoatVec2 position)
     for (int row = top; row < bottom; ++row)
         for (int column = left; column < right; ++column) {
             const BoatVec2 p = centre(e, column, row);
-            if (hypotf(p.x - position.x, p.y - position.y) <= BOAT_EXPLORED_SIGHT)
+            if (hypotf(p.x - position.x, p.y - position.y) <= e->sight)
                 found |= see(e, column, row);
         }
     return found;
