@@ -10,6 +10,15 @@ void boat_presentation_reset(BoatPresentation *presentation)
     *presentation = (BoatPresentation) { 0 };
 }
 
+BoatVec3 boat_presentation_breeze(
+    const BoatPresentation *presentation, const BoatWorldDefinition *location, double time)
+{
+    if (presentation->flag.initialized)
+        return presentation->flag.breeze;
+    return boat_archipelago_breeze(
+        location, boat_archipelago_hour(time) + presentation->light_ahead);
+}
+
 void boat_presentation_step_flag(BoatFlag *flag, const Boat *boat, double time)
 {
     boat_flag_step(flag, boat_pose_hull(boat), boat_pose_velocity(boat), time);
@@ -426,7 +435,8 @@ void boat_presentation_step(BoatPresentation *presentation, const Boat *boat,
     const float half_beam = handling && handling->hull ? handling->hull->half_beam : .75f;
     // Heading is final once contacts resolve; buoyancy and the cloth leave it unchanged.
     presentation->camera_heading = boat_camera_follow(presentation->camera_heading, boat->heading);
-    presentation->flag.breeze = boat_archipelago_breeze(world->definition);
+    presentation->flag.breeze = boat_archipelago_breeze(
+        world->definition, boat_archipelago_hour(now) + presentation->light_ahead);
     boat_presentation_step_flag(&presentation->flag, boat, now);
     water_step(presentation, boat, half_beam, world, now);
     landing_step(presentation, boat, half_beam, world, now);
