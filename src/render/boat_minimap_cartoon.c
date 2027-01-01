@@ -118,11 +118,18 @@ bool boat_minimap_cartoon_paint(BoatMinimapLayer *layer, const BoatGeneratedWorl
     return true;
 }
 
-static int shade_at(const BoatMinimapLayer *layer, int x, int y)
+static bool is_void(const BoatMinimapLayer *layer, int x, int y)
 {
     return boat_minimap_inside(layer, x, y)
-        ? layer->shade[(y - TRIM) * layer->base.width + x - TRIM]
-        : SEA;
+        && layer->shade[(y - TRIM) * layer->base.width + x - TRIM] == BOAT_MINIMAP_VOID;
+}
+
+static int shade_at(const BoatMinimapLayer *layer, int x, int y)
+{
+    if (!boat_minimap_inside(layer, x, y))
+        return SEA;
+    const int s = layer->shade[(y - TRIM) * layer->base.width + x - TRIM];
+    return s == BOAT_MINIMAP_VOID ? 0 : s;
 }
 
 // WIDTH x HEIGHT with its middle at X, Y.
@@ -142,6 +149,8 @@ static BoatVec2 at(const BoatMinimapLayer *layer, BoatVec2 simulation)
 
 static bool seen_pixel(const BoatMinimap *minimap, const BoatMinimapLayer *layer, int x, int y)
 {
+    if (is_void(layer, x, y))
+        return false;
     if (!minimap->explored)
         return true;
     // boat_minimap_project_map the other way, for the middle of a pixel of the frame.
@@ -156,7 +165,7 @@ static bool seen_place(const BoatMinimap *minimap, BoatVec2 position)
 }
 
 // Over everything where nobody has been, with a torn edge.
-static void draw_paper(const BoatMinimap *minimap, BoatMinimapLayer *layer, bool chart)
+static void draw_paper(const BoatMinimap *minimap, BoatMinimapLayer *layer)
 {
     if (!minimap->explored)
         return;
@@ -164,6 +173,10 @@ static void draw_paper(const BoatMinimap *minimap, BoatMinimapLayer *layer, bool
     for (int y = TRIM; y < bottom; ++y) {
         bool before = false; // Whether the pixel to the left is seen.
         for (int x = TRIM; x < right; ++x) {
+            if (is_void(layer, x, y)) {
+                before = false;
+                continue;
+            }
             const bool seen = seen_pixel(minimap, layer, x, y);
             if (!seen) {
                 const bool edge = before || (x + 1 < right && seen_pixel(minimap, layer, x + 1, y))
@@ -181,12 +194,13 @@ static void draw_paper(const BoatMinimap *minimap, BoatMinimapLayer *layer, bool
     const int half = (int)strlen(tale) * 2 + 2;
     const int x
         = (int)fmaxf((float)(TRIM + half), fminf((float)layer->lair_x, (float)(right - half)));
-    bool blank = chart && layer->lair_x;
+    bool blank = layer->lair_x != 0;
     for (int dy = -4; dy <= 4; dy += 2)
         for (int dx = -half; dx <= half; dx += 2)
             blank = blank
                 && !(boat_minimap_inside(layer, x + dx, layer->lair_y + dy)
-                    && seen_pixel(minimap, layer, x + dx, layer->lair_y + dy));
+                    && (is_void(layer, x + dx, layer->lair_y + dy)
+                        || seen_pixel(minimap, layer, x + dx, layer->lair_y + dy)));
     if (blank)
         boat_minimap_text(layer, tale, x, layer->lair_y - 2, torn, parchment);
 }
@@ -404,7 +418,16 @@ void boat_minimap_cartoon_names(const BoatMinimap *minimap, const BoatMinimapLay
 static void draw_names(const BoatMinimap *minimap, BoatMinimapLayer *layer,
     const BoatGeneratedWorld *world, BoatVec2 position, bool close)
 {
-    const BoatMinimapName *names = close ? minimap->close_names : minimap->names;
+    const BoatMinimapLayer *chart = &minimap->layers[BOAT_MINIMAP_CHART];
+    const float zoom = close && chart->scale > 0 ? layer->scale / chart->scale : 1.0f;
+    const BoatMinimapName *names = !close || zoom < 2.0f ? minimap->names
+        : zoom < 3.5f                                    ? minimap->mid_names
+                                                         : minimap->close_names;
+    const float tier = !close || zoom < 2.0f ? 1.0f
+        : zoom < 3.5f                        ? 2.0f
+                                             : (float)BOAT_MINIMAP_CLOSER;
+    const BoatMinimapLayer tier_layer
+        = { .scale = chart->scale * tier, .north_west = chart->north_west };
     const double age = shown_for(minimap);
     size_t count = world->places ? world->place_count : 0, nearest = BOAT_MINIMAP_KINDS;
     count = count < BOAT_MINIMAP_KINDS ? count : BOAT_MINIMAP_KINDS;
@@ -419,11 +442,17 @@ static void draw_names(const BoatMinimap *minimap, BoatMinimapLayer *layer,
     }
     for (size_t n = 0; n < count; ++n) {
         const BoatVec2 p = at(layer, world->places[n].position);
-        if (names[n].top && age >= .3 + .06 * (double)n
-            && boat_minimap_inside(layer, (int)floorf(p.x), (int)floorf(p.y))
-            && seen_place(minimap, world->places[n].position))
-            boat_minimap_text(layer, world->places[n].name, names[n].x - layer->origin_x,
-                names[n].top - layer->origin_y, n == nearest ? yellow : white, ink);
+        if (!names[n].top || age < .3 + .06 * (double)n
+            || !boat_minimap_inside(layer, (int)floorf(p.x), (int)floorf(p.y))
+            || !seen_place(minimap, world->places[n].position))
+            continue;
+        int x = names[n].x, top = names[n].top;
+        if (close) {
+            const BoatVec2 pt = at(&tier_layer, world->places[n].position);
+            x = (int)floorf(p.x) + (names[n].x - (int)floorf(pt.x));
+            top = (int)floorf(p.y) + (names[n].top - (int)floorf(pt.y));
+        }
+        boat_minimap_text(layer, world->places[n].name, x, top, n == nearest ? yellow : white, ink);
     }
 }
 
@@ -548,21 +577,27 @@ static void draw_bound(
     }
 }
 
-// Off the chart it waits at the edge.
+// On the whole-world chart a boat beyond the world edge waits at the trim; on a zoomed view it
+// stays at its true position and scrolls off-frame when panned away.
 static void draw_player(
-    BoatMinimapLayer *layer, BoatVec2 position, float heading, double clock, bool chart)
+    BoatMinimapLayer *layer, BoatVec2 position, float heading, double clock, bool close)
 {
     const BoatVec2 p = at(layer, position);
-    const int low = TRIM + 3;
-    const int x = (int)fmaxf((float)low, fminf(floorf(p.x), (float)(layer->frame.width - 1 - low)));
-    const int y
-        = (int)fmaxf((float)low, fminf(floorf(p.y), (float)(layer->frame.height - 1 - low)));
+    int x = (int)floorf(p.x), y = (int)floorf(p.y);
+    if (close) {
+        if (!boat_minimap_inside(layer, x, y))
+            return;
+    } else {
+        const int low = TRIM + 3;
+        x = (int)fmaxf((float)low, fminf((float)x, (float)(layer->frame.width - 1 - low)));
+        y = (int)fmaxf((float)low, fminf((float)y, (float)(layer->frame.height - 1 - low)));
+    }
     const double pulse = fmod(clock, 1.6) / 1.6;
-    if (chart && clock > 0 && pulse < .75)
+    if (clock > 0 && pulse < .75)
         boat_minimap_ring(layer, x, y, 5 + (int)(pulse * 7), pulse < .4 ? white : yellow);
     // Forward (sin, -cos) is east -sin and, down the rows, cos: an arrowhead with a black edge.
     const float ahead_x = -sinf(heading), ahead_y = cosf(heading);
-    const float length = chart ? 5 : 4, half = chart ? 3 : 2.5f;
+    const float length = 5, half = 3;
     for (int pass = 0; pass < 2; ++pass)
         for (int dy = -8; dy <= 8; ++dy)
             for (int dx = -8; dx <= 8; ++dx) {
@@ -617,7 +652,7 @@ static void draw_water(const BoatMinimapLayer *layer, double clock)
         for (int x = 0; x < layer->base.width; ++x) {
             const int shade = layer->shade[y * layer->base.width + x];
             const int across = x + layer->origin_x, down = y + layer->origin_y;
-            if (shade)
+            if (shade && shade != BOAT_MINIMAP_VOID)
                 frame[(y + TRIM) * layer->frame.width + x + TRIM] = shade == SURF
                     ? boat_chart_surf(across, down, clock)
                     : boat_chart_sea(shade - SEA, across, down, clock);
@@ -636,21 +671,19 @@ void boat_minimap_cartoon_compose(BoatMinimap *minimap, BoatMinimapMode mode,
     const BoatGeneratedWorld *world, BoatVec2 position, float heading)
 {
     BoatMinimapLayer *layer = &minimap->layers[mode];
-    const bool chart = mode != BOAT_MINIMAP_CORNER, close = mode == BOAT_MINIMAP_CLOSE;
+    const bool close = mode == BOAT_MINIMAP_CLOSE;
     draw_water(layer, minimap->clock);
-    if (chart)
-        draw_serpent(layer, minimap->clock);
-    if (chart && minimap->sailed)
+    draw_serpent(layer, minimap->clock);
+    if (minimap->sailed)
         draw_sailed(minimap, layer);
     draw_crafts(layer, world->life, minimap->time);
-    draw_paper(minimap, layer, chart);
+    draw_paper(minimap, layer);
     draw_track(minimap, layer, close);
-    if (chart && minimap->way)
+    if (minimap->way)
         draw_way(minimap, layer);
     draw_places(minimap, layer, world);
-    if (chart && minimap->bound)
+    if (minimap->bound)
         draw_bound(minimap, layer, world);
-    if (chart)
-        draw_names(minimap, layer, world, position, close);
-    draw_player(layer, position, heading, minimap->clock, chart);
+    draw_names(minimap, layer, world, position, close);
+    draw_player(layer, position, heading, minimap->clock, close);
 }

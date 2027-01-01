@@ -169,7 +169,7 @@ static void usage(void)
     cli_usage_line(stdout, "--fps MODE", "Native gameplay: sync (default), 60, 120 or uncapped");
     cli_usage_line(stdout, "--no-vsync", "Alias for --fps 60");
     cli_usage_line(stdout, "--profiler", "Show the debug profiler at startup");
-    cli_usage_line(stdout, "--map corner|chart|close", "Start with the map open, as N does");
+    cli_usage_line(stdout, "--map chart|close", "Start with the map open, as N does");
     cli_usage_line(stdout, "--ashore", "Go ashore by itself when calling at a place");
     cli_usage_line(stdout, "--performance-report PATH",
         "Write a performance bundle at exit (PATH must not exist)");
@@ -870,9 +870,7 @@ static bool parse_display_value(WakeLaunchOptions *o, const char *name, const ch
             return false;
         o->camera_height_set = true;
     } else if (!strcmp(name, "--map")) {
-        if (!strcmp(value, "corner"))
-            o->map = BOAT_MINIMAP_CORNER;
-        else if (!strcmp(value, "chart"))
+        if (!strcmp(value, "chart"))
             o->map = BOAT_MINIMAP_CHART;
         else if (!strcmp(value, "close"))
             o->map = BOAT_MINIMAP_CLOSE;

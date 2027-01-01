@@ -30,6 +30,7 @@ typedef enum HostKey {
     HOST_KEY_S,
     HOST_KEY_V,
     HOST_KEY_W,
+    HOST_KEY_Z,
     HOST_KEY_ONE,
     HOST_KEY_TWO,
     HOST_KEY_THREE,

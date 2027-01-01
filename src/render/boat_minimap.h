@@ -24,9 +24,8 @@ enum { BOAT_MINIMAP_TRAIL = 160, BOAT_MINIMAP_KINDS = 32, BOAT_MINIMAP_CLOSER = 
 
 typedef enum {
     BOAT_MINIMAP_HIDDEN,
-    BOAT_MINIMAP_CORNER, // Small overview in the scene's top-right corner, without labels.
-    BOAT_MINIMAP_CHART, // Larger labelled chart above the instruments, with a scale bar.
-    BOAT_MINIMAP_CLOSE, // As large, round the boat and closer. Only generated worlds have it.
+    BOAT_MINIMAP_CHART, // Labelled chart in the top-right corner, showing the whole map.
+    BOAT_MINIMAP_CLOSE, // Same frame, zoomed in round the boat. Only generated worlds have it.
     BOAT_MINIMAP_MODES
 } BoatMinimapMode;
 
@@ -66,13 +65,20 @@ typedef struct {
     // which places its craft. CLOCK is unpaused seconds, for the surf and the rest that moves by
     // itself; at zero the chart is at rest.
     double time, clock;
+    // Continuous zoom [1, BOAT_MINIMAP_CLOSER] and optional world-space focus (simulation X/Z)
+    // for BOAT_MINIMAP_CLOSE. When zoom <= 1, BOAT_MINIMAP_CLOSE defaults to BOAT_MINIMAP_CLOSER.
+    // When pinned is false, the view follows the boat.
+    float zoom;
+    bool pinned;
+    BoatVec2 focus;
     double opened; // CLOCK when the mode last changed.
     BoatMinimapMode shown;
     BoatVec2 trail[BOAT_MINIMAP_TRAIL]; // Where the boat has been, simulation X/Z, oldest first.
     int trail_count;
     unsigned char kinds[BOAT_MINIMAP_KINDS]; // What the first places are.
-    BoatMinimapName names[BOAT_MINIMAP_KINDS]; // On the large chart.
-    BoatMinimapName close_names[BOAT_MINIMAP_KINDS]; // On the sheet.
+    BoatMinimapName names[BOAT_MINIMAP_KINDS]; // On the 1x chart.
+    BoatMinimapName mid_names[BOAT_MINIMAP_KINDS]; // At 2x zoom.
+    BoatMinimapName close_names[BOAT_MINIMAP_KINDS]; // On the 4x sheet.
     double found[BOAT_MINIMAP_KINDS]; // CLOCK when they came on the chart; below 0, not yet.
     BoatMinimapLayer layers[BOAT_MINIMAP_MODES]; // Index BOAT_MINIMAP_HIDDEN is unused.
     // The whole world, BOAT_MINIMAP_CLOSER times as large as the chart. The close layer is a
@@ -87,14 +93,16 @@ bool boat_minimap_init(BoatMinimap *minimap, const BoatWorldDefinition *location
 // Safe on a zeroed, failed or already destroyed minimap.
 void boat_minimap_destroy(BoatMinimap *minimap);
 bool boat_minimap_ready(const BoatMinimap *minimap);
-// The mode after MODE in the N-key cycle: corner, chart, close where there is one, hidden.
-BoatMinimapMode boat_minimap_next(const BoatMinimap *minimap, BoatMinimapMode mode);
+// Whether the map has a zoomed close-up (generated worlds do).
+bool boat_minimap_can_zoom(const BoatMinimap *minimap);
 // The size of MODE's frame in scene pixels, with no place yet (boat_hud_layout.h gives it one);
 // empty when hidden or unready.
 BoatRect boat_minimap_bounds(const BoatMinimap *minimap, BoatMinimapMode mode);
 // Frame pixel of simulation X/Z POSITION in MODE's frame, trim included. The close layer's is that
 // of its latest composition.
 BoatVec2 boat_minimap_project(const BoatMinimap *minimap, BoatMinimapMode mode, BoatVec2 position);
+// Simulation X/Z at frame pixel PIXEL in MODE's frame, trim included (inverse of project).
+BoatVec2 boat_minimap_unproject(const BoatMinimap *minimap, BoatMinimapMode mode, BoatVec2 pixel);
 // Compose MODE's frame for a boat at simulation X/Z POSITION with HEADING (forward is
 // (sin, -cos)); VOYAGE may be NULL or routeless. Returns NULL when hidden or unready; the boat's
 // track is kept all the same, so call it every frame. The
