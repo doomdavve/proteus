@@ -1,0 +1,140 @@
+# Pip takes the wheel
+
+**State** — Sketch, 2027-01-01. Nothing is implemented. The user asked for a way to automate travel in HALVFEM once a
+route has been sailed, balanced against story events that make some trips different.
+**Open** — The two [decisions](#decisions-for-the-user).
+**Done when** — The user goes back to a known village without finding the way there a chore, and still sails by hand
+where something is at stake or something is new.
+**Next** — PW1, the trial.
+
+## The problem, measured
+
+The story was laid out as one plausible order of 55 trips, from the clock to the party, and run through the game's own
+route planner on the shipped map (about 5 m of shore clearance, 2027-01-01). It is one order, by a player who finds the
+shortest ways, so treat the figures as a picture and not as a measurement of play.
+
+| Part of the story | Trips | Distance | Between villages already joined by a trip | On water already sailed |
+| --- | ---: | ---: | ---: | ---: |
+| To the last of the early favours | 10 | 21 km | 13% | 59% |
+| To the cod in Gjestehavn | 11 | 26 km | 19% | 74% |
+| The photograph | 8 | 20 km | 64% | 91% |
+| The herring, to Sildvik | 3 | 13 km | 68% | 69% |
+| The seven letters | 7 | 19 km | 81% | 90% |
+| The confessions | 6 | 19 km | 51% | 100% |
+| The party | 10 | 26 km | 84% | 100% |
+| **All** | **55** | **144 km** | **53%** | **84%** |
+
+"Already sailed" is within 120 m of an earlier track; within 60 m it is 81%. At HALV FEM's 16 knots all of it is nearly
+five hours at the helm, and about four of them go over known water.
+
+So **"this route has been completed" is the wrong test**. The villages are joined in ever new pairs, and a player would
+be refused for nearly a third of the distance on water that they know well (84% less 53%). What Pip should know is *water*, not routes.
+
+## What the player meets
+
+1. **Pip learns by watching.** Wherever the player steers, Pip remembers the water. Nothing to switch on or complete.
+2. **Pip offers.** On casting off with somewhere to be (what is aboard, or the notebook), and known water all the way:
+   "I know the way to Kirkevik. Shall I?" One key accepts. Any other known village can be picked on the chart.
+3. **The crossing runs fast.** A few seconds at normal speed, then the sea, the traffic and the sun speed up and the
+   camera draws back. Every trip takes about 15 to 20 seconds, whatever its length.
+4. **Something may stop it.** The boat drops to normal speed, Pip says what he sees, and the player has the wheel.
+5. **The arrival is the player's.** Pip stops off the visitors' quay and the player ties up with **E**.
+
+Touching the wheel or the throttle takes over at once, at any time. Another key skips the rest: the picture fades and
+opens again at the next stop or the quay. Pip has no arms, so how he steers needs a joke and a prop, such as a rope from
+his bracket to the tiller. The chart shows the water that he knows.
+
+### Why not only an instant cut
+
+A cut is cheaper and answers the tedium, but it removes the sea between the villages, and with it the distance, the
+daylight and everything in [Life between the villages](LIFE_BETWEEN_VILLAGES_PLAN.md). A fast crossing keeps them, and
+gives an event somewhere to happen. The skip is there for whoever wants the cut.
+
+### Shortcuts become worth finding
+
+Pip takes the best way *that he has seen*. From Skjærvik to Kirkevik it is 1.7 km through the narrow passes, and 7.5 km
+for a planner that wants 12 m of room. Whoever finds the pass has it for good, as has Pip.
+
+## Keeping the story in charge
+
+**Pip never sails past anything new.** Before a trip starts, the game asks the package, which answers one of three things:
+
+| Answer | When | What happens |
+| --- | --- | --- |
+| Go | Nothing is waiting on the way | The fast crossing |
+| Go, and stop at *this* | Something new lies on the way | Normal speed from there, and the wheel is offered back. At most one for each trip |
+| No, *because* | The sailing itself is the point | Pip says why and the player steers |
+
+The package names the stop before departure, so a skip cannot jump over it, and no event has to guess whether the
+player was watching. It also lets a dull trip change: a happening on known water is exactly what makes the crossing stop.
+
+Proposed for "no": hot soup, the wedding cake, the cod on its tour and the evening of the party. Speed or gentleness is the whole
+task in the first three, and the player leads the boats in the fourth. Everything else may go by Pip.
+
+Other rules:
+
+- **The clock is honest.** The trip takes the hours that it would have taken; only the player's minutes are saved. An hour
+  is 60 seconds, so Saltvika to Nordvåg (6 km) takes about twelve hours at 16 knots. Pip mentions it if they would arrive
+  after dark.
+- **Never into a wreck.** Pip does not capsize or spoil anything. If the sea on the way is too much for this boat he
+  says no before leaving.
+- **No free manners.** `village-favours` ignores `wake.rocked` and `wake.spared` while Pip steers.
+- **New places are always sailed by hand**, since Pip has not been there. Favours still give a name and a rough direction.
+- **No cost.** It is a comfort, not an upgrade to grind for.
+
+## How it could be built
+
+| Piece | What exists | What is new |
+| --- | --- | --- |
+| Known water | `BoatExplored` (an 800 m circle of sight, too coarse), the chart's autosave | A fine grid of sailed water in `core`, saved by itself beside the chart. 16 m cells over the 7.4 × 7.4 km map are about 27 KB |
+| The way | `boat_route_search`: 15 ms at worst at its own 16 m step, 187 ms on the 5 m grid that finds the narrow passes | Search only known water, with room for the boat in use; spread the fine search over frames or a thread |
+| The helm | The pilot of `village_boat.sailing_en`, which sails the opening trip both ways at 9 knots, in swell | The same in `core`, at cruising speed, keeping clear of traffic |
+| Fast time | `[` and `]` run solo play at up to 8× | A rate chosen for each trip, easing in and out, and a camera for it |
+| The skip | The overnight fade: moves the clock, restarts the session, settles the boat | Settling at another quay or at a stop |
+| The package's say | `boat.near`, `radio.say`, `hour.hold` | An event when a trip is asked for, answers as above, and events for its start and end, in [the plugin API](PLUGIN_API.md) |
+
+C does the steering, time and safety. Lua decides who may go, what stops them and every word that is said. The offer and
+the crossing get fixed homes in [the HUD](BOAT_HUD.md#where-things-go).
+
+**The main unknown is speed.** The `sailing_en` test ran 333 simulated seconds of crossing, plus quays and loading, in
+14.5 s (Debug, M1 Max, without drawing), so about 23× is near what a Debug build can do. 6 km in 20 s needs about 36×.
+Either long trips take longer, or Pip's boat follows its path without full physics, as the convoy's boats do. PW1 decides.
+
+## Steps
+
+| Step | Result | Check |
+| --- | --- | --- |
+| PW1 | A trial behind a launch option: Saltvika to Grytholmen on a fixed track, fast and as a cut | The user compares them in motion and picks; frame times at speed |
+| PW2 | Pip learns the water, offers, and steers at normal speed; taking over; the save | Every known pair of villages in all three boats, without grounding; old saves load |
+| PW3 | The fast crossing and the skip, as chosen | Clock, traffic and cargo agree with a normal crossing |
+| PW4 | The package's three answers, with one real stop on a known crossing, in English and Swedish | A skip cannot pass the stop; refused trips say why |
+| PW5 | Close: contract to the plugin API, controls to [Playing](PLAYING.md) | The user's play of a story stretch |
+
+Saves from before PW2 have no sailed water. Start them with the planned ways between villages whose favours are done, so
+that nobody in the middle of the story has to begin again.
+
+## Decisions for the user
+
+1. **Fast crossing with a skip, or only a cut?** Proposed: the first, settled by the trial in PW1.
+2. **Which trips must be sailed by hand?** Proposed: soup, cake, the cod's tour and the party.
+
+## Later, and where it belongs
+
+The user's other three thoughts of 2027-01-01. Each needs a plan or a step of its own.
+
+- **Every first trip is fun.** Partly covered. Only Saltvika to Båtvik has happenings (LV4 of
+  [Life between the villages](LIFE_BETWEEN_VILLAGES_PLAN.md)); weather and the Toll Collectors are DW4 and DW6 of
+  [Dangerous waters](DANGEROUS_WATERS_PLAN.md). Not covered: a look at each trip. Since players choose their order, happenings belong to
+  a stretch of water rather than to a pair of villages. In the order above, 23 km of the 144 are new water, nearly all of it before the
+  seven letters: that is the amount to fill. PW4's stops can then be used for second and third visits.
+- **Free order and side quests.** The story already opens by what has been done and not in a fixed order, and small
+  favours never end. Side quests with a beginning and an end of their own are not planned anywhere.
+- **Every part of the map means something.** Not covered. Of 14 named places, Seilhavn, Lunvik, Badehus and Nothus have
+  no part in the story; [the story](LOFOTEN_STORY.md#open) notes them as free.
+
+## Defers
+
+From the [open loops](README.md#open-loops): the user's play of LS2 to LS6, of LV5's handover and among the working boats (many wakes),
+which are all still open and bear on how crossings feel; damage, flooding, forecasts and pursuit (Dangerous waters).
+Also rooms, Gothenburg, worlds that players make until Halvfem works, and programmable boats, for which this helm
+would be a start.
