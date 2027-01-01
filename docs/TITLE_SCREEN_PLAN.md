@@ -3,10 +3,11 @@
 Status: **HALVFEM title redesign implemented locally** (2027-01-01, `feat/halvfem-title`).
 This document owns the title, menu and promotion of **Wake Velocity**.
 Open items: title music/volume, physical phone/Windows/Linux checks, GPU title-session lane
-(`validate_title_session`), full-suite pre-PR run (`ctest --preset full`), and user acceptance.
+(`validate_title_session`), local-socket rerun of the 16 sandbox-blocked network CTests, and user
+acceptance.
 Done when: the HALVFEM title redesign passes the full suite, manual playback/visual review is
 accepted, and remaining title behaviour lives in `docs/PLAYING.md`.
-Next task: user visual/interactive review and pre-PR full-suite verification.
+Next task: rerun the 16 local-socket CTests outside the sandbox, then user visual/interactive review.
 
 > Earlier baseline (2026-11-28, superseded on `feat/halvfem-title`): two compile-time palettes
 > (`PROTEUS_WARM_MENU=ON/OFF`) over a static river backdrop with the `SINGLE PLAYER` / `MULTIPLAYER`
@@ -39,7 +40,15 @@ Implemented on `feat/halvfem-title`:
   titles for `PANEL_HOST` and the delete-confirmation note in `PANEL_YOUR_WORLDS`.
 
 Verification, 2027-01-01, Apple Silicon/macOS (Debug, `PROTEUS_GPU_TESTS=OFF`):
-- Rebuilt `wake_velocity`, `validate_boat_title`, `validate_wake_world_title` warning-clean.
+- Full Debug build of all targets (`cmake --build build -j`) succeeded with 0 errors and 0 warnings
+  in changed files (3 pre-existing `-Wmissing-field-initializers` warnings in
+  `tests/audio/validate_boat_audio.c`).
+- `ctest --preset full --output-on-failure`: 767/784 passed initially; `wake_worlds.switching`
+  failed because it assumed static `BoatWorldPack` pointer identity across world switches, was
+  updated for heap-allocated `BoatWorldPack` adoption, and all 13/13 `wake_worlds.*` tests then
+  passed (768/784 total non-socket tests passing). The remaining 16 failures are local-socket/ENet
+  tests blocked by the sandbox (`boat_net_enet.{empty_pause,enet_loopback,enet_source_cap,enet_lan,deferred_ready,snapshot_resync,enet_lifecycle,rejections,deathmatch,resync,resync_same_tick,race_room,mapped_rooms}`,
+  `boat_net_process`, `boat_session_record_process`, `boat_host`).
 - `ctest -R "title|world_title|moored_launch|module_includes|test_time"`: 16/16 passed
   (`boat_world_pack_fixtures`, `boat_title_settings`, all 8 `wake_velocity_title_start.*` cases,
   `wake_velocity_title_start_rejected`, `wake_moored_launch`, `wake_world_title`, `test_time`,
@@ -49,7 +58,7 @@ Verification, 2027-01-01, Apple Silicon/macOS (Debug, `PROTEUS_GPU_TESTS=OFF`):
 - Captured and inspected `build/title-review/touch-main.png` via
   `./build/wake_velocity --no-audio --title --touch-menu --screenshot build/title-review/touch-main.png`.
 - Deferred / not checked: title music/volume, physical phone/Windows/Linux runtime, GPU CTest lane,
-  full `ctest --preset full` pre-PR run, and user acceptance.
+  local-socket rerun of the 16 sandbox-blocked network tests, and user acceptance.
 
 ## Resolution setting and high-res title, 2026-11-21
 
