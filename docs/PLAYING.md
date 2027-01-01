@@ -68,6 +68,8 @@ its own long hull and a camera pulled back to see it); timed courses use the sta
 | ? | Show controls |
 | E | Moor at a village's visitors' quay, or talk while moored |
 | F | Cast off from a visitors' quay (also offered at the bottom of the quay menu) |
+| 1 | In the HALVFEM story, let [Pip steer](#pip-steers) to the village in the line above the instruments |
+| 2 | Choose another village that Pip knows the way to. While he steers, skip the rest of the trip |
 | N | Cycle corner minimap, full chart and off on mapped locations. In generated worlds the [chart is live](BOAT_HUD.md#cartoon-chart), and a close-up round the boat comes after it |
 | J | Open or fold the notebook, where villages have favours |
 | H | Hide or show the instruments and everything else on the picture |
@@ -185,6 +187,15 @@ OF SALTVIKA, so ask in a second village and you have two bearings on the same pl
 frame show how well a village likes you. Where they know you, people wave from farther off, Pip says so on the way in,
 they tell you how your last favour turned out, and friends also know which village is next to the one you seek. Everything is remembered by itself, and there is always another
 favour. Villages need a keyboard, and the browser version does not have them.
+
+<a id="pip-steers"></a>
+**Pip steers.** In the HALVFEM story, Pip remembers the water that you sail. When he knows all the way to where you are going, he
+offers at the quay, for a while after you cast off or take the wheel back, and while the large chart (**N**) is open. **1** lets him
+steer there, and **2** chooses another village that he knows the way to. The chart shows the water he knows a little lighter, the way
+he would take in dots, and a ring round the place. After a few seconds time runs faster, so that 2 km take about half a minute. He uses
+a narrow pass if you have been through it, keeps clear of other boats and turns the bow to steep seas. Steer or
+touch the throttle to take over at any time, or press **2** to skip the rest. The clock runs as long as the trip would have
+taken. He stops off the visitors' quay, and tying up with **E** is yours. New places you have to find yourself.
 
 **Rescue in HALVFEM.** In the solo story, a capsize brings rescue after three
 seconds. You keep your cargo and return safely moored at your last visited village's visitors'

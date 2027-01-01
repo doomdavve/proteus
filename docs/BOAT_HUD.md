@@ -34,7 +34,7 @@ show and how big it is, the layout decides, and only then is anything drawn. A n
 | Sign, **E GO ASHORE** | Bottom left | When somebody is there |
 | Mouse hint | Top left | While the mouse steers and has to be clicked to be caught |
 | Notebook | Left, below the notice | When something is written in it; `J` folds it |
-| Time and review labels | Bottom left | When time is altered; `F8` and `F9` |
+| Time and review labels | Bottom left | When time is altered; `F8` and `F9`. In the HALVFEM story the time line is also [Pip's](PLAYING.md#pip-steers): what `1` and `2` do, while he offers, and how fast time goes while he steers |
 
 - They have the right of way in that order. A window that meets one above it moves straight down or up its own side. If
   there is still no room, it folds or is not shown. What the player opened is always shown.
@@ -107,6 +107,10 @@ Generated worlds, such as Lofoten, Skerry Reach and the worlds you make, have a 
 
 - After the large chart, `N` shows a **close-up** of the same size: four times as large, with the boat in the middle, so that
   the narrow land between two waters can be seen. It has the same parchment, craft and names, and stops at the edge of the world.
+
+In the HALVFEM story the two large charts also show what [Pip](PLAYING.md#pip-steers) knows: water that the player has sailed is a
+little lighter, orange dots are the way that he would take, and an orange ring is round the place. If he does not know a way there, the
+ring is round the place that the player is on the way to, once it is on the chart.
 
 `--map corner|chart|close` starts with the map open. To review a chart without a window:
 

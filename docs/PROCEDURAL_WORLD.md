@@ -1105,6 +1105,10 @@ What the player has seen of a generated world is a grid of at most 256 x 256 cel
 - A damaged file is set aside as `NAME.rejected`, and the backup before it is used.
 - Runs with `--demo` or `--frames` start blank and write nothing unless `--data-dir DIR` says where.
 
+In the HALVFEM story the water that the player has *sailed* is kept too, for [Pip to steer](PLAYING.md#pip-steers) in: a second grid
+of 8 m cells, of which a boat gets to know 32 m to either side. It has the same rules and a file of its own beside the chart,
+`lofoten.sailed` (at most 128 KB).
+
 ### The player's favours
 
 What the [people](PLUGIN_API.md#places-and-the-quay-menu) of a generated world remember, and the favour in hand, are in

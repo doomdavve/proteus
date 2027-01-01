@@ -1,12 +1,12 @@
 # Pip takes the wheel
 
-**State** — PW1, the trial, is built locally (2027-01-01): a fast crossing and a cut between Saltvika and Grytholmen,
-[to try](COMMAND_LINE.md#pip-at-the-wheel-a-trial). Nothing of it is in ordinary play. The user asked for a way to automate
-travel in HALVFEM once a route has been sailed, balanced against story events that make some trips different.
-**Open** — Which trips must be sailed by hand: see [decisions](#decisions-for-the-user).
+**State** — PW2 is built locally (2027-01-01): in the HALVFEM story Pip learns the water that the player sails, offers to steer, and
+sails known ways in [fast time](PLAYING.md#pip-steers), with a skip. Automatic checks pass; the user has not played it.
+The user asked for a way to automate travel once a route has been sailed, balanced against story events that make some trips different.
+**Open** — Which trips must be sailed by hand: see [decisions](#decisions-for-the-user). Until PW4, Pip steers any of them.
 **Done when** — The user goes back to a known village without finding the way there a chore, and still sails by hand
 where something is at stake or something is new.
-**Next** — PW2: Pip learns the water.
+**Next** — The user plays PW2, then PW4: the package's say.
 
 ## The problem, measured
 
@@ -106,17 +106,45 @@ fine (2027-01-01), so full physics stays and long trips take longer: by the same
 | Step | Result | Check |
 | --- | --- | --- |
 | PW1 | A trial behind a launch option: Saltvika to Grytholmen on a fixed track, fast and as a cut | The user compares them in motion and picks; frame times at speed |
-| PW2 | Pip learns the water, offers, and steers at normal speed; taking over; the save | Every known pair of villages in all three boats, without grounding; old saves load |
-| PW3 | The fast crossing and the skip, as chosen | Clock, traffic and cargo agree with a normal crossing |
+| PW2 | Pip learns the water, offers, and steers in fast time with a skip; taking over; the save | Every pair of villages in all three boats, without grounding or capsizing |
+| PW3 | Folded into PW2, as the user asked | |
 | PW4 | The package's three answers, with one real stop on a known crossing, in English and Swedish | A skip cannot pass the stop; refused trips say why |
 | PW5 | Close: contract to the plugin API, controls to [Playing](PLAYING.md) | The user's play of a story stretch |
 
-Saves from before PW2 have no sailed water. Start them with the planned ways between villages whose favours are done, so
-that nobody in the middle of the story has to begin again.
+Saves from before PW2 have no sailed water, and start without any: "that's not important. I can restart" (the user, 2027-01-01).
+
+## PW2: Pip learns the water, 2027-01-01
+
+- **Water**: [`boat_explored`](../src/core/boat_explored.h) has a finer grid for sailed water, 8 m cells and 32 m to either side of the boat,
+  [kept by itself](PROCEDURAL_WORLD.md#the-players-chart) beside the chart.
+- **The way**: [`boat_pilot`](../src/core/boat_pilot.h) floods the known water from the boat. It prefers 12 m of room, does with 4 m, and
+  goes round by the lee where the swell comes in. With a lane sailed between every two villages this takes 6 to 16 ms, when the boat ties up and
+  when he sets out (M1 Max, Release).
+- **The helm**: he keeps clear of others by going aside or slower, backs off what he runs into, and turns the bow or stern to a steep
+  sea. Where the swell is high he keeps to 5.5 m/s, since faster boats leap from crest to crest and land on their side. Out of a berth
+  with no room to turn, the boat is hauled by its mooring.
+- **Where to**: `place.set` has [`goal`](PLUGIN_API.md), which the favours set for the job in hand or the place asked about.
+  [`wake_village_pilot`](../apps/wake_velocity/wake_village_pilot.h) offers it, or another village that the player picks with **2**.
+- People and boats are neither rocked nor spared by his wake.
+
+Checked on macOS (M1 Max):
+
+- Sailed through the game's physics, every pair of villages once in each boat (198 trips, each over nothing but a 64 m wide lane along the
+  shortest way, so also through narrow passes): all arrived, nothing was touched and the closest pass by a moving boat was about 2 m. Likewise 792 departures, from every quay and lying
+  either way. Across the two roughest waters, on sixteen headings, 384 runs in each boat: none capsized.
+  `validate_village_pilot` does all this by hand.
+- `village_pilot.*` are short forms of it for the full suite. `village_boat.pilot_*` sails through the local authority in fast time, and
+  back with a Pip who only watched the first leg and read the file.
+- The 116 tests of villages, calls, charts, the HUD layout, launch options and module boundaries passed (Debug). The full suite was not run.
+- Windowed Metal at 60 Hz, Release: 6.2 km to Nordvåg in PLAN B took 39 s, up to 28×. The skip moved the clock by 484 s. Stills were read
+  of the offer, fast time, both large charts and the arrival after a skip.
+
+Limits: the keys **1** and **2** and taking over were not pressed by the agent, only called from tests and launch options. Not played in
+Swedish, on Windows or on Linux. Without words of his own from the package, Pip says nothing about it yet (PW4).
 
 ## PW1: the trial, 2027-01-01
 
-`apps/wake_velocity/wake_pilot_trial.[ch]` finds the way with the game's route search and steers through the local authority's
+Replaced by PW2. `apps/wake_velocity/wake_pilot_trial.[ch]` (commit `687172d8`) found the way with the game's route search and steers through the local authority's
 scripted helm, a command for each tick, so the same boat and sea rules hold at any rate. Time eases in after 2.5 s and out
 before the quay. At most 9 ms of a frame go to ticks; a machine that cannot keep up sails for longer and does not stutter.
 Fast time has a higher, steadier camera and softens the drawn roll and pitch. Both ways end about 28 m off the quay.

@@ -21,11 +21,11 @@ typedef struct {
     const BoatCoast *coast, *coast_next;
 } WakeWaveTrial;
 
-// PW1: Pip at the wheel between two villages (wake_pilot_trial.h). Keeps nothing.
+// Pip at the wheel where he knows all the water (wake_village_pilot.h). Keeps nothing.
 typedef struct {
     const char *boat; // "own" (the dinghy), "fishing" or "plan_b"; NULL disables the trial.
-    float seconds; // For a fast crossing.
-    int go; // WakePilotWay to begin with by itself, or 0.
+    const char *go; // The village to steer to without a key, or NULL.
+    bool cut; // And then skip the rest.
 } WakePilotTrial;
 
 typedef struct {

@@ -246,18 +246,16 @@ an unfinished recovery and `capsized=1` an overturned boat.
 
 ### Pip at the wheel, a trial
 
-`--world lofoten --pilot-trial dinghy|fishing|plan-b` compares two ways to sail a known crossing, between Saltvika and
-Grytholmen: step PW1 of [Pip takes the wheel](PIP_TAKES_THE_WHEEL_PLAN.md). It needs a window, and reads and writes no saves.
+`--world lofoten --pilot-trial dinghy|fishing|plan-b` begins the HALVFEM story in that boat, with a whole chart and with Pip
+[knowing all the water](PLAYING.md#pip-steers). It is for trying how he steers ([plan](PIP_TAKES_THE_WHEEL_PLAN.md)). It needs a
+window, and reads and writes no saves. The keys are the same as in play.
 
-- **1** lets Pip sail there in fast time. The throttle or the wheel takes over, and **1** goes on from there.
-- **2** cuts to the other quay, or skips the rest of a fast crossing. The clock runs on by the time it would have taken.
-- Both end off the visitors' quay. Tie up with **E**, or go back with **1** or **2**.
-- `--pilot-seconds N` is how long a fast crossing should take (8–120, default 18). It takes longer where the machine or
-  the limit of 48× holds it back.
-- `--pilot-go fast|cut` begins by itself. Each crossing ends with a `pilot_trial=` line on stderr.
+- `--pilot-go PLACE` lets him steer there without a key. Give the name as on the chart, such as `KIRKEVIK` or `BÅTVIK`.
+- `--pilot-cut` skips the rest after a few seconds.
+- Each trip ends with a `pilot=` line on stderr: how it ended, metres, real and simulated seconds and the fastest rate.
 
 ```sh
-./build/wake_velocity --world lofoten --pilot-trial fishing
+./build/wake_velocity --world lofoten --pilot-trial fishing --pilot-go KIRKEVIK
 ```
 
 ### Saltvik replay and inspection

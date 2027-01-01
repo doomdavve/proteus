@@ -1,0 +1,407 @@
+// Pip at the wheel in HALVFEM: what he knows, the ways he finds and how he sails them.
+#include "core/boat_coast.h"
+#include "core/boat_helm.h"
+#include "core/boat_math.h"
+#include "core/boat_pilot.h"
+#include "core/boat_quay.h"
+#include "core/boat_scene_definition.h"
+#include "core/waterfront_service.h"
+#include "core/waterfront_traffic.h"
+#include "plugins/boat_plugin_catalog.h"
+#include "scenery/boat_world_pack.h"
+#include "session/boat_calls.h"
+#include "session/boat_session.h"
+#include "support/boat_test_cases.h"
+#include "wake_velocity/wake_village_boat.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CHECK(condition)                                                                           \
+    do {                                                                                           \
+        if (!(condition)) {                                                                        \
+            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #condition);                        \
+            return 1;                                                                              \
+        }                                                                                          \
+    } while (0)
+
+static BoatWorldPack lofoten;
+static BoatCoast coast;
+static BoatPluginRevision revision;
+static BoatCalls calls;
+static BoatSession session;
+static WakeVillageBoat village;
+static BoatExplored known;
+static BoatPilot pilot;
+
+static int begin(const char *boat)
+{
+    CHECK(boat_world_pack_load(
+        &lofoten, PROTEUS_SOURCE_DIR "/assets/worlds/lofoten/world.pack", NULL));
+    CHECK(boat_coast_init(&coast, &lofoten.resources.map));
+    const BoatPluginCatalogEntry *entry = boat_plugin_catalog_find("proteus.village-favours");
+    BoatPluginDiagnostic d = { 0 };
+    CHECK(entry && boat_plugin_catalog_decode(entry, &revision, &d));
+    CHECK(boat_calls_start(&calls, &revision, &lofoten.world, NULL));
+    calls.rescue = true;
+    boat_calls_begin(&calls);
+    snprintf(calls.objective.boat, sizeof(calls.objective.boat), "%s", boat);
+    boat_session_init(
+        &session, &lofoten.resources, (BoatWater) { .swell_scale = 1, .coast = &coast });
+    wake_village_boat_resume(&village, &session, &calls);
+    CHECK(boat_calls_bind_world(&calls, &session.world) == 12);
+    const BoatRect all = { -2500, -4000, 8192, 8192 };
+    CHECK(boat_explored_init_sailed(&known, all));
+    CHECK(boat_pilot_open(&pilot, &session.world, &known));
+    return 0;
+}
+
+static void end(void)
+{
+    boat_pilot_close(&pilot);
+    boat_session_destroy(&session);
+    boat_plugin_revision_release(&revision);
+    boat_coast_destroy(&coast);
+    (void)boat_world_pack_leave(&lofoten);
+}
+
+static void forget(void)
+{
+    memset(known.seen, 0, sizeof(known.seen));
+    known.looked = false;
+    known.count = 0;
+}
+
+static BoatVec2 gate_of(const BoatVisitorQuay *q, double time)
+{
+    return boat_pilot_gate(q, &session.world, session.handling, time);
+}
+
+static float cruise(const char *boat)
+{
+    return !boat[0] ? 4.5f : !strcmp(boat, "fishing") ? 7.8f : 11.5f;
+}
+
+typedef struct {
+    float metres, seconds, roll, least; // LEAST: metres to the nearest hull that was under way.
+    unsigned touched;
+} Trip;
+
+static float to_others(const Boat *b, double time)
+{
+    const BoatSceneDefinition *life = lofoten.world.life;
+    float least = INFINITY;
+    for (unsigned n = 0; life->traffic_present && n < life->traffic.actor_count; ++n) {
+        if (waterfront_service_for_route(life, n) >= 0)
+            continue;
+        const WaterfrontVesselMotion m
+            = waterfront_traffic_motion_routes(&life->traffic, (int)n, time);
+        const BoatModelSpec spec = waterfront_traffic_spec_routes(&life->traffic, (int)n);
+        least = fminf(least,
+            hypotf(-m.position.x - b->position.x, m.position.z - b->position.y) - spec.length / 2);
+    }
+    for (unsigned n = 0; life->services_present && n < life->vessel_count; ++n) {
+        WaterfrontServiceHull h;
+        if (waterfront_service_hull(life, n, time, &h))
+            least = fminf(least,
+                hypotf(-h.position.x - b->position.x, h.position.z - b->position.y)
+                    - h.spec.length / 2);
+    }
+    return least;
+}
+
+// Sail the track that is laid for FAR metres, from TIME. Nothing may be touched on the way.
+static int sail(const char *boat, float far, Boat *b, double *time, Trip *trip)
+{
+    const BoatCargoWorkboat *hull = wake_village_boat_shown(&village);
+    boat_pilot_start(&pilot, b, session.handling, cruise(boat), hull->visual.length, *time);
+    *trip = (Trip) { .metres = pilot.length, .least = INFINITY };
+    const double from = *time;
+    unsigned ticks = 0;
+    while (!boat_pilot_there(&pilot, b) && pilot.done < far) {
+        // As in the game, between two frames.
+        if (ticks++ % 2 == 0)
+            (void)boat_pilot_haul(&pilot, b, &village.handling, 2 * BOAT_TICK_SECONDS);
+        boat_step_handling(
+            b, &session.world, *time, boat_pilot_helm(&pilot, b, *time), session.handling);
+        *time += BOAT_TICK_SECONDS;
+        trip->roll = fmaxf(trip->roll, fabsf(remainderf(b->roll, 2 * BOAT_PI)));
+        if (fmod(*time, .25) < BOAT_TICK_SECONDS) {
+            trip->least = fminf(trip->least, to_others(b, *time));
+            trip->touched += !boat_handling_clear(b, &session.world, session.handling, *time);
+        }
+        if (b->motion_state == BOAT_CAPSIZED || boat_pilot_stuck(&pilot)
+            || *time - from > 200 + 4 * trip->metres / cruise(boat)) {
+            fprintf(stderr, "%s at %.0f,%.0f, %.0f m of %.0f left after %.0f s\n",
+                b->motion_state == BOAT_CAPSIZED ? "Capsized" : "Stuck", b->position.x,
+                b->position.y, boat_pilot_left(&pilot), trip->metres, *time - from);
+            boat_pilot_stop(&pilot);
+            return 1;
+        }
+    }
+    trip->seconds = (float)(*time - from);
+    boat_pilot_stop(&pilot);
+    return 0;
+}
+
+// A boat tied up at QUAY, as a player's is when it casts off.
+static int tied_up(const BoatVisitorQuay *quay, bool turned, double time, Boat *b)
+{
+    boat_session_respawn(&session);
+    *b = session.boat;
+    CHECK(boat_quay_berth_pose(quay, &session.world, session.handling,
+        quay->heading + (turned ? BOAT_PI : 0), time, &b->position, &b->heading));
+    const BoatWaterSample w = boat_water_query_borrowed(&session.world.water, b->position, time);
+    b->height = w.height;
+    b->vertical_velocity = w.velocity.y;
+    b->velocity = (BoatVec2) { 0, 0 };
+    return 0;
+}
+
+// Know only the water along the shortest way to GATE, whatever the sea there, as if a player had
+// once sailed it.
+static int learn(BoatVec2 from, BoatVec2 gate)
+{
+    const size_t cells = (size_t)known.columns * (size_t)known.rows;
+    const float swell = session.world.water.swell_scale;
+    memset(known.seen, 0xFF, sizeof(known.seen));
+    memset(pilot.sea, 0, cells);
+    session.world.water.swell_scale = 0;
+    const bool laid = boat_pilot_survey(&pilot, from) && boat_pilot_lay(&pilot, gate);
+    session.world.water.swell_scale = swell;
+    memset(pilot.sea, 0, cells);
+    CHECK(laid);
+    forget();
+    unsigned k = 1;
+    for (float on = 0; on < pilot.length; on += 4) {
+        while (k + 1 < pilot.count && pilot.along[k] < on)
+            ++k;
+        const float t = (on - pilot.along[k - 1]) / (pilot.along[k] - pilot.along[k - 1]);
+        boat_explored_look(&known, boat_vec2_lerp(pilot.track[k - 1], pilot.track[k], t));
+    }
+    boat_explored_look(&known, pilot.track[pilot.count - 1]);
+    return 0;
+}
+
+// Every way from the quays that are N modulo OF to all others, over water that is all known.
+static int all_pairs(const char *boat, int part, int parts, bool narrow)
+{
+    CHECK(begin(boat) == 0);
+    memset(known.seen, 0xFF, sizeof(known.seen));
+    int failed = 0, trips = 0, pair = 0;
+    double time = 100;
+    for (unsigned i = 0; i < calls.quay_count; ++i) {
+        const BoatVisitorQuay *from = &calls.quays[i];
+        if (!from->valid)
+            continue;
+        for (unsigned j = i; j < calls.quay_count; ++j) { // Turned round every other time.
+            const BoatVisitorQuay *to = &calls.quays[j];
+            if (j == i || !to->valid)
+                continue;
+            if (pair++ % parts != part)
+                continue;
+            Boat b;
+            Trip trip;
+            time += 37;
+            const double began = time; // Meet the others elsewhere each time.
+            CHECK(tied_up(from, trips % 2, time, &b) == 0);
+            if (narrow)
+                CHECK(learn(b.position, gate_of(to, time)) == 0);
+            CHECK(boat_pilot_survey(&pilot, b.position));
+            if (!boat_pilot_lay(&pilot, gate_of(to, time))) {
+                fprintf(stderr, "No way %s to %s\n", calls.places[from->place].name,
+                    calls.places[to->place].name);
+                ++failed;
+                continue;
+            }
+            ++trips;
+            const int bad = sail(boat, INFINITY, &b, &time, &trip);
+            printf("%-11s %-11s %5.0f m %5.0f s roll %2.0f other %4.0f m from %.3f%s\n",
+                calls.places[from->place].name, calls.places[to->place].name, trip.metres,
+                trip.seconds, trip.roll / BOAT_DEG2RAD, trip.least, began,
+                bad ? " FAILED"
+                    : trip.touched ? " TOUCHED"
+                                   : "");
+            failed += bad || trip.touched;
+        }
+    }
+    printf("%d trips, %d failed\n", trips, failed);
+    end();
+    return failed != 0;
+}
+
+// Across the two roughest waters, on sixteen headings and at four times: how many capsize.
+static int rough(const char *boat, int part, int parts, int runs)
+{
+    static const BoatVec2 middles[] = { { 850, -300 }, { 4300, 1500 } };
+    CHECK(begin(boat) == 0);
+    memset(known.seen, 0xFF, sizeof(known.seen));
+    int over = 0, sailed = 0;
+    for (int n = 0; n < runs; ++n) {
+        if (n % parts != part)
+            continue;
+        const float heading = (float)(n / 2 % 16) * BOAT_PI / 8;
+        const BoatVec2 way = { sinf(heading), -cosf(heading) }, mid = middles[n % 2];
+        Boat b;
+        CHECK(tied_up(&calls.quays[0], false, 100, &b) == 0);
+        double time = 100 + 41.3 * (n / 32);
+        b.position = boat_vec2_sub(mid, boat_vec2_scale(way, 200));
+        b.heading = heading;
+        b.velocity = boat_vec2_scale(way, 4);
+        b.height = boat_water_query_borrowed(&session.world.water, b.position, time).height;
+        pilot.track[0] = b.position;
+        pilot.track[1] = boat_vec2_add(mid, boat_vec2_scale(way, 200));
+        pilot.along[0] = 0;
+        pilot.length = pilot.along[1] = 400;
+        pilot.count = 2;
+        pilot.done = 0;
+        Trip trip;
+        ++sailed;
+        over += sail(boat, 380, &b, &time, &trip) != 0;
+    }
+    printf("%d of %d over\n", over, sailed);
+    end();
+    return over != 0;
+}
+
+// Casting off from every quay, lying either way, for every other village.
+static int departures(const char *boat)
+{
+    CHECK(begin(boat) == 0);
+    memset(known.seen, 0xFF, sizeof(known.seen));
+    int failed = 0, trips = 0;
+    double time = 100;
+    for (unsigned i = 0; i < 2 * calls.quay_count; ++i) {
+        const BoatVisitorQuay *from = &calls.quays[i / 2];
+        Boat tied;
+        CHECK(tied_up(from, i % 2, time, &tied) == 0);
+        CHECK(boat_pilot_survey(&pilot, tied.position));
+        for (unsigned j = 0; j < calls.quay_count; ++j) {
+            const BoatVisitorQuay *to = &calls.quays[j];
+            if (to == from)
+                continue;
+            time += 37;
+            Boat b = tied;
+            Trip trip;
+            CHECK(boat_pilot_lay(&pilot, gate_of(to, time)));
+            const int bad = sail(boat, 90, &b, &time, &trip);
+            ++trips;
+            failed += bad || trip.touched;
+            if (bad || trip.touched || trip.seconds > 60)
+                printf("%-11s %s for %-11s %3.0f s %s touched %u\n", calls.places[from->place].name,
+                    i % 2 ? "turned" : "", calls.places[to->place].name, trip.seconds,
+                    bad ? "FAILED" : "", trip.touched);
+        }
+    }
+    printf("%d departures, %d failed\n", trips, failed);
+    end();
+    return failed != 0;
+}
+
+// Which cells there are round each gate, and which quays the others can be reached from.
+static int chart(void)
+{
+    CHECK(begin("fishing") == 0);
+    memset(known.seen, 0xFF, sizeof(known.seen));
+    for (unsigned i = 0; i < calls.quay_count; ++i) {
+        const BoatVisitorQuay *q = &calls.quays[i];
+        const BoatVec2 g = gate_of(q, 100);
+        const bool found = boat_pilot_survey(&pilot, g);
+        int cells = 0, reached = 0;
+        for (int c = 0; c < known.columns * known.rows; ++c)
+            cells += isfinite(pilot.cost[c]);
+        for (unsigned j = 0; found && j < calls.quay_count; ++j)
+            reached += boat_pilot_reaches(&pilot, gate_of(&calls.quays[j], 100));
+        float room = 0;
+        while (room < 60 && boat_map_water(&lofoten.resources.map, g, room))
+            room += .5f;
+        printf("%-11s wall %.0f,%.0f gate %.0f,%.0f room %.1f cells %d reaches %d\n",
+            calls.places[q->place].name, q->wall.x, q->wall.y, g.x, g.y, room, cells, reached);
+    }
+    end();
+    return 0;
+}
+
+static const BoatVisitorQuay *quay_at(const char *name)
+{
+    for (unsigned i = 0; i < calls.quay_count; ++i)
+        if (!strcmp(calls.places[calls.quays[i].place].name, name))
+            return &calls.quays[i];
+    return NULL;
+}
+
+// He knows the way to where the player has been, and to nowhere else.
+static int learned(void)
+{
+    CHECK(begin("fishing") == 0);
+    const BoatVisitorQuay *from = quay_at("SALTVIKA"), *to = quay_at("BÅTVIK");
+    CHECK(from && to);
+    Boat b;
+    CHECK(tied_up(from, false, 100, &b) == 0);
+    boat_explored_look(&known, b.position);
+    CHECK(boat_pilot_survey(&pilot, b.position));
+    CHECK(
+        !boat_pilot_reaches(&pilot, gate_of(to, 100)) && !boat_pilot_lay(&pilot, gate_of(to, 100)));
+    CHECK(learn(b.position, gate_of(to, 100)) == 0);
+    CHECK(boat_pilot_survey(&pilot, b.position));
+    unsigned reached = 0;
+    for (unsigned i = 0; i < calls.quay_count; ++i)
+        reached += boat_pilot_reaches(&pilot, gate_of(&calls.quays[i], 100));
+    printf("%u quays known\n", reached);
+    CHECK(boat_pilot_reaches(&pilot, gate_of(to, 100)) && reached < calls.quay_count / 2);
+    end();
+    return 0;
+}
+
+// A short trip over no more than the water that the player knows. Halfway the player takes the
+// wheel for a while, and then gives it back.
+static int short_trip(const char *boat)
+{
+    CHECK(begin(boat) == 0);
+    const BoatVisitorQuay *from = quay_at("SALTVIKA"), *to = quay_at("BÅTVIK");
+    double time = 400;
+    Boat b;
+    Trip trip;
+    CHECK(tied_up(from, false, time, &b) == 0);
+    CHECK(learn(b.position, gate_of(to, time)) == 0);
+    CHECK(boat_pilot_survey(&pilot, b.position) && boat_pilot_lay(&pilot, gate_of(to, time)));
+    CHECK(sail(boat, pilot.length / 2, &b, &time, &trip) == 0 && !trip.touched);
+    for (int n = 0; n < 5 * 120; ++n) {
+        boat_step_handling(&b, &session.world, time,
+            boat_helm_input(&b, (BoatInput) { 0 }, .4f, .5f), session.handling);
+        time += BOAT_TICK_SECONDS;
+        boat_explored_look(&known, b.position);
+    }
+    CHECK(boat_pilot_survey(&pilot, b.position) && boat_pilot_lay(&pilot, gate_of(to, time)));
+    CHECK(sail(boat, INFINITY, &b, &time, &trip) == 0 && !trip.touched);
+    CHECK(boat_vec2_dist(b.position, gate_of(to, time)) < 30);
+    printf("%.0f m, roll %.0f\n", trip.metres, trip.roll / BOAT_DEG2RAD);
+    end();
+    return 0;
+}
+
+static int short_dinghy(void) { return short_trip(""); }
+static int short_fishing(void) { return short_trip("fishing"); }
+static int short_plan_b(void) { return short_trip("plan_b"); }
+static int rough_dinghy(void) { return rough("", 0, 1, 12); }
+static int rough_plan_b(void) { return rough("plan_b", 0, 1, 24); }
+
+// By hand, as they take minutes: BOAT PART PARTS [narrow|rough], BOAT departures, or chart.
+int main(int argc, char **argv)
+{
+    static const TestCase cases[]
+        = { SLOW_CASE(learned), SLOW_CASE(short_dinghy), SLOW_CASE(short_fishing),
+              SLOW_CASE(short_plan_b), SLOW_CASE(rough_dinghy), SLOW_CASE(rough_plan_b) };
+    const char *boat = argc > 1 && strcmp(argv[1], "dinghy") ? argv[1] : "";
+    if (argc == 5 && !strcmp(argv[4], "rough"))
+        return rough(boat, atoi(argv[2]), atoi(argv[3]), 384);
+    if (argc == 5 || (argc == 4 && argv[1][0] != '-'))
+        return all_pairs(boat, atoi(argv[2]), atoi(argv[3]), argc == 5);
+    if (argc == 3 && !strcmp(argv[2], "departures"))
+        return departures(boat);
+    if (argc == 2 && !strcmp(argv[1], "chart"))
+        return chart();
+    return test_cases_main(cases, TEST_CASE_COUNT(cases), argc, argv);
+}
