@@ -426,23 +426,366 @@ static const char *const taglines[] = {
 };
 enum { TAGLINE_COUNT = (int)(sizeof(taglines) / sizeof(taglines[0])) };
 
-// Native bitmap wordmark: common cap height, stroke width and optical spacing.
+typedef struct {
+    int width;
+    int height;
+    const char *const *rows;
+} LogoGlyph;
+
+static bool logo_glyph_hit(const LogoGlyph *g, int x, int y)
+{
+    return x >= 0 && x < g->width && y >= 0 && y < g->height && g->rows[y][x] == '#';
+}
+
+static bool logo_glyph_outline(const LogoGlyph *g, int x, int y)
+{
+    if (logo_glyph_hit(g, x, y))
+        return false;
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -1; dx <= 1; ++dx)
+            if ((dx || dy) && logo_glyph_hit(g, x + dx, y + dy))
+                return true;
+    return false;
+}
+
+static void logo_pixel(BoatUiCanvas *canvas, int x, int y, int scale, BoatColor color)
+{
+    boat_ui_canvas_fill_rect_i(canvas, x, y, scale, scale, color);
+}
+
+static void draw_logo_word(BoatUiCanvas *canvas, int origin_x, int origin_y, int scale,
+    const LogoGlyph *glyphs, const int *jaunt, int count, int gap, int phase_offset, double time)
+{
+    static const BoatColor shadow = { 14, 30, 48, 220 };
+    static const BoatColor outline = { 20, 42, 64, 255 };
+    static const BoatColor hi = { 255, 250, 224, 255 };
+    static const BoatColor mid = { 255, 218, 86, 255 };
+    static const BoatColor low = { 235, 168, 48, 255 };
+
+    int xs[12];
+    int ys[12];
+    int cursor = origin_x;
+    for (int i = 0; i < count; ++i) {
+        int wave = (int)lround(sin(time * 1.4 + (double)(i + phase_offset) * 0.7) * 0.65 * scale);
+        xs[i] = cursor * scale;
+        ys[i] = (origin_y + jaunt[i]) * scale + wave;
+        cursor += glyphs[i].width + gap;
+    }
+
+    // Pass 1: 1-logical-px offset drop shadow behind the silhouette.
+    for (int i = 0; i < count; ++i) {
+        const LogoGlyph *g = &glyphs[i];
+        for (int y = -1; y <= g->height; ++y)
+            for (int x = -1; x <= g->width; ++x)
+                if (logo_glyph_hit(g, x, y) || logo_glyph_outline(g, x, y))
+                    logo_pixel(
+                        canvas, xs[i] + (x + 1) * scale, ys[i] + (y + 1) * scale, scale, shadow);
+    }
+
+    // Pass 2: crisp 1-logical-px harbour-navy outline.
+    for (int i = 0; i < count; ++i) {
+        const LogoGlyph *g = &glyphs[i];
+        for (int y = -1; y <= g->height; ++y)
+            for (int x = -1; x <= g->width; ++x)
+                if (logo_glyph_outline(g, x, y))
+                    logo_pixel(canvas, xs[i] + x * scale, ys[i] + y * scale, scale, outline);
+    }
+
+    // Pass 3: warm sunlit three-band interior fill.
+    for (int i = 0; i < count; ++i) {
+        const LogoGlyph *g = &glyphs[i];
+        for (int y = 0; y < g->height; ++y) {
+            BoatColor ink = y < 2 ? hi : (y >= g->height - 2 ? low : mid);
+            for (int x = 0; x < g->width; ++x)
+                if (logo_glyph_hit(g, x, y))
+                    logo_pixel(canvas, xs[i] + x * scale, ys[i] + y * scale, scale, ink);
+        }
+    }
+}
+
+static void draw_logo_bunting(
+    BoatUiCanvas *canvas, int x0, int x1, int top_y, int scale, double time)
+{
+    static const BoatColor mast_dark = { 28, 38, 52, 230 };
+    static const BoatColor mast_wood = { 124, 88, 56, 255 };
+    static const BoatColor mast_cap = { 250, 244, 220, 255 };
+    static const BoatColor rope = { 34, 48, 66, 235 };
+    static const BoatColor flag_shadow = { 20, 42, 64, 155 };
+    static const BoatColor palette[4] = {
+        { 216, 68, 58, 255 }, // Nordic red
+        { 250, 244, 220, 255 }, // Cream
+        { 72, 142, 198, 255 }, // Harbour blue
+        { 242, 194, 72, 255 }, // Ochre
+    };
+
+    // Two tiny weathered wooden mast tips anchoring the bunting line.
+    int masts[2] = { x0, x1 };
+    for (int m = 0; m < 2; ++m) {
+        int mx = masts[m];
+        for (int dy = 0; dy < 7; ++dy) {
+            logo_pixel(canvas, (mx + 1) * scale, (top_y + dy) * scale, scale, mast_dark);
+            logo_pixel(
+                canvas, mx * scale, (top_y + dy) * scale, scale, dy == 0 ? mast_cap : mast_wood);
+        }
+    }
+
+    int span = x1 - x0;
+    if (span <= 2)
+        return;
+
+    // Hang 6 miniature triangular pennants along the catenary rope.
+    enum { PENNANTS = 6 };
+    for (int i = 0; i < PENNANTS; ++i) {
+        float u = (0.11f + 0.78f * ((float)i / (float)(PENNANTS - 1)));
+        int px_l = x0 + (int)lroundf(u * (float)span);
+        int sag = (int)lroundf(3.2f * 4.0f * u * (1.0f - u));
+        int py_l = top_y + 1 + sag;
+        int flutter = (int)lround(sin(time * 2.6 + (double)i * 1.15) * 1.05);
+        BoatColor ink = palette[i % 4];
+
+        // Tapered triangle: widths 5, 3, 2, 1 with gentle breeze flutter on lower rows.
+        static const int row_left[4] = { -2, -1, -1, 0 };
+        static const int row_right[4] = { 2, 1, 0, 0 };
+        for (int r = 0; r < 4; ++r) {
+            int shift = r >= 2 ? flutter : (r == 1 && flutter != 0 ? (flutter > 0 ? 1 : 0) : 0);
+            for (int dx = row_left[r]; dx <= row_right[r]; ++dx)
+                logo_pixel(canvas, (px_l + dx + shift + 1) * scale, (py_l + 1 + r + 1) * scale,
+                    scale, flag_shadow);
+        }
+        for (int r = 0; r < 4; ++r) {
+            int shift = r >= 2 ? flutter : (r == 1 && flutter != 0 ? (flutter > 0 ? 1 : 0) : 0);
+            for (int dx = row_left[r]; dx <= row_right[r]; ++dx)
+                logo_pixel(canvas, (px_l + dx + shift) * scale, (py_l + 1 + r) * scale, scale, ink);
+        }
+    }
+
+    // Delicate dark-rope catenary curve across the top of the pennants.
+    for (int x = x0; x <= x1; ++x) {
+        float u = (float)(x - x0) / (float)span;
+        int sag = (int)lroundf(3.2f * 4.0f * u * (1.0f - u));
+        logo_pixel(canvas, x * scale, (top_y + 1 + sag) * scale, scale, rope);
+    }
+}
+
+static void draw_logo_wake(BoatUiCanvas *canvas, int x0, int x1, int base_y, int scale, double time)
+{
+    static const BoatColor shadow = { 14, 30, 48, 155 };
+    static const BoatColor aqua = { 168, 224, 236, 185 };
+    static const BoatColor foam = { 248, 252, 255, 235 };
+
+    int span = x1 - x0;
+    if (span <= 4)
+        return;
+
+    for (int x = x0; x <= x1; ++x) {
+        float u = (float)(x - x0) / (float)span;
+        float ripple = sinf((float)(x - x0) * 0.24f - (float)time * 1.9f);
+        // Subtle upward curl at the two ends of the wake stroke.
+        float curl = (u < 0.08f || u > 0.92f) ? -1.0f : 0.0f;
+        int dy = (int)lroundf(ripple * 0.7f + curl);
+        int wy = base_y + dy;
+        logo_pixel(canvas, x * scale, (wy + 1) * scale, scale, shadow);
+        logo_pixel(canvas, x * scale, wy * scale, scale, (x - x0) % 5 == 0 ? aqua : foam);
+    }
+
+    // Two tiny trailing foam flecks at the outer tips.
+    logo_pixel(canvas, (x0 - 3) * scale, base_y * scale, scale, aqua);
+    logo_pixel(canvas, (x1 + 3) * scale, base_y * scale, scale, aqua);
+}
+
+// Hand-crafted chunky HALVFEM pixel wordmark with animated bunting and wake flourish.
 static void draw_logo(BoatUiCanvas *canvas, const Title *t)
 {
-    if (!boat_ui_texture_valid(t->art.wordmark))
-        return;
-    int width = t->art.wordmark.width * t->ui_scale;
-    int height = t->art.wordmark.height * t->ui_scale;
-    BoatRect src = { 0, 0, (float)t->art.wordmark.width, (float)t->art.wordmark.height };
-    BoatRect dst
-        = { (float)((px(t, WIDTH) - width) / 2), (float)px(t, 14), (float)width, (float)height };
-    boat_ui_canvas_draw_texture(canvas, t->art.wordmark, src, dst, rgb(255, 255, 255), false);
+    static const char *const wake_w[12] = {
+        ".##........##.",
+        "###........###",
+        "###........###",
+        ".###..##..###.",
+        ".###..##..###.",
+        ".###.####.###.",
+        ".###.####.###.",
+        "..##########..",
+        "..####..####..",
+        "..####..####..",
+        "...###..###...",
+        "...##....##...",
+    };
+    static const char *const wake_a[12] = {
+        "....###....",
+        "...#####...",
+        "..#######..",
+        "..###.###..",
+        ".###...###.",
+        ".###...###.",
+        ".###...###.",
+        ".#########.",
+        "###########",
+        "###.....###",
+        "###.....###",
+        ".##.....##.",
+    };
+    static const char *const wake_k[12] = {
+        ".##....##.",
+        "###...###.",
+        "###..###..",
+        "###.###...",
+        "######....",
+        "#####.....",
+        "######....",
+        "###.###...",
+        "###..###..",
+        "###...###.",
+        "###...###.",
+        ".##....##.",
+    };
+    static const char *const wake_e[12] = {
+        ".#######.",
+        "#########",
+        "###......",
+        "###......",
+        "###......",
+        "#######..",
+        "#######..",
+        "###......",
+        "###......",
+        "###......",
+        "#########",
+        ".#######.",
+    };
+    static const LogoGlyph wake_glyphs[4] = {
+        { 14, 12, wake_w },
+        { 11, 12, wake_a },
+        { 10, 12, wake_k },
+        { 9, 12, wake_e },
+    };
+    static const int wake_jaunt[4] = { 0, -1, 1, 0 };
+
+    static const char *const vel_v[9] = {
+        "##....##",
+        "##....##",
+        "##....##",
+        ".##..##.",
+        ".##..##.",
+        "..####..",
+        "..####..",
+        "...##...",
+        "...##...",
+    };
+    static const char *const vel_e[9] = {
+        ".####.",
+        "######",
+        "##....",
+        "#####.",
+        "#####.",
+        "##....",
+        "##....",
+        "######",
+        ".####.",
+    };
+    static const char *const vel_l[9] = {
+        "##....",
+        "##....",
+        "##....",
+        "##....",
+        "##....",
+        "##....",
+        "##....",
+        "######",
+        ".####.",
+    };
+    static const char *const vel_o[9] = {
+        "..###..",
+        ".#####.",
+        "##...##",
+        "##...##",
+        "##...##",
+        "##...##",
+        "##...##",
+        ".#####.",
+        "..###..",
+    };
+    static const char *const vel_c[9] = {
+        "..####.",
+        ".######",
+        "##...##",
+        "##.....",
+        "##.....",
+        "##.....",
+        "##...##",
+        ".######",
+        "..####.",
+    };
+    static const char *const vel_i[9] = {
+        "##",
+        "##",
+        "##",
+        "##",
+        "##",
+        "##",
+        "##",
+        "##",
+        "##",
+    };
+    static const char *const vel_t[9] = {
+        ".####.",
+        "######",
+        "..##..",
+        "..##..",
+        "..##..",
+        "..##..",
+        "..##..",
+        "..##..",
+        "..##..",
+    };
+    static const char *const vel_y[9] = {
+        "##....##",
+        "##....##",
+        ".##..##.",
+        "..####..",
+        "..####..",
+        "...##...",
+        "...##...",
+        "...##...",
+        "...##...",
+    };
+    static const LogoGlyph vel_glyphs[8] = {
+        { 8, 9, vel_v },
+        { 6, 9, vel_e },
+        { 6, 9, vel_l },
+        { 7, 9, vel_o },
+        { 7, 9, vel_c },
+        { 2, 9, vel_i },
+        { 6, 9, vel_t },
+        { 8, 9, vel_y },
+    };
+    static const int vel_jaunt[8] = { 0, 1, 0, -1, 0, 1, 0, -1 };
+
+    const int scale = t->ui_scale;
+    const int wake_gap = 4;
+    const int vel_gap = 3;
+    const int wake_w_total = 14 + 11 + 10 + 9 + 3 * wake_gap; // 56
+    const int vel_w_total = 8 + 6 + 6 + 7 + 7 + 2 + 6 + 8 + 7 * vel_gap; // 71
+
+    const int lockup_x = 18;
+    const int origin_y = t->panel == PANEL_MAIN ? 7 : 4;
+    const int wake_x = lockup_x + (vel_w_total - wake_w_total) / 2;
+    const int wake_top = origin_y + 10;
+    const int vel_top = wake_top + 17;
+
+    draw_logo_bunting(canvas, lockup_x - 2, lockup_x + vel_w_total + 1, origin_y, scale, t->time);
+    draw_logo_word(
+        canvas, wake_x, wake_top, scale, wake_glyphs, wake_jaunt, 4, wake_gap, 0, t->time);
+    draw_logo_word(canvas, lockup_x, vel_top, scale, vel_glyphs, vel_jaunt, 8, vel_gap, 4, t->time);
+    draw_logo_wake(canvas, lockup_x + 2, lockup_x + vel_w_total - 2, vel_top + 12, scale, t->time);
+
     if (t->panel == PANEL_MAIN) {
         BoatUiThemePalette p = boat_ui_theme_palette();
         const char *line = taglines[t->tagline % TAGLINE_COUNT];
         int tw = text_width_c(canvas, true, line);
-        draw_text_shadow_c(
-            canvas, true, line, (px(t, WIDTH) - tw) / 2, px(t, 44), p.hint, p.shadow);
+        int lockup_w_px = px(t, vel_w_total);
+        int tx = tw < lockup_w_px ? px(t, lockup_x) + (lockup_w_px - tw) / 2 : px(t, lockup_x);
+        draw_text_shadow_c(canvas, true, line, tx, px(t, vel_top + 17), rgb(250, 244, 224),
+            fade_c(p.shadow, 0.94f));
     }
 }
 
