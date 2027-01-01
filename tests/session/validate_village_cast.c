@@ -4,6 +4,7 @@
 #include "core/boat_math.h"
 #include "plugins/boat_plugin_catalog.h"
 #include "render/boat_cast_view.h"
+#include "render/boat_figure.h"
 #include "render/boat_quay_view.h"
 #include "scenery/boat_world_pack.h"
 #include "session/boat_calls.h"
@@ -80,6 +81,21 @@ static float restless(const BoatCastPerson *p, float away, float speed)
         high = fmaxf(high, y);
     }
     return high - low;
+}
+
+// What leans, leans ahead of whoever has it, whichever way they face.
+static void check_leaning(void)
+{
+    for (float heading = 0; heading < 6; heading += .5f) {
+        frame = (WaterfrontSceneFrame) { 0 };
+        boat_figure_part(&frame, (BoatVec3) { 0 }, heading, (BoatVec3) { 0, 0, 1 },
+            (BoatVec3) { 1, 1, 1 }, (BoatColor) { 0 }, .9f);
+        const Transform3D *t = &frame.scenery[0].transform;
+        const BoatVec3 top
+            = boat_vec3_transform((BoatVec3) { 0, 1, 0 }, boat_mat4_rotate_xyz(t->rotation));
+        CHECK(fabsf(top.x - sinf(.9f) * t->position.x) < 1e-4f);
+        CHECK(fabsf(top.z - sinf(.9f) * t->position.z) < 1e-4f);
+    }
 }
 
 static void check_manners(void)
@@ -451,13 +467,13 @@ int main(void)
         const BoatCastView view = boat_calls_cast(&calls);
         const BoatCastPerson *p = &cast->people[i];
         const bool steers = strstr(p->id, " crew") && !p->hidden;
-        const bool everyday
-            = !p->hidden && (!boat_cast_always(p->hours) || !strcmp(p->id, "the angler"));
+        const bool everyday = !p->hidden && !boat_cast_always(p->hours);
         CHECK(boat_cast_here(&view, i) == (steers || everyday || (i < 64 && there >> i & 1)));
     }
     check_things();
     check_clearing();
     check_flags();
+    check_leaning();
     check_manners();
     check_portraits();
     check_afloat();

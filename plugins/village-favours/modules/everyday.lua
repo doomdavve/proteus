@@ -86,10 +86,20 @@ boat("the rowing boat", "SEILHAVN", 90, { model = "skiff", length = 4.2, engines
   { points = { { 3998, 2934 }, { 4030, 2940 }, { 4064, 2956 }, { 4083.6, 2963 } }, speed = .9, rest = 130, hour = 10.5 })
 one(aboard("the rowing boat", { id = "the one with the milk", hours = { 7, 17 }, manner = "rows", z = -.1, heading = 180 }), pale, straw(c.red), { 150, 214, 180 }, c.navy)
 
--- Gone fishing. The fish know.
+-- Gone fishing, on his back with his boots up and his hat over his face. The rod lies over the side,
+-- and the fish know. Nobody lies down among the manners, so he is a thing; nothing wakes him anyway.
 boat("the boat at anchor", "SEILHAVN", 30, { at = { 4058, 2846 }, model = "skiff", length = 4.6, hull = { 130, 94, 62 }, deck = c.pine, trim = c.cream,
-  boxes = { { .5, .5, .6, .05, 2.4, .05, c.pine, 50 }, { 0, .3, 2, .08, .5, .08, c.iron } } })
-one(aboard("the boat at anchor", { id = "the angler", manner = "sleeps", z = -.7 }), tanned, straw(c.navy), { 92, 110, 128 }, c.navy)
+  boxes = { { 0, .3, 2, .08, .5, .08, c.iron } } })
+things[#things + 1] = { id = "the angler", aboard = "the boat at anchor", x = 0, y = .2, z = -.1, heading = 0, boxes = {
+  { 0, .34, -.8, .56, .86, .34, { 92, 110, 128 }, -50 }, { 0, .8, -.64, .7, .18, .22, { 74, 90, 108 }, 40 }, -- His arms are folded.
+  { 0, .96, -1.3, .34, .36, .34, tanned, -50 }, { 0, .94, -1.44, .38, .2, .36, c.grey, -50 },
+  { 0, 1.3, -1.14, .84, .06, .8, { 226, 200, 130 }, 40 }, { 0, 1.35, -1.06, .44, .22, .44, { 226, 200, 130 }, 40 },
+  { 0, 1.32, -1.1, .47, .08, .47, c.red, 40 },
+  { -.15, .1, .04, .24, 1.2, .24, c.navy, 68 }, { .15, .1, .04, .24, 1.2, .24, c.navy, 68 },
+  { -.17, .72, .6, .24, .42, .24, c.black, -12 }, { .17, .72, .6, .24, .42, .24, c.black, 6 } } }
+things[#things + 1] = { id = "the angler's rod", aboard = "the boat at anchor", x = 0, y = 0, z = .1, heading = 90, boxes = {
+  { 0, -.32, 1.05, .09, 2.5, .09, c.pine, 67 }, { 0, .0, 2.2, .04, 1.4, .04, c.white },
+  { 0, -.06, 2.2, .22, .22, .22, c.red }, { 0, .16, 2.2, .12, .12, .12, c.white } } }
 
 -- On the jetties. The boat that is polished has never been out.
 one(at("SEILHAVN", 11, 16.6, 90, { id = "the polisher", hours = { 8, 17 }, manner = "polishes" }), tanned, hair(c.grey), c.white, c.navy).hand

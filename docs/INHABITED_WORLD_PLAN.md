@@ -89,7 +89,7 @@ ten boats in after two and a half minutes, and one had nine. Two hulls may touch
 
 It defers the other rows of [the open loops](README.md#open-loops); none of them waits for it.
 
-**IW4, 2027-01-01, macOS, Debug.** `modules/everyday.lua` has eight boats, seven of them with a route, and thirteen people in Seilhavn:
+**IW4, 2027-01-01, macOS, Debug.** `modules/everyday.lua` has eight boats, seven of them with a route, and thirteen people in Seilhavn, besides the angler, who is a thing:
 
 | When | What |
 | --- | --- |
@@ -98,7 +98,7 @@ It defers the other rows of [the open loops](README.md#open-loops); none of them
 | 9–15 | Somebody rows across for the milk |
 | 8–20 | On the jetties: somebody polishes a boat that has never been out, two neighbours talk over the shopping, two brothers wait for somebody to fall in |
 | 16–22 | A table for two at the end of the pier, and a boat from Sildvik with flowers at six |
-| Always | The angler is asleep at anchor |
+| Always | The angler is asleep at anchor, on his back with his boots up and his hat over his face, and his float in the water |
 
 None of them has lines; Pip's radio has a word when a wake rocks them, as elsewhere. `everyday` in `validate_village_party` follows them for a day with
 the player lying in the bay: everybody is where they should be at each hour, and no two hulls come nearer than 0.2 m. It found that two boats that met on
@@ -107,3 +107,7 @@ now measured along the route, and after five seconds the first of them goes ahea
 [the plugin API](PLUGIN_API.md). A package may have 24 modules instead of 16. GPU stills were looked at by day and at dusk; nobody has seen it in motion.
 
 **Before the PR, 2027-01-01, macOS, Debug.** With main merged in, the full preset passed: 800 of 800. Linux and Windows are left to CI.
+
+**The angler, 2027-01-01.** The user saw him in play, and he looked like somebody sitting beside a stray stick. He now lies on his back with his
+boots up. His rod showed an older fault: boxes and arms leaned along the map's Z axis, whichever way somebody faced. `boat_figure_part` now leans first
+and then turns, for everybody, and `village_cast` checks it. 266 affected tests pass; the full preset was not run again.
