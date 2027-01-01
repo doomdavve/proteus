@@ -5,6 +5,7 @@
 
 #include "render/boat_screen_layout.h"
 #include "render/boat_ui_canvas.h"
+#include "wake_velocity/boat_title.h"
 
 #include <stdbool.h>
 
@@ -43,6 +44,8 @@ typedef void WakeTitleDraw(BoatUiCanvas *canvas, const WakeTitleArt *art, void *
 WakeTitleView *wake_title_view_open(WakeSdlHost *host);
 void wake_title_view_close(WakeTitleView *view);
 bool wake_title_view_has_live_backdrop(const WakeTitleView *view);
+// Copy the last rendered live HALVFEM camera pose into OUT, returning false if none was active.
+bool wake_title_view_handoff(const WakeTitleView *view, WakeTitleHandoff *out);
 // Draw a frame on the window, for wake_window_present to show. Nothing is drawn while it is
 // minimised.
 bool wake_title_view_draw(

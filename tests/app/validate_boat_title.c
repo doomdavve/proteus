@@ -89,6 +89,13 @@ bool wake_title_view_has_live_backdrop(const WakeTitleView *view)
     (void)view;
     return false;
 }
+bool wake_title_view_handoff(const WakeTitleView *view, WakeTitleHandoff *out)
+{
+    (void)view;
+    if (out)
+        *out = (WakeTitleHandoff) { 0 };
+    return false;
+}
 bool wake_title_view_draw(
     WakeTitleView *view, const WakeTitleFrame *frame, WakeTitleDraw *draw, void *context)
 {

@@ -27,4 +27,7 @@ bool wake_title_scene_prepare(WakeTitleSceneState *state, const WakeTitleScene *
 // Inside an active host frame: render the live 3D HALVFEM scene at SCENE->time.
 bool wake_title_scene_render(WakeTitleSceneState *state, const WakeTitleScene *scene);
 
+// Copy the last rendered camera pose into OUT. Returns false before any live frame has rendered.
+bool wake_title_scene_handoff(const WakeTitleSceneState *state, WakeTitleHandoff *out);
+
 #endif

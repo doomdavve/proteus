@@ -13,6 +13,7 @@ struct WakeTitleView {
     GpuSdlTexture *backdrop, *backdrop_high, *wordmark;
     WakeTitleArt art;
     WakeTitleSceneState *live;
+    bool last_frame_live;
 };
 
 static const BoatColor white = { 255, 255, 255, 255 };
@@ -62,6 +63,16 @@ void wake_title_view_close(WakeTitleView *view)
 bool wake_title_view_has_live_backdrop(const WakeTitleView *view)
 {
     return view && view->live != NULL;
+}
+
+bool wake_title_view_handoff(const WakeTitleView *view, WakeTitleHandoff *out)
+{
+    if (!out)
+        return false;
+    *out = (WakeTitleHandoff) { 0 };
+    if (!view || !view->live || !view->last_frame_live)
+        return false;
+    return wake_title_scene_handoff(view->live, out);
 }
 
 static void draw_whole(BoatUiCanvas *canvas, BoatUiTexture texture, BoatRect destination)
@@ -126,6 +137,7 @@ bool wake_title_view_draw(
     bool use_live = view->live && frame->scene.active && frame->layered
         && wake_title_scene_prepare(
             view->live, &frame->scene, window->pixel_width, window->pixel_height, &scene_filtered);
+    view->last_frame_live = use_live;
     if (!wake_sdl_host_begin_frame(host))
         return false;
     if (!compose(view, frame, window->pixel_width, window->pixel_height, use_live, scene_filtered,

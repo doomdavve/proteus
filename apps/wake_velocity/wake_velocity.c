@@ -734,6 +734,19 @@ static BoatPluginMusic *load_music(const char *package)
     return loaded;
 }
 
+#define WAKE_TITLE_INTRO_DURATION 1.4f
+#define WAKE_TITLE_INTRO_MAX_DISTANCE 120.0f
+
+typedef struct {
+    bool active;
+    float elapsed; // Virtual seconds (dt <= 0.1f; never wall-clock sleep).
+    float duration;
+    float start_heading;
+    float start_distance;
+    float start_height;
+    BoatVec2 start_focus; // Title camera's 2D world focus (title boat_pos + title aside).
+} WakeTitleIntro;
+
 typedef struct {
     bool active, rescue, swapped, open_quay;
     float elapsed; // Virtual seconds (dt <= 0.1f; never wall-clock sleep).
@@ -759,6 +772,7 @@ typedef struct {
     BoatConvoy *convoy; // The boats of the calls' package.
     BoatRocked *rocked; // Whom of it the player's wake reaches.
     BoatHourHold hour; // And its light.
+    WakeTitleIntro title_intro; // Smooth camera glide from the live HALVFEM title backdrop.
     WakeNightFade night_fade; // Overnight rorbu sleep and morning rescue transition.
     char morning_radio[BOAT_PLUGIN_RADIO_TEXT]; // Pip's morning rescue line after fade-in.
     bool plugin_active, networked;
@@ -835,10 +849,40 @@ static void follow_village_boat(WakePlay *play)
     adjust_boat_camera(play, before);
 }
 
-// The player's camera, on its way over with the crew while they change boats.
+static float title_intro_progress(const WakePlay *play)
+{
+    if (!play->title_intro.active || play->title_intro.duration <= 0.0f)
+        return 1.0f;
+    float u = boat_clamp(play->title_intro.elapsed / play->title_intro.duration, 0.0f, 1.0f);
+    return u * u * (3.0f - 2.0f * u);
+}
+
+static void step_title_intro(WakePlay *play, bool active, float dt)
+{
+    if (!play->title_intro.active || !active)
+        return;
+    play->title_intro.elapsed += fminf(dt, 0.1f);
+    if (play->title_intro.elapsed >= play->title_intro.duration)
+        play->title_intro.active = false;
+}
+
+// The player's camera, on its way over with the crew while they change boats,
+// or gliding down from the live HALVFEM title vantage on launch.
 static BoatCamera view_camera(const WakePlay *play)
 {
     BoatCamera camera = play->options->camera_settings;
+    if (play->title_intro.active && !play->session->runs.playing) {
+        const float s = title_intro_progress(play);
+        const BoatVec2 start_aside
+            = boat_vec2_sub(play->title_intro.start_focus, play->session->boat.position);
+        camera.aside = boat_vec2_scale(start_aside, 1.0f - s);
+        camera.distance = boat_lerp(play->title_intro.start_distance, camera.distance, s);
+        camera.height = boat_lerp(play->title_intro.start_height, camera.height, s);
+        camera.fixed_fov = true;
+        if (camera.dinghy)
+            camera.unsettled = 1.0f - s;
+        return camera;
+    }
     if (!wake_village_boat_transfer_active(play->village_boat) || play->session->runs.playing)
         return camera;
     float left;
@@ -1393,6 +1437,7 @@ static bool restart_session(WakePlay *play, WakeControls *controls, WakeFrame *f
     const uint64_t start_tick = local->start_tick;
 #endif
     frame->thrust_target = 0;
+    play->title_intro.active = false;
     if (options->trial.sea)
         wake_wave_report(&play->wave_log, session, options->trial);
     const bool rescue = play->calls->rescue && session->boat.motion_state == BOAT_CAPSIZED;
@@ -2140,6 +2185,16 @@ static bool render_scene(
     const BoatViewState *view = scene->view;
     const BoatWorld *view_world = scene->world;
     const BoatPresentation *view_presentation = scene->presentation;
+    BoatPresentation intro_presentation;
+    if (play->title_intro.active && !play->session->runs.playing) {
+        intro_presentation = *view_presentation;
+        const float s = title_intro_progress(play);
+        const float delta = remainderf(
+            view_presentation->camera_heading - play->title_intro.start_heading, 2 * BOAT_PI);
+        intro_presentation.camera_heading
+            = remainderf(play->title_intro.start_heading + delta * s, 2 * BOAT_PI);
+        view_presentation = &intro_presentation;
+    }
     double scene_started_at = wake_app_now();
     // A joined room may select a location whose pack is not loaded yet.
     if (!scenery_ready(view_world->definition)
@@ -2840,6 +2895,8 @@ static int run_frames(WakePlay *play, WakeControls *controls, WakeDisplay *displ
             .capture_frame = options->frame_capture && frames + 1 == options->frame_limit };
         if (!frame_input(play, controls, display, profile, &frame))
             break; // Leave via the menu.
+        if (frame.serial > 0)
+            step_title_intro(play, frame.active, app_window.frame_time);
         sync_calls_before_ticks(play, display, &frame);
         if (!update_frame(play, controls, &frame))
             return 1;
@@ -3739,7 +3796,8 @@ static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, Obje
 
 // One session with explicit options. Uses the title's window when one is open and then leaves it
 // open; the Escape menu's last row ends the session.
-static int run_session(int argc, char **argv, bool title_defaults)
+static int run_session(
+    int argc, char **argv, bool title_defaults, const WakeTitleHandoff *title_handoff)
 {
     session_failure[0] = 0;
     WakeLaunchOptions options;
@@ -3809,6 +3867,23 @@ static int run_session(int argc, char **argv, bool title_defaults)
 
     if (!configure_play(&play))
         goto cleanup;
+    if (title_handoff && title_handoff->valid && !options.screenshot && !options.demo
+        && !options.demo_idle && !options.frame_limit && !options.performance_report
+        && !play.networked && !options.course && !options.work_mode && options.pack_world
+        && options.world_id && !strcmp(options.world_id, "lofoten")) {
+        BoatVec2 delta = boat_vec2_sub(session.boat.position, title_handoff->boat_position);
+        if (boat_vec2_len(delta) <= WAKE_TITLE_INTRO_MAX_DISTANCE) {
+            play.title_intro = (WakeTitleIntro) {
+                .active = true,
+                .elapsed = 0.0f,
+                .duration = WAKE_TITLE_INTRO_DURATION,
+                .start_heading = title_handoff->camera_heading,
+                .start_distance = title_handoff->distance,
+                .start_height = title_handoff->height,
+                .start_focus = boat_vec2_add(title_handoff->boat_position, title_handoff->aside),
+            };
+        }
+    }
 #ifdef PROTEUS_BOAT_NET
     if (!connect_room(&play))
         goto cleanup;
@@ -3976,7 +4051,12 @@ static int title_single(const BoatTitleSettings *settings, int extra_count, char
     for (int i = 0; i < extra_count; ++i)
         if (!strcmp(extra[i], "--skin") || !strcmp(extra[i], "--waves"))
             defaults = false;
-    int result = run_session(count, arguments, defaults);
+    const WakeWorld *world = boat_title_world(settings);
+    const WakeTitleHandoff *handoff
+        = (settings->handoff.valid && world && !strcmp(world->id, "lofoten") && extra_count == 0)
+        ? &settings->handoff
+        : NULL;
+    int result = run_session(count, arguments, defaults, handoff);
     free(arguments);
     return result;
 }
@@ -4057,7 +4137,7 @@ static int title_join(BoatTitleSettings *settings, bool host)
     count += boat_title_graphics_cli(settings, arguments + count);
     wake_room.failure[0] = 0;
     session_mouse_steering = settings->mouse_steering;
-    int result = run_session(count, arguments, false);
+    int result = run_session(count, arguments, false, NULL);
     if (wake_room.failure[0])
         snprintf(settings->message, sizeof(settings->message), "%s", wake_room.failure);
     else if (result)
@@ -4134,7 +4214,7 @@ int main(int argc, char **argv)
     }
     bool capture = argc >= 4 && !strcmp(argv[1], "--title") && !strcmp(argv[2], "--screenshot");
     if (argc != 1 && !(argc == 2 && !strcmp(argv[1], "--title")) && !capture)
-        return run_session(argc, argv, false);
+        return run_session(argc, argv, false, NULL);
     BoatTitleSettings settings;
     boat_title_load(&settings, registry());
     settings.touch = touch_screen;

@@ -4205,6 +4205,7 @@ static bool display_title(Title *t, const BoatTitleSettings *s, BoatTitleChoice 
 
 BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window, WakeSdlHost *host)
 {
+    s->handoff = (WakeTitleHandoff) { 0 };
     Title t;
     if (!open_title(&t, s, s->touch, host))
         return BOAT_TITLE_EXIT;
@@ -4238,6 +4239,8 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window, WakeSdl
         }
     }
     window->text_input = false;
+    if (choice == BOAT_TITLE_SINGLE)
+        (void)wake_title_view_handoff(t.view, &s->handoff);
     close_title(&t);
     return choice;
 }

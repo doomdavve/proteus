@@ -53,6 +53,7 @@ struct WakeTitleSceneState {
     int last_target_height;
     bool last_scene_filtered;
     BoatModel dinghy_model;
+    WakeTitleHandoff last_pose;
 };
 
 static bool load_halvfem_pack(BoatWorldPack *pack)
@@ -307,6 +308,25 @@ bool wake_title_scene_render(WakeTitleSceneState *state, const WakeTitleScene *s
         = { -cosf(cam_heading) * TITLE_CAMERA_ASIDE, -sinf(cam_heading) * TITLE_CAMERA_ASIDE },
     };
 
+    state->last_pose = (WakeTitleHandoff) {
+        .valid = true,
+        .camera_heading = cam_heading,
+        .distance = camera.distance,
+        .height = camera.height,
+        .aside = camera.aside,
+        .boat_position = state->boat_pos,
+        .boat_heading = state->boat_heading,
+        .time = t,
+    };
+
     return wake_sdl_renderer_draw_scene(state->renderer, &view, &presentation, &state->world,
         camera, NULL, NULL, NULL, 0.0f, false);
+}
+
+bool wake_title_scene_handoff(const WakeTitleSceneState *state, WakeTitleHandoff *out)
+{
+    if (!state || !out || !state->last_pose.valid)
+        return false;
+    *out = state->last_pose;
+    return true;
 }
