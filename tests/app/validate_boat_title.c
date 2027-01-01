@@ -747,13 +747,13 @@ static void check_navigation(void)
     CHECK(settings.resolution == BOAT_RESOLUTION_HIGH);
 }
 
-// Worlds & Places, down to the WORLD row of the selected made world: rename it, refuse and then
-// confirm its deletion, and leave.
+// Worlds & Places -> Your Worlds: rename the selected made world, refuse and then confirm its
+// deletion, and leave.
 static void world_script(int frame, HostInput *input)
 {
-    static const HostKey keys[] = { HOST_KEY_DOWN, HOST_KEY_ENTER, HOST_KEY_DOWN, HOST_KEY_DOWN,
-        HOST_KEY_ENTER, HOST_KEY_BACKSPACE, HOST_KEY_BACKSPACE, HOST_KEY_BACKSPACE };
-    static const HostKey rest[] = { HOST_KEY_ENTER, HOST_KEY_RIGHT, HOST_KEY_ENTER, HOST_KEY_ENTER,
+    static const HostKey keys[] = { HOST_KEY_DOWN, HOST_KEY_ENTER, HOST_KEY_ENTER, HOST_KEY_DOWN,
+        HOST_KEY_DOWN, HOST_KEY_ENTER, HOST_KEY_BACKSPACE, HOST_KEY_BACKSPACE, HOST_KEY_BACKSPACE };
+    static const HostKey rest[] = { HOST_KEY_ENTER, HOST_KEY_DOWN, HOST_KEY_ENTER, HOST_KEY_ENTER,
         HOST_KEY_ENTER, HOST_KEY_ESCAPE, HOST_KEY_ENTER, HOST_KEY_RIGHT, HOST_KEY_ENTER };
     enum { KEYS = sizeof(keys) / sizeof(keys[0]), REST = sizeof(rest) / sizeof(rest[0]) };
     static const char typed[] = "-d  2/";
@@ -773,18 +773,19 @@ static void world_script(int frame, HostInput *input)
         press(input, HOST_KEY_ESCAPE);
 }
 
-// The same by touch at 320x692, where a row is 48 apart: SETUP -> WORLDS & PLACES, then YOUR WORLDS
-// (row 1), second page (MORE), N10 (index 3), then WORLD (row 2) -> CANCEL, WORLD -> DELETE.
+// The same by touch at 320x692, where a row is 48 apart: SETUP -> WORLDS & PLACES -> YOUR WORLDS
+// (row 0), WORLD (row 0), second page (MORE), N10 (index 3), then DELETE (row 2) -> CANCEL,
+// DELETE -> DELETE.
 static const BoatTitleSettings *touched;
 static void touch_script(int frame, HostInput *input)
 {
     enum { ROW = 88, NEXT = 48, SETUP = 508, MORE = ROW + 7 * NEXT };
-    static const int taps[] = { SETUP, ROW + NEXT, MORE, ROW + 3 * NEXT, ROW + 2 * NEXT, ROW + NEXT,
+    static const int taps[] = { SETUP, ROW, ROW, MORE, ROW + 3 * NEXT, ROW + 2 * NEXT, ROW + NEXT,
         ROW + 2 * NEXT, ROW };
     enum { TAPS = sizeof(taps) / sizeof(taps[0]) };
-    if (frame == 4) // Second page index 3 is N10 (7 worlds N00..N06 on page 0).
+    if (frame == 5) // Second page index 3 is N10 (7 worlds N00..N06 on page 0).
         CHECK(!strcmp(boat_title_place(touched), "N10"));
-    if (frame == 6) // The sheet's CANCEL.
+    if (frame == 7) // The sheet's CANCEL.
         CHECK(!strcmp(boat_title_place(touched), "N10") && touched->worlds->count == 12);
     if (frame >= TAPS) {
         press(input, HOST_KEY_ESCAPE);
@@ -898,8 +899,10 @@ static BoatTitleChoice run_keys(BoatTitleSettings *s, const char *text)
 
 static void check_new_world(void)
 {
-    // Worlds & Places (row 1) -> NEW WORLD (row 0 when no HALVFEM), which opens on MAKE IT.
-#define PAGE "DEE"
+    // Worlds & Places (row 1) -> YOUR WORLDS (row 0 when no HALVFEM) -> NEW WORLD (row 0 when
+    // empty, row 4 when a made world exists), which opens on MAKE IT.
+#define PAGE_EMPTY "DEEE"
+#define PAGE_MADE "DEEDDDDE"
 #define SEED_7 "UUUEBBBBBB7E" // Whatever was rolled has at most six digits.
 #define NAME "UEBBBBBBBBBBBBBBBBBBBBBBB"
     char folder[1100], path[1200];
@@ -912,45 +915,49 @@ static void check_new_world(void)
     s.location = BOAT_LOCATION_BASIN; // Without the CONTENT row.
     // Seed 7, low mountains and many villages, under a name of the player's.
     CHECK(run_keys(&s,
-              PAGE SEED_7 NAME "ny viE"
-                               "DDLDRDE"
-                               "...E")
+              PAGE_EMPTY SEED_7 NAME "ny viE"
+                                     "DDLDRDE"
+                                     "...E")
         == BOAT_TITLE_SINGLE);
     CHECK(job.starts == 1 && job.seed == 7 && !job.stopped);
     CHECK(job.mountains == STYLE_LOW_MOUNTAINS && job.villages == STYLE_MANY_VILLAGES);
     CHECK(!strcmp(boat_title_place(&s), "NY VI") && file_contains("location=made/ny-vi\n"));
     CHECK(boat_made_worlds_path(folder, "ny-vi", path, sizeof(path)));
 
+    // SET SAIL from YOUR WORLDS launches the selected made world.
+    CHECK(run_keys(&s, "DEEDE") == BOAT_TITLE_SINGLE);
+    CHECK(!strcmp(boat_title_place(&s), "NY VI"));
+
     // Its name is taken now, so nothing starts.
     CHECK(run_keys(&s,
-              PAGE SEED_7 NAME "ny viE"
-                               "DDDDE"
-                               "XXX")
+              PAGE_MADE SEED_7 NAME "ny viE"
+                                    "DDDDE"
+                                    "XXXX")
         == BOAT_TITLE_EXIT);
     CHECK(job.starts == 1);
 
     // The first Escape gives a world up, which takes until the job has ended; nothing is kept.
     CHECK(run_keys(&s,
-              PAGE "E"
-                   "X.."
-                   "XXX")
+              PAGE_MADE "E"
+                        "X.."
+                        "XXXX")
         == BOAT_TITLE_EXIT);
     CHECK(job.starts == 2 && job.stopped && worlds.count == 1);
 
-    // Once it is kept, Escape stays in the title with it chosen.
+    // Once it is kept, Escape stays ashore on YOUR WORLDS with it chosen.
     CHECK(run_keys(&s,
-              PAGE SEED_7 "DDDE"
-                          "...X"
-                          "XX")
+              PAGE_MADE SEED_7 "DDDE"
+                               "...X"
+                               "XXX")
         == BOAT_TITLE_EXIT);
     CHECK(job.starts == 3 && worlds.count == 2 && strcmp(boat_title_place(&s), "NY VI"));
 
     // A seed without a world ends the film and says so on the page.
     job.result = WAKE_WORLD_NONE;
     CHECK(run_keys(&s,
-              PAGE "E"
-                   "..............................."
-                   "XXX")
+              PAGE_MADE "E"
+                        "..............................."
+                        "XXXX")
         == BOAT_TITLE_EXIT);
     CHECK(strstr(s.message, "TRY ANOTHER"));
     CHECK(job.starts == 4 && worlds.count == 2);
@@ -959,7 +966,8 @@ static void check_new_world(void)
     for (unsigned i = 0, n = boat_made_worlds_list(folder, left, BOAT_MADE_WORLDS); i < n; ++i)
         CHECK(boat_made_worlds_delete(folder, left[i].id));
     remove(settings_file);
-#undef PAGE
+#undef PAGE_EMPTY
+#undef PAGE_MADE
 #undef SEED_7
 #undef NAME
 }
