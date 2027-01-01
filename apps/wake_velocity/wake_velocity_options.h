@@ -21,8 +21,16 @@ typedef struct {
     const BoatCoast *coast, *coast_next;
 } WakeWaveTrial;
 
+// Pip at the wheel where he knows all the water (wake_village_pilot.h). Keeps nothing.
+typedef struct {
+    const char *boat; // "own" (the dinghy), "fishing" or "plan_b"; NULL disables the trial.
+    const char *go; // The village to steer to without a key, or NULL.
+    bool cut; // And then skip the rest.
+} WakePilotTrial;
+
 typedef struct {
     WakeWaveTrial trial;
+    WakePilotTrial pilot;
     const BoatCoast *story_coast; // Borrowed for this session, including restarts.
     WakeHarbour harbour;
     const char *screenshot;

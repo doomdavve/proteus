@@ -127,6 +127,7 @@ typedef struct {
     BoatVec2 position; // As the place's.
     unsigned regard; // 0, a stranger, to BOAT_PLACE_REGARD.
     const char *radio; // Pip's words on the way in, or NULL for his own.
+    bool goal; // Where the player is on the way to.
 } BoatPlaceStanding;
 #define BOAT_PLACE_REGARD 5
 

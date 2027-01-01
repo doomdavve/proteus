@@ -13,10 +13,13 @@ static bool load(BoatChartSave *chart, const char *path)
         && boat_explored_decode(&chart->explored, bytes, size);
 }
 
-void boat_chart_open(BoatChartSave *chart, BoatRect extent, const char *path, double now)
+static void open_chart(
+    BoatChartSave *chart, bool sailed, BoatRect extent, const char *path, double now)
 {
-    *chart = (BoatChartSave) { .written_at = now };
-    if (!boat_explored_init(&chart->explored, extent) || !path)
+    memset(chart, 0, sizeof(*chart));
+    chart->written_at = now;
+    if (!(sailed ? boat_explored_init_sailed : boat_explored_init)(&chart->explored, extent)
+        || !path)
         return;
     snprintf(chart->path, sizeof(chart->path), "%s", path);
     if (!chart->path[0])
@@ -30,6 +33,16 @@ void boat_chart_open(BoatChartSave *chart, BoatRect extent, const char *path, do
     if (boat_file_exists(chart->path) && boat_file_set_aside(chart->path, ".rejected"))
         fprintf(stderr, "Chart %s was damaged; set aside.\n", chart->path);
     (void)load(chart, backup); // Not in the file yet, so the next write puts it there.
+}
+
+void boat_chart_open(BoatChartSave *chart, BoatRect extent, const char *path, double now)
+{
+    open_chart(chart, false, extent, path, now);
+}
+
+void boat_chart_open_sailed(BoatChartSave *chart, BoatRect extent, const char *path, double now)
+{
+    open_chart(chart, true, extent, path, now);
 }
 
 static void write_chart(BoatChartSave *chart)

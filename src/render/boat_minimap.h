@@ -56,6 +56,12 @@ typedef struct {
     // paper. NULL shows everything.
     const BoatExplored *explored;
     BoatRect extent; // Of the chart, simulation X/Z.
+    // Of a generated world, on the large charts, borrowed like the marks: the water that the player
+    // has sailed, and the way that Pip would steer, to the place it ends at. NULL: none.
+    const BoatExplored *sailed;
+    const BoatVec2 *way;
+    unsigned way_count;
+    const char *bound; // The name of a place to ring, if it is on the chart.
     // Set by the caller before each composition of a generated world's chart. TIME is the world's,
     // which places its craft. CLOCK is unpaused seconds, for the surf and the rest that moves by
     // itself; at zero the chart is at rest.

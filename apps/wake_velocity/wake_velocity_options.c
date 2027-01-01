@@ -95,6 +95,10 @@ static void usage(void)
         "Trial D swell travel bearing in degrees (0 faces -Z, matching --start)");
     cli_usage_line(stdout, "--trial-wind-shift TO,START,DUR",
         "Trial D smooth wind shift to TO deg starting at START s over DUR s");
+    cli_usage_line(stdout, "--pilot-trial dinghy|fishing|plan-b",
+        "HALVFEM with Pip knowing all the water; keeps nothing");
+    cli_usage_line(stdout, "--pilot-go PLACE", "Let him steer there without a key");
+    cli_usage_line(stdout, "--pilot-cut", "And skip the rest after a few seconds");
     cli_usage_line(stdout, "--harbour-trace SECONDS",
         "With --world lofoten, replay 0..86400 seconds as JSONL without a window");
     cli_usage_line(stdout, "--harbour-inspect",
@@ -632,6 +636,16 @@ static WakeLaunchResult validate_launch(WakeLaunchOptions *o, int argc)
             o->start = (BoatVec3) { 5170, -1850, -140 };
         }
     }
+    if (o->pilot.boat || o->pilot.go || o->pilot.cut) {
+        if (!o->pilot.boat || !o->world_id || strcmp(o->world_id, "lofoten") || o->trial.sea
+            || o->harbour.options || o->harbour.inspect || o->harbour.trace || o->skin_set
+            || o->waves || o->current || o->crossing_wake || o->demo || o->screenshot) {
+            fprintf(stderr,
+                "Use --world lofoten --pilot-trial dinghy|fishing|plan-b, in a window and without "
+                "other trials.\n");
+            return WAKE_LAUNCH_ERROR;
+        }
+    }
     if ((o->harbour.options || o->harbour.inspect)
         && (!o->world_id || strcmp(o->world_id, "lofoten")
             || (!o->harbour.trace && !o->harbour.inspect))) {
@@ -731,6 +745,8 @@ static bool parse_flag(WakeLaunchOptions *o, const char *name)
         o->fresh_work = true;
     } else if (!strcmp(name, "--save-now")) {
         o->save_now = true;
+    } else if (!strcmp(name, "--pilot-cut")) {
+        o->pilot.cut = true;
     } else if (!strcmp(name, "--demo")) {
         o->demo = true;
     } else if (!strcmp(name, "--trial-capsize")) {
@@ -955,6 +971,14 @@ static bool parse_session_value(WakeLaunchOptions *o, const char *name, const ch
         o->trial.wind_set = true;
     } else if (!strcmp(name, "--trial-wind-shift")) {
         return parse_wind_shift(o, value);
+    } else if (!strcmp(name, "--pilot-trial")) {
+        o->pilot.boat = !strcmp(value, "dinghy") ? "own"
+            : !strcmp(value, "fishing")          ? "fishing"
+            : !strcmp(value, "plan-b")           ? "plan_b"
+                                                 : NULL;
+        return o->pilot.boat;
+    } else if (!strcmp(name, "--pilot-go")) {
+        o->pilot.go = value;
     } else if (!strcmp(name, "--start")) {
         return parse_start(o, value);
     } else if (!strcmp(name, "--wake-life-ticks")) {

@@ -22,12 +22,14 @@ have only the names of the lines, such as `"people.saltvika.hello"`: which line 
   because any village will do.
 - `modules/boats.lua` describes PLAN B, HALV FEM, Liv's Lark and Odd's Sprat. In the daytime story,
   `main.lua` sends Liv round the point and moves Odd's nets between the clock and key favours.
-  A `boat.near` event gives Pip a chance to comment. The twelve party boats each have a berth at
+  A `boat.near` event gives Pip a chance to comment, and makes him stop if he steers. The twelve party boats each have a berth at
   home, one at the party and one at the wrong home afterwards. `routes` has where ten of them sail after the party, how fast, and at what `hour` if it matters.
   `trade` in the same file has thirteen boats with work to do. They sail between the villages from the first day and
   take no part in the story; their wakes rock the player. `crew` steers them, and `minds` is what Pip
   says when the player's own wake has rocked one of them. What a village makes of such wakes is `rocked` and `opinion` in `main.lua`,
   with the `manners.*` lines.
+- `by_hand` in `main.lua` says which trips Pip leaves to the player: hot soup, the cake and the cod until they are spoiled, and the evening when the
+  villages follow PLAN B. The `wheel.*` lines are his about steering; the game itself says most of them, so the Lua names only the reasons.
 - `modules/talk.lua` has what can be asked about once somebody has mentioned it, and everybody's answers. They keep to
   [the story](../../docs/LOFOTEN_STORY.md): nobody gives away too much, and Halvard never says anything untrue.
 - `modules/cast.lua` has the people of Halvfem who have a look of their own, the things on their quays, all made of boxes, and the flags.

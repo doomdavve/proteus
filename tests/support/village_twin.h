@@ -82,6 +82,7 @@ static void twin_after(const BoatCalls *calls, bool opened)
     if (opened)
         return;
     CHECK(a->standing_count == b->standing_count && !a->radio[0] == !b->radio[0]);
+    CHECK(!a->pilot_held[0] == !b->pilot_held[0]);
     CHECK(a->hud_count == b->hud_count);
     for (unsigned i = 0; i < b->hud_count; ++i)
         CHECK(!strcmp(a->hud[i].id, b->hud[i].id) && a->hud[i].value == b->hud[i].value);
@@ -95,6 +96,7 @@ static void twin_after(const BoatCalls *calls, bool opened)
     memcpy(a->hud, b->hud, sizeof(a->hud));
     memcpy(twin_radio, a->radio, sizeof(twin_radio));
     memcpy(a->radio, b->radio, sizeof(a->radio));
+    memcpy(a->pilot_held, b->pilot_held, sizeof(a->pilot_held));
     a->quay = b->quay;
     CHECK(a->command_count == b->command_count);
     CHECK(boat_plugin_objective_digest(a) == boat_plugin_objective_digest(b));

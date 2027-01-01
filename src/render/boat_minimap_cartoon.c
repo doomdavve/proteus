@@ -488,6 +488,66 @@ static void draw_track(const BoatMinimap *minimap, BoatMinimapLayer *layer, bool
     }
 }
 
+// The water that the player has sailed, a little lighter. A lane is no wider than a pixel of the
+// whole world, so look in a few places of each.
+static void draw_sailed(const BoatMinimap *minimap, BoatMinimapLayer *layer)
+{
+    BoatColor *frame = (BoatColor *)layer->frame.pixels;
+    for (int y = TRIM; y < TRIM + layer->base.height; ++y)
+        for (int x = TRIM; x < TRIM + layer->base.width; ++x) {
+            bool sailed = false;
+            for (int n = 0; n < 4 && !sailed && shade_at(layer, x, y); ++n) {
+                const float east = layer->north_west.x
+                    + ((float)(x - TRIM) + .25f + .5f * (float)(n & 1)) / layer->scale;
+                const float north = layer->north_west.y
+                    - ((float)(y - TRIM) + .25f + .5f * (float)(n >> 1)) / layer->scale;
+                sailed = boat_explored_seen(minimap->sailed, (BoatVec2) { -east, north });
+            }
+            if (!sailed)
+                continue;
+            BoatColor *c = &frame[y * layer->frame.width + x];
+            c->r = (unsigned char)(c->r + (200 - c->r) * 3 / 10);
+            c->g = (unsigned char)(c->g + (240 - c->g) * 3 / 10);
+            c->b = (unsigned char)(c->b + (226 - c->b) * 3 / 10);
+        }
+}
+
+// The way that Pip would steer, in dots that run along it.
+static void draw_way(const BoatMinimap *minimap, BoatMinimapLayer *layer)
+{
+    const float gap = 4;
+    float next = fmodf((float)fmod(minimap->clock, 1000) * 4, gap), gone = 0;
+    for (unsigned n = 1; n < minimap->way_count; ++n) {
+        const BoatVec2 a = at(layer, minimap->way[n - 1]), b = at(layer, minimap->way[n]);
+        const float length = hypotf(b.x - a.x, b.y - a.y);
+        for (; next < gone + length; next += gap) {
+            const float t = (next - gone) / length;
+            const int x = (int)floorf(a.x + (b.x - a.x) * t);
+            const int y = (int)floorf(a.y + (b.y - a.y) * t);
+            if (boat_minimap_inside(layer, x, y))
+                boat_minimap_dot(layer, x, y, orange);
+        }
+        gone += length;
+    }
+}
+
+static void draw_bound(
+    const BoatMinimap *minimap, BoatMinimapLayer *layer, const BoatGeneratedWorld *world)
+{
+    for (size_t n = 0; world->places && n < world->place_count; ++n) {
+        if (strcmp(world->places[n].name, minimap->bound)
+            || !seen_place(minimap, world->places[n].position))
+            continue;
+        const BoatVec2 p = at(layer, world->places[n].position);
+        const int x = (int)floorf(p.x), y = (int)floorf(p.y);
+        const int radius = 5 + (fmod(minimap->clock, 1) < .5);
+        if (boat_minimap_inside(layer, x, y)) {
+            boat_minimap_ring(layer, x, y, radius, orange);
+            boat_minimap_ring(layer, x, y, radius + 1, ink);
+        }
+    }
+}
+
 // Off the chart it waits at the edge.
 static void draw_player(
     BoatMinimapLayer *layer, BoatVec2 position, float heading, double clock, bool chart)
@@ -580,10 +640,16 @@ void boat_minimap_cartoon_compose(BoatMinimap *minimap, BoatMinimapMode mode,
     draw_water(layer, minimap->clock);
     if (chart)
         draw_serpent(layer, minimap->clock);
+    if (chart && minimap->sailed)
+        draw_sailed(minimap, layer);
     draw_crafts(layer, world->life, minimap->time);
     draw_paper(minimap, layer, chart);
     draw_track(minimap, layer, close);
+    if (chart && minimap->way)
+        draw_way(minimap, layer);
     draw_places(minimap, layer, world);
+    if (chart && minimap->bound)
+        draw_bound(minimap, layer, world);
     if (chart)
         draw_names(minimap, layer, world, position, close);
     draw_player(layer, position, heading, minimap->clock, chart);
