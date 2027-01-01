@@ -3,6 +3,7 @@
 #include "render/gpu_sdl_mesh.h"
 #include "wake_velocity/boat_title.h"
 #include "wake_velocity/wake_sdl_host.h"
+#include "wake_velocity/wake_title_scene.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,6 +12,7 @@ struct WakeTitleView {
     WakeSdlHost *host;
     GpuSdlTexture *backdrop, *backdrop_high, *wordmark;
     WakeTitleArt art;
+    WakeTitleSceneState *live;
 };
 
 static const BoatColor white = { 255, 255, 255, 255 };
@@ -42,6 +44,7 @@ WakeTitleView *wake_title_view_open(WakeSdlHost *host)
         wake_title_view_close(view);
         return NULL;
     }
+    view->live = wake_title_scene_open(host);
     return view;
 }
 
@@ -49,6 +52,7 @@ void wake_title_view_close(WakeTitleView *view)
 {
     if (!view)
         return;
+    wake_title_scene_close(view->live);
     gpu_sdl_texture_destroy(view->host->device, view->backdrop);
     gpu_sdl_texture_destroy(view->host->device, view->backdrop_high);
     gpu_sdl_texture_destroy(view->host->device, view->wordmark);
@@ -57,8 +61,7 @@ void wake_title_view_close(WakeTitleView *view)
 
 bool wake_title_view_has_live_backdrop(const WakeTitleView *view)
 {
-    (void)view;
-    return false;
+    return view && view->live != NULL;
 }
 
 static void draw_whole(BoatUiCanvas *canvas, BoatUiTexture texture, BoatRect destination)
@@ -72,16 +75,22 @@ static void draw_whole(BoatUiCanvas *canvas, BoatUiTexture texture, BoatRect des
 
 // The finished picture in the composite target, WIDTH x HEIGHT.
 static bool compose(WakeTitleView *view, const WakeTitleFrame *frame, int width, int height,
-    WakeTitleDraw *draw, void *context)
+    bool use_live, bool scene_filtered, WakeTitleDraw *draw, void *context)
 {
     GpuSdlUi *ui = view->host->ui;
     BoatColor clear = boat_ui_theme_palette().shadow;
+    if (use_live && !wake_title_scene_render(view->live, &frame->scene))
+        return false;
     BoatUiCanvas *canvas = gpu_sdl_ui_begin_overlay(ui, frame->width, frame->height);
     if (!canvas)
         return false;
     draw(canvas, &view->art, context);
     if (!gpu_sdl_ui_end_overlay(ui))
         return false;
+    if (use_live) {
+        return gpu_sdl_ui_compose_scene_and_overlay(
+            ui, width, height, frame->destination, true, scene_filtered, true, clear);
+    }
     if (frame->layered) {
         canvas
             = gpu_sdl_ui_begin_composite(ui, width, height, true, clear, GPU_SDL_UI_BLEND_OPAQUE);
@@ -113,9 +122,14 @@ bool wake_title_view_draw(
     const ProteusSdlWindowState *window = proteus_sdl_shell_state(&host->shell);
     if (window->minimized)
         return true;
+    bool scene_filtered = false;
+    bool use_live = view->live && frame->scene.active && frame->layered
+        && wake_title_scene_prepare(
+            view->live, &frame->scene, window->pixel_width, window->pixel_height, &scene_filtered);
     if (!wake_sdl_host_begin_frame(host))
         return false;
-    if (!compose(view, frame, window->pixel_width, window->pixel_height, draw, context)) {
+    if (!compose(view, frame, window->pixel_width, window->pixel_height, use_live, scene_filtered,
+            draw, context)) {
         fprintf(stderr, "Cannot draw the title: %s\n", gpu_sdl_device_error(host->device));
         wake_sdl_host_abandon_frame(host);
         return false;
@@ -134,9 +148,14 @@ bool wake_title_view_capture(WakeTitleView *view, const WakeTitleFrame *frame, W
     void *context, const char *path)
 {
     WakeSdlHost *host = view->host;
+    bool scene_filtered = false;
+    bool use_live = view->live && frame->scene.active && frame->layered
+        && wake_title_scene_prepare(
+            view->live, &frame->scene, frame->target_width, frame->target_height, &scene_filtered);
     if (!wake_sdl_host_begin_frame(host))
         return false;
-    if (!compose(view, frame, frame->target_width, frame->target_height, draw, context)) {
+    if (!compose(view, frame, frame->target_width, frame->target_height, use_live, scene_filtered,
+            draw, context)) {
         fprintf(stderr, "Cannot draw the title: %s\n", gpu_sdl_device_error(host->device));
         wake_sdl_host_abandon_frame(host);
         return false;

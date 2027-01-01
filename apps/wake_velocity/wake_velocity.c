@@ -4200,6 +4200,12 @@ int main(int argc, char **argv)
                     fprintf(stderr, "--title --screenshot: --film takes 0 to 600 seconds.\n");
                     return 1;
                 }
+            } else if (!strcmp(argv[i], "--time") && i + 1 < argc) {
+                capture_time = strtod(argv[++i], NULL);
+                if (!(capture_time >= 0 && capture_time <= 3600)) {
+                    fprintf(stderr, "--title --screenshot: --time takes 0 to 3600 seconds.\n");
+                    return 1;
+                }
             } else if (!strcmp(argv[i], "--seed") && i + 1 < argc)
                 capture_options.seed = (unsigned)strtoul(argv[++i], NULL, 10);
             else {
