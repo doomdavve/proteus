@@ -24,10 +24,13 @@ Implemented on `feat/halvfem-title`:
   pixel lockup with animated bunting and wake flourish, over a borderless floating main menu.
 - **Menu tree:** default destination is **HALVFEM**. Main rows are **SET SAIL** (launches the
   last-played place immediately), **WORLDS & PLACES**, **MULTIPLAYER**, **SETTINGS**, **CREDITS**,
-  **EXIT**. **WORLDS & PLACES** splits into **HALVFEM**, **YOUR WORLDS** (world picker, **SAIL**,
-  **RENAME**, **DELETE**, **NEW WORLD**), and **OTHER WATERS** (built-in places, content, save/waves,
-  **BOAT**, **START**). **NAME** moved to **MULTIPLAYER**; **SETTINGS** holds **SOUNDTRACK**,
-  **STEERING**, **VILLAGERS**, **GRAPHICS**, **BACK**.
+  **EXIT**. **WORLDS & PLACES** splits into **HALVFEM** (launches directly when fresh, or opens a
+  **HALVFEM** sub-panel with **CONTINUE** and **RESET PROGRESS** when saved favours/chart exist,
+  clearing `lofoten.favours`/`.chart` and their `.bak` backups and refreshing the live backdrop
+  back to Saltvika at 16:30), **YOUR WORLDS** (world picker, **SAIL**, **RENAME**, **DELETE**,
+  **NEW WORLD**), and **OTHER WATERS** (built-in places, content, save/waves, **BOAT**, **START**).
+  **NAME** moved to **MULTIPLAYER**; **SETTINGS** holds **SOUNDTRACK**, **STEERING**, **VILLAGERS**,
+  **GRAPHICS**, **BACK**.
 - **Live 3D backdrop & transition:** `wake_title_scene.[ch]` and `wake_title_view.c` render a live
   3D Saltvika backdrop behind the title, with a seamless 1.4 s camera-to-boat glide when launching
   HALVFEM.

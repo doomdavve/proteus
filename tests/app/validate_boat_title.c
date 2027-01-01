@@ -1,6 +1,7 @@
 #include "wake_velocity/boat_title.h"
 
 #include "core/boat_location.h"
+#include "platform/boat_file.h"
 #include "platform/frame_pacer.h"
 #include "render/boat_skin.h"
 #include "session/boat_replay.h"
@@ -84,7 +85,14 @@ WakeTitleView *wake_title_view_open(WakeSdlHost *host, const char *data_dir)
     (void)data_dir;
     return (WakeTitleView *)&no_art;
 }
+static int scene_refreshes;
 void wake_title_view_close(WakeTitleView *view) { (void)view; }
+void wake_title_view_refresh_scene(WakeTitleView *view, const char *data_dir)
+{
+    (void)view;
+    (void)data_dir;
+    ++scene_refreshes;
+}
 bool wake_title_view_has_live_backdrop(const WakeTitleView *view)
 {
     (void)view;
@@ -1001,6 +1009,66 @@ static void check_halvfem_default(void)
     remove(settings_file);
 }
 
+static void write_file_text(const char *path, const char *text)
+{
+    FILE *file = fopen(path, "wb");
+    CHECK(file != NULL);
+    size_t size = strlen(text);
+    CHECK(fwrite(text, 1, size, file) == size);
+    CHECK(fclose(file) == 0);
+}
+
+static void check_halvfem_reset(void)
+{
+    WakeWorlds worlds;
+    static const char text[] = "lofoten|HALVFEM|lofoten.pack|MOUNTAINS OVER NARROW SOUNDS\n";
+    wake_worlds_parse(&worlds, text, sizeof(text) - 1);
+    char fav[1100], fav_bak[1120], chart[1100], chart_bak[1120];
+    CHECK(boat_world_file(directory, "lofoten", false, BOAT_MADE_FAVOURS, fav, sizeof(fav)));
+    CHECK(boat_world_file(directory, "lofoten", false, BOAT_MADE_CHART, chart, sizeof(chart)));
+    snprintf(fav_bak, sizeof(fav_bak), "%s.bak", fav);
+    snprintf(chart_bak, sizeof(chart_bak), "%s.bak", chart);
+    remove(fav);
+    remove(fav_bak);
+    remove(chart);
+    remove(chart_bak);
+    remove(settings_file);
+
+    // Fresh profile: WORLDS & PLACES -> HALVFEM launches directly without a sub-panel.
+    BoatTitleSettings s;
+    boat_title_load(&s, &worlds);
+    CHECK(run_keys(&s, "DEE") == BOAT_TITLE_SINGLE);
+    CHECK(!strcmp(boat_title_place(&s), "HALVFEM"));
+
+    // With saved HALVFEM progress: WORLDS & PLACES -> HALVFEM opens PANEL_HALVFEM.
+    write_file_text(fav, "saved\n");
+    write_file_text(fav_bak, "saved-bak\n");
+    write_file_text(chart, "chart\n");
+    write_file_text(chart_bak, "chart-bak\n");
+    scene_refreshes = 0;
+
+    // Declining inline confirmation (default NO) keeps the save files intact.
+    boat_title_load(&s, &worlds);
+    CHECK(run_keys(&s, "DEEDEEXXX") == BOAT_TITLE_EXIT);
+    CHECK(scene_refreshes == 0);
+    CHECK(boat_file_exists(fav) && boat_file_exists(fav_bak));
+    CHECK(boat_file_exists(chart) && boat_file_exists(chart_bak));
+
+    // Confirming RESET PROGRESS -> YES deletes all four files, refreshes the live scene,
+    // selects SET SAIL, and Enter launches HALVFEM cleanly.
+    boat_title_load(&s, &worlds);
+    CHECK(run_keys(&s, "DEEDEREE") == BOAT_TITLE_SINGLE);
+    CHECK(!strcmp(boat_title_place(&s), "HALVFEM"));
+    CHECK(scene_refreshes == 1);
+    CHECK(!boat_file_exists(fav) && !boat_file_exists(fav_bak));
+    CHECK(!boat_file_exists(chart) && !boat_file_exists(chart_bak));
+
+    // After reset, WORLDS & PLACES -> HALVFEM launches directly again.
+    boat_title_load(&s, &worlds);
+    CHECK(run_keys(&s, "DEE") == BOAT_TITLE_SINGLE);
+    remove(settings_file);
+}
+
 int main(int argc, char **argv)
 {
     CHECK(argc == 2);
@@ -1024,6 +1092,7 @@ int main(int argc, char **argv)
     check_made_worlds();
     check_new_world();
     check_halvfem_default();
+    check_halvfem_reset();
     check_soundtrack();
     check_language();
     check_typing();

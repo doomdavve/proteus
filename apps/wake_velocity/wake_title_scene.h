@@ -23,6 +23,9 @@ WakeTitleSceneState *wake_title_scene_open(WakeSdlHost *host, const char *data_d
 // called, in which case both are staged for seamless adoption by the upcoming session.
 void wake_title_scene_close(WakeTitleSceneState *state);
 
+// Re-resolve the framed quay and saved time-of-day from DATA_DIR (e.g. after resetting progress).
+void wake_title_scene_refresh(WakeTitleSceneState *state, const char *data_dir);
+
 // Between frames: sync WakeSdlRenderer with SCENE's graphics settings and resize offscreen
 // targets for TARGET_WIDTH x TARGET_HEIGHT. Writes layout.scene_filtered to OUT_FILTERED.
 bool wake_title_scene_prepare(WakeTitleSceneState *state, const WakeTitleScene *scene,

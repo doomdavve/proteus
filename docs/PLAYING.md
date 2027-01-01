@@ -12,7 +12,8 @@ Native first-launch details: [macOS](MACOS_BUILD.md), [Windows](WINDOWS_BUILD.md
 For a source build, run `./build/wake_velocity` from the repository root so assets resolve.
 
 The title offers SET SAIL (your last-played place, defaulting to HALVFEM), WORLDS & PLACES,
-MULTIPLAYER, SETTINGS and CREDITS. WORLDS & PLACES leads to HALVFEM, YOUR WORLDS (worlds you
+MULTIPLAYER, SETTINGS and CREDITS. WORLDS & PLACES leads to HALVFEM (with **CONTINUE** and
+**RESET PROGRESS** once you have saved favours or chart progress), YOUR WORLDS (worlds you
 have made, plus NEW WORLD) and OTHER WATERS (built-in places, content, waves and boat livery).
 MULTIPLAYER remembers your name and room address; SETTINGS remembers your soundtrack, steering
 mode, villager language and GRAPHICS. Use Left/Right, Enter or a click to change a value. BACK

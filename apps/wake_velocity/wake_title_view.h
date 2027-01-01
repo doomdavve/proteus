@@ -44,6 +44,9 @@ typedef void WakeTitleDraw(BoatUiCanvas *canvas, const WakeTitleArt *art, void *
 // DATA_DIR may be NULL (deterministic Saltvika framing, e.g. in screenshot captures).
 WakeTitleView *wake_title_view_open(WakeSdlHost *host, const char *data_dir);
 void wake_title_view_close(WakeTitleView *view);
+// Re-resolve the live HALVFEM backdrop pose and lighting from DATA_DIR (e.g. after resetting
+// HALVFEM progress).
+void wake_title_view_refresh_scene(WakeTitleView *view, const char *data_dir);
 bool wake_title_view_has_live_backdrop(const WakeTitleView *view);
 // Copy the last rendered live HALVFEM camera pose into OUT, returning false if none was active.
 bool wake_title_view_handoff(const WakeTitleView *view, WakeTitleHandoff *out);

@@ -60,6 +60,12 @@ void wake_title_view_close(WakeTitleView *view)
     free(view);
 }
 
+void wake_title_view_refresh_scene(WakeTitleView *view, const char *data_dir)
+{
+    if (view && view->live)
+        wake_title_scene_refresh(view->live, data_dir);
+}
+
 bool wake_title_view_has_live_backdrop(const WakeTitleView *view)
 {
     return view && view->live != NULL;

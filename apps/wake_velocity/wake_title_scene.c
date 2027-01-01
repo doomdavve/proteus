@@ -125,6 +125,8 @@ static void resolve_title_pose(WakeTitleSceneState *s, const char *data_dir)
     s->boat_pos = s->pack->definition.spawn;
     s->boat_heading = 0.0f;
     s->base_camera_heading = s->boat_heading;
+    s->saved_world_tick_set = false;
+    s->saved_world_tick = 0;
 
     const BoatSceneWorkBoat dinghy_spec = { .model = BOAT_SCENE_WORK_MODEL_SKIFF,
         .length = 3.2f,
@@ -182,6 +184,14 @@ WakeTitleSceneState *wake_title_scene_open(WakeSdlHost *host, const char *data_d
     s->world.scene = &s->pack->life;
     resolve_title_pose(s, data_dir);
     return s;
+}
+
+void wake_title_scene_refresh(WakeTitleSceneState *state, const char *data_dir)
+{
+    if (!state || !state->pack)
+        return;
+    resolve_title_pose(state, data_dir);
+    state->has_applied = false;
 }
 
 void wake_title_scene_close(WakeTitleSceneState *state)
