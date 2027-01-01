@@ -32,8 +32,8 @@ void boat_archipelago_lanterns_evaluate(
 double boat_archipelago_hour(double time);
 
 // The wind of a generated world at HOUR (any day's) in renderer coordinates, metres per second:
-// what the villages' smoke, washing and flags show, for the boat's flag too. Fresh by day, next to
-// nothing from 21:00 to 05:00. Zero elsewhere. It moves no boat.
+// what the villages' smoke, washing and flags show, for the boat's flag too. A light breeze by day,
+// next to nothing from 21:00 to 05:00. Zero elsewhere. It moves no boat.
 BoatVec3 boat_archipelago_breeze(const BoatWorldDefinition *location, double hour);
 
 // A flag of SIZE metres at TOP of its pole, in renderer coordinates. It streams or hangs in

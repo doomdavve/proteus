@@ -270,13 +270,25 @@ const char *wake_world_refusal(const WakeWorldModes *modes)
 }
 
 // ---------------------------------------------------------------------------------------------
-// The world being played. The definition's name and title point into CURRENT, so both are static.
-static BoatWorldPack pack;
+// The world being played. Heap-allocated so adopted packs never move in memory (preserving
+// internal self-pointers and renderer bindings). The definition's name and title point into
+// CURRENT, so it stays static.
+static BoatWorldPack *pack;
 static WakeWorld current;
 
 WakeWorld wake_world_file(void)
 {
     return (WakeWorld) { .id = "pack", .title = "WORLD PACK", .offered = true };
+}
+
+static void activate_world(const WakeWorld *world, BoatWorldPack *loaded)
+{
+    pack = loaded;
+    current = *world;
+    const BoatGeneratedIdentity *id = &pack->world.identity;
+    if (!strcmp(current.id, "pack") && id->seed_set)
+        snprintf(current.title, sizeof(current.title), "SEED %u", (unsigned)id->seed);
+    boat_world_pack_name(pack, current.id, current.title);
 }
 
 bool wake_world_enter(
@@ -286,8 +298,14 @@ bool wake_world_enter(
         snprintf(failure, size, "%s is still in use.", current.title);
         return false;
     }
+    BoatWorldPack *loaded = calloc(1, sizeof(*loaded));
+    if (!loaded) {
+        snprintf(failure, size, "%s: out of memory.", world->title);
+        return false;
+    }
     BoatWorldPackFailure fault;
-    if (!boat_world_pack_load_terrain(&pack, path, terrain, &fault)) {
+    if (!boat_world_pack_load_terrain(loaded, path, terrain, &fault)) {
+        free(loaded);
         char text[320];
         boat_world_pack_failure_text(&fault, text, sizeof(text));
         snprintf(failure, size, "%s: %s", world->title, text);
@@ -296,28 +314,50 @@ bool wake_world_enter(
             refuse(world, &fault);
         return false;
     }
-    current = *world;
-    const BoatGeneratedIdentity *id = &pack.world.identity;
-    if (!strcmp(current.id, "pack") && id->seed_set)
-        snprintf(current.title, sizeof(current.title), "SEED %u", (unsigned)id->seed);
-    boat_world_pack_name(&pack, current.id, current.title);
+    activate_world(world, loaded);
+    return true;
+}
+
+bool wake_world_adopt(const WakeWorld *world, BoatWorldPack **pack_in, char *failure, size_t size)
+{
+    if (!world || !pack_in || !*pack_in || !(*pack_in)->arena) {
+        if (failure && size)
+            snprintf(failure, size, "No loaded world pack to adopt.");
+        return false;
+    }
+    if (!wake_world_leave()) {
+        if (failure && size)
+            snprintf(failure, size, "%s is still in use.", current.title);
+        return false;
+    }
+    BoatWorldPack *loaded = *pack_in;
+    *pack_in = NULL;
+    activate_world(world, loaded);
     return true;
 }
 
 bool wake_world_saltvik(SaltvikConfig config)
 {
-    return pack.arena && saltvik_bind(&pack.life, config);
+    return pack && pack->arena && saltvik_bind(&pack->life, config);
 }
 
-const BoatWorldPack *wake_world(void) { return pack.arena ? &pack : NULL; }
+const BoatWorldPack *wake_world(void) { return pack && pack->arena ? pack : NULL; }
 
-const char *wake_world_music(void) { return pack.arena && current.music[0] ? current.music : NULL; }
+const char *wake_world_music(void)
+{
+    return pack && pack->arena && current.music[0] ? current.music : NULL;
+}
 
 bool wake_world_leave(void)
 {
-    if (boat_world_pack_leave(&pack))
+    if (!pack)
         return true;
+    if (boat_world_pack_leave(pack)) {
+        free(pack);
+        pack = NULL;
+        return true;
+    }
     fprintf(stderr, "Bug: world %s is still borrowed (%u views, %u borrows); it stays loaded.\n",
-        current.id, boat_scenery_views(&pack.map), boat_generated_borrows(pack.map.generation));
+        current.id, boat_scenery_views(&pack->map), boat_generated_borrows(pack->map.generation));
     return false;
 }

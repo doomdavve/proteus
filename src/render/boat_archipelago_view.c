@@ -491,7 +491,9 @@ static void saltvik_work(const BoatSceneDefinition *life, const WaterfrontServic
 
 static const BoatVec3 wind = { .78f, 0, .62f }; // The way it blows, renderer X/Z.
 
-#define DAY_WIND 9.0f // Metres per second, along the unit vector above.
+// Metres per second, along the unit vector above. A light breeze: a flag points the way that its
+// boat goes only while the wind from behind is the faster, and the dinghy does 4.6 m/s at most.
+#define DAY_WIND 2.0f
 #define NIGHT_WIND .25f // The villages lie in shelter.
 
 BoatVec3 boat_archipelago_breeze(const BoatWorldDefinition *location, double hour)
@@ -561,8 +563,10 @@ void boat_archipelago_flag(WaterfrontSceneFrame *frame, BoatVec3 top, float size
     const BoatVec3 air = boat_vec3_add(boat_flag_wind(top, time), frame->breeze);
     const float speed = hypotf(air.x, air.z), downwind = atan2f(air.x, air.z);
     // The droop that the cloth of boat_flag settles at in a steady wind of this speed.
-    const float droop = atan2f(1.85f, speed), reach = cosf(droop), fall = sinf(droop);
-    const float flap = boat_clamp(speed / DAY_WIND, .1f, 1), slack = 1 - reach;
+    const float still = fmaxf(speed, .1f);
+    const float droop = atanf(1.85f / still + 1.5f / (still * still * still)), reach = cosf(droop),
+                fall = sinf(droop);
+    const float flap = boat_clamp(speed / 9, .1f, 1), slack = 1 - reach;
     float out = 0;
     BoatVec3 at = top;
     at.y -= tall / 2;

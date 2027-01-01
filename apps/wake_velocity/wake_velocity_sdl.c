@@ -292,6 +292,16 @@ void wake_sdl_renderer_set_far_detail(WakeSdlRenderer *r, bool enabled)
     gpu_sdl_scene_set_detail_enabled(r->scene, enabled);
 }
 
+void wake_sdl_renderer_set_lighting(WakeSdlRenderer *r, float daylight, float hour, bool hour_set)
+{
+    if (!r) {
+        return;
+    }
+    r->daylight = daylight;
+    r->hour = hour;
+    r->hour_set = hour_set;
+}
+
 void wake_sdl_renderer_set_water_layer(WakeSdlRenderer *r, int layer)
 {
     gpu_sdl_scene_set_far_water_enabled(r->scene, layer < 1);

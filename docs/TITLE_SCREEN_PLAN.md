@@ -1,35 +1,64 @@
 # Boating game title screen and main-program plan
 
-Status: revised 2026-11-28. This document owns the title, menu and promotion of
-**Wake Velocity**. The touch layout was
-retired 2026-12-23 with the browser client ([history](TOUCH_MENU_PLAN.md)). Two compile-time palettes now share the same backdrop placement, geometric
-wordmark, m5x7/m3x6 fonts and menu flows. Marine cartoon daylight is the default; configure with
-`-DPROTEUS_WARM_MENU=OFF` to retain the user-selected cyan dusk design from 2026-10-27.
-The shared title retains single-player setup, public/LAN/address joining, hosting and saved
-settings, plus a dedicated animated Credits screen. Volume settings, title music and a
-live river backdrop remain deferred.
-The user approved the marine blue/yellow visual direction on 2026-10-28.
-The compact two-tower bridge/river app icon is user-approved on 2026-10-28.
-Implemented 2026-11-07 (SV1h, merged in #169; no window was available when it was written, so
-no capture was inspected then; the user played the menu flow on 2026-11-07, see the sandbox plan):
-Single Player's Gothenburg Harbour gains a WORKING HARBOUR content on native builds, with a
-SAVE row showing automatically discovered saves (Continue, New, Delete; New and Delete confirm)
-and the save's summary on the hint line. The WATER row is hidden for it. The
-[sandbox plan's SV1h result](FREE_RIDE_SANDBOX_PLAN.md#sv1-steps) owns the details.
-T3 fixed-hour lighting is implemented locally 2026-11-08, and the user accepted the controls
-with “Works” on 2026-11-08; exact hours, night and platform coverage remain open. T4's Working
-Harbour session clock is also implemented locally and ignores the saved LIGHTING choice by
-default, using noon as its new-session start. Remaining limits are owned by the
-[sunset plan](SUNSET_PLAN.md#t3-implementation-2026-11-08). The title backdrop keeps its existing
-palette, and gameplay lighting remains separate from these title-only colour treatments. A saved
-RESOLUTION now also shapes the title's own 640x400 target (2026-11-21). Next:
-physical input and playback review, including live room launches and sync on title return.
-Native and browser package qualification remains outstanding.
-Music status belongs to the [boating plan](BOATING_PLAN.md#selectable-soundtracks--2026-10-24).
+Status: **HALVFEM title redesign implemented locally** (2027-01-01, `feat/halvfem-title`).
+This document owns the title, menu and promotion of **Wake Velocity**.
+Open items: title music/volume, physical phone/Windows/Linux checks, GPU title-session lane
+(`validate_title_session`), local-socket rerun of the 16 sandbox-blocked network CTests, and user
+acceptance.
+Done when: the HALVFEM title redesign passes the full suite, manual playback/visual review is
+accepted, and remaining title behaviour lives in `docs/PLAYING.md`.
+Next task: rerun the 16 local-socket CTests outside the sandbox, then user visual/interactive review.
 
-The [graphics settings plan](GRAPHICS_SETTINGS_PLAN.md) closed with the shared GRAPHICS
-panel. See [Playing](PLAYING.md) for the current controls, including 2X and Nordic water.
-The row positions and resolution choices below describe earlier versions.
+> Earlier baseline (2026-11-28, superseded on `feat/halvfem-title`): two compile-time palettes
+> (`PROTEUS_WARM_MENU=ON/OFF`) over a static river backdrop with the `SINGLE PLAYER` / `MULTIPLAYER`
+> / `SETTINGS` / `CREDITS` / `EXIT` menu. The touch layout was retired 2026-12-23 with the browser
+> client ([history](TOUCH_MENU_PLAN.md)), though native `--touch-menu` stays aligned.
+> Working Harbour save row (SV1h, [sandbox plan](FREE_RIDE_SANDBOX_PLAN.md#sv1-steps)), T3/T4
+> lighting ([sunset plan](SUNSET_PLAN.md#t3-implementation-2026-11-08)), shared GRAPHICS panel
+> ([graphics settings plan](GRAPHICS_SETTINGS_PLAN.md)), and soundtracks
+> ([boating plan](BOATING_PLAN.md#selectable-soundtracks--2026-10-24)) remain owned by their plans.
+
+## HALVFEM title redesign, 2027-01-01
+
+Implemented on `feat/halvfem-title`:
+- **Wordmark & framing:** replaced the static bitmap wordmark with a stacked, jaunty **HALVFEM**
+  pixel lockup with animated bunting and wake flourish, over a borderless floating main menu.
+- **Menu tree:** default destination is **HALVFEM**. Main rows are **SET SAIL** (launches the
+  last-played place immediately), **WORLDS & PLACES**, **MULTIPLAYER**, **SETTINGS**, **CREDITS**,
+  **EXIT**. **WORLDS & PLACES** splits into **HALVFEM** (launches directly when fresh, or opens a
+  **HALVFEM** sub-panel with **CONTINUE** and **RESET PROGRESS** when saved favours/chart exist,
+  clearing `lofoten.favours`/`.chart` and their `.bak` backups and refreshing the live backdrop
+  back to Saltvika at 16:30), **YOUR WORLDS** (world picker, **SAIL**, **RENAME**, **DELETE**,
+  **NEW WORLD**), and **OTHER WATERS** (built-in places, content, save/waves, **BOAT**, **START**).
+  **NAME** moved to **MULTIPLAYER**; **SETTINGS** holds **SOUNDTRACK**, **STEERING**, **VILLAGERS**,
+  **GRAPHICS**, **BACK**.
+- **Live 3D backdrop & transition:** `wake_title_scene.[ch]` and `wake_title_view.c` render a live
+  3D Saltvika backdrop behind the title, with a seamless 1.4 s camera-to-boat glide when launching
+  HALVFEM.
+- **Touch menu alignment:** kept `--touch-menu` (`PLAY`, `SETUP`, `ROOMS`, `OPTIONS`, `CREDITS`,
+  `QUIT`) aligned with `PANEL_WORLDS` / `PANEL_YOUR_WORLDS` / `PANEL_OTHER` and fixed touch sheet
+  titles for `PANEL_HOST` and the delete-confirmation note in `PANEL_YOUR_WORLDS`.
+
+Verification, 2027-01-01, Apple Silicon/macOS (Debug, `PROTEUS_GPU_TESTS=OFF`):
+- Full Debug build of all targets (`cmake --build build -j`) succeeded with 0 errors and 0 warnings
+  in changed files (3 pre-existing `-Wmissing-field-initializers` warnings in
+  `tests/audio/validate_boat_audio.c`).
+- `ctest --preset full --output-on-failure`: 767/784 passed initially; `wake_worlds.switching`
+  failed because it assumed static `BoatWorldPack` pointer identity across world switches, was
+  updated for heap-allocated `BoatWorldPack` adoption, and all 13/13 `wake_worlds.*` tests then
+  passed (768/784 total non-socket tests passing). The remaining 16 failures are local-socket/ENet
+  tests blocked by the sandbox (`boat_net_enet.{empty_pause,enet_loopback,enet_source_cap,enet_lan,deferred_ready,snapshot_resync,enet_lifecycle,rejections,deathmatch,resync,resync_same_tick,race_room,mapped_rooms}`,
+  `boat_net_process`, `boat_session_record_process`, `boat_host`).
+- `ctest -R "title|world_title|moored_launch|module_includes|test_time"`: 16/16 passed
+  (`boat_world_pack_fixtures`, `boat_title_settings`, all 8 `wake_velocity_title_start.*` cases,
+  `wake_velocity_title_start_rejected`, `wake_moored_launch`, `wake_world_title`, `test_time`,
+  `module_includes`, `module_includes_self_test`).
+- Updated `tests/app/validate_title_session.c` navigation keys for the new menu order (not executed
+  in this pass because `PROTEUS_GPU_TESTS=OFF`).
+- Captured and inspected `build/title-review/touch-main.png` via
+  `./build/wake_velocity --no-audio --title --touch-menu --screenshot build/title-review/touch-main.png`.
+- Deferred / not checked: title music/volume, physical phone/Windows/Linux runtime, GPU CTest lane,
+  local-socket rerun of the 16 sandbox-blocked network tests, and user acceptance.
 
 ## Resolution setting and high-res title, 2026-11-21
 

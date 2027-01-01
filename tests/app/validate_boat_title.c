@@ -1,6 +1,7 @@
 #include "wake_velocity/boat_title.h"
 
 #include "core/boat_location.h"
+#include "platform/boat_file.h"
 #include "platform/frame_pacer.h"
 #include "render/boat_skin.h"
 #include "session/boat_replay.h"
@@ -78,12 +79,33 @@ void frame_pacer_wait(FramePacer *pacer, double now)
     (void)pacer;
     (void)now;
 }
-WakeTitleView *wake_title_view_open(WakeSdlHost *host)
+WakeTitleView *wake_title_view_open(WakeSdlHost *host, const char *data_dir)
 {
     (void)host;
+    (void)data_dir;
     return (WakeTitleView *)&no_art;
 }
+static int scene_refreshes;
 void wake_title_view_close(WakeTitleView *view) { (void)view; }
+void wake_title_view_refresh_scene(WakeTitleView *view, const char *data_dir)
+{
+    (void)view;
+    (void)data_dir;
+    ++scene_refreshes;
+}
+bool wake_title_view_has_live_backdrop(const WakeTitleView *view)
+{
+    (void)view;
+    return false;
+}
+bool wake_title_view_handoff(const WakeTitleView *view, WakeTitleHandoff *out)
+{
+    (void)view;
+    if (out)
+        *out = (WakeTitleHandoff) { 0 };
+    return false;
+}
+void wake_title_view_keep_live(WakeTitleView *view) { (void)view; }
 bool wake_title_view_draw(
     WakeTitleView *view, const WakeTitleFrame *frame, WakeTitleDraw *draw, void *context)
 {
@@ -189,13 +211,13 @@ bool wake_work_title_set_aside(const BoatTitleSave *save)
     abort();
 }
 
-// The title object declares its server-discovery helpers, but the settings tests never open or
-// draw the multiplayer panel.
+// The title's multiplayer panel refreshes server lists and attempts LAN discovery; the headless
+// tests stub them to empty/unavailable.
 void wake_servers_start(void) { abort(); }
 void wake_servers_stop(void) { abort(); }
-void wake_servers_refresh(void) { abort(); }
-void wake_servers_poll(void) { abort(); }
-int wake_servers_count(void) { abort(); }
+void wake_servers_refresh(void) { }
+void wake_servers_poll(void) { }
+int wake_servers_count(void) { return 0; }
 bool wake_servers_compatible(int index, int protocol, int physics)
 {
     (void)index;
@@ -217,7 +239,7 @@ void wake_servers_status(char *out, size_t size)
     (void)size;
     abort();
 }
-WakeLanSearch *wake_lan_open(void) { abort(); }
+WakeLanSearch *wake_lan_open(void) { return NULL; }
 void wake_lan_query(WakeLanSearch *search)
 {
     (void)search;
@@ -675,24 +697,24 @@ static void press(HostInput *input, HostKey key)
     host_input_apply_key(input, key, false, false);
 }
 
-// Settings, the name: typing, a paste cut to the 16 letters a name may have, and the shortcut's
+// Multiplayer, the name: typing, a paste cut to the 16 letters a name may have, and the shortcut's
 // own letter left out. Then Escape twice, which exits.
 static void name_script(int frame, HostInput *input)
 {
-    static const HostKey keys[] = { HOST_KEY_DOWN, HOST_KEY_DOWN, HOST_KEY_ENTER, HOST_KEY_UP,
-        HOST_KEY_UP, HOST_KEY_ENTER };
-    if (frame < 6)
+    static const HostKey keys[] = { HOST_KEY_DOWN, HOST_KEY_DOWN, HOST_KEY_ENTER, HOST_KEY_DOWN,
+        HOST_KEY_DOWN, HOST_KEY_DOWN, HOST_KEY_ENTER };
+    if (frame < 7)
         press(input, keys[frame]);
-    else if (frame == 6)
+    else if (frame == 7)
         host_input_apply_text(input, 'C');
-    else if (frame == 7) {
+    else if (frame == 8) {
         host_input_apply_key(input, HOST_KEY_LEFT_CONTROL, true, false);
         host_input_apply_text(input, 'v');
         press(input, HOST_KEY_V);
-    } else if (frame == 8) {
+    } else if (frame == 9) {
         host_input_apply_key(input, HOST_KEY_LEFT_CONTROL, false, false);
         host_input_apply_text(input, 'x'); // Full.
-    } else if (frame == 9)
+    } else if (frame == 10)
         press(input, HOST_KEY_ENTER);
     else
         press(input, HOST_KEY_ESCAPE);
@@ -708,8 +730,8 @@ static void check_typing(void)
     script_frame = 0;
     CHECK(boat_title_run(&settings, &window, NULL) == BOAT_TITLE_EXIT);
     CHECK(!strcmp(settings.name, "ABCfjord.example"));
-    CHECK(!script_text_input[5] && script_text_input[6] && script_text_input[9]);
-    CHECK(!script_text_input[10] && !window.text_input && script_frame == 12);
+    CHECK(!script_text_input[6] && script_text_input[7] && script_text_input[10]);
+    CHECK(!script_text_input[11] && !window.text_input && script_frame == 13);
 }
 
 // Click Settings in a letterboxed window. With the pointer stationary, toggle Mouse,
@@ -717,12 +739,12 @@ static void check_typing(void)
 static void settings_script(int frame, HostInput *input)
 {
     if (!frame) {
-        host_input_apply_motion(input, 20 + 3 * 100, 50 + 3 * 142, 0, 0);
+        host_input_apply_motion(input, 20 + 3 * 80, 50 + 3 * 148, 0, 0);
         host_input_apply_left_button(input, true);
         host_input_apply_left_button(input, false);
         return;
     }
-    static const HostKey keys[] = { HOST_KEY_ENTER, HOST_KEY_DOWN, HOST_KEY_DOWN, HOST_KEY_DOWN,
+    static const HostKey keys[] = { HOST_KEY_DOWN, HOST_KEY_ENTER, HOST_KEY_DOWN, HOST_KEY_DOWN,
         HOST_KEY_ENTER, HOST_KEY_RIGHT, HOST_KEY_ESCAPE, HOST_KEY_ENTER, HOST_KEY_RIGHT,
         HOST_KEY_ESCAPE, HOST_KEY_ESCAPE, HOST_KEY_ESCAPE };
     CHECK(frame <= (int)(sizeof(keys) / sizeof(keys[0])));
@@ -742,13 +764,13 @@ static void check_navigation(void)
     CHECK(settings.resolution == BOAT_RESOLUTION_HIGH);
 }
 
-// Single player, up to the WORLD row of the first made world: rename it, refuse and then confirm
-// its deletion, and leave.
+// Worlds & Places -> Your Worlds: rename the selected made world, refuse and then confirm its
+// deletion, and leave.
 static void world_script(int frame, HostInput *input)
 {
-    static const HostKey keys[] = { HOST_KEY_ENTER, HOST_KEY_UP, HOST_KEY_UP, HOST_KEY_UP,
-        HOST_KEY_UP, HOST_KEY_ENTER, HOST_KEY_BACKSPACE, HOST_KEY_BACKSPACE, HOST_KEY_BACKSPACE };
-    static const HostKey rest[] = { HOST_KEY_ENTER, HOST_KEY_RIGHT, HOST_KEY_ENTER, HOST_KEY_ENTER,
+    static const HostKey keys[] = { HOST_KEY_DOWN, HOST_KEY_ENTER, HOST_KEY_ENTER, HOST_KEY_DOWN,
+        HOST_KEY_DOWN, HOST_KEY_ENTER, HOST_KEY_BACKSPACE, HOST_KEY_BACKSPACE, HOST_KEY_BACKSPACE };
+    static const HostKey rest[] = { HOST_KEY_ENTER, HOST_KEY_DOWN, HOST_KEY_ENTER, HOST_KEY_ENTER,
         HOST_KEY_ENTER, HOST_KEY_ESCAPE, HOST_KEY_ENTER, HOST_KEY_RIGHT, HOST_KEY_ENTER };
     enum { KEYS = sizeof(keys) / sizeof(keys[0]), REST = sizeof(rest) / sizeof(rest[0]) };
     static const char typed[] = "-d  2/";
@@ -768,16 +790,17 @@ static void world_script(int frame, HostInput *input)
         press(input, HOST_KEY_ESCAPE);
 }
 
-// The same by touch at 320x692, where a row is 48 apart: the third page of PLACE, its first world,
-// then DELETE and out.
+// The same by touch at 320x692, where a row is 48 apart: SETUP -> WORLDS & PLACES -> YOUR WORLDS
+// (row 0), WORLD (row 0), second page (MORE), N10 (index 3), then DELETE (row 2) -> CANCEL,
+// DELETE -> DELETE.
 static const BoatTitleSettings *touched;
 static void touch_script(int frame, HostInput *input)
 {
     enum { ROW = 88, NEXT = 48, SETUP = 508, MORE = ROW + 7 * NEXT };
-    static const int taps[]
-        = { SETUP, ROW, MORE, MORE, ROW, ROW + NEXT, ROW + NEXT, ROW + NEXT, ROW };
+    static const int taps[] = { SETUP, ROW, ROW, MORE, ROW + 3 * NEXT, ROW + 2 * NEXT, ROW + NEXT,
+        ROW + 2 * NEXT, ROW };
     enum { TAPS = sizeof(taps) / sizeof(taps[0]) };
-    if (frame == 5) // Page three starts at place 14: four built in and ten made worlds before it.
+    if (frame == 5) // Second page index 3 is N10 (7 worlds N00..N06 on page 0).
         CHECK(!strcmp(boat_title_place(touched), "N10"));
     if (frame == 7) // The sheet's CANCEL.
         CHECK(!strcmp(boat_title_place(touched), "N10") && touched->worlds->count == 12);
@@ -893,8 +916,10 @@ static BoatTitleChoice run_keys(BoatTitleSettings *s, const char *text)
 
 static void check_new_world(void)
 {
-    // Single player and up from START to NEW WORLD, which opens on MAKE IT.
-#define PAGE "EUUUE"
+    // Worlds & Places (row 1) -> YOUR WORLDS (row 0 when no HALVFEM) -> NEW WORLD (row 0 when
+    // empty, row 4 when a made world exists), which opens on MAKE IT.
+#define PAGE_EMPTY "DEEE"
+#define PAGE_MADE "DEEDDDDE"
 #define SEED_7 "UUUEBBBBBB7E" // Whatever was rolled has at most six digits.
 #define NAME "UEBBBBBBBBBBBBBBBBBBBBBBB"
     char folder[1100], path[1200];
@@ -907,45 +932,49 @@ static void check_new_world(void)
     s.location = BOAT_LOCATION_BASIN; // Without the CONTENT row.
     // Seed 7, low mountains and many villages, under a name of the player's.
     CHECK(run_keys(&s,
-              PAGE SEED_7 NAME "ny viE"
-                               "DDLDRDE"
-                               "...E")
+              PAGE_EMPTY SEED_7 NAME "ny viE"
+                                     "DDLDRDE"
+                                     "...E")
         == BOAT_TITLE_SINGLE);
     CHECK(job.starts == 1 && job.seed == 7 && !job.stopped);
     CHECK(job.mountains == STYLE_LOW_MOUNTAINS && job.villages == STYLE_MANY_VILLAGES);
     CHECK(!strcmp(boat_title_place(&s), "NY VI") && file_contains("location=made/ny-vi\n"));
     CHECK(boat_made_worlds_path(folder, "ny-vi", path, sizeof(path)));
 
+    // SET SAIL from YOUR WORLDS launches the selected made world.
+    CHECK(run_keys(&s, "DEEDE") == BOAT_TITLE_SINGLE);
+    CHECK(!strcmp(boat_title_place(&s), "NY VI"));
+
     // Its name is taken now, so nothing starts.
     CHECK(run_keys(&s,
-              PAGE SEED_7 NAME "ny viE"
-                               "DDDDE"
-                               "XXX")
+              PAGE_MADE SEED_7 NAME "ny viE"
+                                    "DDDDE"
+                                    "XXXX")
         == BOAT_TITLE_EXIT);
     CHECK(job.starts == 1);
 
     // The first Escape gives a world up, which takes until the job has ended; nothing is kept.
     CHECK(run_keys(&s,
-              PAGE "E"
-                   "X.."
-                   "XXX")
+              PAGE_MADE "E"
+                        "X.."
+                        "XXXX")
         == BOAT_TITLE_EXIT);
     CHECK(job.starts == 2 && job.stopped && worlds.count == 1);
 
-    // Once it is kept, Escape stays in the title with it chosen.
+    // Once it is kept, Escape stays ashore on YOUR WORLDS with it chosen.
     CHECK(run_keys(&s,
-              PAGE SEED_7 "DDDE"
-                          "...X"
-                          "XX")
+              PAGE_MADE SEED_7 "DDDE"
+                               "...X"
+                               "XXX")
         == BOAT_TITLE_EXIT);
     CHECK(job.starts == 3 && worlds.count == 2 && strcmp(boat_title_place(&s), "NY VI"));
 
     // A seed without a world ends the film and says so on the page.
     job.result = WAKE_WORLD_NONE;
     CHECK(run_keys(&s,
-              PAGE "E"
-                   "..............................."
-                   "XXX")
+              PAGE_MADE "E"
+                        "..............................."
+                        "XXXX")
         == BOAT_TITLE_EXIT);
     CHECK(strstr(s.message, "TRY ANOTHER"));
     CHECK(job.starts == 4 && worlds.count == 2);
@@ -954,9 +983,90 @@ static void check_new_world(void)
     for (unsigned i = 0, n = boat_made_worlds_list(folder, left, BOAT_MADE_WORLDS); i < n; ++i)
         CHECK(boat_made_worlds_delete(folder, left[i].id));
     remove(settings_file);
-#undef PAGE
+#undef PAGE_EMPTY
+#undef PAGE_MADE
 #undef SEED_7
 #undef NAME
+}
+
+static void check_halvfem_default(void)
+{
+    WakeWorlds worlds;
+    static const char text[] = "lofoten|HALVFEM|lofoten.pack|MOUNTAINS OVER NARROW SOUNDS\n";
+    wake_worlds_parse(&worlds, text, sizeof(text) - 1);
+    BoatTitleSettings s;
+    remove(settings_file);
+    boat_title_load(&s, &worlds);
+    CHECK(boat_title_world(&s) == &worlds.worlds[0] && !strcmp(boat_title_place(&s), "HALVFEM"));
+    write_text("name=fresh\nwaves=on\n");
+    boat_title_load(&s, &worlds);
+    CHECK(boat_title_world(&s) == &worlds.worlds[0] && !strcmp(s.name, "fresh"));
+    // SET SAIL (row 0 on PANEL_MAIN) launches single-player immediately.
+    CHECK(run_keys(&s, "E") == BOAT_TITLE_SINGLE);
+    write_text("location=basin\n");
+    boat_title_load(&s, &worlds);
+    CHECK(s.location == BOAT_LOCATION_BASIN && !boat_title_world(&s));
+    remove(settings_file);
+}
+
+static void write_file_text(const char *path, const char *text)
+{
+    FILE *file = fopen(path, "wb");
+    CHECK(file != NULL);
+    size_t size = strlen(text);
+    CHECK(fwrite(text, 1, size, file) == size);
+    CHECK(fclose(file) == 0);
+}
+
+static void check_halvfem_reset(void)
+{
+    WakeWorlds worlds;
+    static const char text[] = "lofoten|HALVFEM|lofoten.pack|MOUNTAINS OVER NARROW SOUNDS\n";
+    wake_worlds_parse(&worlds, text, sizeof(text) - 1);
+    char fav[1100], fav_bak[1120], chart[1100], chart_bak[1120];
+    CHECK(boat_world_file(directory, "lofoten", false, BOAT_MADE_FAVOURS, fav, sizeof(fav)));
+    CHECK(boat_world_file(directory, "lofoten", false, BOAT_MADE_CHART, chart, sizeof(chart)));
+    snprintf(fav_bak, sizeof(fav_bak), "%s.bak", fav);
+    snprintf(chart_bak, sizeof(chart_bak), "%s.bak", chart);
+    remove(fav);
+    remove(fav_bak);
+    remove(chart);
+    remove(chart_bak);
+    remove(settings_file);
+
+    // Fresh profile: WORLDS & PLACES -> HALVFEM launches directly without a sub-panel.
+    BoatTitleSettings s;
+    boat_title_load(&s, &worlds);
+    CHECK(run_keys(&s, "DEE") == BOAT_TITLE_SINGLE);
+    CHECK(!strcmp(boat_title_place(&s), "HALVFEM"));
+
+    // With saved HALVFEM progress: WORLDS & PLACES -> HALVFEM opens PANEL_HALVFEM.
+    write_file_text(fav, "saved\n");
+    write_file_text(fav_bak, "saved-bak\n");
+    write_file_text(chart, "chart\n");
+    write_file_text(chart_bak, "chart-bak\n");
+    scene_refreshes = 0;
+
+    // Declining inline confirmation (default NO) keeps the save files intact.
+    boat_title_load(&s, &worlds);
+    CHECK(run_keys(&s, "DEEDEEXXX") == BOAT_TITLE_EXIT);
+    CHECK(scene_refreshes == 0);
+    CHECK(boat_file_exists(fav) && boat_file_exists(fav_bak));
+    CHECK(boat_file_exists(chart) && boat_file_exists(chart_bak));
+
+    // Confirming RESET PROGRESS -> YES deletes all four files, refreshes the live scene,
+    // selects SET SAIL, and Enter launches HALVFEM cleanly.
+    boat_title_load(&s, &worlds);
+    CHECK(run_keys(&s, "DEEDEREE") == BOAT_TITLE_SINGLE);
+    CHECK(!strcmp(boat_title_place(&s), "HALVFEM"));
+    CHECK(scene_refreshes == 1);
+    CHECK(!boat_file_exists(fav) && !boat_file_exists(fav_bak));
+    CHECK(!boat_file_exists(chart) && !boat_file_exists(chart_bak));
+
+    // After reset, WORLDS & PLACES -> HALVFEM launches directly again.
+    boat_title_load(&s, &worlds);
+    CHECK(run_keys(&s, "DEE") == BOAT_TITLE_SINGLE);
+    remove(settings_file);
 }
 
 int main(int argc, char **argv)
@@ -981,6 +1091,8 @@ int main(int argc, char **argv)
     check_worlds();
     check_made_worlds();
     check_new_world();
+    check_halvfem_default();
+    check_halvfem_reset();
     check_soundtrack();
     check_language();
     check_typing();

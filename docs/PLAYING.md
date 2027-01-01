@@ -11,8 +11,13 @@ this guide describes the native game.
 Native first-launch details: [macOS](MACOS_BUILD.md), [Windows](WINDOWS_BUILD.md).
 For a source build, run `./build/wake_velocity` from the repository root so assets resolve.
 
-The title offers SINGLE PLAYER, MULTIPLAYER, SETTINGS and CREDITS. SETTINGS remembers your
-name, boat livery, steering mode and soundtrack. Open GRAPHICS from SETTINGS or SINGLE PLAYER. Use Left/Right, Enter or a click to change a value. BACK or Escape saves the choices and returns to the previous panel.
+The title offers SET SAIL (your last-played place, defaulting to HALVFEM), WORLDS & PLACES,
+MULTIPLAYER, SETTINGS and CREDITS. WORLDS & PLACES leads to HALVFEM (with **CONTINUE** and
+**RESET PROGRESS** once you have saved favours or chart progress), YOUR WORLDS (worlds you
+have made, plus NEW WORLD) and OTHER WATERS (built-in places, content, waves and boat livery).
+MULTIPLAYER remembers your name and room address; SETTINGS remembers your soundtrack, steering
+mode, villager language and GRAPHICS. Use Left/Right, Enter or a click to change a value. BACK
+or Escape saves the choices and returns to the previous panel.
 
 FRAME RATE sets a target for native gameplay in solo and rooms. SYNC follows the display
 (default). Choose 60 or 120 to request that many frames per second with sync off. UNCAPPED
@@ -134,8 +139,8 @@ reset/recovery action to get moving again.
 
 ## Explore
 
-SKERRY REACH is a separate fictional archipelago. In a source build, choose SINGLE PLAYER,
-PLACE SKERRY REACH, or run `./build/wake_velocity --location archipelago`. Leave the home
+SKERRY REACH is a separate fictional archipelago. In a source build, choose **WORLDS & PLACES →
+OTHER WATERS**, **PLACE SKERRY REACH**, or run `./build/wake_velocity --location archipelago`. Leave the home
 harbour to explore the island channels and outer coast, then find your way back. The chart
 (`N`) starts blank. It fills in where you sail, with the landings and landmarks you find, and
 is kept for your next trip by itself; so do Halvfem's and those of the worlds you make.
@@ -155,8 +160,9 @@ work jobs or multiplayer rooms. See [the world guide](PROCEDURAL_WORLD.md) for t
 recipe and alternate-seed review commands. Public downloads change
 only when a release containing this work is published.
 
-The native game also lists generated worlds on PLACE, after the built-in ones, from its
-[registry](PROCEDURAL_WORLD.md#world-registry). Choose **SINGLE PLAYER → PLACE → HALVFEM → START**
+The native game also ships generated worlds from its
+[registry](PROCEDURAL_WORLD.md#world-registry), with **HALVFEM** as the default destination. Choose
+**SET SAIL** (or **WORLDS & PLACES → HALVFEM**)
 or run
 `./build/wake_velocity --world lofoten` to explore narrow sounds, fishing villages and
 ferry routes beneath the full granite range. You start facing Saltvika. Along the sounds lie Båtvik,
@@ -171,7 +177,7 @@ Look for the two rows of stilt cabins, drying racks and the lane up to the hills
 the tiller and Pip on the bow bench. Look for a long white lip on approaching waves. Ease off
 and turn the bow towards it before it hits your side. Islands shelter the water behind them.
 Press **C** to restore the current boat's chase view. For calm crossings set **WAVES** to **OFF**
-on the single-player screen. The separate [wave trials](COMMAND_LINE.md#halvfem-wave-trials)
+under **WORLDS & PLACES → OTHER WATERS**. The separate [wave trials](COMMAND_LINE.md#halvfem-wave-trials)
 off Badehus disable village calls and chart saving.
 
 **Call on people.** Every inhabited village in Halvfem (and generated worlds with clear quays) has a marked visitors' quay with brass-capped bollards, hanging white-and-blue fenders and a blue **GUEST** sign. Approach slowly alongside in either direction and press **E** when **E MOOR** appears: the engine stops, bow and stern lines tie up, and someone walks out to greet you. Choose with the arrows and **Enter**, and press **Escape** or **E** to close the conversation while staying moored. Casting off is explicit: press **F** (or choose **CAST OFF** at the bottom of the quay menu) to untie and restart the engine. Passing nearby without mooring never triggers talk, deliveries or a new rescue point.
@@ -240,7 +246,7 @@ on beside the favours and never runs out. **WHERE SHOULD I GO?** and **WHERE WAS
 and each thing that is still to be done gets its turn. Later on the notebook has up to three lines about the story: how many letters are left,
 and whom to tell what.
 
-**Your own worlds.** Choose **SINGLE PLAYER → NEW WORLD** to pull a new archipelago out of the sea. Pick
+**Your own worlds.** Choose **WORLDS & PLACES → YOUR WORLDS → NEW WORLD** to pull a new archipelago out of the sea. Pick
 its name, seed, mountains and villages, then **MAKE IT**. The chart shows the real work while you wait:
 coasts are tried and rejected, villages move in and boats learn their routes. It takes about 15 seconds,
 or longer when many coasts are refused. **Enter** hurries it and, once the world is ready, sets sail.
@@ -248,8 +254,8 @@ or longer when many coasts are refused. **Enter** hurries it and, once the world
 NAME or SEED draws another. The same seed and choices always make the same world. The browser version
 cannot make worlds.
 
-Worlds you have made follow HALVFEM on PLACE. With one chosen, the WORLD row
-gives it another name, or deletes it once you have answered YES. A deleted world does not come back.
+Worlds you have made appear under **WORLDS & PLACES → YOUR WORLDS**, where you can select one,
+**SAIL**, **RENAME** it, or **DELETE** it once you have answered YES. A deleted world does not come back.
 
 **At the edge of Halvfem.** You can sail around the islands in open water.
 A line of linked floats with taller orange lights marks the limit. The sea
@@ -303,7 +309,7 @@ In SKERRY REACH and generated worlds the camera comes in over the water, and loo
 steeply, when land rises behind the boat, so it does not end up inside a cliff.
 In Halvfem the camera starts a little lower than elsewhere, to fit more of the mountains in.
 
-Gothenburg Harbour (the title's default PLACE; `--location outer`) starts in the Eriksberg dock, with moored craft,
+Gothenburg Harbour (**WORLDS & PLACES → OTHER WATERS**; `--location outer`) starts in the Eriksberg dock, with moored craft,
 moving traffic and gulls. Leave the dock and follow the river southwest towards Älvsborgsbron.
 The basin provides an open practice area. Player wakes are rideable; crossing your own trail or another
 boat's wake can launch you into the air. Steering still provides modest yaw in flight,
@@ -343,7 +349,7 @@ The longer adventure to Vinga remains [planned](FREE_RIDING_ADVENTURE_PLAN.md).
 In the working harbour (experimental) you moor at a crane, load a crate and carry it to the landing.
 Setting it on the marked pad builds a quay beside the landing, whose pad holds the next crate. Carry
 that one east along the river to the new jetty. On the native build, choose
-SINGLE PLAYER, PLACE GOTHENBURG HARBOUR, CONTENT < WORKING HARBOUR > (or launch
+**WORLDS & PLACES → OTHER WATERS**, **PLACE GOTHENBURG HARBOUR**, **CONTENT < WORKING HARBOUR >** (or launch
 `./build/wake_velocity --package proteus.outer-work`). It keeps the game's camera and keys, adds the
 crane controls, and saves itself automatically: there is no save key, and the menu, losing focus and
 quitting save too. The SAVE row under CONTENT finds your save by itself: < CONTINUE > (the default)

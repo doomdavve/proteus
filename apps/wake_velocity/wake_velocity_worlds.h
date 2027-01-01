@@ -67,6 +67,9 @@ const char *wake_world_refusal(const WakeWorldModes *modes);
 // refused is no longer offered.
 bool wake_world_enter(
     WakeWorld *world, const char *path, const char *terrain, char *failure, size_t size);
+// Adopt an already-loaded, heap-allocated PACK (transferring ownership and clearing *PACK_IN on
+// success) as the active world without reloading from disk. The last world is left first.
+bool wake_world_adopt(const WakeWorld *world, BoatWorldPack **pack_in, char *failure, size_t size);
 // The world of a pack file named explicitly. Its title follows from the seed when it is entered.
 WakeWorld wake_world_file(void);
 // Native only. Apply harbour overrides immediately after entering and before starting a session.
