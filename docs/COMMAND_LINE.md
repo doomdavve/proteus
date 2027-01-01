@@ -723,8 +723,8 @@ if needed. Even uncapped play can wait for a drawable or the swapchain.
 `--no-vsync` remains an alias for `--fps 60`. The last option wins.
 The title uses display sync. With `--verbose`, a session prints its window
 system and GPU, for example `Window: SDL cocoa, SDL_GPU metal / Apple M1 Max`.
-`--map corner|chart|close` starts with the [map](BOAT_HUD.md#minimap-2026-10-28) open, as `N` does. Only generated worlds have
-`close`; elsewhere it shows nothing.
+`--map chart|close` starts with the [map](BOAT_HUD.md#minimap-2026-10-28) open, as `N` does. Only generated worlds have
+`close`; elsewhere it opens `chart`.
 `--ashore` goes ashore by itself at every [call](PLAYING.md#explore) in a generated world, for captures of the talk:
 
 ```sh

@@ -16,6 +16,7 @@ void boat_minimap_text(BoatMinimapLayer *layer, const char *string, int centre, 
     BoatColor color, BoatColor halo);
 
 typedef enum { MINIMAP_LAND, MINIMAP_WATER, MINIMAP_UNCHARTED } MinimapGround;
+enum { BOAT_MINIMAP_VOID = 255 }; // Layer shade outside the world sheet.
 // Paint LAYER's base from GROUND, a MinimapGround per pixel, and OFFSHORE, metres to land.
 bool boat_minimap_cartoon_paint(BoatMinimapLayer *layer, const BoatGeneratedWorld *world,
     const unsigned char *ground, const float *offshore);

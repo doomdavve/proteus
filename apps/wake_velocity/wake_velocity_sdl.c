@@ -331,7 +331,7 @@ bool wake_sdl_renderer_init_minimap(WakeSdlRenderer *r, const BoatMinimap *minim
     if (!r || !r->device || !minimap) {
         return false;
     }
-    for (int mode = BOAT_MINIMAP_CORNER; mode < BOAT_MINIMAP_MODES; ++mode) {
+    for (int mode = BOAT_MINIMAP_CHART; mode < BOAT_MINIMAP_MODES; ++mode) {
         gpu_sdl_texture_destroy(r->device, r->minimap_textures[mode]);
         r->minimap_textures[mode] = NULL;
         const BoatImage *img = &minimap->layers[mode].frame;
@@ -349,7 +349,7 @@ bool wake_sdl_renderer_init_minimap(WakeSdlRenderer *r, const BoatMinimap *minim
 BoatUiTexture wake_sdl_renderer_update_minimap(
     WakeSdlRenderer *r, BoatMinimapMode mode, const BoatImage *chart)
 {
-    if (!r || !r->device || !chart || mode < BOAT_MINIMAP_CORNER || mode >= BOAT_MINIMAP_MODES) {
+    if (!r || !r->device || !chart || mode < BOAT_MINIMAP_CHART || mode >= BOAT_MINIMAP_MODES) {
         return (BoatUiTexture) { 0 };
     }
     GpuSdlTexture *tex = r->minimap_textures[mode];
