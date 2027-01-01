@@ -1,5 +1,6 @@
 #ifndef BOAT_TITLE_H
 #define BOAT_TITLE_H
+#include "core/boat_math.h"
 #include "platform/boat_image.h"
 #include "render/boat_screen_layout.h"
 #include "wake_velocity/wake_velocity_worlds.h"
@@ -33,6 +34,18 @@ typedef struct {
 } BoatNordic;
 bool boat_nordic_parse(BoatNordic *settings, const char *option, const char *value);
 
+// Live 3D title camera pose handed to a HALVFEM solo launch for a seamless intro glide.
+typedef struct {
+    bool valid;
+    float camera_heading;
+    float distance;
+    float height;
+    BoatVec2 aside;
+    BoatVec2 boat_position;
+    float boat_heading;
+    double time;
+} WakeTitleHandoff;
+
 // Wake Velocity title screen for wake_velocity's no-argument launch. It draws into the already open
 // window with its own presentation clock and never touches a boat session.
 typedef struct {
@@ -61,6 +74,7 @@ typedef struct {
     bool work_new; // Set by START on WORKING HARBOUR: begin a new job instead of continuing.
     char message[160]; // Shown under the menu, e.g. why the last connection ended.
     bool touch; // The large layout for touch screens (--touch-menu). Not remembered.
+    WakeTitleHandoff handoff; // Not remembered: live HALVFEM camera pose on solo launch.
 } BoatTitleSettings;
 
 typedef enum {

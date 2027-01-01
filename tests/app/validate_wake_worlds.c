@@ -300,19 +300,17 @@ static int reenter(void)
     return 0;
 }
 
-// The same storage holds each world in turn.
+// Switching worlds leaves the previous one and binds the new pack cleanly.
 static int switching(void)
 {
     WakeWorld worlds[2] = { entry("a", "KIRKVIK"), entry("b", "BATVIK") };
     const char *const files[2] = { "a", "b" };
     const char *const homes[2] = { "HOME", "PORT" };
     unsigned long long hash[2] = { 0 };
-    const BoatMapDescription *map = NULL;
     for (int i = 0; i < 9; ++i) {
         int k = i % 2;
         CHECK(enter(&worlds[k], files[k])); // Leaves the last world itself.
-        CHECK(!map || map == wake_world()->definition.map);
-        map = wake_world()->definition.map;
+        CHECK(wake_world()->definition.map == &wake_world()->map);
         CHECK(!strcmp(wake_world()->definition.title, worlds[k].title));
         CHECK(!strcmp(wake_world()->world.places[0].name, homes[k]));
         unsigned long long drawn;

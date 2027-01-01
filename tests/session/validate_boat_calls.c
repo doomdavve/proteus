@@ -1593,6 +1593,53 @@ static void check_file(const char *folder)
     // Without a file they still talk.
     CHECK(boat_calls_open(&save, &calls, &revision, &all, NULL, false, NULL) && !aboard()[0]);
     boat_calls_keep(&save, &calls);
+    // Pure-C anchor & world_tick header reader (FAV1, FAV2, FAV3, backup fallback).
+    BoatVec2 anchor = { 0 };
+    float heading = 0.0f;
+    bool tick_set = false;
+    uint64_t world_tick = 0;
+    CHECK(!boat_calls_saved_anchor(NULL, &anchor, &heading, &tick_set, &world_tick) && !tick_set);
+    CHECK(!boat_calls_saved_anchor("", &anchor, &heading, &tick_set, &world_tick) && !tick_set);
+    CHECK(!boat_calls_saved_anchor(path, &anchor, &heading, &tick_set, &world_tick)
+        && !tick_set); // Still FAV1 (unanchored, no world_tick).
+    CHECK(boat_calls_open(&save, &calls, &revision, &all, path, true, NULL));
+    calls.anchored = true;
+    calls.anchor = (BoatVec2) { 1234.5f, -678.25f };
+    calls.heading = 1.75f;
+    ++calls.changes;
+    boat_calls_keep(&save, &calls); // FAV2 anchored.
+    CHECK(boat_calls_saved_anchor(path, &anchor, &heading, &tick_set, &world_tick) && !tick_set);
+    CHECK(fabsf(anchor.x - 1234.5f) < 1e-3f && fabsf(anchor.y - (-678.25f)) < 1e-3f
+        && fabsf(heading - 1.75f) < 1e-3f);
+    boat_calls_set_world_tick(&calls, 4200, true);
+    calls.anchor = (BoatVec2) { -512.0f, 999.5f };
+    calls.heading = -0.85f;
+    ++calls.changes;
+    boat_calls_keep(&save, &calls); // FAV3 anchored + world_tick.
+    CHECK(boat_calls_saved_anchor(path, &anchor, &heading, &tick_set, &world_tick));
+    CHECK(tick_set && world_tick == 4200);
+    CHECK(fabsf(anchor.x - (-512.0f)) < 1e-3f && fabsf(anchor.y - 999.5f) < 1e-3f
+        && fabsf(heading - (-0.85f)) < 1e-3f);
+    // Corrupt primary falls back to backup (which boat_file_write_atomic rotated from FAV3).
+    CHECK(boat_file_write_atomic(path, "NOPE", 4));
+    anchor = (BoatVec2) { 0 };
+    heading = 0.0f;
+    tick_set = false;
+    world_tick = 0;
+    CHECK(boat_calls_saved_anchor(path, &anchor, &heading, &tick_set, &world_tick));
+    CHECK(tick_set && world_tick == 4200);
+    CHECK(fabsf(anchor.x - (-512.0f)) < 1e-3f && fabsf(anchor.y - 999.5f) < 1e-3f
+        && fabsf(heading - (-0.85f)) < 1e-3f);
+    // FAV3 unanchored still reports saved world_tick.
+    calls.anchored = false;
+    boat_calls_set_world_tick(&calls, 98765, true);
+    boat_calls_keep(&save, &calls);
+    tick_set = false;
+    world_tick = 0;
+    CHECK(!boat_calls_saved_anchor(path, &anchor, &heading, &tick_set, &world_tick));
+    CHECK(tick_set && world_tick == 98765);
+    // Clean up test save so subsequent runs start fresh.
+    boat_file_remove_save(path);
 }
 
 // A save from before the villages had Norwegian names: friends, the cat, and what they were told.

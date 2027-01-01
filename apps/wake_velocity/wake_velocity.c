@@ -49,6 +49,7 @@
 #include "wake_velocity/wake_cpu_mirror.h"
 #include "wake_velocity/wake_language.h"
 #include "wake_velocity/wake_sdl_host.h"
+#include "wake_velocity/wake_title_scene.h"
 #include "wake_velocity/wake_touch_controls.h"
 #include "wake_velocity/wake_velocity_app.h"
 #include "wake_velocity/wake_velocity_assets.h"
@@ -680,6 +681,19 @@ static bool enter_world(const char *id, const char *file, const char *terrain)
             return false;
         }
     }
+    if (id && !strcmp(id, "lofoten") && !file && !terrain) {
+        BoatWorldPack *staged = wake_title_scene_take_pack();
+        if (staged) {
+            if (wake_world_adopt(world, &staged, session_failure, sizeof(session_failure)))
+                return true;
+            wake_title_scene_discard_handoff();
+            (void)boat_world_pack_leave(staged);
+            free(staged);
+            fprintf(stderr, "%s\n", session_failure);
+            return false;
+        }
+    }
+    wake_title_scene_discard_handoff();
     if (app_host) {
         char text[128];
         snprintf(text, sizeof(text), "LOADING %s", world->title);
@@ -737,6 +751,19 @@ static BoatPluginMusic *load_music(const char *package)
     return loaded;
 }
 
+#define WAKE_TITLE_INTRO_DURATION 1.4f
+#define WAKE_TITLE_INTRO_MAX_DISTANCE 120.0f
+
+typedef struct {
+    bool active;
+    float elapsed; // Virtual seconds (dt <= 0.1f; never wall-clock sleep).
+    float duration;
+    float start_heading;
+    float start_distance;
+    float start_height;
+    BoatVec2 start_focus; // Title camera's 2D world focus (title boat_pos + title aside).
+} WakeTitleIntro;
+
 typedef struct {
     bool active, rescue, swapped, open_quay, travel;
     float elapsed; // Virtual seconds (dt <= 0.1f; never wall-clock sleep).
@@ -763,6 +790,7 @@ typedef struct {
     BoatConvoy *convoy; // The boats of the calls' package.
     BoatRocked *rocked; // Whom of it the player's wake reaches.
     BoatHourHold hour; // And its light.
+    WakeTitleIntro title_intro; // Smooth camera glide from the live HALVFEM title backdrop.
     WakeNightFade night_fade; // Overnight rorbu sleep and morning rescue transition.
     char morning_radio[BOAT_PLUGIN_RADIO_TEXT]; // Pip's morning rescue line after fade-in.
     bool plugin_active, networked;
@@ -847,10 +875,40 @@ static float pilot_haste(const WakePlay *play)
     return piloted(play) ? boat_clamp(log2f(play->pilot->pilot.rate) / log2f(12), 0, 1) : 0;
 }
 
-// The player's camera, on its way over with the crew while they change boats.
+static float title_intro_progress(const WakePlay *play)
+{
+    if (!play->title_intro.active || play->title_intro.duration <= 0.0f)
+        return 1.0f;
+    float u = boat_clamp(play->title_intro.elapsed / play->title_intro.duration, 0.0f, 1.0f);
+    return u * u * (3.0f - 2.0f * u);
+}
+
+static void step_title_intro(WakePlay *play, bool active, float dt)
+{
+    if (!play->title_intro.active || !active)
+        return;
+    play->title_intro.elapsed += fminf(dt, 0.1f);
+    if (play->title_intro.elapsed >= play->title_intro.duration)
+        play->title_intro.active = false;
+}
+
+// The player's camera, on its way over with the crew while they change boats,
+// or gliding down from the live HALVFEM title vantage on launch.
 static BoatCamera view_camera(const WakePlay *play)
 {
     BoatCamera camera = play->options->camera_settings;
+    if (play->title_intro.active && !play->session->runs.playing) {
+        const float s = title_intro_progress(play);
+        const BoatVec2 start_aside
+            = boat_vec2_sub(play->title_intro.start_focus, play->session->boat.position);
+        camera.aside = boat_vec2_scale(start_aside, 1.0f - s);
+        camera.distance = boat_lerp(play->title_intro.start_distance, camera.distance, s);
+        camera.height = boat_lerp(play->title_intro.start_height, camera.height, s);
+        camera.fixed_fov = true;
+        if (camera.dinghy)
+            camera.unsettled = 1.0f - s;
+        return camera;
+    }
     const float fast = pilot_haste(play);
     if (fast > 0) { // Farther off and steadier the faster the time goes.
         camera.distance = boat_lerp(camera.distance, 25, fast);
@@ -1414,6 +1472,7 @@ static bool restart_session(WakePlay *play, WakeControls *controls, WakeFrame *f
     if (piloted(play))
         wake_village_pilot_stop(play->pilot, WAKE_PILOT_TAKEN);
     frame->thrust_target = 0;
+    play->title_intro.active = false;
     if (options->trial.sea)
         wake_wave_report(&play->wave_log, session, options->trial);
     const bool rescue = play->calls->rescue && session->boat.motion_state == BOAT_CAPSIZED;
@@ -2283,6 +2342,16 @@ static bool render_scene(
     const BoatViewState *view = scene->view;
     const BoatWorld *view_world = scene->world;
     const BoatPresentation *view_presentation = scene->presentation;
+    BoatPresentation intro_presentation;
+    if (play->title_intro.active && !play->session->runs.playing) {
+        intro_presentation = *view_presentation;
+        const float s = title_intro_progress(play);
+        const float delta = remainderf(
+            view_presentation->camera_heading - play->title_intro.start_heading, 2 * BOAT_PI);
+        intro_presentation.camera_heading
+            = remainderf(play->title_intro.start_heading + delta * s, 2 * BOAT_PI);
+        view_presentation = &intro_presentation;
+    }
     double scene_started_at = wake_app_now();
     // A joined room may select a location whose pack is not loaded yet.
     if (!scenery_ready(view_world->definition)
@@ -2510,6 +2579,8 @@ static bool render_hud(
     BoatUiCanvas *hud = wake_sdl_renderer_begin_hud(sdl);
     if (!hud)
         return false;
+    if (play->title_intro.active && !controls->menu.open && !controls->help_visible)
+        return wake_sdl_renderer_end_hud(display->sdl);
     BoatUiCanvas hud_canvas = *hud;
     int instruments_bottom = controls->touch_layout.frame_height
         ? controls->touch_layout.instruments_bottom * options->hud_scale
@@ -2699,7 +2770,8 @@ static bool render_screen(WakePlay *play, const WakeControls *controls, WakeDisp
     }
     BoatColor skyblue = { 102, 191, 255, 255 }, orange = { 255, 161, 0, 255 },
               white = { 245, 245, 245, 255 };
-    const bool shown = !display->hud_hidden;
+    const bool shown = !display->hud_hidden
+        && !(play->title_intro.active && !controls->menu.open && !controls->help_visible);
     if (shown)
         boat_course_hud_canvas(&screen_canvas, &view->course, view->boat.position, sw);
     if (shown && !play->networked)
@@ -3074,6 +3146,8 @@ static int run_frames(WakePlay *play, WakeControls *controls, WakeDisplay *displ
             .capture_frame = options->frame_capture && frames + 1 == options->frame_limit };
         if (!frame_input(play, controls, display, profile, &frame))
             break; // Leave via the menu.
+        if (frame.serial > 0)
+            step_title_intro(play, frame.active, app_window.frame_time);
         pilot_input(play, controls, display, &frame);
         if (piloted(play) && frame.active)
             boat_pilot_rate(&play->pilot->pilot, fmin(app_window.frame_time, .1), PILOT_BUDGET_MS,
@@ -3119,12 +3193,14 @@ static bool prepare_worlds(WakePlay *play, WakeDisplay *display)
         if ((options->harbour.options && !wake_world_saltvik(options->harbour.config))
             || !wake_harbour_start(&options->harbour, &wake_world()->life)) {
             fprintf(stderr, "Harbour inspection requires a compatible Saltvik service.\n");
+            wake_title_scene_discard_handoff();
             wake_world_leave();
             return false;
         }
     }
     display->pixels = malloc(display->width * display->height * sizeof(*display->pixels));
     if (!display->pixels) {
+        wake_title_scene_discard_handoff();
         wake_world_leave();
         return false;
     }
@@ -3138,6 +3214,7 @@ static bool prepare_worlds(WakePlay *play, WakeDisplay *display)
                 stderr, "Cannot prepare the %s world.\n", boat_location((BoatLocationId)i)->name);
             while (i--)
                 boat_world_resources_destroy(&play->worlds[i]);
+            wake_title_scene_discard_handoff();
             wake_world_leave();
             free(display->pixels);
             return false;
@@ -3158,6 +3235,7 @@ static bool prepare_worlds(WakePlay *play, WakeDisplay *display)
         snprintf(session_failure, sizeof(session_failure), "Could not load the map. Try again.");
         for (int i = 0; i < BOAT_LOCATION_COUNT; ++i)
             boat_world_resources_destroy(&play->worlds[i]);
+        wake_title_scene_discard_handoff();
         wake_world_leave();
         free(display->pixels);
         return false;
@@ -3655,7 +3733,14 @@ static bool open_renderer(const WakeLaunchOptions *options, WakeDisplay *display
         .hour = options->lighting_hour,
         .hour_set = options->lighting_hour_set,
     };
-    display->sdl = wake_sdl_renderer_create(app_host, &sdl_config, sdl_error, sizeof(sdl_error));
+    display->sdl = wake_title_scene_take_renderer(&sdl_config);
+    if (display->sdl) {
+        wake_sdl_renderer_set_lighting(
+            display->sdl, sdl_config.daylight, sdl_config.hour, sdl_config.hour_set);
+    } else {
+        display->sdl
+            = wake_sdl_renderer_create(app_host, &sdl_config, sdl_error, sizeof(sdl_error));
+    }
     if (!display->sdl) {
         fprintf(stderr, "Could not initialize GPU boating resources: %s\n", sdl_error);
         return false;
@@ -3937,6 +4022,7 @@ static void close_display(WakeDisplay *display, WakeControls *controls)
         wake_console_use_fonts(NULL);
     }
     wake_sdl_renderer_destroy(display->sdl);
+    wake_title_scene_discard_handoff();
     if (display->window_owned) {
         wake_window_attach(NULL);
         wake_sdl_host_close(app_host);
@@ -4006,7 +4092,8 @@ static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, Obje
 
 // One session with explicit options. Uses the title's window when one is open and then leaves it
 // open; the Escape menu's last row ends the session.
-static int run_session(int argc, char **argv, bool title_defaults)
+static int run_session(
+    int argc, char **argv, bool title_defaults, const WakeTitleHandoff *title_handoff)
 {
     session_failure[0] = 0;
     WakeLaunchOptions options;
@@ -4052,6 +4139,7 @@ static int run_session(int argc, char **argv, bool title_defaults)
             fprintf(stderr, "Cannot build the HALVFEM coastal swell field.\n");
             boat_coast_destroy(&coast);
             boat_coast_destroy(&coast_next);
+            wake_title_scene_discard_handoff();
             release_worlds(&play, &display);
             return 1;
         }
@@ -4076,6 +4164,35 @@ static int run_session(int argc, char **argv, bool title_defaults)
 
     if (!configure_play(&play))
         goto cleanup;
+    if (title_handoff && title_handoff->valid && !options.screenshot && !options.demo
+        && !options.demo_idle && !options.frame_limit && !options.performance_report
+        && !play.networked && !options.course && !options.work_mode && options.pack_world
+        && options.world_id && !strcmp(options.world_id, "lofoten")) {
+        BoatVec2 delta = boat_vec2_sub(session.boat.position, title_handoff->boat_position);
+        if (boat_vec2_len(delta) <= WAKE_TITLE_INTRO_MAX_DISTANCE) {
+            play.title_intro = (WakeTitleIntro) {
+                .active = true,
+                .elapsed = 0.0f,
+                .duration = WAKE_TITLE_INTRO_DURATION,
+                .start_heading = title_handoff->camera_heading,
+                .start_distance = title_handoff->distance,
+                .start_height = title_handoff->height,
+                .start_focus = boat_vec2_add(title_handoff->boat_position, title_handoff->aside),
+            };
+        } else {
+            const float start_heading = session.boat.heading - 0.55f;
+            const BoatVec2 aside = { -cosf(start_heading) * 4.5f, -sinf(start_heading) * 4.5f };
+            play.title_intro = (WakeTitleIntro) {
+                .active = true,
+                .elapsed = 0.0f,
+                .duration = WAKE_TITLE_INTRO_DURATION,
+                .start_heading = start_heading,
+                .start_distance = 19.5f,
+                .start_height = 6.0f,
+                .start_focus = boat_vec2_add(session.boat.position, aside),
+            };
+        }
+    }
 #ifdef PROTEUS_BOAT_NET
     if (!connect_room(&play))
         goto cleanup;
@@ -4244,7 +4361,13 @@ static int title_single(const BoatTitleSettings *settings, int extra_count, char
     for (int i = 0; i < extra_count; ++i)
         if (!strcmp(extra[i], "--skin") || !strcmp(extra[i], "--waves"))
             defaults = false;
-    int result = run_session(count, arguments, defaults);
+    const WakeWorld *world = boat_title_world(settings);
+    const WakeTitleHandoff *handoff
+        = (settings->handoff.valid && world && !strcmp(world->id, "lofoten") && extra_count == 0)
+        ? &settings->handoff
+        : NULL;
+    int result = run_session(count, arguments, defaults, handoff);
+    wake_title_scene_discard_handoff();
     free(arguments);
     return result;
 }
@@ -4325,7 +4448,7 @@ static int title_join(BoatTitleSettings *settings, bool host)
     count += boat_title_graphics_cli(settings, arguments + count);
     wake_room.failure[0] = 0;
     session_mouse_steering = settings->mouse_steering;
-    int result = run_session(count, arguments, false);
+    int result = run_session(count, arguments, false, NULL);
     if (wake_room.failure[0])
         snprintf(settings->message, sizeof(settings->message), "%s", wake_room.failure);
     else if (result)
@@ -4402,7 +4525,7 @@ int main(int argc, char **argv)
     }
     bool capture = argc >= 4 && !strcmp(argv[1], "--title") && !strcmp(argv[2], "--screenshot");
     if (argc != 1 && !(argc == 2 && !strcmp(argv[1], "--title")) && !capture)
-        return run_session(argc, argv, false);
+        return run_session(argc, argv, false, NULL);
     BoatTitleSettings settings;
     boat_title_load(&settings, registry());
     settings.touch = touch_screen;
@@ -4468,6 +4591,12 @@ int main(int argc, char **argv)
                     fprintf(stderr, "--title --screenshot: --film takes 0 to 600 seconds.\n");
                     return 1;
                 }
+            } else if (!strcmp(argv[i], "--time") && i + 1 < argc) {
+                capture_time = strtod(argv[++i], NULL);
+                if (!(capture_time >= 0 && capture_time <= 3600)) {
+                    fprintf(stderr, "--title --screenshot: --time takes 0 to 3600 seconds.\n");
+                    return 1;
+                }
             } else if (!strcmp(argv[i], "--seed") && i + 1 < argc)
                 capture_options.seed = (unsigned)strtoul(argv[++i], NULL, 10);
             else {
@@ -4501,6 +4630,7 @@ int main(int argc, char **argv)
     wake_servers_start();
     (void)proteus_sdl_shell_set_min_size(&app_host->shell, 320, 200);
     wake_window_refresh(&app_window);
+    draw_loading("WAKING THE HARBOUR ...");
     for (BoatTitleChoice choice;
         (choice = boat_title_run(&settings, &app_window, app_host)) != BOAT_TITLE_EXIT;) {
         boat_title_save(&settings);
@@ -4521,6 +4651,7 @@ int main(int argc, char **argv)
         wake_window_attach(app_host); // The title's animation starts now, not with the session.
     }
     boat_title_save(&settings); // Also keep settings changed just before Exit.
+    wake_title_scene_discard_handoff();
     wake_servers_stop();
     wake_window_attach(NULL);
     wake_sdl_host_close(app_host);
