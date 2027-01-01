@@ -1,6 +1,7 @@
 #include "render/boat_figure.h"
 
 #include "core/boat_math.h"
+#include "core/boat_pose.h"
 
 #include <math.h>
 
@@ -40,8 +41,12 @@ void boat_figure_part(WaterfrontSceneFrame *frame, BoatVec3 origin, float headin
     offset = boat_vec3_transform(offset, boat_mat4_rotate_y(heading));
     int i = frame->scenery_count++;
     frame->scenery[i].transform = (Transform3D) {
-        .position = boat_vec3_add(origin, offset), .rotation = { swing, heading, 0 }, .scale = size
+        .position = boat_vec3_add(origin, offset), .rotation = { 0, heading, 0 }, .scale = size
     };
+    // Lean first, then turn: the renderers' own order would lean it along the map's Z axis.
+    if (swing != 0)
+        frame->scenery[i].transform.rotation = boat_pose_euler(
+            boat_mat4_mul(boat_mat4_rotate_x(swing), boat_mat4_rotate_y(heading)));
     frame->scenery[i].color = color;
 }
 
