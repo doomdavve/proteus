@@ -524,6 +524,12 @@ static void look_wire(Wire *w, BoatModelSpec *s)
     string(w, s->name, sizeof(s->name));
 }
 
+static void hours_wire(Wire *w, BoatCastHours *h)
+{
+    h->from = (unsigned char)integer(w, h->from, 1);
+    h->to = (unsigned char)integer(w, h->to, 1);
+}
+
 static void cast_boat_wire(Wire *w, BoatCastBoat *b)
 {
     string(w, b->id, sizeof(b->id));
@@ -600,6 +606,7 @@ static void cast_wire(Wire *w, BoatCast *c)
         else
             p->manner = (BoatCastManner)manner;
         p->hidden = integer(w, p->hidden, 1) != 0;
+        hours_wire(w, &p->hours);
         rgb_wire(w, &p->coat);
         rgb_wire(w, &p->trousers);
         rgb_wire(w, &p->skin);
@@ -618,6 +625,7 @@ static void cast_wire(Wire *w, BoatCast *c)
         real_wire(w, &t->sinks);
         spot_wire(w, &t->spot);
         t->hidden = integer(w, t->hidden, 1) != 0;
+        hours_wire(w, &t->hours);
         boxes_wire(w, &t->boxes);
         vec3_wire(w, &t->clears.base);
         vec3_wire(w, &t->clears.size);

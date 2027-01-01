@@ -16,7 +16,9 @@ enum { GONE, LYING, UNDER_WAY, ON_ROUTE };
 static const float FASTEST = 14, GATHER = 1.8f, SLOW_DOWN = 3; // m/s, and m/s2.
 static const float FIRST = 14, SPACING = 9; // Metres along the trail behind the player.
 static const float APART = 3; // Seconds between two that turn off to their berths.
-static const float HELD = 5; // Seconds without getting on, after which a boat on its way in pushes.
+// Seconds without getting on, after which a boat on its way in, or on its route, pushes; and how
+// many seconds of its route the latter gets on before it stops.
+static const float HELD = 5, PUSHES = 6;
 static const float NEAR_BERTH = 160; // So near the player is when followers go to their berths.
 static const float ROUTE_GATHER = .4f;
 static const int SMOOTH = 4; // Crumbs to each side.
@@ -583,7 +585,7 @@ static float squeeze(const Step *s, unsigned i, BoatVec2 p, float *fast)
         const unsigned k = player ? 0 : c->awake[n];
         if (!player && (k == i || c->boats[k].state == GONE))
             continue;
-        if (!player && k > i && c->boats[i].held > HELD && c->boats[k].state == UNDER_WAY)
+        if (!player && k > i && c->boats[i].held > HELD && c->boats[k].state != LYING)
             continue; // That one has to move.
         const Hull other = player ? player_hull(c) : hull_of(c, k);
         if (boat_vec2_dist(p, other.at) > 40)
@@ -1128,9 +1130,15 @@ static void sail_route(const Step *s, unsigned i)
     } else {
         b->speed = fmaxf(0, b->speed - DT);
         b->stuck = fminf(30, b->stuck + DT);
-        if (b->stuck >= 20)
+        if (b->held >= 20)
             slip_past(s, i, length);
     }
+    // Two that are in each other's way creep now and then, which is not getting on.
+    if (fabs(b->clock - b->got) > (b->held > HELD ? PUSHES : 1)) {
+        b->got = b->clock;
+        b->held = 0;
+    }
+    b->held += DT;
 }
 
 static void leave_wake(BoatConvoyBoat *b)

@@ -2043,11 +2043,11 @@ static bool free_marks(lua_State *L, Vm *vm, int free, BoatPluginFreeData *d)
 }
 
 static const char *const CAST[] = { "people", "things", "flags", "boats", NULL };
-static const char *const CAST_PERSON[]
-    = { "id", "place", "name", "x", "y", "z", "heading", "manner", "hidden", "coat", "trousers",
-          "skin", "wide", "tall", "size", "head", "body", "hand", "aboard", "sinks", NULL };
+static const char *const CAST_PERSON[] = { "id", "place", "name", "x", "y", "z", "heading",
+    "manner", "hidden", "coat", "trousers", "skin", "wide", "tall", "size", "head", "body", "hand",
+    "aboard", "sinks", "hours", NULL };
 static const char *const CAST_THING[] = { "id", "place", "x", "y", "z", "heading", "hidden",
-    "boxes", "clears", "aboard", "sinks", NULL };
+    "boxes", "clears", "aboard", "sinks", "hours", NULL };
 static const char *const CAST_BOAT[] = { "id", "model", "length", "beam", "engines", "name", "hull",
     "deck", "trim", "boxes", "hidden", "sails", "berths", "route", NULL };
 static const char *const CAST_BERTH[] = { "place", "x", "z", "heading", "by", NULL };
@@ -2221,6 +2221,21 @@ static bool cast_place(lua_State *L, Vm *vm, int entry, const char *path,
         && optional_positive(L, vm, entry, path, "sinks", sinks);
 }
 
+// Optional { from, to }: whole hours of the day.
+static bool cast_hours(lua_State *L, Vm *vm, int entry, const char *path, BoatCastHours *out)
+{
+    char at[64];
+    double v[2] = { 0 };
+    const int type = field(L, entry, "hours", path, at);
+    if (type != LUA_TNIL
+        && (!cast_numbers(L, v, 2) || !(v[0] >= 0 && v[0] < 24 && v[1] >= 0 && v[1] < 24)
+            || v[0] != floor(v[0]) || v[1] != floor(v[1]) || v[0] == v[1]))
+        return reject(vm, at, "must be { from, to }, two different whole hours from 0 to 23");
+    *out = (BoatCastHours) { (unsigned char)v[0], (unsigned char)v[1] };
+    lua_pop(L, 1);
+    return true;
+}
+
 static bool cast_person(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
 {
     const int entry = lua_absindex(L, -1);
@@ -2250,7 +2265,7 @@ static bool cast_person(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
             "sleeps, rows or dances");
     }
     p->manner = (BoatCastManner)m;
-    return cast_hidden(L, vm, entry, path, &p->hidden)
+    return cast_hidden(L, vm, entry, path, &p->hidden) && cast_hours(L, vm, entry, path, &p->hours)
         && optional_rgb(L, vm, entry, path, "coat", &p->coat)
         && optional_rgb(L, vm, entry, path, "trousers", &p->trousers)
         && optional_rgb(L, vm, entry, path, "skin", &p->skin)
@@ -2296,7 +2311,8 @@ static bool cast_thing(lua_State *L, Vm *vm, const char *path, BoatCast *cast)
         || !cast_place(L, vm, entry, path, t->place, t->aboard, &t->sinks)
         || !cast_spot(L, vm, entry, path, &t->spot))
         return false;
-    return cast_hidden(L, vm, entry, path, &t->hidden) && cast_clears(L, vm, entry, path, t)
+    return cast_hidden(L, vm, entry, path, &t->hidden) && cast_hours(L, vm, entry, path, &t->hours)
+        && cast_clears(L, vm, entry, path, t)
         && cast_boxes(L, vm, entry, path, "boxes", cast, &t->boxes);
 }
 

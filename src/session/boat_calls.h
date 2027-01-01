@@ -40,6 +40,10 @@ typedef struct {
     unsigned place_count;
     int homes[BOAT_CAST_PEOPLE]; // Of the package's cast, by index into PLACES, or -1.
     BoatCastView cast;
+    // Of those with hours, who and what is in, as bits. They come and go where the player does not
+    // see it, but for the first time and after a night ashore.
+    uint64_t people_in[(BOAT_CAST_PEOPLE + 63) / 64], things_in[(BOAT_CAST_THINGS + 63) / 64];
+    bool hours_kept;
     BoatPlaceStanding standings[BOAT_CALLS_PLACES]; // Of PLACES, by index.
     BoatPluginObjective objective;
     BoatPluginEvent events[BOAT_PLUGIN_EVENTS];

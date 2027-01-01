@@ -542,9 +542,12 @@ local flags = {
 }
 
 local afloat = {}
-for _, list in ipairs({ require("boats").cast, require("boats").trade }) do
+local everyday = require("everyday")
+for _, list in ipairs({ require("boats").cast, require("boats").trade, everyday.boats }) do
   for _, boat in ipairs(list) do afloat[#afloat + 1] = boat end
 end
 for _, who in ipairs(require("boats").crew) do people[#people + 1] = who end
+with(people, everyday.people)
+with(things, everyday.things)
 return { cast = { people = people, things = things, flags = flags, boats = afloat }, when = when,
   sails = evening.sails }

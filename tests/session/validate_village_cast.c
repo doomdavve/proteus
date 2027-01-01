@@ -51,7 +51,9 @@ static void look(const BoatCastView *view, double time, BoatVec3 player, BoatVec
 static float top(const BoatCastPerson *p, double time, float away, float speed)
 {
     const BoatCast *cast = &revision.free.cast;
-    const BoatCastView view = { .cast = cast, .people = { UINT64_C(1) << (p - cast->people) } };
+    BoatCastView view = { .cast = cast };
+    const size_t who = (size_t)(p - cast->people);
+    view.people[who / 64] = UINT64_C(1) << who % 64;
     const BoatVec3 ahead = { -sinf(p->spot.heading), 0, -cosf(p->spot.heading) };
     const BoatVec3 at = { -p->spot.x, p->spot.y, p->spot.z };
     look(&view, time, boat_vec3_add(at, boat_vec3_scale(ahead, away)),
@@ -395,6 +397,39 @@ static void check_inhabited(void)
     boat_cast_release(&cast);
 }
 
+// Everyday life keeps its hours: whoever is indoors comes out while the player is elsewhere.
+static void check_hours(void)
+{
+    const unsigned polisher = (unsigned)(person("the polisher") - revision.free.cast.people);
+    const unsigned fisher = (unsigned)(person("early fisher") - revision.free.cast.people);
+    const BoatVec2 pier = { 4080, 2950 }, away = { 3000, 2000 };
+    const struct {
+        int hour;
+        BoatVec2 player;
+        bool polishes, fishes;
+    } day[] = {
+        { 9, pier, true, true }, // As the world has it when one comes there.
+        { 20, pier, true, true }, // Nobody vanishes before one's eyes.
+        { 20, away, false, false },
+        { 5, pier, false, false },
+        { 5, away, false, true },
+        { 8, away, true, true },
+        { 14, away, true, false },
+    };
+    BoatPluginDiagnostic d = { 0 };
+    CHECK(boat_calls_start(&calls, &revision, &pack.world, &d));
+    for (unsigned i = 0; i < sizeof(day) / sizeof(*day); ++i) {
+        const int since = (day[i].hour - BOAT_START_HOUR + 24) % 24;
+        boat_calls_set_world_tick(&calls, (uint64_t)since * BOAT_HOUR_TICKS, false);
+        if (!i)
+            boat_calls_begin(&calls);
+        boat_calls_update(&calls, day[i].player, 9, BOAT_WATERBORNE, NULL, .1);
+        const BoatCastView view = boat_calls_cast(&calls);
+        CHECK(boat_cast_here(&view, polisher) == day[i].polishes);
+        CHECK(boat_cast_here(&view, fisher) == day[i].fishes);
+    }
+}
+
 int main(void)
 {
     BoatPluginDiagnostic d = { 0 };
@@ -414,8 +449,11 @@ int main(void)
     CHECK(cast->person_count > 14);
     for (unsigned i = 0; i < cast->person_count; ++i) {
         const BoatCastView view = boat_calls_cast(&calls);
-        const bool steers = strstr(cast->people[i].id, " crew") && !cast->people[i].hidden;
-        CHECK(boat_cast_here(&view, i) == (steers || (i < 64 && there >> i & 1)));
+        const BoatCastPerson *p = &cast->people[i];
+        const bool steers = strstr(p->id, " crew") && !p->hidden;
+        const bool everyday
+            = !p->hidden && (!boat_cast_always(p->hours) || !strcmp(p->id, "the angler"));
+        CHECK(boat_cast_here(&view, i) == (steers || everyday || (i < 64 && there >> i & 1)));
     }
     check_things();
     check_clearing();
@@ -442,6 +480,7 @@ int main(void)
         CHECK(!boat_calls_quay(&calls));
     }
     check_story();
+    check_hours();
     // In a world where NORDVÅG is somewhere else, there is no Ingrid on the open sea.
     const BoatArchipelagoPlace elsewhere = { "NORDVÅG", { 0, 0 }, 70 };
     const BoatGeneratedWorld other = { .places = &elsewhere, .place_count = 1 };

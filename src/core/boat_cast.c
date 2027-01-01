@@ -185,6 +185,17 @@ static bool boats(const BoatCast *cast, const char **why)
     return true;
 }
 
+// Aboard, only where the boat has a home of its own to go ashore at.
+static bool hours(const BoatCast *cast, BoatCastHours h, const char *aboard)
+{
+    if (!aboard[0] || boat_cast_always(h))
+        return h.from < 24 && h.to < 24;
+    for (unsigned i = 0; i < cast->boat_count; ++i)
+        if (!strcmp(cast->boats[i].id, aboard))
+            return h.from < 24 && h.to < 24;
+    return false;
+}
+
 bool boat_cast_validate(const BoatCast *cast, const char **why)
 {
     if (cast->person_count > BOAT_CAST_PEOPLE || cast->thing_count > BOAT_CAST_THINGS
@@ -209,6 +220,8 @@ bool boat_cast_validate(const BoatCast *cast, const char **why)
         if ((unsigned)p->manner >= BOAT_CAST_MANNERS || !boxes(cast, p->head)
             || !boxes(cast, p->body) || !boxes(cast, p->hand))
             return fail(why, "somebody has no manner, or somebody else's boxes");
+        if (!hours(cast, p->hours, p->aboard))
+            return fail(why, "hours are 0 to 23, and aboard only for a boat of the cast");
         if (p->head.count + p->body.count + p->hand.count > BOAT_CAST_WORN)
             return fail(why, "somebody is made of more than 512 boxes");
         for (unsigned k = 0; k < i; ++k) {
@@ -227,6 +240,8 @@ bool boat_cast_validate(const BoatCast *cast, const char **why)
         if (!somewhere(t->place, t->aboard, &t->spot, t->sinks) || !t->boxes.count
             || !boxes(cast, t->boxes))
             return fail(why, "a thing is outside the world, or made of nothing");
+        if (!hours(cast, t->hours, t->aboard))
+            return fail(why, "hours are 0 to 23, and aboard only for a boat of the cast");
         const BoatVec3 base = t->clears.base, size = t->clears.size;
         if (size.x || size.y || size.z) {
             if (t->aboard[0])
@@ -336,7 +351,13 @@ static void add_boat(uint64_t *hash, const BoatCastBoat *b)
         add_floats(hash, &b->route.hour, 1);
 }
 
-// What a cast without boats does not have leaves its digest as it was.
+static void add_hours(uint64_t *hash, BoatCastHours h)
+{
+    if (!boat_cast_always(h))
+        add(hash, 0x686f75727300u + h.from * 24u + h.to);
+}
+
+// What a cast without boats or hours does not have leaves its digest as it was.
 uint64_t boat_cast_digest(const BoatCast *cast)
 {
     uint64_t hash = UINT64_C(14695981039346656037);
@@ -350,6 +371,7 @@ uint64_t boat_cast_digest(const BoatCast *cast)
         add_spot(&hash, &p->spot);
         add(&hash, (uint64_t)p->manner);
         add(&hash, p->hidden);
+        add_hours(&hash, p->hours);
         add_color(&hash, p->coat);
         add_color(&hash, p->trousers);
         add_color(&hash, p->skin);
@@ -366,6 +388,7 @@ uint64_t boat_cast_digest(const BoatCast *cast)
         add_aboard(&hash, t->aboard, t->sinks);
         add_spot(&hash, &t->spot);
         add(&hash, t->hidden);
+        add_hours(&hash, t->hours);
         add_boxes(&hash, t->boxes);
         add_floats(&hash,
             (const float[]) { t->clears.base.x, t->clears.base.y, t->clears.base.z,

@@ -2254,19 +2254,19 @@ static int manifest_modules(void)
     CHECK(boat_plugin_parse_manifest(json, strlen(json), NULL, &m, &d) == BOAT_PLUGIN_OK
         && m.module_count == 3 && !strcmp(m.modules[0], "marina")
         && !strcmp(m.modules[1], "marina.berths") && !strcmp(m.modules[2], "a.b_2.c3"));
-    // Sixteen is the most.
+    // Twenty-four is the most.
     snprintf(json, sizeof(json),
         "%s, \"modules\": "
         "[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\",\"g\",\"h\",\"i\",\"j\",\"k\",\"l\",\"m\",\"n\","
-        "\"o\",\"p\"]}",
+        "\"o\",\"p\",\"q\",\"r\",\"s\",\"t\",\"u\",\"v\",\"w\",\"x\"]}",
         HEAD);
     CHECK(boat_plugin_parse_manifest(json, strlen(json), NULL, &m, &d) == BOAT_PLUGIN_OK
-        && m.module_count == 16);
+        && m.module_count == 24);
     static const struct {
         const char *modules, *field;
     } bad[] = {
         { "[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\",\"g\",\"h\",\"i\",\"j\",\"k\",\"l\",\"m\",\"n\","
-          "\"o\",\"p\",\"q\"]",
+          "\"o\",\"p\",\"q\",\"r\",\"s\",\"t\",\"u\",\"v\",\"w\",\"x\",\"y\"]",
             "modules" },
         { "\"marina\"", "modules" },
         { "{\"a\": 1}", "modules" },
@@ -3408,10 +3408,10 @@ static int free_cast(void)
         const char *cast, *field;
     } cases[] = {
         { "people = { { id = 'a', name = 'OLD A', manner = 'practises', " CAST_SPOT
-          ", hidden = true, coat = { 9, 8, 7 }, size = 1.5, head = { " CAST_BOX
+          ", hidden = true, hours = { 22, 6 }, coat = { 9, 8, 7 }, size = 1.5, head = { " CAST_BOX
           " }, hand = { " CAST_BOX ", " CAST_BOX
           " } } }, things = { { id = 't', hidden = true, " CAST_SPOT
-          ", clears = { 1, 2, 3, 4, 5, 6 }, boxes = { " CAST_BOX
+          ", hours = { 0, 23 }, clears = { 1, 2, 3, 4, 5, 6 }, boxes = { " CAST_BOX
           " } } }, flags = { { place = 'NORDV\xc3\x85G', x = 1, y = 2, z = 3, "
           "tall = 8, " CAST_CROSS " } }",
             NULL },
@@ -3451,6 +3451,15 @@ static int free_cast(void)
             "free.cast.things[1].clears" },
         { "things = { { id = 't', " CAST_SPOT
           ", clears = { 0, 0, 0, 4, 5, -1 }, boxes = { " CAST_BOX " } } }",
+            "free.cast" },
+        { "things = { { id = 't', " CAST_SPOT ", hours = { 1, 24 }, boxes = { " CAST_BOX " } } }",
+            "free.cast.things[1].hours" },
+        { "things = { { id = 't', " CAST_SPOT ", hours = { 7, 7 }, boxes = { " CAST_BOX " } } }",
+            "free.cast.things[1].hours" },
+        { "things = { { id = 't', " CAST_SPOT ", hours = { 7.5, 9 }, boxes = { " CAST_BOX " } } }",
+            "free.cast.things[1].hours" },
+        { "things = { { id = 't', aboard = 'nowhere', x = 0, y = 0, z = 0, heading = 0, "
+          "hours = { 7, 9 }, boxes = { " CAST_BOX " } } }",
             "free.cast" },
         { "extras = {}", "free.cast.extras" },
     };
@@ -3530,6 +3539,10 @@ static int free_cast(void)
         free.cast.boxes[2].color.g ^= 1; // Every box counts.
         CHECK(boat_cast_digest(&back.free.cast) != boat_cast_digest(&free.cast));
         free.cast.boxes[2].color.g ^= 1;
+        CHECK(back.free.cast.people[0].hours.from == 22 && back.free.cast.things[0].hours.to == 23);
+        free.cast.people[0].hours.to = 7;
+        CHECK(boat_cast_digest(&back.free.cast) != boat_cast_digest(&free.cast));
+        free.cast.people[0].hours.to = 6;
         free.cast.things[0].clears.size.x += 1;
         CHECK(boat_cast_digest(&back.free.cast) != boat_cast_digest(&free.cast));
         boat_plugin_decoded_release(&decoded);

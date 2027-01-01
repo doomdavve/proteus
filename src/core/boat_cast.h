@@ -64,6 +64,12 @@ typedef struct {
     // and 0 looks ahead.
 } BoatCastSpot;
 
+// Whole hours of the day between which somebody is out, FROM 22 TO 6 past midnight. The same twice:
+// always.
+typedef struct {
+    unsigned char from, to;
+} BoatCastHours;
+
 typedef struct {
     char id[BOAT_CAST_TEXT], place[BOAT_CAST_TEXT];
     char aboard[BOAT_CAST_TEXT]; // A boat of the cast or of free.boats, instead of PLACE; or "".
@@ -72,6 +78,7 @@ typedef struct {
     BoatCastSpot spot;
     BoatCastManner manner;
     bool hidden; // Until the package shows them.
+    BoatCastHours hours;
     BoatColor coat, trousers, skin;
     float wide, tall; // 1 is everybody else.
     float size; // Of all of it, so that they can be told apart from a boat.
@@ -84,6 +91,7 @@ typedef struct {
     float sinks;
     BoatCastSpot spot;
     bool hidden; // Until the package shows it.
+    BoatCastHours hours;
     BoatCastBoxes boxes;
     // While the thing is there, what the world itself has built wholly inside this space is not
     // drawn. A SIZE of 0 clears nothing.
@@ -184,6 +192,15 @@ typedef struct {
     unsigned
         greeting_person; // 1-based index into cast->people walking to greet (skip static copy).
 } BoatCastView;
+
+static inline bool boat_cast_always(BoatCastHours hours) { return hours.from == hours.to; }
+
+static inline bool boat_cast_out_at(BoatCastHours hours, unsigned hour)
+{
+    return boat_cast_always(hours)
+        || (hours.from < hours.to ? hour >= hours.from && hour < hours.to
+                                  : hour >= hours.from || hour < hours.to);
+}
 
 static inline bool boat_cast_here(const BoatCastView *view, unsigned person)
 {

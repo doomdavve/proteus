@@ -1,11 +1,11 @@
 # An inhabited world
 
-**State** — IW1 to IW3 are built locally (2027-01-01): [the limits](LIMITS.md) are on one page that a test holds to the code, a cast takes
-the memory that it needs, and boats far from the player sleep on their timetable, so that a world may have 512 of them.
-**Open** — Nobody new lives there yet, and the sleeping boats have not been seen in play.
+**State** — IW1 to IW4 are built (2027-01-01): [the limits](LIMITS.md) are on one page that a test holds to the code, a cast takes
+the memory that it needs, and boats far from the player sleep on their timetable, so that a world may have 512 of them. Seilhavn is the first village with a day of its own.
+**Open** — The user has not seen Seilhavn or the sleeping boats in play.
 **Done when** — Every village and most stretches between them have something going on, the user likes it, and the contract is in
 [the plugin API](PLUGIN_API.md), [the limits](LIMITS.md) and the package's README.
-**Next** — IW4.
+**Next** — The user's verdict on Seilhavn, then IW5.
 
 ## Why
 
@@ -18,7 +18,7 @@ two, once the meetings at sea were in. What could be told was being shaped by wh
 1. **Hundreds who live there, a handful awake.** Somebody far away is no more than a line of a timetable. Near the player they become a
    boat with people, a wake and manners.
 2. **The timetable decides where everybody is.** The same fisher is met in the morning and lies at home in the evening. Nobody is made up
-   around the player.
+   around the player. Ashore, and aboard at a berth, `hours` say when somebody is out.
 3. **Memory goes by use, bounds are for safety.** A package pays for the people it has. A bound says what a file may ask for at most, far
    above what a story needs.
 4. **Routines are content.** They are in the Lua package, and C has only the mechanics.
@@ -31,7 +31,7 @@ two, once the meetings at sea were in. What could be told was being shaped by wh
 | IW1 | One page with every limit, its reason and what raising it takes, and a test that holds it to the code | Done |
 | IW2 | A cast is stored by what it holds; people, things and boxes get bounds far above today's | Done |
 | IW3 | Boats sleep while they are far away: they stand on their timetable, and only those near have a hull slot, a wake and manners. Measured with 500 inhabitants over the whole world and about 20 near | Done |
-| IW4 | Everyday life in Seilhavn, for the user to judge in play | Next |
+| IW4 | Everyday life in Seilhavn, for the user to judge in play | Built; the verdict is open |
 | IW5 | The other villages and the stretches between them, after the user's verdict | |
 | IW6 | Closing: contracts into the specs, leftovers listed or dropped | |
 
@@ -79,7 +79,7 @@ seconds pushes those after it aside, and a way in goes round the player. Of 60 t
 ten boats in after two and a half minutes, and one had nine. Two hulls may touch for a moment, by up to 0.2 m. `village_party.no_knot` sails four of the worst.
 
 - Sixty-four may be too few where hundreds are within sight. Then the farthest are not drawn, and a boat can appear nearer than 1,500 m.
-- The `inhabited` case has boats on made-up routes. What a picture costs on the GPU with 20 real ones near is for IW4.
+- The `inhabited` case has boats on made-up routes. What a picture costs on the GPU with 20 real ones near is not measured: Seilhavn has eight.
 
 ## Not in this track
 
@@ -88,3 +88,20 @@ ten boats in after two and a half minutes, and one had nine. Two hulls may touch
 - The odd boats that are met on later trips. They are a track of their own, on the branch `plan/meetings-at-sea`.
 
 It defers the other rows of [the open loops](README.md#open-loops); none of them waits for it.
+
+**IW4, 2027-01-01, macOS, Debug.** `modules/everyday.lua` has eight boats, seven of them with a route, and thirteen people in Seilhavn:
+
+| When | What |
+| --- | --- |
+| 5–13 | The early fisher goes out before anybody is up, and is home for dinner |
+| 8–18 | The sailing school: three pupils in boats of their own colours and a teacher who stands up in his, which he tells them never to do |
+| 9–15 | Somebody rows across for the milk |
+| 8–20 | On the jetties: somebody polishes a boat that has never been out, two neighbours talk over the shopping, two brothers wait for somebody to fall in |
+| 16–22 | A table for two at the end of the pier, and a boat from Sildvik with flowers at six |
+| Always | The angler is asleep at anchor |
+
+None of them has lines; Pip's radio has a word when a wake rocks them, as elsewhere. `everyday` in `validate_village_party` follows them for a day with
+the player lying in the bay: everybody is where they should be at each hour, and no two hulls come nearer than 0.2 m. It found that two boats that met on
+their routes could hold each other for the rest of the day, because each of them crept now and then and so never counted as stuck. Getting on is
+now measured along the route, and after five seconds the first of them goes ahead, as at the party. `hours` are new in the cast: see
+[the plugin API](PLUGIN_API.md). A package may have 24 modules instead of 16. GPU stills were looked at by day and at dusk; nobody has seen it in motion.

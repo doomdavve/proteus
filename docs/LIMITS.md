@@ -56,7 +56,7 @@ How much of the cast the village package uses:
 | What | Constant | Value | Kind | Why, and what raising it takes |
 | --- | --- | --- | --- | --- |
 | Bytes of Lua, all files | `BOAT_PLUGIN_SOURCE_MAX` | 262144 | Ceiling | A revision keeps only what there is, but the staging buffers have room for all of it |
-| Modules | `BOAT_PLUGIN_MODULES_MAX` | 16 | Reserved | A name of 32 bytes each in the manifest. Also in `tools/plugin_author.py` and `tools/plugin_schema.py` |
+| Modules | `BOAT_PLUGIN_MODULES_MAX` | 24 | Reserved | A name of 32 bytes each in the manifest. Also in `tools/plugin_author.py` and `tools/plugin_schema.py` |
 | Bytes of `plugin.json` | `BOAT_PLUGIN_MANIFEST_MAX` | 4096 | Ceiling | |
 | Bytes of texts, one language | `BOAT_PLUGIN_TEXTS_BYTES` | 262144 | Ceiling | |
 | Bytes of one line of text | `BOAT_PLUGIN_TEXT_LINE` | 256 | Shape | With the terminator |

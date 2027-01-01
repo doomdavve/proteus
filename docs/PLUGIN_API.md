@@ -53,7 +53,7 @@ rejected. Strings are non-empty printable ASCII.
 | `location` | `"outer"` for voyage; `"basin"` for course; `"outer"` for race; `"basin"`, `"outer"` or `"archipelago"` for free; `"any"` or a supported room location for match |
 | `capabilities` | Voyages use `["voyage.define"]`, optionally followed in order by `"scene.define"`, `"objective.hud"` and `"objective.timers"`. Free, race and match packages use their kind grant (`"free.define"`, `"race.define"` or `"match.define"`), optionally followed by `"scene.define"`; a free package with work sites may follow that with `"objective.hud"` for its [job](#work-site-job-s1c), and one with [marks](#marks-p5a) requests `["free.define", "objective.hud"]` (optionally with `"scene.define"` between them). For the `archipelago`, a free package may instead request `["free.define", "objective.places"]` to [talk at its places](#places-and-the-quay-menu). A course package uses exactly `["course.define"]`. |
 | `state_version` | Objective packages: authored schema integer `1..65535`; descriptor-only packages: `1` |
-| `modules` (optional) | Up to 16 package-local module names, none by default; grammar, files, limits and `require` are in [Package modules](#package-modules-m5). |
+| `modules` (optional) | Up to 24 package-local module names, none by default; grammar, files, limits and `require` are in [Package modules](#package-modules-m5). |
 | `languages` (optional) | Up to 8 different languages as two small letters, such as `["en","sv"]`, each with a file `texts/en.txt`; the first is the original. Only with `objective.places`. See [Texts and languages](#texts-and-languages) |
 
 The manifest requests capabilities and the host grants them. Limits are the host's, never the
@@ -534,6 +534,7 @@ them. They are to look at: boats do not hit them.
 | `head`, `body`, `hand` | People | Optional lists of boxes, measured from the chin, the feet and the right hand |
 | `boxes` | Things | A list of boxes, measured from the thing's position |
 | `hidden` | Both | Optional; true until `thing.show`. Two people at one spot, each with a `name` and a look, can be the same person before and after something |
+| `hours` | Both | Optional `{ from, to }`, two different whole hours from 0 to 23, past midnight if `from` is the later: out between them, indoors otherwise, by the world's clock. They come and go while the player is more than 260 m away, and not before their eyes. `aboard` it needs a boat of `cast.boats`, and they go ashore at its first berth. Nobody with hours receives visitors at a quay. Without a world clock they are always out |
 | `clears` | Things | Optional `{ x, y, z, wide, tall, deep }`, a box in the same measures. While the thing is out, no part of the world's own scenery that lies wholly inside is drawn, so that something else can stand there. At most 8 things have one. Land, water, moving things and what boats hit stay as they are |
 
 A box is `{ x, y, z, wide, tall, deep, { r, g, b }, lean, "glows" }`: the middle of its underside, to the side, up and ahead; its
@@ -765,7 +766,7 @@ Calling a removed function is an ordinary runtime error on its line.
 A package may split its Lua over a few package-local modules. This section owns the contract; the
 sections that mention modules link here.
 
-**Manifest `modules`.** An optional list of at most 16 module names (none by default; an
+**Manifest `modules`.** An optional list of at most 24 module names (none by default; an
 entry-only package is unchanged and its source stays the raw entry bytes). A name is 1-3
 dot-separated segments of `[a-z][a-z0-9_]*`, at most 32 bytes in all, unique, and never `main`. A
 name maps to a file: `a` is `modules/a.lua` and `a.b.c` is `modules/a/b/c.lua`. The manifest fixes
@@ -2373,7 +2374,7 @@ for, or holds without a declaration, naming the file. Staging writes `plugin.jso
 
 The editor caps a bundle manifest at 4096 bytes and its source at 262144 bytes; with modules,
 the entry, all modules and the source image's framing (6 header bytes, then 1 + name + 4 bytes per
-file) share the 262144 bytes, at most 16 modules, as `boat_plugin_read` counts them, and the
+file) share the 262144 bytes, at most 24 modules, as `boat_plugin_read` counts them, and the
 messages name the file ("modules/route.lua is larger than the N bytes left of the 262144-byte
 source budget ..."). The worker and the Wasm side hold the source as the native side does: the
 entry text without modules, a source image with them, so the native worker stays the authority. A stage result may

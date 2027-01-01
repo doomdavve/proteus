@@ -30,6 +30,8 @@ have only the names of the lines, such as `"people.saltvika.hello"`: which line 
   with the `manners.*` lines.
 - `by_hand` in `main.lua` says which trips Pip leaves to the player: hot soup, the cake and the cod until they are spoiled, and the evening when the
   villages follow PLAN B. The `wheel.*` lines are his about steering; the game itself says most of them, so the Lua names only the reasons.
+- `modules/everyday.lua` has those who live in the villages without a part in the story: their boats, routes and hours. So far that is
+  Seilhavn. They say nothing. `validate_village_party --case everyday` follows them for a day.
 - `modules/talk.lua` has what can be asked about once somebody has mentioned it, and everybody's answers. They keep to
   [the story](../../docs/LOFOTEN_STORY.md): nobody gives away too much, and Halvard never says anything untrue.
 - `modules/cast.lua` has the people of Halvfem who have a look of their own, the things on their quays, all made of boxes, and the flags.

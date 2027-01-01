@@ -23,7 +23,8 @@ local wharves = {
   KIRKEVIK = { 3068.15, 778.04, 154.2 },
   GJESTEHAVN = { 3765.62, -2165.72, 58.5 }, -- The longest jetty, from its end.
   ["FISKEVÆR"] = { 2122.37, -324.45, 108.0 },
-  SILDVIK = { 4420.57, 2813.47, 1.1 } -- The same.
+  SILDVIK = { 4420.57, 2813.47, 1.1 }, -- The same.
+  SEILHAVN = { 4089.6, 2976, 0 } -- From the shore out along the pier; the jetties are to the water side.
 }
 local function at(place, along, water, turn, what)
   local w = wharves[place]
