@@ -367,6 +367,7 @@ static void show_standings(BoatCalls *calls)
             if (!strcmp(o->standings[k].place, shown->name)) {
                 shown->regard = o->standings[k].regard;
                 shown->radio = o->standings[k].radio[0] ? o->standings[k].radio : NULL;
+                shown->goal = o->standings[k].goal;
             }
     }
 }

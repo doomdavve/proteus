@@ -804,10 +804,12 @@ static int place_standing(void)
 {
     static const char script[]
         = "return {init=function(c) return {}, {} end,update=function(c,s)"
-          " local function set(i,r,w) return {kind='place.set',generation=c.generation,id=i,"
-          "regard=r,radio=w} end;"
+          " local function set(i,r,w,g) return {kind='place.set',generation=c.generation,id=i,"
+          "regard=r,radio=w,goal=g} end;"
           " if c.tick==12 then return s,{set('A',5),set('B',nil,('x'):rep(64))} end;"
           " if c.tick==24 then return s,{set('A')} end;"
+          " if c.tick==48 then return s,{set('A',nil,nil,true)} end;"
+          " if c.tick==60 then return s,{set('A',nil,nil,false)} end;"
           " return s,{} end}";
     static const BoatPluginPlace places[] = { { "A", 1, 2, 0, false }, { "B", -5, 7, 3, true } };
     BoatPluginObjective o = fresh();
@@ -826,11 +828,20 @@ static int place_standing(void)
             && !last->regard && strlen(last->radio) == 64);
         if (tick == 12)
             CHECK(!strcmp(o.standings[0].place, "A") && o.standings[0].regard == 5
-                && !o.standings[0].radio[0]);
+                && !o.standings[0].radio[0] && !o.standings[0].goal);
+    }
+    for (int64_t tick = 48; tick <= 60; tick += 12) { // Being the goal is enough to be kept.
+        CHECK(boat_plugin_objective_step_places(&o, script, strlen(script),
+                  BOAT_PLUGIN_OBJECTIVE_UPDATE, tick, NULL, 0, places, 2, NULL, &diagnostic)
+            == BOAT_PLUGIN_OK);
+        CHECK(o.standing_count == (tick == 48 ? 2u : 1u) && !o.standings[0].goal);
+        if (tick == 48)
+            CHECK(!strcmp(o.standings[1].place, "A") && o.standings[1].goal);
     }
     static const char *const wrong[] = { "id='C',regard=1", "regard=1", "id='A',regard=6",
         "id='A',regard=1.5", "id='A',radio=''", "id='A',radio=('x'):rep(65)", "id='A',who='x'",
-        "id='A'},{kind='place.set',generation=c.generation,id='A',regard=1", "id='A',regard=1" };
+        "id='A',goal=1", "id='A'},{kind='place.set',generation=c.generation,id='A',regard=1",
+        "id='A',regard=1" };
     const unsigned count = sizeof(wrong) / sizeof(*wrong);
     for (unsigned i = 0; i < count; ++i) {
         char source[512];

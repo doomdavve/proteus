@@ -800,14 +800,19 @@ local function show(t)
     end
   end
   s.shown = s.shown or {}
+  -- Where they are on the way to, for the chart and for Pip, who can steer there.
+  local job = s.job
+  local goal = job and (job.back and job.from or job.to) or s.seek
   for _, p in ipairs(t.c.places) do
     local regard = s.regard[p.name] or 0
     local words = p.people > 0 and radio(t, p.name) or nil
     local key = regard > 0 and regard .. (words or "") or words
+    if p.name == goal then key = "> " .. (key or "") end
     if s.shown[p.name] ~= key and #t.out < ROOM then
       s.shown[p.name] = key
       t.out[#t.out + 1] = { kind = "place.set", generation = t.c.generation, id = p.name,
-                            regard = regard, radio = words and shown_as(t.c, words, 64) }
+                            regard = regard, radio = words and shown_as(t.c, words, 64),
+                            goal = p.name == goal or nil }
     end
   end
 end

@@ -335,7 +335,7 @@ static void place_command(
         lua_pop(L, 1);
         const char *key = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : "";
         if (strcmp(key, "kind") && strcmp(key, "generation") && strcmp(key, "id")
-            && strcmp(key, "regard") && strcmp(key, "radio"))
+            && strcmp(key, "regard") && strcmp(key, "radio") && strcmp(key, "goal"))
             invalid_field(L, t, path, "unknown command field");
     }
     BoatPluginStanding next = { 0 };
@@ -352,12 +352,17 @@ static void place_command(
     if (says)
         bounded_text(L, t, command, "radio", next.radio, sizeof(next.radio),
             "place.set radio requires 1..64 printable ASCII characters");
+    lua_getfield(L, command, "goal");
+    if (!lua_isnil(L, -1) && !lua_isboolean(L, -1))
+        invalid_field(L, t, path, "place.set goal must be a boolean");
+    next.goal = lua_toboolean(L, -1);
+    lua_pop(L, 1);
     memcpy(touched, next.place, BOAT_PLUGIN_TEXT);
 
     unsigned at = 0;
     while (at < o->standing_count && strcmp(o->standings[at].place, next.place))
         ++at;
-    if (next.regard || says) {
+    if (next.regard || says || next.goal) {
         if (at == BOAT_PLUGIN_STANDINGS)
             invalid_field(L, t, path, "place capacity exceeded");
         o->standings[at] = next;

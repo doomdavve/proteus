@@ -69,6 +69,7 @@ typedef struct {
     char place[BOAT_PLUGIN_TEXT];
     unsigned regard; // 0..BOAT_PLUGIN_REGARD.
     char radio[BOAT_PLUGIN_RADIO_TEXT]; // What Pip says on the way in, or "".
+    bool goal; // Where the player is on the way to, as far as the package knows.
 } BoatPluginStanding;
 
 // What boat.show told one of free.cast.boats to do.
@@ -112,7 +113,7 @@ typedef struct {
     // Host grant (objective.places): context.places, and quay.say {who, text, regard?}, quay.row
     // {id, label, boat?} and quay.close {}. A batch with any of them replaces QUAY whole. QUAY is
     // presentation: it is in the digest but not in the byte codec, since a boat that resumes calls
-    // anew. The same goes for STANDINGS, by place.set {id, regard?, radio?}, each of which replaces
+    // anew. The same goes for STANDINGS, by place.set {id, regard?, radio?, goal?}, each of which replaces
     // what was set for that place.
     bool places_enabled;
     BoatPluginQuay quay;

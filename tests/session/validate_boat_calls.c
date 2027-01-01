@@ -243,13 +243,16 @@ static void check_favours(void)
     CHECK(!strcmp(aboard(), "LUNCH FOR GRYTHOLMEN") && strstr(quay->text, "Go west"));
     CHECK(strstr(quay->text, "sweet shop") && !strstr(quay->text, "you are close"));
     CHECK(!strcmp(note("way"), "WEST OF SALTVIKA") && strstr(standing(GRYTHOLMEN).radio, "Lunch"));
+    CHECK(standing(GRYTHOLMEN).goal && !standing(SALTVIKA).goal && !standing(X).goal);
     choose("bye");
     press((BoatCallsInput) { .toggle = true });
     choose("give_up");
     CHECK(!aboard()[0] && offered("help") && !note("way")[0] && !standing(GRYTHOLMEN).radio);
+    CHECK(!standing(GRYTHOLMEN).goal);
     take(SALTVIKA);
     sleep_on_it();
     CHECK(!strcmp(aboard(), "LUNCH FOR GRYTHOLMEN") && standing(GRYTHOLMEN).radio);
+    CHECK(standing(GRYTHOLMEN).goal);
     go(X); // The wrong place.
     CHECK(!offered("business") && !offered("help"));
     choose("remind");
