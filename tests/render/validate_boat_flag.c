@@ -143,7 +143,7 @@ static int village(void)
             hours[i], reach, -boat.y, theirs, -pole.y);
         CHECK(fabsf(reach - theirs) < .25f && fabsf(boat.y - pole.y) < .25f);
         if (hours[i] == 12) {
-            CHECK(reach > .75f && theirs > .75f);
+            CHECK(reach > .55f && theirs > .55f);
             CHECK((boat.x * pole.x + boat.z * pole.z) / (reach * theirs) > .95f);
         }
         if (hours[i] == 0 || hours[i] == 22)
@@ -152,8 +152,34 @@ static int village(void)
     return 0;
 }
 
+// A boat that runs straight before the day's wind at half the dinghy's speed trails its flag.
+static int before_the_wind(void)
+{
+    enum { SETTLED = 1200, TICKS = 2400 };
+    const BoatVec3 breeze = boat_archipelago_breeze(boat_location(BOAT_LOCATION_ARCHIPELAGO), 12);
+    const BoatVec3 ahead = boat_vec3_norm(breeze);
+    for (float speed = 2.5f; speed < 5; speed += 1) {
+        const BoatVec3 velocity = boat_vec3_scale(ahead, speed);
+        BoatFlag flag = { .breeze = breeze };
+        Transform3D hull = { .scale = { 1, 1, 1 } };
+        float along = 0;
+        for (int tick = 0; tick < TICKS; ++tick) {
+            hull.position = boat_vec3_add(hull.position, boat_vec3_scale(velocity, BOAT_FLAG_STEP));
+            boat_flag_step(&flag, hull, velocity, tick * BOAT_FLAG_STEP);
+            const BoatVec3 *row = &flag.surface.points[2 * BOAT_FLAG_COLS];
+            if (tick >= SETTLED)
+                along += boat_vec3_dot(boat_vec3_sub(row[BOAT_FLAG_COLS - 1], row[0]), ahead)
+                    / (BOAT_FLAG_WIDTH * (TICKS - SETTLED));
+        }
+        printf("Before the wind at %.1f m/s: fly %.2f ahead of the hoist\n", speed, along);
+        CHECK(along < -.15f);
+    }
+    return 0;
+}
+
 int main(void)
 {
+    CHECK(before_the_wind() == 0);
     CHECK(village() == 0);
     CHECK(stopping() == 0);
     CHECK(trial((BoatVec3) { 0 }, false) == 0);

@@ -21,7 +21,7 @@ World-space air has a prevailing 0.35 m/s X and 0.10 m/s Z component, with gentl
 continuous gusts and small spatial eddies. This is independent of the water current.
 Generated worlds add their own wind, which calms at night
 ([dressed villages](PROCEDURAL_WORLD.md#dressed-villages)). In a steady wind of `v` m/s the cloth settles at
-about `atan(1.85 / v)` below the horizontal; village flags are drawn at that angle, without a simulation.
+about `atan(1.85 / v + 1.5 / v³)` below the horizontal; village flags are drawn at that angle, without a simulation.
 Each particle feels the air velocity minus its own world velocity: translation,
 rotation, heave, pitch, and roll enter through the moving hoist and cloth inertia.
 At rest, gravity dominates and the free fabric hangs almost straight down in loose folds.
