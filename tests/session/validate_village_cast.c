@@ -387,6 +387,10 @@ int main(void)
     CHECK(boat_calls_start(&calls, &revision, &other, &d));
     boat_calls_begin(&calls);
     CHECK(!boat_calls_cast(&calls).people[0] && !boat_calls_cast(&calls).things[0]);
+    printf("of the cast's limits it uses: people %u of %d, things %u of %d, boats %u of %d, "
+           "flags %u of %d, boxes %u of %d\n",
+        cast->person_count, BOAT_CAST_PEOPLE, cast->thing_count, BOAT_CAST_THINGS, cast->boat_count,
+        BOAT_CAST_BOATS, cast->flag_count, BOAT_CAST_FLAGS, cast->box_count, BOAT_CAST_BOXES);
     boat_plugin_revision_release(&revision);
     CHECK(boat_world_pack_leave(&pack));
     puts("village cast: who is there, their manners, their portraits and their things passed");

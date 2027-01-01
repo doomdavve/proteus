@@ -518,7 +518,7 @@ ties up next to it. These boats are to look at: nothing hits them, and they are 
 when either boat is the ordinary speedboat, the hull changes in place. An unknown `boat` shows nothing.
 
 **Cast.** `free = { version = 1, cast = { people = { ... }, things = { ... }, flags = { ... }, boats = { ... } } }` puts up to 80 people, 80 things, 12 flags and
-32 boats into the scene, made of up to 1536 boxes together. They are only drawn in a world where a place called `place` lies within 350 m of
+32 boats into the scene, made of up to 1536 boxes together. [The limits](LIMITS.md) has the reasons. They are only drawn in a world where a place called `place` lies within 350 m of
 them. They are to look at: boats do not hit them.
 
 | Field | Of | Meaning |

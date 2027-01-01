@@ -23,6 +23,10 @@ endif()
 add_test(NAME test_time COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/lint/check_test_time.py --root ${CMAKE_CURRENT_SOURCE_DIR})
 set_tests_properties(test_time PROPERTIES PASS_REGULAR_EXPRESSION "test_time=ok")
+# The numbers of docs/LIMITS.md are those of the code.
+add_test(NAME limits COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/lint/check_limits.py --root ${CMAKE_CURRENT_SOURCE_DIR})
+set_tests_properties(limits PROPERTIES PASS_REGULAR_EXPRESSION "limits=ok")
 # AR4: common plugin staging holds no OS handles, or process launch.
 add_test(NAME plugin_stage_backend COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/lint/check_plugin_stage_backend.py
