@@ -57,6 +57,20 @@ int main(void)
     boat_cargo_view_moored(&quay, &s.boat, &plan_b);
     CHECK(!quay.overflow);
 
+    // The picture is mirrored: a name on a hull has to be too, as on the boats of the harbours.
+    static BoatModel named;
+    BoatCargoWorkboat lettered = plan_b;
+    snprintf(lettered.visual.name, sizeof(lettered.visual.name), "PLAN B");
+    boat_model_begin(&quay);
+    boat_cargo_view_moored(&quay, &s.boat, &lettered);
+    CHECK(boat_model_generate_oriented(&named, lettered.visual, true));
+    CHECK(quay.mesh.triangle_count == named.mesh.triangle_count);
+    for (size_t i = 0; i < named.mesh.triangle_count; ++i) {
+        const BoatVec3 p
+            = boat_pose_attachment(&s.boat, named.vertices[named.mesh.triangles[i].vertices[0]]);
+        CHECK(!memcmp(&p, &quay.vertices[3 * i], sizeof(p)));
+    }
+
     revision.free.boat_count = 1;
     revision.free.boats[0] = (BoatSceneWorkBoat) {
         .id = "plan_b", .model = BOAT_SCENE_WORK_MODEL_WORKBOAT, .length = 9.4f, .beam = 3.2f

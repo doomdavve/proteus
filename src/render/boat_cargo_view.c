@@ -443,7 +443,8 @@ void boat_cargo_view_moored(BoatModel *m, const Boat *boat, const BoatCargoWorkb
         at = next;
         next = (next + 1) % BOAT_SCENE_WORK_BOATS;
         count += count < BOAT_SCENE_WORK_BOATS;
-        boat_model_generate(&made[at].hull, workboat->visual);
+        // The picture is mirrored, so her name is too.
+        boat_model_generate_oriented(&made[at].hull, workboat->visual, true);
         made[at].spec = workboat->visual;
     }
     const BoatModel *hull = &made[at].hull;
