@@ -293,7 +293,7 @@ static void check_favours(void)
         CHECK(boat_calls_start(&calls, &revision, &all, NULL));
         calls.eager = true;
         take(GRYTHOLMEN);
-        for (int i = 0; i < (late ? 2710 : 2600); ++i)
+        for (int i = 0; i < (late ? 1960 : 1850); ++i)
             boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 9, BOAT_WATERBORNE, &explored, .1);
         go(SKJAERVIK);
         choose("business");
@@ -305,7 +305,7 @@ static void check_favours(void)
     // Gently: a hop does nothing, the first leap is a warning, and another one later is enough.
     take(KIRKEVIK);
     for (int i = 0; i < 9; ++i)
-        fly(6);
+        fly(8);
     sail_for(3);
     char radio[BOAT_PLUGIN_RADIO_TEXT];
     boat_calls_radio(&calls, radio); // What was said at Kirkevik.
@@ -329,10 +329,10 @@ static void check_favours(void)
     sail_for(12);
     sleep_on_it(); // It is remembered that they have been warned.
     sail_for(12); // The clock of a save stands where something last happened.
-    fly(14); // Somebody who has eased off.
+    fly(18); // Somebody who has eased off.
     sail_for(2);
     CHECK(!strcmp(aboard(), "WEDDING CAKE") && !boat_calls_radio(&calls, radio));
-    fly(16);
+    fly(22);
     sail_for(2);
     CHECK(!strcmp(aboard(), "WEDDING CAKE, LOWER"));
     CHECK(boat_calls_radio(&calls, radio) && strstr(radio, "land after us"));

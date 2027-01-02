@@ -226,7 +226,7 @@ static int opening(void)
     CHECK(!has("HALV FEM") && fleet_charted(&calls, "fishing"));
     go("SALTVIKA");
     choose("fishing");
-    CHECK(has("Thirty knots") && boat_calls_boat(&calls) == &revision.free.boats[1]);
+    CHECK(has("Forty-seven knots") && boat_calls_boat(&calls) == &revision.free.boats[1]);
 
     // Where the children answer it is Tore who lends her, and keeps the other one.
     load_state("{ heard = {}, count = 2, regard = {}, done = {}, lies = { fishing = 'BÅTVIK' } }");

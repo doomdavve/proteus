@@ -547,10 +547,19 @@ static BoatVec2 on_track(float metres)
         (metres - pilot.along[k - 1]) / (pilot.along[k] - pilot.along[k - 1]));
 }
 
+static bool clear_way(BoatVec2 from, BoatVec2 to)
+{
+    for (float t = 0; t <= 1; t += .1f)
+        if (!boat_map_water(&lofoten.resources.map, boat_vec2_lerp(from, to, t), 2.5f))
+            return false;
+    return true;
+}
+
 // Like a player with a hurry and a chart: THROTTLE along the track to the gate, and then slowly in.
-// SECONDS go by from the cast-off until the boat lies still beside the quay.
-static int by_hand(
-    const char *from, const char *to, const char *boat, float throttle, double *seconds)
+// SECONDS go by from the cast-off until the boat lies still beside the quay, and FLOWN metres in
+// the longest leap of .4 s or more, as boat.leapt has them.
+static int by_hand(const char *from, const char *to, const char *boat, float throttle,
+    double *seconds, float *flown)
 {
     CHECK(begin(boat) == 0);
     const BoatVisitorQuay *q = quay_at(to);
@@ -563,7 +572,8 @@ static int by_hand(
         wake_village_boat_shown(&village)->visual.length, time);
     const BoatVec2 wall = boat_vec2_add(q->wall, boat_vec2_scale(q->outward, 4));
     const double start = time;
-    float done = 0;
+    float done = 0, air = 0, off = 0;
+    *flown = 0;
     for (bool there = false; !there;) {
         CHECK(time - start < 900 && b.motion_state != BOAT_CAPSIZED);
         const float speed = boat_vec2_len(b.velocity), left = pilot.length - done;
@@ -578,8 +588,12 @@ static int by_hand(
             for (float next = done; next < fminf(pilot.length, done + 20); ++next)
                 if (boat_vec2_dist(on_track(next), b.position) < 14)
                     done = next;
-            if (left > 6)
-                on = on_track(fminf(pilot.length, done + 6 + 1.1f * speed));
+            if (left > 6) { // No corner is cut over the land inside it.
+                float look = 6 + 1.1f * speed;
+                do
+                    on = on_track(fminf(pilot.length, done + look));
+                while ((look -= 2) > 6 && !clear_way(b.position, on));
+            }
             const BoatVec2 d = boat_vec2_sub(on, b.position);
             const float error = remainderf(atan2f(d.x, -d.y) - b.heading, 2 * BOAT_PI);
             const float target = left > 6 ? fminf(5, 1.3f + .1f * left)
@@ -593,10 +607,15 @@ static int by_hand(
         }
         boat_step_handling(&b, &session.world, time, in, session.handling);
         time += BOAT_TICK_SECONDS;
+        const bool up = b.motion_state == BOAT_AIRBORNE;
+        air = up ? air + (float)BOAT_TICK_SECONDS : 0;
+        off = up ? off + boat_vec2_len(b.velocity) * (float)BOAT_TICK_SECONDS : 0;
+        if (air >= BOAT_CALLS_LEAP)
+            *flown = fmaxf(*flown, off);
     }
     *seconds = time - start + 4; // And the lines, and somebody to come down.
-    printf("%s in %s at %.0f%%: %.0f m in %.0f s\n", to, boat[0] ? boat : "dinghy", 100 * throttle,
-        pilot.length, *seconds);
+    printf("%s in %s at %.0f%%: %.0f m in %.0f s, %.0f m through the air at once\n", to,
+        boat[0] ? boat : "dinghy", 100 * throttle, pilot.length, *seconds, *flown);
     end();
     return 0;
 }
@@ -605,13 +624,15 @@ static int by_hand(
 // is allowed in HALV FEM, PLAN B makes it when sailed well, and nobody does who dawdles.
 static int soup(void)
 {
-    const double hot = 270;
+    const double hot = 195;
     double s = 0;
-    CHECK(by_hand("GRYTHOLMEN", "SKJÆRVIK", "fishing", 1, &s) == 0 && s < hot - 60);
-    CHECK(by_hand("GRYTHOLMEN", "SKJÆRVIK", "fishing", .3f, &s) == 0 && s > hot);
-    CHECK(by_hand("GRYTHOLMEN", "SKJÆRVIK", "plan_b", 1, &s) == 0 && s < hot - 15);
-    CHECK(by_hand("GRYTHOLMEN", "SKJÆRVIK", "plan_a", 1, &s) == 0 && s < hot - 60);
-    CHECK(by_hand("GRYTHOLMEN", "SKJÆRVIK", "", 1, &s) == 0 && s > hot + 120);
+    float flown;
+    CHECK(by_hand("GRYTHOLMEN", "SKJÆRVIK", "fishing", 1, &s, &flown) == 0 && s < hot - 45);
+    CHECK(by_hand("GRYTHOLMEN", "SKJÆRVIK", "fishing", .4f, &s, &flown) == 0 && s > hot + 15);
+    CHECK(by_hand("GRYTHOLMEN", "SKJÆRVIK", "plan_b", 1, &s, &flown) == 0 && s < hot - 15);
+    CHECK(by_hand("GRYTHOLMEN", "SKJÆRVIK", "plan_b", .7f, &s, &flown) == 0 && s > hot);
+    CHECK(by_hand("GRYTHOLMEN", "SKJÆRVIK", "plan_a", 1, &s, &flown) == 0 && s < hot - 80);
+    CHECK(by_hand("GRYTHOLMEN", "SKJÆRVIK", "", 1, &s, &flown) == 0 && s > hot + 120);
     return 0;
 }
 
@@ -711,6 +732,12 @@ static int cake(void)
     CHECK(against_the_swell("plan_a", 1, false, 1, &broken) == 0 && broken >= 4);
     CHECK(against_the_swell("fishing", 1, true, .25f, &broken) == 0 && broken <= 1);
     CHECK(against_the_swell("plan_a", 1, true, .12f, &broken) == 0 && broken <= 1);
+    // The sheltered way: HALV FEM may hurry, and PLAN A need not crawl. No leap is long enough to
+    // spoil anything; `leapt` in the package's main.lua has 20 m.
+    double s;
+    float flown;
+    CHECK(by_hand("KIRKEVIK", "HAVNHOLMEN", "fishing", 1, &s, &flown) == 0 && flown < 18);
+    CHECK(by_hand("KIRKEVIK", "HAVNHOLMEN", "plan_a", .5f, &s, &flown) == 0 && flown < 18);
     return 0;
 }
 

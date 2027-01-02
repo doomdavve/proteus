@@ -133,10 +133,12 @@ void boat_hud_draw_canvas(BoatUiCanvas *canvas, BoatHudTelemetry telemetry, int 
     circle(p, 83, 22, 20, muted);
     circle(p, 83, 22, 19, (BoatColor) { 8, 21, 26, 255 });
     circle(p, 83, 22, 17, face);
-    for (int tick = 0; tick <= 12; ++tick)
-        radial(p, 83, 22, -130 + tick * (260.0f / 12), tick % 2 ? 17 : 15, 18, muted);
+    const float dial = telemetry.dial_knots > 0 ? telemetry.dial_knots : 60;
+    const int ticks = (int)dial / 5;
+    for (int tick = 0; tick <= ticks; ++tick)
+        radial(p, 83, 22, -130 + tick * (260.0f / ticks), tick % 2 ? 17 : 15, 18, muted);
     label(p, "SPEED", 83, 12, muted);
-    radial(p, 83, 22, -130 + bounded(knots / 60, 0, 1) * 260, -3, 14, amber);
+    radial(p, 83, 22, -130 + bounded(knots / dial, 0, 1) * 260, -3, 14, amber);
     circle(p, 83, 22, 2, ink);
 
     label(p, "STEER", 139, 7, muted);

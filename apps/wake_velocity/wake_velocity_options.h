@@ -32,7 +32,6 @@ typedef struct {
 typedef struct {
     WakeWaveTrial trial;
     WakePilotTrial pilot;
-    int boat_feel; // WakeBoatFeel, for the boats that HALVFEM lends.
     const BoatCoast *story_coast; // Borrowed for this session, including restarts.
     WakeHarbour harbour;
     const char *screenshot;

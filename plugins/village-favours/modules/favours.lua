@@ -36,7 +36,7 @@ return {
         after = { SALTVIKA = "favour.lunch.since.after.saltvika",
           GRYTHOLMEN = "favour.lunch.since.after.grytholmen" } } },
 
-    { id = "soup", from = "GRYTHOLMEN", to = "SKJÆRVIK", aboard = "favour.soup.aboard", warm = 270,
+    { id = "soup", from = "GRYTHOLMEN", to = "SKJÆRVIK", aboard = "favour.soup.aboard", warm = 195,
       ask = "favour.soup.ask",
       row = "favour.soup.row",
       done = "favour.soup.done",

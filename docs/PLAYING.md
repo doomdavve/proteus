@@ -189,7 +189,7 @@ again when something has happened. What you do for people can be seen on their q
 **Do a favour.** Ask **CAN I HELP?** and somebody has something to be fetched, carried or found out. They tell you the
 village and roughly which way it lies; finding it is up to you. The notebook (**J**), on the left beside the chart (**N**), has what you carry or
 promised, and a parcel lies in the boat. Some things go cold, and a wedding cake does
-not like to fly: Pip warns you at the first real leap with one aboard, and a long one after that spoils it. Ease off where the swell is high, or
+not like to fly: Pip warns you at the first real leap with one aboard, and a long one after that spoils it. Ease off where the swell is high, above all against it, or
 go in the lee. A capsize does not hurt it. **WHERE WAS I GOING?**, in any village,
 points the way from there and tells you what to look for. The notebook keeps the latest directions, such as NORTH-EAST
 OF SALTVIKA, so ask in a second village and you have two bearings on the same place. You have one favour at a time, and whoever asked can take it back. The studs on the talk's
@@ -221,19 +221,19 @@ were. Pip's voice only knows English, so in Swedish he is read, not heard, when 
 **Boat choices.** For two short trips in Halvfem, ask **CAN I HELP?** in Saltvika. Take the clock to Båtvik,
 then ask there for the key to bring back. Before taking lunch aboard in Saltvika, choose
 **TAKE HALV FEM** (**TA HALV FEM** in Swedish). This light wooden boat has far too
-much engine: about 30 knots, on the plane in two seconds and off the top of the swells. The soup from Grytholmen stays hot for four
-and a half minutes: enough in HALV FEM with a mistake on the way, and in PLAN B if nothing goes wrong. Skjærvik will still take it cold.
+much engine: about 47 knots, on the plane in under two seconds and off the top of the swells. The soup from Grytholmen stays hot for three
+and a quarter minutes: enough in HALV FEM with a mistake on the way, and in PLAN B if nothing goes wrong. Skjærvik will still take it cold.
 
 On a daytime clock run, Liv may pass you in her red skiff. Look for Odd's net floats
 near the bend. He shifts his nets for the trip home. Give him room if you like.
 You can miss both boats and still finish the favours.
 
 After two completed favours Tore has a boat for you: **HALV FEM**, in Saltvika. After five, ask the harbour master in
-Gjestehavn for **PLAN B**. PLAN B is slow to gather way and makes 24 knots, but she stays flat where HALV FEM jumps, and her wake is huge: go past
+Gjestehavn for **PLAN B**. PLAN B is the slowest of them to gather way and makes 37 knots, but she stays flatter where HALV FEM jumps, and her wake is huge: go past
 people gently. In worlds without those villages they lie in the ones with the most people. Only PLAN B can
 carry heavy loads and lead the party.
 
-When you have PLAN B and the cod has come to Gjestehavn, look along the quay there for something long and low: **PLAN A**, 50 knots. Ask the
+When you have PLAN B and the cod has come to Gjestehavn, look along the quay there for something long and low: **PLAN A**, 75 knots. Ask the
 harbour master **ABOUT PLAN A...**. Where there is no cod to wait for, she is there after eight favours. She leaves the water
 at every swell, and carries what fits beside you: no cows.
 

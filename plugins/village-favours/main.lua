@@ -796,9 +796,9 @@ end
 -- GENTLE parcels, the cake and the cod, do not take a leap. METRES is how far she flew. The seconds in
 -- the air say less: a slow boat can be off a big swell for just as long, but does not throw things
 -- about. Pip warns of the first of WARNS, however long, and there is time to EASE off before one counts.
--- One of BREAKS takes speed: docs/HALVFEM_BOATS_PLAN.md, HB4, has the measurements. Just after something
+-- One of BREAKS takes speed: docs/HALVFEM_BOATS_PLAN.md, HB6, has the measurements. Just after something
 -- else that Pip said he would not be heard, and then he warns of the next one.
-local WARNS, BREAKS, EASE, QUIET = 8, 15, 10 * SECOND, 11 * SECOND
+local WARNS, BREAKS, EASE, QUIET = 10, 20, 10 * SECOND, 11 * SECOND
 local function leapt(t, metres)
   local s, job, now = t.s, t.s.job, t.c.tick
   if not job or job.spoiled or not favour(s, job).gentle or metres < WARNS then return end

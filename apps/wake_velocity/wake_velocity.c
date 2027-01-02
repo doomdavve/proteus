@@ -2820,6 +2820,7 @@ static bool render_hud(
             (BoatHudTelemetry) { .speed_mps = hypotf(view->boat.velocity.x, view->boat.velocity.y),
                 .thrust = view->boat.throttle,
                 .steering = view->boat.wheel,
+                .dial_knots = wake_village_boat_dial(play->village_boat),
                 .precision = frame->precision,
                 .radio = scene->radio_view,
                 .reset_progress = controls->reset_hold.seconds / BOAT_RESET_HOLD_SECONDS },
@@ -3601,7 +3602,7 @@ static bool configure_play(WakePlay *play)
         session->handling = &boat_handling_cabin;
     else if (!options->connect_to && options->skin == BOAT_SKIN_GRODAN)
         session->handling = &boat_handling_grodan;
-    *play->village_boat = (WakeVillageBoat) { .feel = (WakeBoatFeel)options->boat_feel };
+    *play->village_boat = (WakeVillageBoat) { 0 };
     if (options->trial.sea) {
         wake_wave_boat(play->village_boat, session, options->trial);
         adjust_boat_camera(play);

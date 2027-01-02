@@ -323,9 +323,9 @@ In a fresh solo story, start in the dinghy. The competitive speedboat remains in
 | Boat | What it feels like | What it opens up |
 | --- | --- | --- |
 | Patched 3.2 m open dinghy, old 9-knot outboard | Low seat, lively roll, quick turns, bucket and oars | Short sheltered errands and shallow shortcuts |
-| HALV FEM, 5.5 m wooden fishing boat, about 30 knots since [HB1](HALVFEM_BOATS_PLAN.md#hb1) | Light and planing, leaps off swells. Swept bow and canvas hood | Longer island hops after any two favours |
-| PLAN B, 9.4 m workboat, about 24 knots | Heavy, slower to turn, high sides and a wheelhouse | Heavy cargo and exposed passages |
-| PLAN A, 7.2 m, about 50 knots since [HB3](HALVFEM_BOATS_PLAN.md#hb3) | Long, low and loud; leaves the water at every swell | Nothing but speed, when the cod is in Gjestehavn |
+| HALV FEM, 5.5 m wooden fishing boat, about 47 knots since [HB6](HALVFEM_BOATS_PLAN.md#hb6) | Light and planing, leaps off swells. Swept bow and canvas hood | Longer island hops after any two favours |
+| PLAN B, 9.4 m workboat, about 37 knots since HB6 | Heavy, slower to turn, high sides and a wheelhouse | Heavy cargo and exposed passages |
+| PLAN A, 7.2 m, about 75 knots since HB6 | Long, low and loud; leaves the water at every swell | Nothing but speed, when the cod is in Gjestehavn |
 
 [Change boats](PLAYING.md#explore) at a village with no favour in hand and room to float.
 HALV FEM is optional and available across village worlds. Only PLAN B takes heavy jobs
@@ -335,14 +335,14 @@ master in Gjestehavn offers PLAN B after five. The fast vintage cruiser can wait
 ### DW5 crossings
 
 The English and Swedish openings send a clock from Saltvika to Båtvik and bring its key
-back before lunch. Saves past lunch skip the new opening. The soup stays hot for four and a
-half minutes since [HB4](HALVFEM_BOATS_PLAN.md#hb4), seven before. Cold soup still counts.
+back before lunch. Saves past lunch skip the new opening. The soup stays hot for three and
+a quarter minutes since [HB6](HALVFEM_BOATS_PLAN.md#hb6), seven before HB4. Cold soup still counts.
 
 On 2026-12-30 on macOS, the native route search on the shipped mesh used coordinates
 scaled by three for a finer grid, with about 5 m of shore clearance. Distances run
 centre to centre using the Saltvika launch. Times assume constant speed and exclude
 docking, dialogue and time lost to waves. They are from when HALV FEM made 16 knots;
-at her 30 knots of [HB1](HALVFEM_BOATS_PLAN.md#hb1) hers are about half as long. See the
+at her 47 knots of [HB6](HALVFEM_BOATS_PLAN.md#hb6) hers are about a third as long. See the
 [automated round trip](LIFE_BETWEEN_VILLAGES_PLAN.md#verification-log) for measured opening times.
 
 | Leg | Distance | Estimate |

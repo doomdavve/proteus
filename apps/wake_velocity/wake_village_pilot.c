@@ -210,10 +210,7 @@ float wake_village_pilot_cruise(const char *boat)
 {
     // A little under what each makes at full throttle. Not PLAN A: two thirds of it is enough for
     // him.
-    return !boat[0]                ? 4.5f
-        : !strcmp(boat, "fishing") ? 13.5f
-        : !strcmp(boat, "plan_a")  ? 17
-                                   : 11.5f;
+    return !boat[0] ? 4.5f : !strcmp(boat, "fishing") ? 20 : !strcmp(boat, "plan_a") ? 25 : 16;
 }
 
 bool wake_village_pilot_go(

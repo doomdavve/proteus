@@ -3,8 +3,10 @@
 #include "audio/boat_audio.h"
 #include "core/boat_coast.h"
 #include "core/boat_convoy.h"
+#include "core/boat_helm.h"
 #include "core/boat_math.h"
 #include "core/boat_quay.h"
+#include "core/boat_rocked.h"
 #include "plugins/boat_plugin_catalog.h"
 #include "scenery/boat_world_pack.h"
 #include "session/boat_radio_log.h"
@@ -25,6 +27,8 @@
             return 1;                                                                              \
         }                                                                                          \
     } while (0)
+
+#define KNOTS 1.94384449f // In a metre a second.
 
 static BoatPluginRevision revision;
 static BoatCalls calls;
@@ -164,7 +168,7 @@ static int change(void)
     const float knots = boat_vec2_len(session.boat.velocity) * 1.94384449f;
     const float error = local.local.client.prediction.stats.max_error;
     printf("plan_b: %.1f knots, largest correction %.4f m\n", knots, error);
-    CHECK(knots > 23.5f && knots < 26 && error < .05f);
+    CHECK(knots > 36 && knots < 37.5f && error < .05f);
 
     // She is not left at speed.
     want("");
@@ -285,20 +289,20 @@ static int fishing(void)
     double planed = 0;
     for (; planed < 4 && session.boat.planing < 1; planed += .1)
         CHECK(drive(.1, 1));
-    CHECK(planed < 3);
+    CHECK(planed < 1.8);
     CHECK(drive(12, 1));
     const float knots = boat_vec2_len(session.boat.velocity) * 1.94384449f;
     const float error = local.local.client.prediction.stats.max_error;
     printf(
         "fishing: planed in %.1f s, %.2f knots, largest correction %.4f m\n", planed, knots, error);
-    CHECK(knots > 29 && knots < 33 && session.boat.planing == 1 && error < .05f);
+    CHECK(knots > 46 && knots < 48 && session.boat.planing == 1 && error < .05f);
     wake_local_close(&local);
     boat_session_destroy(&session);
     boat_plugin_revision_release(&revision);
     return 0;
 }
 
-// PLAN A makes fifty knots in calm water, soon, and both endpoints agree where she is.
+// PLAN A makes seventy-five knots in calm water, soon, and both endpoints agree where she is.
 static int racer(void)
 {
     CHECK(prepare(test_world(BOAT_LOCATION_ARCHIPELAGO)) == 0);
@@ -311,7 +315,7 @@ static int racer(void)
     double planed = 0;
     for (; planed < 4 && session.boat.planing < 1; planed += .1)
         CHECK(drive(.1, 1));
-    CHECK(planed < 2.2);
+    CHECK(planed < 1.8);
     float knots = 0;
     for (int n = 0; n < 9; ++n) {
         CHECK(drive(1, 1));
@@ -320,7 +324,7 @@ static int racer(void)
     const float error = local.local.client.prediction.stats.max_error;
     printf(
         "plan_a: planed in %.1f s, %.1f knots, largest correction %.4f m\n", planed, knots, error);
-    CHECK(knots > 48 && knots < 52 && error < .05f);
+    CHECK(knots > 74 && knots < 77 && error < .05f);
     wake_local_close(&local);
     boat_session_destroy(&session);
     boat_plugin_revision_release(&revision);
@@ -350,7 +354,7 @@ static int camera(void)
     CHECK(plan_b.lens_speed / plan_b.distance > 1 && plan_b.lens < fishing.lens);
     village.boat = boat_cargo_workboat_from(&revision.free.boats[2]);
     const BoatCamera racer = wake_village_boat_camera(&village, own);
-    CHECK(racer.lens > fishing.lens && racer.lens <= 18 && racer.lens_speed > 23);
+    CHECK(racer.lens == 18 && fishing.lens == 18 && racer.lens_speed > 35);
     CHECK(racer.close && racer.distance > village.boat.visual.length);
     printf("camera: plan_a %.1f m and %.1f degrees wider at %.1f m/s\n", racer.distance, racer.lens,
         racer.lens_speed);
@@ -391,11 +395,9 @@ typedef struct {
 
 // BOAT at full throttle in the open sea off Badehus, every way the sea can come from, straight on
 // and then with the wheel hard over. She comes down the right way up.
-static int ride(
-    const BoatWorldResources *world, const BoatCoast *coast, int at, WakeBoatFeel feel, Ride *r)
+static int ride(const BoatWorldResources *world, const BoatCoast *coast, int at, Ride *r)
 {
-    const BoatCargoWorkboat boat
-        = wake_village_boat_feel(boat_cargo_workboat_from(&revision.free.boats[at]), feel);
+    const BoatCargoWorkboat boat = boat_cargo_workboat_from(&revision.free.boats[at]);
     const BoatHandling handling = boat_cargo_handling(&boat);
     *r = (Ride) { 0 };
     for (int way = 0; way < 6; ++way) {
@@ -444,14 +446,9 @@ static int swell(void)
     CHECK(boat_coast_init(&coast, &pack.resources.map));
     CHECK(prepare(&pack.resources) == 0);
     Ride plan_b, fishing, plan_a;
-    CHECK(ride(&pack.resources, &coast, 0, WAKE_FEEL_NORMAL, &plan_b) == 0);
-    CHECK(ride(&pack.resources, &coast, 1, WAKE_FEEL_NORMAL, &fishing) == 0);
-    CHECK(ride(&pack.resources, &coast, 2, WAKE_FEEL_NORMAL, &plan_a) == 0);
-    for (int at = 0; at < 3; ++at)
-        for (WakeBoatFeel feel = WAKE_FEEL_SHARP; feel <= WAKE_FEEL_FAST; ++feel) {
-            Ride tried;
-            CHECK(ride(&pack.resources, &coast, at, feel, &tried) == 0);
-        }
+    CHECK(ride(&pack.resources, &coast, 0, &plan_b) == 0);
+    CHECK(ride(&pack.resources, &coast, 1, &fishing) == 0);
+    CHECK(ride(&pack.resources, &coast, 2, &plan_a) == 0);
     CHECK(fishing.airborne > fishing.ticks / 20 && fishing.roll < 60 * BOAT_DEG2RAD);
     CHECK(plan_b.airborne < .7f * fishing.airborne && plan_b.landings < fishing.landings);
     CHECK(plan_b.roll < fishing.roll && plan_b.roll2 < .6 * fishing.roll2);
@@ -467,12 +464,12 @@ typedef struct {
     float top, left; // m/s, and what is left of it after the turn.
     // Seconds to 10 m/s, to full wheel, and for 90 degrees at speed and from rest at low throttle.
     double quick, lock, turn, berth;
+    float lag, aside; // The view's in the turn: radians, and parts of half the picture.
 } Answer;
 
-static int answer(const BoatWorldResources *world, int at, WakeBoatFeel feel, Answer *a)
+static int answer(const BoatWorldResources *world, int at, Answer *a)
 {
-    const BoatCargoWorkboat boat
-        = wake_village_boat_feel(boat_cargo_workboat_from(&revision.free.boats[at]), feel);
+    const BoatCargoWorkboat boat = boat_cargo_workboat_from(&revision.free.boats[at]);
     const BoatHandling handling = boat_cargo_handling(&boat);
     boat_session_destroy(&session);
     boat_session_init(&session, world, (BoatWater) { 0 });
@@ -501,6 +498,25 @@ static int answer(const BoatWorldResources *world, int at, WakeBoatFeel feel, An
             a->turn = boat_tick_seconds(tick + 1);
     }
     a->left = boat_vec2_len(b->velocity);
+    // Round and round, the view comes after her: she stays in the middle half of the picture.
+    const BoatCamera camera = wake_village_boat_camera(
+        &(WakeVillageBoat) { .open = true, .lent = true, .boat = boat }, (BoatCamera) { 0 });
+    for (int tick = 0; tick < 6 * BOAT_TICK_HZ; ++tick) {
+        CHECK(boat_session_step(&session, (BoatInput) { .steering_rate = 1, .throttle_rate = 1 }));
+        const BoatViewState view = { .boat = *b, .time = boat_session_time(&session) };
+        const BoatVec2 ahead = { sinf(b->heading), -cosf(b->heading) };
+        const float lag
+            = fabsf(remainderf(b->heading - session.presentation.camera_heading, 2 * BOAT_PI));
+        a->lag = fmaxf(a->lag, lag);
+        for (int end = -1; end <= 1; end += 2) {
+            const BoatVec2 at
+                = boat_vec2_add(b->position, boat_vec2_scale(ahead, (float)end * boat.hull.bow));
+            BoatVec2 screen;
+            CHECK(boat_view_project(&view, &session.presentation, &session.world, camera,
+                (BoatVec3) { -at.x, b->height + .4f, at.y }, 640, 360, &screen));
+            a->aside = fmaxf(a->aside, fabsf(screen.x - 320) / 320);
+        }
+    }
     boat_session_restart(&session, (BoatWater) { 0 });
     const float rest = b->heading;
     for (int tick = 0; tick < 20 * BOAT_TICK_HZ && !a->berth; ++tick) {
@@ -509,44 +525,40 @@ static int answer(const BoatWorldResources *world, int at, WakeBoatFeel feel, An
         if (fabsf(remainderf(b->heading - rest, 2 * BOAT_PI)) >= BOAT_PI / 2)
             a->berth = boat_tick_seconds(tick + 1);
     }
-    printf("feel: %s %d: from rest at a quarter throttle, 90 degrees in %.1f s\n",
-        revision.free.boats[at].id, feel, a->berth);
-    printf("feel: %s %d: %.1f knots, 10 m/s in %.2f s, wheel over in %.2f s, 90 degrees in %.2f s, "
-           "%.1f knots after\n",
-        revision.free.boats[at].id, feel, a->top * 1.94384449f, a->quick, a->lock, a->turn,
-        a->left * 1.94384449f);
+    printf(
+        "%s: %.1f knots, 10 m/s in %.2f s, wheel over in %.2f s, 90 degrees in %.2f s, %.1f knots "
+        "after; from rest at a quarter throttle %.1f s; the view is %.0f degrees behind, and she "
+        "%.0f%% "
+        "off its middle\n",
+        revision.free.boats[at].id, a->top * KNOTS, a->quick, a->lock, a->turn, a->left * KNOTS,
+        a->berth, a->lag / BOAT_DEG2RAD, 100 * a->aside);
     return 0;
 }
 
-// The trial of --boat-feel: twice as quick to answer at the same top speed, and the same with half
-// as much speed again.
-static int feel(void)
+// How the three boats answer is what the user drove and chose on 2027-01-02, and not by chance:
+// docs/HALVFEM_BOATS_PLAN.md, HB6. In calm water off Badehus.
+static int handling(void)
 {
     static BoatWorldPack pack;
+    static const struct {
+        float knots, after;
+        double quick, turn;
+    } chosen[] = { { 36.6f, 26.7f, 1.48, 2.17 }, { 46.9f, 38.0f, .78, 1.11 },
+        { 75.4f, 66.6f, .38, 1.15 } };
     CHECK(
         boat_world_pack_load(&pack, PROTEUS_SOURCE_DIR "/assets/worlds/lofoten/world.pack", NULL));
-    const BoatWorldResources *world = &pack.resources;
-    CHECK(prepare(world) == 0);
+    CHECK(prepare(&pack.resources) == 0);
     for (int at = 0; at < 3; ++at) {
-        Answer normal, sharp, fast;
-        CHECK(answer(world, at, WAKE_FEEL_NORMAL, &normal) == 0);
-        CHECK(answer(world, at, WAKE_FEEL_SHARP, &sharp) == 0);
-        CHECK(answer(world, at, WAKE_FEEL_FAST, &fast) == 0);
-        CHECK(
-            fabsf(sharp.top / normal.top - 1) < .03f && fabsf(fast.top / normal.top - 1.5f) < .06f);
-        CHECK(sharp.quick < .7 * normal.quick && fast.quick < sharp.quick);
-        CHECK(fabs(sharp.lock / normal.lock - .5) < .02 && sharp.turn < .55 * normal.turn);
-        CHECK(fabs(fast.turn / sharp.turn - 1) < .1);
-        CHECK(fast.berth <= normal.berth && sharp.berth < normal.berth);
+        Answer a;
+        CHECK(answer(&pack.resources, at, &a) == 0);
+        CHECK(fabsf(a.top * KNOTS - chosen[at].knots) < .15f);
+        CHECK(fabsf(a.left * KNOTS - chosen[at].after) < .15f);
+        CHECK(fabs(a.quick - chosen[at].quick) < .02 && fabs(a.turn - chosen[at].turn) < .02);
+        CHECK(a.lock < .52 && a.berth < 5 && a.aside < .5f);
     }
-    // The choice outlives opening and resuming, and never reaches the dinghy.
-    village = (WakeVillageBoat) { .feel = WAKE_FEEL_SHARP };
+    // The dinghy answers as she always has.
     wake_village_boat_open_dinghy(&village, &session);
-    CHECK(village.feel == WAKE_FEEL_SHARP && !session.handling->response);
-    want("fishing");
-    wake_village_boat_resume(&village, &session, &calls);
-    CHECK(wake_village_boat_is_fishing(&village) && session.handling->response == 2);
-    village.feel = WAKE_FEEL_NORMAL;
+    CHECK(!session.handling->response && !session.handling->drag_quadratic);
     boat_session_destroy(&session);
     boat_plugin_revision_release(&revision);
     CHECK(boat_world_pack_leave(&pack));
@@ -1410,6 +1422,140 @@ static int round_trip(const char *language)
     return 0;
 }
 
+static BoatVec2 on_track(const BoatPilot *pilot, float metres)
+{
+    unsigned k = 1;
+    while (k + 1 < pilot->count && pilot->along[k] < metres)
+        ++k;
+    return boat_vec2_lerp(pilot->track[k - 1], pilot->track[k],
+        (metres - pilot->along[k - 1]) / (pilot->along[k] - pilot->along[k - 1]));
+}
+
+// Come in to QUAY in BOAT at full throttle, along Pip's track from the village FROM, and slow down
+// SOON metres off. How many people and boats does her wake rock there, up to 60 m out? Who is under
+// way farther out is not at the quay, and is to be given room like anybody at sea.
+static int come_in(const char *boat, const BoatVisitorQuay *from, const BoatVisitorQuay *quay,
+    float soon, BoatPilot *pilot, int *rocked)
+{
+    *rocked = 0;
+    boat_session_respawn(&session);
+    double time = boat_session_time(&session);
+    Boat *b = &session.boat;
+    CHECK(boat_pilot_survey(pilot, boat_pilot_gate(from, &session.world, session.handling, time)));
+    CHECK(boat_pilot_lay(pilot, boat_pilot_gate(quay, &session.world, session.handling, time)));
+    float done = fmaxf(0, pilot->length - 320);
+    const BoatVec2 way = boat_vec2_sub(on_track(pilot, done + 2), on_track(pilot, done));
+    b->position = on_track(pilot, done);
+    b->heading = atan2f(way.x, -way.y);
+    b->height = boat_water_query_borrowed(&session.world.water, b->position, time).height;
+    object_study_reset(
+        &objects, &session, false, BOAT_OBJECT_LIFE_TICKS, BOAT_OBJECT_DEFAULT_HEIGHT);
+    static BoatRocked who;
+    who = (BoatRocked) { 0 };
+    convoy = (BoatConvoy) { 0 };
+    BoatCastView view = calls.cast;
+    const BoatConvoyWater water = { &lofoten.resources.map, lofoten.world.life };
+    const BoatCargoWorkboat *hull = wake_village_boat_shown(&village);
+    const BoatVec2 wall = boat_vec2_add(quay->wall, boat_vec2_scale(quay->outward, 4));
+    float fastest = 0;
+    int still = 0;
+    for (int frame = 0; still < 12 * 60; ++frame) { // Long enough for the last wave to get there.
+        CHECK(frame < 240 * 60 && b->motion_state != BOAT_CAPSIZED);
+        const float speed = boat_vec2_len(b->velocity), left = pilot->length - done;
+        fastest = fmaxf(fastest, speed);
+        for (float next = done; next < fminf(pilot->length, done + 30); ++next)
+            if (boat_vec2_dist(on_track(pilot, next), b->position) < 14)
+                done = next;
+        const BoatVec2 on
+            = left > 6 ? on_track(pilot, fminf(pilot->length, done + 6 + 1.1f * speed)) : wall;
+        const BoatVec2 d = boat_vec2_sub(on, b->position);
+        const float error = remainderf(atan2f(d.x, -d.y) - b->heading, 2 * BOAT_PI);
+        const float off = boat_vec2_dist(wall, b->position);
+        const float target = fminf(4.5f, fmaxf(1.2f, .1f * off));
+        const float gas = off > soon ? 1 : boat_clamp(.08f * target + .6f * (target - speed), 0, 1);
+        const bool there = still || (left <= 6 && off < 8);
+        still += there;
+        for (int n = 0; n < 2; ++n) {
+            BoatFrameMetrics metrics = { 0 };
+            timed_boat_step(&session,
+                boat_helm_input(b, (BoatInput) { 0 }, there ? 0 : gas,
+                    there ? 0 : boat_clamp(3 * error - .7f * b->yaw_velocity, -1, 1)),
+                &metrics, &objects);
+        }
+        time = boat_session_time(&session);
+        const BoatConvoyPlayer player
+            = { b->position, b->heading, hull->visual.length, hull->visual.beam };
+        boat_convoy_update(&convoy, &view, &water, player, time);
+        view.afloat = convoy.shown;
+        BoatRockedNews news[BOAT_ROCKED_NEWS];
+        const unsigned told = boat_rocked_update(
+            &who, &view, session.world.water.objects, b->position, speed, time, news);
+        for (unsigned i = 0; i < told; ++i)
+            if (news[i].rocked) {
+                const BoatCast *cast = view.cast;
+                BoatVec2 at = { 0 };
+                for (unsigned k = 0; k < cast->boat_count; ++k)
+                    if (!strcmp(cast->boats[k].id, news[i].id))
+                        at = view.afloat[k].position;
+                for (unsigned k = 0; k < cast->person_count; ++k)
+                    if (!strcmp(cast->people[k].id, news[i].id))
+                        at = (BoatVec2) { cast->people[k].spot.x, cast->people[k].spot.z };
+                const float out = boat_vec2_dist(at, wall);
+                *rocked += out < 60;
+                printf("%s at %s, from %.0f m: %s, %.0f m off the quay\n", boat,
+                    calls.places[quay->place].name, soon, news[i].id, out);
+            }
+    }
+    CHECK(fastest > 15);
+    return 0;
+}
+
+// Somebody who slows down 130 m off rocks nobody in any village, and somebody who waits until 30 m
+// does.
+static int manners(const char *boat)
+{
+    CHECK(boat_world_pack_load(
+        &lofoten, PROTEUS_SOURCE_DIR "/assets/worlds/lofoten/world.pack", NULL));
+    BoatCoast coast = { 0 };
+    CHECK(boat_coast_init(&coast, &lofoten.resources.map));
+    const BoatPluginCatalogEntry *entry = boat_plugin_catalog_find("proteus.village-favours");
+    BoatPluginDiagnostic d = { 0 };
+    CHECK(entry && boat_plugin_catalog_decode(entry, &revision, &d));
+    now = 100;
+    lent = boat;
+    CHECK(start_story(&coast, false) == 0);
+    static BoatExplored known;
+    static BoatPilot pilot;
+    CHECK(boat_explored_init_sailed(&known, (BoatRect) { -2500, -4000, 8192, 8192 }));
+    memset(known.seen, 0xFF, sizeof(known.seen));
+    CHECK(boat_pilot_open(&pilot, &session.world, &known));
+    int late = 0;
+    for (unsigned i = 0; i < calls.quay_count; ++i) {
+        const BoatVisitorQuay *quay = &calls.quays[i];
+        const BoatVisitorQuay *from = &calls.quays[(i + 5) % calls.quay_count];
+        int rocked;
+        CHECK(come_in(boat, from, quay, 130, &pilot, &rocked) == 0 && !rocked);
+        const char *name = calls.places[quay->place].name; // People at the water's edge.
+        if (!strcmp(name, "SEILHAVN") || !strcmp(name, "SILDVIK")) {
+            CHECK(come_in(boat, from, quay, 30, &pilot, &rocked) == 0);
+            late += rocked;
+        }
+    }
+    CHECK(late);
+    boat_pilot_close(&pilot);
+    wake_local_close(&local);
+    boat_session_destroy(&session);
+    lent = "";
+    boat_plugin_revision_release(&revision);
+    boat_coast_destroy(&coast);
+    CHECK(boat_world_pack_leave(&lofoten));
+    return 0;
+}
+
+static int manners_fishing(void) { return manners("fishing"); }
+static int manners_plan_b(void) { return manners("plan_b"); }
+static int manners_plan_a(void) { return manners("plan_a"); }
+
 static void pilot_watch(WakeVillagePilot *pip, bool chart)
 {
     wake_village_pilot_watch(pip, &session.boat, session.handling, NULL, chart, 1.f / 60,
@@ -1550,9 +1696,11 @@ static int sailing_sv(void) { return round_trip("sv"); }
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = { SLOW_CASE(change), SLOW_CASE(fishing), SLOW_CASE(racer),
-        SLOW_CASE(feel), { "camera", camera, false }, SLOW_CASE(swell), SLOW_CASE(mooring),
-        SLOW_CASE(spray), SLOW_CASE(overnight), SLOW_CASE(sailing_en), SLOW_CASE(pilot_dinghy),
-        SLOW_CASE(pilot_plan_b), SLOW_CASE(pilot_plan_a), SLOW_CASE(sailing_sv) };
+        SLOW_CASE(handling), { "camera", camera, false }, SLOW_CASE(swell),
+        SLOW_CASE(manners_fishing), SLOW_CASE(manners_plan_b), SLOW_CASE(manners_plan_a),
+        SLOW_CASE(mooring), SLOW_CASE(spray), SLOW_CASE(overnight), SLOW_CASE(sailing_en),
+        SLOW_CASE(pilot_dinghy), SLOW_CASE(pilot_plan_b), SLOW_CASE(pilot_plan_a),
+        SLOW_CASE(sailing_sv) };
     int result = test_cases_main(cases, sizeof(cases) / sizeof(cases[0]), argc, argv);
     test_worlds_close();
     return result;

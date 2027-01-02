@@ -1,28 +1,31 @@
 -- LENT is what a village lets a well-known sailor have, in the format of scene.work.boats.
--- HALV FEM is light and has far too much engine: 31 knots, on the plane in two seconds and off the
+-- They are for fun and not for realism: RESPONSE has them gather way and come round twice as soon as
+-- hulls of their size, and with a third less of the usual quadratic drag they run.
+-- HALV FEM is light and has far too much engine: 47 knots, half of them in a second, and off the
 -- top of every swell.
--- PLAN B is heavy: 24 knots, slowly gathered, but half as often in the air as HALV FEM in the same sea,
--- and rolling half as much. That is the long support_fore, which reaches over the waves, and the big
+-- PLAN B is heavy: 37 knots, and the slowest to gather them, but less in the air than HALV FEM in the
+-- same sea, and rolling half as much. That is the long support_fore, which reaches over the waves, and the big
 -- roll_inertia. Her wake is the highest there is: wake_scale decides from what speed people mind it,
 -- about 5 m/s for her, 6 for HALV FEM and 7 for PLAN A.
--- PLAN A is long, low and loud, and makes 50 knots. She jumps wherever there is anything to jump off.
+-- PLAN A is long, low and loud, and makes 75 knots. She jumps wherever there is anything to jump off.
+local response, drag = 2, .025 / 1.5
 local lent = {
   { id = "plan_b", model = "workboat", length = 9.4, beam = 3.2, name = "PLAN B",
     hull = { 196, 58, 44 }, deck = { 206, 172, 118 },
     trim = { 250, 240, 214 },
-    handling = { thrust = 4.15, yaw_inertia = 6, support_fore = 4, support_across = .7,
+    handling = { thrust = 6.225, response = response, drag_quadratic = drag, yaw_inertia = 6, support_fore = 4, support_across = .7,
       pitch_inertia = 5, roll_inertia = 6, engine_arm = 5, lateral_grip = .6,
-      max_engine_angle = .75, wake_scale = 1.6, planing = { enter = 7.5, exit = 6 } } },
+      max_engine_angle = .435, wake_scale = 1.6, planing = { enter = 7.5, exit = 6 } } },
   { id = "fishing", model = "skiff", length = 5.5, beam = 2.1, name = "HALV FEM",
     hull = { 156, 80, 42 }, deck = { 206, 172, 118 }, trim = { 246, 232, 198 },
-    handling = { thrust = 6.2, support_fore = 1.6, support_across = .7,
+    handling = { thrust = 9.3, response = response, drag_quadratic = drag, support_fore = 1.6, support_across = .7,
       pitch_inertia = 2.6, roll_inertia = .7, engine_arm = 2.4, lateral_grip = .85,
-      max_engine_angle = .6, planing = { enter = 5, exit = 4 } } },
+      max_engine_angle = .348, planing = { enter = 5, exit = 4 } } },
   { id = "plan_a", model = "speedboat", length = 7.2, beam = 2, name = "PLAN A",
     hull = { 30, 44, 78 }, deck = { 206, 172, 118 }, trim = { 244, 122, 40 },
-    handling = { thrust = 13.9, yaw_inertia = 5, support_fore = 2.2, support_across = .65,
+    handling = { thrust = 20.85, response = response, drag_quadratic = drag, yaw_inertia = 5, support_fore = 2.2, support_across = .65,
       pitch_inertia = 4, roll_inertia = .8, engine_arm = 3.3, lateral_grip = .8,
-      max_engine_angle = .42, wake_scale = .8, planing = { enter = 6, exit = 5 } } }
+      max_engine_angle = .2436, wake_scale = .8, planing = { enter = 6, exit = 5 } } }
 }
 
 -- CAST are the villages' own, which are only looked at. modules/guests.lua says when they are where.

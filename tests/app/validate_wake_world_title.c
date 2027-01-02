@@ -282,12 +282,6 @@ static int launch_options(void)
     CHECK(wake_launch_parse(&options, 7, pilot) != WAKE_LAUNCH_SESSION);
     char *no_pilot[] = { "game", "--world", "lofoten", "--pilot-go", "KIRKEVIK" };
     CHECK(wake_launch_parse(&options, 5, no_pilot) != WAKE_LAUNCH_SESSION);
-    char *feel[] = { "game", "--world", "lofoten", "--boat-feel", "sharp" };
-    CHECK(wake_launch_parse(&options, 5, feel) == WAKE_LAUNCH_SESSION && options.boat_feel == 1);
-    feel[4] = "blunt";
-    CHECK(wake_launch_parse(&options, 5, feel) == WAKE_LAUNCH_ERROR);
-    feel[4] = "fast", feel[2] = "archipelago"; // Only HALVFEM lends these boats.
-    CHECK(wake_launch_parse(&options, 5, feel) == WAKE_LAUNCH_ERROR);
     char *turn[] = { "game", "--world", "lofoten", "--wave-trial", "C", "--trial-capsize",
         "--trial-turn", "starboard", "--demo", "--trial-boat", "plan-b" };
     CHECK(wake_launch_parse(&options, 9, turn) == WAKE_LAUNCH_SESSION);

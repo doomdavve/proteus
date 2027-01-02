@@ -98,8 +98,6 @@ static void usage(void)
         "Trial D smooth wind shift to TO deg starting at START s over DUR s");
     cli_usage_line(stdout, "--pilot-trial dinghy|fishing|plan-b|plan-a",
         "HALVFEM with Pip knowing all the water; keeps nothing");
-    cli_usage_line(stdout, "--boat-feel normal|sharp|fast",
-        "HALVFEM: how the boats you are lent answer the helm; a trial");
     cli_usage_line(stdout, "--pilot-go PLACE", "Let him steer there without a key");
     cli_usage_line(stdout, "--pilot-cut", "And skip the rest after a few seconds");
     cli_usage_line(stdout, "--harbour-trace SECONDS",
@@ -640,10 +638,6 @@ static WakeLaunchResult validate_launch(WakeLaunchOptions *o, int argc)
             o->start = (BoatVec3) { 5170, -1850, -140 };
         }
     }
-    if (o->boat_feel && (!o->world_id || strcmp(o->world_id, "lofoten") || o->trial.sea)) {
-        fprintf(stderr, "Use --world lofoten --boat-feel normal|sharp|fast.\n");
-        return WAKE_LAUNCH_ERROR;
-    }
     if (o->pilot.boat || o->pilot.go || o->pilot.cut) {
         if (!o->pilot.boat || !o->world_id || strcmp(o->world_id, "lofoten") || o->trial.sea
             || o->harbour.options || o->harbour.inspect || o->harbour.trace || o->skin_set
@@ -985,12 +979,6 @@ static bool parse_session_value(WakeLaunchOptions *o, const char *name, const ch
             : !strcmp(value, "plan-a")           ? "plan_a"
                                                  : NULL;
         return o->pilot.boat;
-    } else if (!strcmp(name, "--boat-feel")) {
-        o->boat_feel = !strcmp(value, "normal") ? WAKE_FEEL_NORMAL
-            : !strcmp(value, "sharp")           ? WAKE_FEEL_SHARP
-            : !strcmp(value, "fast")            ? WAKE_FEEL_FAST
-                                                : -1;
-        return o->boat_feel >= 0;
     } else if (!strcmp(name, "--pilot-go")) {
         o->pilot.go = value;
     } else if (!strcmp(name, "--start")) {

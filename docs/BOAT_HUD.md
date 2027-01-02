@@ -236,8 +236,8 @@ no numeric readouts or units:
   One hold triggers once until released. The Escape menu also offers RESET BOAT, RESTART RUN,
   RECOVER BOAT (solo `outer`: back to the last shelter) or REQUEST RESET. Rooms retain authority restrictions; inactive room controls neutralize.
 - **Speed:** a needle shows planar ground-speed magnitude, including lateral/reverse motion.
-  Its internal display range remains 0..60 knots, saturating above that range, without
-  displaying units or numbers. This is not signed forward speed or speed through water.
+  Its display range is 0..60 knots, saturating above that range, without displaying units or
+  numbers. In PLAN A, which makes 75, it is 0..80; a mark is 5 knots in both. This is not signed forward speed or speed through water.
 - **Steering:** the spring-centred wheel setting, with port/starboard endpoints and a needle.
   This shows `Boat.wheel`, not heading, turn rate or engine deflection. Press M to toggle
   keyboard/mouse steering, or use `--mouse-steering`; the title's SETTINGS > STEERING row

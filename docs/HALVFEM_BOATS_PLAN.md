@@ -1,8 +1,8 @@
 # Boats worth earning in HALVFEM
 
-**State** — Agreed 2027-01-01 ("Let's do all of these suggestions"). HB1 to HB5 are implemented and verified, local on
+**State** — Agreed 2027-01-01 ("Let's do all of these suggestions"). HB1 to HB6 are implemented and verified, local on
 `feat/halvfem-boats`. How it is now is in [Playing](PLAYING.md), the [Plugin API](PLUGIN_API.md#where-boats-lie) and the [chart](BOAT_HUD.md).
-**Open** — The user's play of each boat. The user has not approved a pull request yet.
+**Open** — The user's play of PLAN B and PLAN A as HB6 has them, of the soup and of the gentle parcels; the capsizes of [HB6](#hb6). The user has not approved a pull request yet.
 **Done when** — Each new boat feels like a big step at the helm, every boat lies in one place, and the user finds going by boat exciting.
 **Next** — The user plays; then the pull request, if they approve it.
 
@@ -34,6 +34,8 @@ This replaces "capability before speed" of November 2026 for HALVFEM: a new boat
 | PLAN B | 24 kn | Powerful, not fast: shoulders through seas that throw HALV FEM about, a huge wake, heavy cargo | Five favours, in Gjestehavn |
 | PLAN A | 50 kn | The one nobody was to ask about. Long, low, loud | When the cod has reached Gjestehavn |
 
+HB6 has other speeds: the user prefers boats that answer at once, and fast, to realistic knots.
+
 - **The camera** stays low and close in fast boats, and the lens widens over each boat's own range of speed.
 - **A boat lies where it was left**: seen at that quay, marked on the chart, and changed to only there. The dinghy stays in
   Saltvika once HALV FEM is taken there. Nothing may strand a player or close the story, in old saves too.
@@ -53,6 +55,7 @@ One commit each, with the tests and documents that it touches.
 | HB3 | PLAN B has weight; PLAN A is added, with its words in both languages | Done 2027-01-01, [results](#hb3); the user's play is owed |
 | HB4 | A boat sailed over by morning; the costs of speed | Done 2027-01-02, [results](#hb4); the user's play is owed |
 | HB5 | Close: full suite, GPU look at every boat, contracts moved to the specs | Done 2027-01-02, [results](#hb5); the user's play is owed |
+| HB6 | The handling that the user chose, and what depends on speed | Done 2027-01-02, [results](#hb6) |
 
 ## HB1
 
@@ -210,19 +213,68 @@ The user, after driving the new HALV FEM: "The fishing boat is fun again!" They 
 at 2x or 4x it is "another kind of fun and a lot more responsive", and a day is so short that movement should perhaps be compensated too.
 They do not want a faster sea. At 2x a boat gathers way four times as fast and comes round in half the time, and the knots say nothing of it.
 
-`--boat-feel` ([command line](COMMAND_LINE.md#how-the-lent-boats-answer-a-trial)) tries this on the boat alone, with `BoatHandling.response`:
-the same course on a smaller scale. Measured in calm open sea off Badehus with `validate_village_boat --case feel` (macOS, Debug):
+A start option, now gone, tried this on the boat alone with `BoatHandling.response`: the same course on a smaller scale. Measured for
+HALV FEM in calm open sea off Badehus (macOS, Debug):
 
-| HALV FEM | Top speed | To 10 m/s | Wheel over | 90 degrees at speed | 2 km |
+| | Top speed | To 10 m/s | Wheel over | 90 degrees at speed | 2 km |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `normal` | 31 kn | 2.4 s | 1.0 s | 2.1 s | 2.1 min |
+| `normal`, HB1 | 31 kn | 2.4 s | 1.0 s | 2.1 s | 2.1 min |
 | `sharp` | 31 kn | 1.3 s | 0.5 s | 1.1 s | 2.1 min |
 | `fast` | 47 kn | 0.8 s | 0.5 s | 1.1 s | 1.4 min |
 
-In open swell none of the three boats capsized with either (six headings of 18 s each, flat out and hard over).
-`fast` first came round in 0.8 s; the user asked for 1.1 s, so she has 0.58 of the rudder angle and keeps about 38 knots in the turn
-rather than 31. Open: which one the user wants, and for which boats; then it moves into the package's handling, and the soup, the leaps, the
-knots on the gauge and Pip's helm are looked at again. The day is still 24 minutes.
+`fast` first came round in 0.8 s; the user asked for 1.1 s, and she keeps 38 knots in the turn rather than 31.
+
+**The user's verdict, 2027-01-02**, after driving it: "Feels a lot faster now! The responsiveness is nice too! I think `fast` is a winner here."
+
+## HB6
+
+Implemented and measured 2027-01-02 on macOS Debug. `fast` is how the three boats are, in the package's own numbers ([`response`](PLUGIN_API.md#work-sites-s1a),
+1.5 times the thrust, the quadratic drag divided by 1.5, 0.58 of the rudder angle). The dinghy, the sea, the clock and all other boats are unchanged.
+
+| | HALV FEM | PLAN B | PLAN A |
+| --- | ---: | ---: | ---: |
+| Top speed, calm water | 46.9 kn | 36.6 kn | 75.4 kn |
+| To 10 m/s | 0.78 s | 1.48 s | 0.38 s |
+| 90° turn at full speed; speed after it | 1.11 s; 38 kn | 2.17 s; 27 kn | 1.15 s; 67 kn |
+| The view's lag in six seconds of it | 16° | 7° | 16° |
+| Open sea, straight, then hard over: airborne | 20% | 12% | 37% |
+| Pip's cruise, before | 20 m/s, 13.5 | 16 m/s, 11.5 | 25 m/s, 17 |
+| His 66 trips between all quays, before | 3.3 h, 4.7 | 4.1 h, 5.6 | 2.8 h, 3.7 |
+
+- **The camera** is as in the trial: distance from the length, lens from the top speed (HALV FEM and PLAN A +18°, PLAN B +15°). It turns with the boat at
+  the same rate as before. In a hard turn neither end of the boat comes more than 12% of half the picture's width off the middle (`village_boat.handling`).
+- **Pip** ran aground in none of 66 trips in each boat, nor of 264 departures and 384 crossings of the roughest water. No single trip is slower than before.
+- **Soup** is hot for 195 s, 270 before. Grytholmen to Skjærvik by hand (`village_pilot.soup`):
+
+  | | Full throttle | To spare | Dawdling |
+  | --- | ---: | ---: | ---: |
+  | HALV FEM | 142 s | 53 s | 197 s at half throttle: cold |
+  | PLAN B | 173 s | 22 s | 193 s at 80%, 206 s at 70%: cold |
+  | PLAN A | 98 s | 97 s | 169 s at 30% |
+  | Dinghy | 554 s | Cold | |
+
+- **Leaps**: Pip warns at 10 m, 8 before, and 20 m spoils, 15 before. Runs of up to 1 km from 16 headings, six each. Spoiled, of 96, and of the 36 against the swell:
+
+  | Swell | HALV FEM, full | PLAN A, full |
+  | --- | ---: | ---: |
+  | 1.0, the highest | 40; 21 | 55; 17 |
+  | 0.8 | 31; 24 | 55; 21 |
+  | 0.67 | 26; 23 | 51; 27 |
+  | 0.55 | 17; 16 | |
+
+  Eased at the warning, in the highest: to 18 knots none in either boat; to 24 knots 6 of 70 that were warned, and in PLAN A to 25 knots 7 of 82.
+  The package itself, against the swell (`village_pilot.cake`): 5 of 6 cakes spoil at full throttle in both boats, none of 12 when eased.
+  On the sheltered way from Kirkevik to Havnholmen nothing spoils in HALV FEM at full throttle (14 m at the longest) or PLAN A at half. PLAN A flat out spoils it there too, unless
+  the player eases off when Pip warns.
+- **Wakes** are as they were. Boats that came in flat out and slowed down 130 m off rocked nobody within 60 m of any quay; those that waited until 30 m did
+  (`village_boat.manners_*`). Who is farther out may be rocked: a boat on its way, and the sailing school that tacks up to 100 m off Seilhavn.
+- **The speed gauge** ended at 60 knots, where PLAN A's needle stood still, also in turns. Hers ends at 80 ([gauges](BOAT_HUD.md)).
+- **Words**: Tore says forty-seven knots and the harbour master seventy-five. The radio reads any speed.
+- **Looked at**: GPU stills of HALV FEM and PLAN A at full speed with the gauges, and of all three without them, straight and turning, from a throwaway build.
+- **Full suite**: 820 of 820 tests passed in Debug with `ctest --preset full`.
+- **Known limit: capsizes.** In the runs above, flat out with nobody at the wheel, HALV FEM went over in 21 of 96 in the highest swell (4 with the handling of HB3), PLAN A in
+  31 (19) and PLAN B in 18 (8), mostly against the swell and some 6 to 30 s out. At 0.67 it was 5 for HALV FEM and 9 for PLAN A. The shorter runs in
+  the open sea off Badehus (`village_boat.swell`) have none.
 
 ## Defers
 

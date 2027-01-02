@@ -257,18 +257,6 @@ window, and reads and writes no saves. The keys are the same as in play.
 ./build/wake_velocity --world lofoten --pilot-trial fishing --pilot-go KIRKEVIK
 ```
 
-### How the lent boats answer, a trial
-
-`--world lofoten --boat-feel normal|sharp|fast` changes how HALV FEM, PLAN B and PLAN A answer the helm, to compare them one after the
-other. The dinghy, the sea, the people and the clock stay as they are. It goes with a story as well as with `--pilot-trial`.
-
-- `sharp`: the wheel, the engine and the turn take half the time; the top speed is the same.
-- `fast`: half as fast again, and as quick at the helm as `sharp`, in a wider turn.
-
-```sh
-./build/wake_velocity --world lofoten --pilot-trial fishing --boat-feel sharp --start 5170,-1850,-70
-```
-
 ### Saltvik replay and inspection
 
 For a native [Saltvik replay](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds), use `--world lofoten` with
