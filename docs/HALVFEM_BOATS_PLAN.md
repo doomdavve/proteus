@@ -1,10 +1,10 @@
 # Boats worth earning in HALVFEM
 
-**State** — Agreed 2027-01-01 ("Let's do all of these suggestions"). HB1 to HB6 are implemented and verified, local on
-`feat/halvfem-boats`. How it is now is in [Playing](PLAYING.md), the [Plugin API](PLUGIN_API.md#where-boats-lie) and the [chart](BOAT_HUD.md).
-**Open** — The user's play of PLAN B and PLAN A as HB6 has them, of the soup and of the gentle parcels; the capsizes of [HB6](#hb6). The user has not approved a pull request yet.
+**State** — Agreed 2027-01-01 ("Let's do all of these suggestions"). HB1 to HB6 are implemented and verified; the user
+asked for the pull request on 2027-01-02, from `feat/halvfem-boats`. How it is now is in [Playing](PLAYING.md), the [Plugin API](PLUGIN_API.md#where-boats-lie) and the [chart](BOAT_HUD.md).
+**Open** — The user's play of PLAN B and PLAN A as HB6 has them, of the soup and of the gentle parcels.
 **Done when** — Each new boat feels like a big step at the helm, every boat lies in one place, and the user finds going by boat exciting.
-**Next** — The user plays; then the pull request, if they approve it.
+**Next** — The user plays; then this plan is closed.
 
 ## What the user found
 
