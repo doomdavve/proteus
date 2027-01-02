@@ -246,7 +246,6 @@ lies elsewhere, they say where.
 If she lies far off, choose **STAY THE NIGHT** and then **SLEEP, FETCH** with her name: the night fisher sails her over, and she is at your quay in the morning.
 You can ask with something aboard, but only for one boat a night, and not while you carry hot soup or on the evening of the party.
 When the menu fills up, look under **I WANTED TO ASK...** for news or, when a story choice is showing, for the other boat.
-In a game saved before boats stayed where they were left, those that you are not in are back where you got them.
 
 **Follow the story.** In Halvfem one of the heavy things leads to something longer. It has a line of its own in the notebook, goes
 on beside the favours and never runs out. **WHERE SHOULD I GO?** and **WHERE WAS I GOING?** help with both: ask again,

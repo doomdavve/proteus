@@ -57,7 +57,7 @@ have only the names of the lines, such as `"people.saltvika.hello"`: which line 
 - `modules/fleet.lua` has where each boat lies, in `lies` of the state, and when it can be had: HALV FEM in Saltvika after two favours (`EARLY`), PLAN B in
   Gjestehavn after five (`EARNED`), or in a world without those villages where most people live. PLAN A lies where PLAN B did, for
   somebody who has PLAN B, once the cod is in Gjestehavn, or after eight (`LATE`) in a world where it never comes. `waiting` is the one to ask the harbour master about. `settle` runs at every update and gives a boat
-  without a place its home, which is also what an old save gets. To have somebody sail a boat over, put another place in `lies`. That is what `bring` does when the
+  without a place its home. To have somebody sail a boat over, put another place in `lies`. That is what `bring` does when the
   player sleeps and has asked for one of `elsewhere`; `brought` in `main.lua` has what is said in the morning.
   `show` in `main.lua` tells the game with `boat.lies`. A new boat needs an entry in `boats.lua`, and here in `all`, `rows`, `HOME`, `NTH`, `is_there` and `may`. `wake_village_pilot_cruise` has how fast Pip goes in it.
 - A place without residents has a note on its door.

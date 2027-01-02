@@ -1237,7 +1237,6 @@ return {
     t.tale = tale.possible(c.places)
     party.settle(s)
     fleet.settle(s, c.places)
-    if s.boat == FISHING then s.halvfem = true end -- From before it was kept.
     look_after(t)
     for _, e in ipairs(c.events) do
       if e.kind == "place.called" then

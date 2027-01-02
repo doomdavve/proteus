@@ -362,20 +362,6 @@ static void check_favours(void)
     }
     CHECK(!strcmp(aboard(), "LUNCH FOR GRYTHOLMEN") && !boat_calls_radio(&calls, radio));
 
-    // An old save with the cake aboard, taken when nobody counted leaps: a warning comes first.
-    open_old("{ heard = {}, count = 6, regard = {}, done = {}, boat = 'fishing', "
-             "job = { id = 'cake', from = 'KIRKEVIK', to = 'HAVNHOLMEN', since = 0, visited = {}, "
-             "calls = 0 }, language = 'none' }", // So that the notebook is written anew.
-        2);
-    CHECK(!strcmp(aboard(), "WEDDING CAKE"));
-    sail_for(12);
-    fly(24);
-    sail_for(12);
-    CHECK(boat_calls_radio(&calls, radio) && strstr(radio, "Ease off"));
-    fly(24);
-    sail_for(2);
-    CHECK(boat_calls_radio(&calls, radio) && strstr(radio, "land after us"));
-
     // With quay rescue a leap that ends in a wreck costs nothing, over a reload too: one intact
     // cake. But a leap that she comes down from does.
     CHECK(boat_calls_start(&calls, &revision, &all, NULL));
@@ -1751,69 +1737,6 @@ static void check_crowded_quay(void)
                 }
 }
 
-// What saves from before each boat had its place say of the boats, and where they are then.
-static void check_old_fleets(void)
-{
-    static const struct {
-        const char *state, *boat, *own, *fishing, *plan_b, *plan_a;
-    } saves[] = {
-        { "count = 0, done = {}", "", NULL, "SALTVIKA", NULL, NULL },
-        { "count = 3, done = {}", "", NULL, "SALTVIKA", NULL, NULL },
-        { "count = 3, done = {}, boat = 'fishing'", "fishing", "SALTVIKA", NULL, NULL, NULL },
-        { "count = 6, done = {}, boat = 'fishing', summoned = true", "fishing", "SALTVIKA", NULL,
-            "GJESTEHAVN", NULL },
-        { "count = 9, done = {}, fleet = true", "", NULL, "SALTVIKA", "GJESTEHAVN", NULL },
-        { "count = 9, done = {}, fleet = true, boat = 'plan_b'", "plan_b", "SALTVIKA", "SALTVIKA",
-            NULL, NULL },
-        // In the middle of the party, in her and out of her, and when it is over.
-        { "count = 20, done = { ready = true, rung = true }, fleet = true, boat = 'plan_b', "
-          "party = { got = { SALTVIKA = true } }",
-            "plan_b", "SALTVIKA", "SALTVIKA", NULL, NULL },
-        { "count = 20, done = { ready = true, rung = true }, fleet = true, "
-          "party = { got = { SALTVIKA = true } }",
-            "", NULL, "SALTVIKA", "GJESTEHAVN", NULL },
-        { "count = 20, done = { ready = true, rung = true, party = true }, fleet = true, "
-          "boat = 'fishing'",
-            "fishing", "SALTVIKA", NULL, "GJESTEHAVN", NULL },
-        // The place was there once, or nobody lives there.
-        { "count = 9, done = {}, fleet = true, lies = { plan_b = 'NOWHERE', fishing = 'X' }", "",
-            NULL, "X", "GJESTEHAVN", NULL },
-        // The cod has arrived: PLAN A is out, also in the middle of the party and after it. Not for
-        // somebody who has never asked for PLAN B.
-        { "count = 9, done = { exhibition = true }, fleet = true", "", NULL, "SALTVIKA",
-            "GJESTEHAVN", "GJESTEHAVN" },
-        { "count = 9, done = { exhibition = true }, fleet = true, boat = 'plan_b'", "plan_b",
-            "SALTVIKA", "SALTVIKA", NULL, "GJESTEHAVN" },
-        { "count = 20, done = { exhibition = true, ready = true, rung = true }, fleet = true, "
-          "boat = 'plan_b', party = { got = { SALTVIKA = true } }",
-            "plan_b", "SALTVIKA", "SALTVIKA", NULL, "GJESTEHAVN" },
-        { "count = 20, done = { exhibition = true, ready = true, rung = true, party = true }, "
-          "fleet = true",
-            "", NULL, "SALTVIKA", "GJESTEHAVN", "GJESTEHAVN" },
-        { "count = 9, done = { exhibition = true }", "", NULL, "SALTVIKA", "GJESTEHAVN", NULL },
-        { "count = 9, done = { exhibition = true }, fleet = true, plan_a = true, boat = 'plan_a', "
-          "lies = { own = 'X', plan_b = 'KIRKEVIK' }",
-            "plan_a", "X", "SALTVIKA", "KIRKEVIK", NULL },
-    };
-    for (unsigned n = 0; n < sizeof(saves) / sizeof(*saves); ++n) {
-        char state[600];
-        snprintf(state, sizeof(state), "{ heard = {}, regard = {}, %s }", saves[n].state);
-        open_old(state, 2);
-        for (int pass = 0; pass < 2; ++pass) { // And once more: now it is kept.
-            fleet_check(&calls);
-            CHECK(!strcmp(calls.objective.boat, saves[n].boat));
-            const char *const ids[] = { "own", "fishing", "plan_b", "plan_a" };
-            const char *const want[]
-                = { saves[n].own, saves[n].fishing, saves[n].plan_b, saves[n].plan_a };
-            for (int i = 0; i < 4; ++i) {
-                const char *at = fleet_place(&calls, ids[i]);
-                CHECK(!at == !want[i] && (!at || !strcmp(at, want[i])));
-            }
-            sleep_on_it();
-        }
-    }
-}
-
 // A world with other villages: the boats wait where most people live, always at the same place.
 static void check_other_world(void)
 {
@@ -2276,7 +2199,6 @@ CASE(favours, check_favours())
 CASE(bigger_boat, check_bigger_boat())
 CASE(crowd, check_crowd())
 CASE(file, check_file(folder))
-CASE(old_fleets, check_old_fleets())
 CASE(last_boat, check_last_boat())
 CASE(crowded_quay, check_crowded_quay())
 CASE(other_world, check_other_world())
@@ -2287,12 +2209,12 @@ CASE(overnight, check_overnight())
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = { TEST_CASE(calling), TEST_CASE(talk), TEST_CASE(older_saves),
-        TEST_CASE(file), SLOW_CASE(old_fleets), SLOW_CASE(last_boat), SLOW_CASE(crowded_quay),
-        SLOW_CASE(other_world), TEST_CASE(night_rhythm), SLOW_CASE(overnight), SLOW_CASE(everyone),
-        SLOW_CASE(questions), SLOW_CASE(postman), SLOW_CASE(carried), SLOW_CASE(story),
-        SLOW_CASE(story_late), SLOW_CASE(letters_cod), SLOW_CASE(letters_lamp),
-        SLOW_CASE(letters_way), SLOW_CASE(letters_since), SLOW_CASE(letters_wander),
-        SLOW_CASE(favours), SLOW_CASE(bigger_boat), SLOW_CASE(crowd) };
+        TEST_CASE(file), SLOW_CASE(last_boat), SLOW_CASE(crowded_quay), SLOW_CASE(other_world),
+        TEST_CASE(night_rhythm), SLOW_CASE(overnight), SLOW_CASE(everyone), SLOW_CASE(questions),
+        SLOW_CASE(postman), SLOW_CASE(carried), SLOW_CASE(story), SLOW_CASE(story_late),
+        SLOW_CASE(letters_cod), SLOW_CASE(letters_lamp), SLOW_CASE(letters_way),
+        SLOW_CASE(letters_since), SLOW_CASE(letters_wander), SLOW_CASE(favours),
+        SLOW_CASE(bigger_boat), SLOW_CASE(crowd) };
     CHECK(argc >= 2);
     folder = argv[1];
     world = (BoatGeneratedWorld) { .places = places,

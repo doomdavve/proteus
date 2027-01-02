@@ -38,7 +38,7 @@ HB6 has other speeds: the user prefers boats that answer at once, and fast, to r
 
 - **The camera** stays low and close in fast boats, and the lens widens over each boat's own range of speed.
 - **A boat lies where it was left**: seen at that quay, marked on the chart, and changed to only there. The dinghy stays in
-  Saltvika once HALV FEM is taken there. Nothing may strand a player or close the story, in old saves too.
+  Saltvika once HALV FEM is taken there. Nothing may strand a player or close the story.
 - **A villager can sail a boat over by morning**, asked for together with STAY THE NIGHT.
 - **Speed has a cost.** The soup is hot for a shorter time; a leap spoils gentle parcels again (the host suppresses that in
   HALVFEM today), a capsize still does not; villages mind a wake already.
@@ -51,7 +51,7 @@ One commit each, with the tests and documents that it touches.
 | Step | Result | Status |
 | --- | --- | --- |
 | HB1 | HALV FEM planes at about 30 kn; camera and lens per boat | Done 2027-01-01, [results](#hb1); the user's play is owed |
-| HB2 | One boat, one place: state, drawing, chart, notebook, old saves, party | Done 2027-01-01, [results](#hb2); the user's play is owed |
+| HB2 | One boat, one place: state, drawing, chart, notebook, party | Done 2027-01-01, [results](#hb2); the user's play is owed |
 | HB3 | PLAN B has weight; PLAN A is added, with its words in both languages | Done 2027-01-01, [results](#hb3); the user's play is owed |
 | HB4 | A boat sailed over by morning; the costs of speed | Done 2027-01-02, [results](#hb4); the user's play is owed |
 | HB5 | Close: full suite, GPU look at every boat, contracts moved to the specs | Done 2027-01-02, [results](#hb5); the user's play is owed |
@@ -88,14 +88,14 @@ Implemented 2027-01-01 on macOS Debug. The rules are in `modules/fleet.lua`, and
 
 - **One place.** The state has a village for every boat but the one that the player is in. They change boat only where the other one lies. HALV FEM is no
   longer lent out in every village, nor are PLAN B and the dinghy. Before she has been taken, Tore's message says that HALV FEM waits; nobody else has her.
-- **Old saves** get every boat that they are not in back at its home: the dinghy and HALV FEM in Saltvika, PLAN B in Gjestehavn.
+- **Old saves** are not supported while the game is on 0.0.x (the user, 2027-01-02): a story from before this may have boats missing or in the wrong place.
 - **The party** needs PLAN B, and the harbour master says where she lies. HALV FEM and the dinghy stay where they were left all evening; the
   separate HALV FEM of the cast is gone, so that there is never a second one.
 - **Berths.** Three boats, and a fourth of 7 m for HB3, have room at all twelve quays whichever the player comes in (`village_boat.mooring`), with the middle
   free. At Saltvika PLAN B lies some 18 m along from it, and at Grytholmen and Nordvåg off the wall. Looking through the timetable takes 39 ms a
   boat, so it is spread over some twenty frames while the boat is still 600 m away; at a start it is done at once.
 - **Checked**: `village_party.whole_story` plays from a fresh save to the end of the party with swaps, refusals and reloads, and asks after every choice
-  whether each boat is in exactly one place. `boat_calls.old_fleets` and `other_world` cover old saves and worlds without the villages.
+  whether each boat is in exactly one place. `boat_calls.other_world` covers worlds without the villages.
 - **Looked at**: GPU stills of left boats after a reload at Saltvika, Kirkevik and Havnholmen, and of the marks on the chart
   that [PR #303](https://github.com/doomdavve/proteus/pull/303) made: 1×, 1.8×, 2.7×, 4×, and panned past the world's edge. `boat_minimap.cartoon` puts three boats at each
   place at seven zooms, pans them, and takes them off the edge.
@@ -127,7 +127,7 @@ HB1 has 18% in the air for HALV FEM, from other headings and places; only figure
   and HALV FEM keep their waves: the values that they had, and that did nothing, are gone. Who minds a wake is as in
   [Many wakes](MANY_WAKES_PLAN.md), which had already promised 5 m/s for PLAN B.
 - **PLAN A** is offered in Gjestehavn when the cod is there, to somebody who has PLAN B; in a world without that story after eight favours, where PLAN B
-  was. Not with something aboard, nor while there are guests to fetch. Old saves get her too, after the party as well. She is on the chart at once, as she cannot be overlooked.
+  was. Not with something aboard, nor while there are guests to fetch. She is on the chart at once, as she cannot be overlooked.
 - **The story** already said that she sank on the evening of 1974, so "he never used her" would not be true. He had her lifted and has not sat in her since:
   [the story](LOFOTEN_STORY.md#5-plan-b).
 - **The crew sits in her open cockpit**, the same skipper and Pip as in HALV FEM. PLAN B's wheelhouse hides them, as before.
@@ -136,7 +136,7 @@ HB1 has 18% in the air for HALV FEM, from other headings and places; only figure
   of 66 trips, and in PLAN A in 2. Since then none of the 66 trips between all quays failed in the dinghy, HALV FEM, PLAN B or PLAN A, nor any of 264
   departures and 384 crossings of the roughest water in each of the last two.
 - **Checked**: `village_boat` (`change`, `racer`, `camera`, `swell`, `mooring`, `pilot_plan_a`), `village_pilot.short_plan_a` and `rough_plan_a`, `boat_calls`
-  (`last_boat`, `crowded_quay`, `old_fleets`, `other_world`), `village_party.whole_story`, which now changes to PLAN A too, and `boat_rocked`.
+  (`last_boat`, `crowded_quay`, `other_world`), `village_party.whole_story`, which now changes to PLAN A too, and `boat_rocked`.
 - **Looked at**: GPU stills of PLAN A at rest, at full speed with the gauges, and with PLAN B ahead and astern of her at Gjestehavn. For full speed
   Pip was made to hurry in a build that was thrown away.
 - **Not looked at**: her parcel, which by its measures clears the skipper's back. All boats still have the same engine sound.
@@ -184,8 +184,7 @@ Runs of up to 1 km over open swell, from 16 headings, six each, without easing a
 **Wakes** are fair as they are. Boats that came in to each of the twelve quays at full speed and slowed down 90 m off (HALV FEM, PLAN B) or 130 m off (PLAN A) rocked nobody. Those that
 waited until 60 m, or 90 m in PLAN A, rocked one person, at Seilhavn.
 
-- **Checked**: `boat_calls.overnight` (each boat to a player in each of the others, reloads, cargo, refusals, one place), `favours` and `carried` (warned first, ordinary parcels, capsizes,
-  an old save with the cake aboard), `village_boat.overnight` (a berth at all twelve quays), `village_pilot.soup` and `cake`.
+- **Checked**: `boat_calls.overnight` (each boat to a player in each of the others, reloads, cargo, refusals, one place), `favours` and `carried` (warned first, ordinary parcels, capsizes), `village_boat.overnight` (a berth at all twelve quays), `village_pilot.soup` and `cake`.
   204 of 204 targeted tests passed; the full suite waits for HB5.
 - **Looked at**: GPU stills of the menu, the night, the morning's words and PLAN B at the quay in Skjærvik, from a throwaway build that chose the rows itself.
 - **Known limits**: in the highest swell even 21 knots in PLAN A spoils one parcel in five. Pip's warning is dropped if he has just spoken; then
@@ -270,7 +269,7 @@ Implemented and measured 2027-01-02 on macOS Debug. `fast` is how the three boat
   (`village_boat.manners_*`). Who is farther out may be rocked: a boat on its way, and the sailing school that tacks up to 100 m off Seilhavn.
 - **The speed gauge** ended at 60 knots, where PLAN A's needle stood still, also in turns. Hers ends at 80 ([gauges](BOAT_HUD.md)).
 - **Words**: Tore says forty-seven knots and the harbour master seventy-five. The radio reads any speed.
-- **Looked at**: GPU stills of HALV FEM and PLAN A at full speed with the gauges, and of all three without them, straight and turning, from a throwaway build.
+- **Looked at**: GPU stills of HALV FEM and PLAN A at full speed with the gauges and without them, PLAN A also turning, from a throwaway build.
 - **Full suite**: 820 of 820 tests passed in Debug with `ctest --preset full`.
 - **Known limit: capsizes.** In the runs above, flat out with nobody at the wheel, HALV FEM went over in 21 of 96 in the highest swell (4 with the handling of HB3), PLAN A in
   31 (19) and PLAN B in 18 (8), mostly against the swell and some 6 to 30 s out. At 0.67 it was 5 for HALV FEM and 9 for PLAN A. The shorter runs in

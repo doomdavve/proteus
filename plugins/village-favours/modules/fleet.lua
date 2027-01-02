@@ -48,8 +48,7 @@ function fleet.may(s, id)
   return id == OWN or s.fleet or s.count >= fleet.EARLY
 end
 
--- Give every boat its one place. A save from when they could be had anywhere has none, and a world
--- that was baked again may have lost some: then it lies at home.
+-- Give every boat its one place: at home until somebody has moved it.
 function fleet.settle(s, places)
   local lies, lived = s.lies or {}, {}
   for _, p in ipairs(places) do lived[p.name] = p.people > 0 end
@@ -57,8 +56,8 @@ function fleet.settle(s, places)
   for _, id in ipairs(fleet.all) do
     if id == fleet.now(s) or not is_there(s, id, story) then
       lies[id] = nil
-    elseif not lived[lies[id] or ""] then
-      lies[id] = home(places, id)
+    else
+      lies[id] = lies[id] or home(places, id)
     end
   end
   s.lies = lies
