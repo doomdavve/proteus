@@ -1452,11 +1452,10 @@ static int sailing_sv(void) { return round_trip("sv"); }
 
 int main(int argc, char **argv)
 {
-    static const TestCase cases[] = { { "change", change, false }, { "fishing", fishing, false },
-        { "racer", racer, false }, { "camera", camera, false }, { "swell", swell, false },
-        { "mooring", mooring, false }, { "spray", spray, false }, SLOW_CASE(overnight),
-        SLOW_CASE(sailing_en), SLOW_CASE(pilot_dinghy), SLOW_CASE(pilot_plan_b),
-        SLOW_CASE(pilot_plan_a), SLOW_CASE(sailing_sv) };
+    static const TestCase cases[] = { SLOW_CASE(change), SLOW_CASE(fishing), SLOW_CASE(racer),
+        { "camera", camera, false }, SLOW_CASE(swell), SLOW_CASE(mooring), SLOW_CASE(spray),
+        SLOW_CASE(overnight), SLOW_CASE(sailing_en), SLOW_CASE(pilot_dinghy),
+        SLOW_CASE(pilot_plan_b), SLOW_CASE(pilot_plan_a), SLOW_CASE(sailing_sv) };
     int result = test_cases_main(cases, sizeof(cases) / sizeof(cases[0]), argc, argv);
     test_worlds_close();
     return result;

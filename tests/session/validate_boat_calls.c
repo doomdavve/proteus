@@ -2287,8 +2287,8 @@ CASE(overnight, check_overnight())
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = { TEST_CASE(calling), TEST_CASE(talk), TEST_CASE(older_saves),
-        TEST_CASE(file), TEST_CASE(old_fleets), TEST_CASE(last_boat), TEST_CASE(crowded_quay),
-        TEST_CASE(other_world), TEST_CASE(night_rhythm), SLOW_CASE(overnight), SLOW_CASE(everyone),
+        TEST_CASE(file), SLOW_CASE(old_fleets), SLOW_CASE(last_boat), SLOW_CASE(crowded_quay),
+        SLOW_CASE(other_world), TEST_CASE(night_rhythm), SLOW_CASE(overnight), SLOW_CASE(everyone),
         SLOW_CASE(questions), SLOW_CASE(postman), SLOW_CASE(carried), SLOW_CASE(story),
         SLOW_CASE(story_late), SLOW_CASE(letters_cod), SLOW_CASE(letters_lamp),
         SLOW_CASE(letters_way), SLOW_CASE(letters_since), SLOW_CASE(letters_wander),
