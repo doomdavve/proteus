@@ -48,7 +48,16 @@ typedef struct {
     float quay_deck_y, quay_half_length;
 } WakeBoatTransfer;
 
+// What the boats that the player is lent feel like: a trial (--boat-feel) of what game time at 2x
+// does to them, without touching the sea, the people or the clock. The dinghy stays as she is.
+typedef enum {
+    WAKE_FEEL_NORMAL,
+    WAKE_FEEL_SHARP, // Answers the helm and the throttle twice as fast, at the same top speed.
+    WAKE_FEEL_FAST, // That, and half as fast again.
+} WakeBoatFeel;
+
 typedef struct {
+    WakeBoatFeel feel; // Set before opening, which keeps it.
     BoatHandling own; // The boat the player came in.
     BoatHandling handling; // What the session and its endpoints borrow.
     BoatCargoWorkboat dinghy; // Stable storage for OWN across loans.
@@ -59,6 +68,8 @@ typedef struct {
     bool lent, open;
 } WakeVillageBoat;
 
+// BOAT, as a village lends her, with FEEL.
+BoatCargoWorkboat wake_village_boat_feel(BoatCargoWorkboat boat, WakeBoatFeel feel);
 // Take SESSION's handling over before its local authority starts, which borrows it by address:
 // a later change reaches both endpoints between two frames.
 void wake_village_boat_open(WakeVillageBoat *v, BoatSession *session);

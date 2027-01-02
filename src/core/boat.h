@@ -76,6 +76,9 @@ typedef struct {
     float lateral_grip; // Multiplier on hull lateral grip; 0 -> 1.0.
     float max_engine_angle; // Maximum outboard deflection (rad); 0 -> 0.55.
     float wake_scale; // How high its wake objects are, and the legacy wake's speed; 0 -> 1.0.
+    // How many times as fast the wheel, the engine and the hull's horizontal forces answer; the top
+    // speed, the waves and the leaps stay. 0 -> 1.0.
+    float response;
     float precision_speed; // S4 hook: optional forward speed cap (m/s); 0 -> inactive.
     bool displacement; // True disables planing (rowing skiffs, heavy workboats, barges).
     bool precision_active; // S4 hook: when true and precision_speed > 0, caps forward speed.

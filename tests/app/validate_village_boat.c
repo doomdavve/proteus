@@ -391,9 +391,11 @@ typedef struct {
 
 // BOAT at full throttle in the open sea off Badehus, every way the sea can come from, straight on
 // and then with the wheel hard over. She comes down the right way up.
-static int ride(const BoatWorldResources *world, const BoatCoast *coast, int at, Ride *r)
+static int ride(
+    const BoatWorldResources *world, const BoatCoast *coast, int at, WakeBoatFeel feel, Ride *r)
 {
-    const BoatCargoWorkboat boat = boat_cargo_workboat_from(&revision.free.boats[at]);
+    const BoatCargoWorkboat boat
+        = wake_village_boat_feel(boat_cargo_workboat_from(&revision.free.boats[at]), feel);
     const BoatHandling handling = boat_cargo_handling(&boat);
     *r = (Ride) { 0 };
     for (int way = 0; way < 6; ++way) {
@@ -442,14 +444,96 @@ static int swell(void)
     CHECK(boat_coast_init(&coast, &pack.resources.map));
     CHECK(prepare(&pack.resources) == 0);
     Ride plan_b, fishing, plan_a;
-    CHECK(ride(&pack.resources, &coast, 0, &plan_b) == 0);
-    CHECK(ride(&pack.resources, &coast, 1, &fishing) == 0);
-    CHECK(ride(&pack.resources, &coast, 2, &plan_a) == 0);
+    CHECK(ride(&pack.resources, &coast, 0, WAKE_FEEL_NORMAL, &plan_b) == 0);
+    CHECK(ride(&pack.resources, &coast, 1, WAKE_FEEL_NORMAL, &fishing) == 0);
+    CHECK(ride(&pack.resources, &coast, 2, WAKE_FEEL_NORMAL, &plan_a) == 0);
+    for (int at = 0; at < 3; ++at)
+        for (WakeBoatFeel feel = WAKE_FEEL_SHARP; feel <= WAKE_FEEL_FAST; ++feel) {
+            Ride tried;
+            CHECK(ride(&pack.resources, &coast, at, feel, &tried) == 0);
+        }
     CHECK(fishing.airborne > fishing.ticks / 20 && fishing.roll < 60 * BOAT_DEG2RAD);
     CHECK(plan_b.airborne < .7f * fishing.airborne && plan_b.landings < fishing.landings);
     CHECK(plan_b.roll < fishing.roll && plan_b.roll2 < .6 * fishing.roll2);
     CHECK(plan_a.airborne > 1.2f * fishing.airborne && plan_a.roll < 60 * BOAT_DEG2RAD);
     boat_coast_destroy(&coast);
+    boat_session_destroy(&session);
+    boat_plugin_revision_release(&revision);
+    CHECK(boat_world_pack_leave(&pack));
+    return 0;
+}
+
+typedef struct {
+    float top; // m/s
+    double quick, lock, turn; // Seconds to 10 m/s, to full wheel, and for 90 degrees at speed.
+} Answer;
+
+static int answer(const BoatWorldResources *world, int at, WakeBoatFeel feel, Answer *a)
+{
+    const BoatCargoWorkboat boat
+        = wake_village_boat_feel(boat_cargo_workboat_from(&revision.free.boats[at]), feel);
+    const BoatHandling handling = boat_cargo_handling(&boat);
+    boat_session_destroy(&session);
+    boat_session_init(&session, world, (BoatWater) { 0 });
+    session.handling = &handling;
+    boat_session_set_launch(&session, (BoatVec2) { 5170, -1850 }, 60 * BOAT_DEG2RAD);
+    Boat *b = &session.boat;
+    *a = (Answer) { 0 };
+    float before = -1;
+    for (int tick = 0; tick < 40 * BOAT_TICK_HZ; ++tick) {
+        if (tick % BOAT_TICK_HZ == 0) { // Until a second more adds next to nothing.
+            if (tick > 3 * BOAT_TICK_HZ && boat_vec2_len(b->velocity) - before < .06f)
+                break;
+            before = boat_vec2_len(b->velocity);
+        }
+        CHECK(boat_session_step(&session, (BoatInput) { .throttle_rate = 1 }));
+        if (!a->quick && boat_vec2_len(b->velocity) >= 10)
+            a->quick = boat_tick_seconds(tick + 1);
+    }
+    a->top = boat_vec2_len(b->velocity);
+    const float from = b->heading;
+    for (int tick = 0; tick < 8 * BOAT_TICK_HZ && !a->turn; ++tick) {
+        CHECK(boat_session_step(&session, (BoatInput) { .steering_rate = 1, .throttle_rate = 1 }));
+        if (!a->lock && b->wheel >= .999f)
+            a->lock = boat_tick_seconds(tick + 1);
+        if (fabsf(remainderf(b->heading - from, 2 * BOAT_PI)) >= BOAT_PI / 2)
+            a->turn = boat_tick_seconds(tick + 1);
+    }
+    printf("feel: %s %d: %.1f knots, 10 m/s in %.2f s, wheel over in %.2f s, 90 degrees in %.2f s, "
+           "%.1f knots after\n",
+        revision.free.boats[at].id, feel, a->top * 1.94384449f, a->quick, a->lock, a->turn,
+        boat_vec2_len(b->velocity) * 1.94384449f);
+    return 0;
+}
+
+// The trial of --boat-feel: twice as quick to answer at the same top speed, and the same with half
+// as much speed again.
+static int feel(void)
+{
+    static BoatWorldPack pack;
+    CHECK(
+        boat_world_pack_load(&pack, PROTEUS_SOURCE_DIR "/assets/worlds/lofoten/world.pack", NULL));
+    const BoatWorldResources *world = &pack.resources;
+    CHECK(prepare(world) == 0);
+    for (int at = 0; at < 3; ++at) {
+        Answer normal, sharp, fast;
+        CHECK(answer(world, at, WAKE_FEEL_NORMAL, &normal) == 0);
+        CHECK(answer(world, at, WAKE_FEEL_SHARP, &sharp) == 0);
+        CHECK(answer(world, at, WAKE_FEEL_FAST, &fast) == 0);
+        CHECK(
+            fabsf(sharp.top / normal.top - 1) < .03f && fabsf(fast.top / normal.top - 1.5f) < .06f);
+        CHECK(sharp.quick < .7 * normal.quick && fast.quick < sharp.quick);
+        CHECK(fabs(sharp.lock / normal.lock - .5) < .02 && sharp.turn < .55 * normal.turn);
+        CHECK(fast.turn < .75 * normal.turn);
+    }
+    // The choice outlives opening and resuming, and never reaches the dinghy.
+    village = (WakeVillageBoat) { .feel = WAKE_FEEL_SHARP };
+    wake_village_boat_open_dinghy(&village, &session);
+    CHECK(village.feel == WAKE_FEEL_SHARP && !session.handling->response);
+    want("fishing");
+    wake_village_boat_resume(&village, &session, &calls);
+    CHECK(wake_village_boat_is_fishing(&village) && session.handling->response == 2);
+    village.feel = WAKE_FEEL_NORMAL;
     boat_session_destroy(&session);
     boat_plugin_revision_release(&revision);
     CHECK(boat_world_pack_leave(&pack));
@@ -1453,8 +1537,8 @@ static int sailing_sv(void) { return round_trip("sv"); }
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = { SLOW_CASE(change), SLOW_CASE(fishing), SLOW_CASE(racer),
-        { "camera", camera, false }, SLOW_CASE(swell), SLOW_CASE(mooring), SLOW_CASE(spray),
-        SLOW_CASE(overnight), SLOW_CASE(sailing_en), SLOW_CASE(pilot_dinghy),
+        SLOW_CASE(feel), { "camera", camera, false }, SLOW_CASE(swell), SLOW_CASE(mooring),
+        SLOW_CASE(spray), SLOW_CASE(overnight), SLOW_CASE(sailing_en), SLOW_CASE(pilot_dinghy),
         SLOW_CASE(pilot_plan_b), SLOW_CASE(pilot_plan_a), SLOW_CASE(sailing_sv) };
     int result = test_cases_main(cases, sizeof(cases) / sizeof(cases[0]), argc, argv);
     test_worlds_close();

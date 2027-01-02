@@ -3601,7 +3601,7 @@ static bool configure_play(WakePlay *play)
         session->handling = &boat_handling_cabin;
     else if (!options->connect_to && options->skin == BOAT_SKIN_GRODAN)
         session->handling = &boat_handling_grodan;
-    *play->village_boat = (WakeVillageBoat) { 0 };
+    *play->village_boat = (WakeVillageBoat) { .feel = (WakeBoatFeel)options->boat_feel };
     if (options->trial.sea) {
         wake_wave_boat(play->village_boat, session, options->trial);
         adjust_boat_camera(play);

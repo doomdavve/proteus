@@ -204,6 +204,25 @@ Reviewed and measured 2027-01-02 on macOS (M1 Max).
 - **Known limits**: `quay.row` had an optional `boat` in v0.0.35 and v0.0.36, which is gone: a package of somebody else's that sends it is stopped.
   Coming back to a quay where a boat has the middle costs one look through the timetable, about 39 ms, as tying up did before.
 
+## How a boat answers, a trial (2027-01-02)
+
+The user, after driving the new HALV FEM: "The fishing boat is fun again!" They doubt that realistic knots measure fun: with the game
+at 2x or 4x it is "another kind of fun and a lot more responsive", and a day is so short that movement should perhaps be compensated too.
+They do not want a faster sea. At 2x a boat gathers way four times as fast and comes round in half the time, and the knots say nothing of it.
+
+`--boat-feel` ([command line](COMMAND_LINE.md#how-the-lent-boats-answer-a-trial)) tries this on the boat alone, with `BoatHandling.response`:
+the same course on a smaller scale. Measured in calm open sea off Badehus with `validate_village_boat --case feel` (macOS, Debug):
+
+| HALV FEM | Top speed | To 10 m/s | Wheel over | 90 degrees at speed | 2 km |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `normal` | 31 kn | 2.4 s | 1.0 s | 2.1 s | 2.1 min |
+| `sharp` | 31 kn | 1.3 s | 0.5 s | 1.1 s | 2.1 min |
+| `fast` | 47 kn | 0.8 s | 0.5 s | 0.8 s | 1.4 min |
+
+In open swell none of the three boats capsized with either (six headings of 18 s each, flat out and hard over).
+Open: which one the user wants, and for which boats; then it moves into the package's handling, and the soup, the leaps, the
+knots on the gauge and Pip's helm are looked at again. The day is still 24 minutes.
+
 ## Defers
 
 From the [open loops](README.md#open-loops): MS2 of meetings at sea, damage and flooding, money, and the verdict on LE5, which this replaces.

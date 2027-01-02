@@ -6,9 +6,27 @@
 #include <stdio.h>
 #include <string.h>
 
+BoatCargoWorkboat wake_village_boat_feel(BoatCargoWorkboat boat, WakeBoatFeel feel)
+{
+    BoatHandling *h = &boat.handling;
+    if (feel == WAKE_FEEL_NORMAL)
+        return boat;
+    h->response = 2;
+    if (feel == WAKE_FEEL_FAST) { // Thrust and drag meet at 1.5 times the speed.
+        h->thrust *= 1.5f;
+        h->drag_quadratic = (h->drag_quadratic > 0 ? h->drag_quadratic : .025f) / 1.5f;
+    }
+    return boat;
+}
+
+static BoatCargoWorkboat lent_boat(const WakeVillageBoat *v, const BoatSceneWorkBoat *entry)
+{
+    return wake_village_boat_feel(boat_cargo_workboat_from(entry), v->feel);
+}
+
 void wake_village_boat_open(WakeVillageBoat *v, BoatSession *session)
 {
-    *v = (WakeVillageBoat) { .own = *session->handling, .open = true };
+    *v = (WakeVillageBoat) { .feel = v->feel, .own = *session->handling, .open = true };
     v->handling = v->own;
     session->handling = &v->handling;
 }
@@ -40,7 +58,7 @@ void wake_village_boat_resume(WakeVillageBoat *v, BoatSession *session, const Bo
     wake_village_boat_open_dinghy(v, session);
     const BoatSceneWorkBoat *entry = boat_calls_boat(calls);
     if (entry) {
-        v->boat = boat_cargo_workboat_from(entry);
+        v->boat = lent_boat(v, entry);
         v->handling = boat_cargo_handling(&v->boat);
         v->lent = true;
     }
@@ -100,7 +118,7 @@ static bool named_boat(
     }
     for (unsigned i = 0; i < calls->revision->free.boat_count; ++i)
         if (!strcmp(calls->revision->free.boats[i].id, id)) {
-            *out = boat_cargo_workboat_from(&calls->revision->free.boats[i]);
+            *out = lent_boat(v, &calls->revision->free.boats[i]);
             return true;
         }
     return false;
@@ -173,7 +191,7 @@ bool wake_village_boat_update(WakeVillageBoat *v, BoatCalls *calls, const BoatSe
     BoatCargoWorkboat boat = { 0 };
     BoatHandling handling = v->own;
     if (entry) {
-        boat = boat_cargo_workboat_from(entry);
+        boat = lent_boat(v, entry);
         handling = boat_cargo_handling(&boat);
     }
     const Boat *b = &session->boat;

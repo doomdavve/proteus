@@ -65,6 +65,7 @@ bool boat_cargo_workboat_equal(const BoatCargoWorkboat *a, const BoatCargoWorkbo
         && a->handling.lateral_grip == b->handling.lateral_grip
         && a->handling.max_engine_angle == b->handling.max_engine_angle
         && a->handling.wake_scale == b->handling.wake_scale
+        && a->handling.response == b->handling.response
         && a->handling.precision_speed == b->handling.precision_speed
         && a->handling.displacement == b->handling.displacement
         && a->handling.precision_active == b->handling.precision_active
