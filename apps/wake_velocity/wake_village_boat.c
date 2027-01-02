@@ -292,13 +292,13 @@ static void follow_berths(WakeVillageBoat *v, const BoatCalls *calls)
     v->left_count = count;
 }
 
-void wake_village_boat_lie(WakeVillageBoat *v, BoatCalls *calls, const BoatSession *session)
+// FRESH: at once. Otherwise a little a frame.
+static void lie(WakeVillageBoat *v, BoatCalls *calls, const BoatSession *session, bool fresh)
 {
     if (!v->open || !calls->revision) {
         v->left_count = 0;
         return;
     }
-    const bool fresh = !v->left_count; // At the start all at once, and then a little a frame.
     follow_berths(v, calls);
     BoatCargoWorkboat own;
     const BoatCargoWorkboat *shown = wake_village_boat_shown(v);
@@ -359,6 +359,17 @@ void wake_village_boat_lie(WakeVillageBoat *v, BoatCalls *calls, const BoatSessi
         if (!done)
             break; // One after the other, for the next must keep clear of it.
     }
+}
+
+void wake_village_boat_lie(WakeVillageBoat *v, BoatCalls *calls, const BoatSession *session)
+{
+    lie(v, calls, session, !v->left_count); // At the start nobody sees them come.
+}
+
+void wake_village_boat_lie_by_morning(
+    WakeVillageBoat *v, BoatCalls *calls, const BoatSession *session)
+{
+    lie(v, calls, session, true);
 }
 
 const WakeLeftBoat *wake_village_boat_left(const WakeVillageBoat *v, const char *id)

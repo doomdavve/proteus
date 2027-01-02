@@ -36,6 +36,10 @@ row.stay_night [23] = STAY THE NIGHT
 row.sleep_yes [23] = TURN IN TILL MORNING
 row.sleep_cold [23] = SLEEP (SOUP GOES COLD)
 row.sail_on [23] = SAIL ON TONIGHT
+row.fetch.own [23] = SLEEP, FETCH MY BOAT
+row.fetch.fishing [23] = SLEEP, FETCH HALV FEM
+row.fetch.plan_b [23] = SLEEP, FETCH PLAN B
+row.fetch.plan_a [23] = SLEEP, FETCH PLAN A
 
 # Somebody who says nothing
 silence [23] = ...
@@ -92,9 +96,10 @@ main.boat.offer = Everybody talks about you. So: a boat! PLAN B. Room for a cow.
 main.boat.tore = Tore here. The children say you want to change boats. Do it before they ask for the keys.
 main.boat.host = Harbour master here. PLAN B, then? The children asked if she has a horn. I told them she hasn't. Please keep it that way.
 main.boat.host.last = Harbour master here. You did ask, then. The children want to know how fast she is. I said: not very. Please do not show them.
-main.boat.which = Which one? They are where you left them. I have checked. It did not take long.
+main.boat.which = Which one? They are all here. I have counted them. It did not take long.
 main.boat.fishing = HALV FEM. Thirty knots. I may as well say it: the engine was meant for something much larger. She has not noticed. Your own boat stays here.
 main.boat.fishing.again = HALV FEM. Right where you left her. The tank is full. Nobody will say who did it.
+main.boat.fishing.brought = HALV FEM. The tank is full. Nobody will say who did it. He does not want it talked about.
 passage.wave [64] = Liv in the red boat. Even her bread gets here before us.
 passage.nets [64] = Odd is hauling nets. Give those red floats some room.
 passage.moved [64] = Odd moved his nets. I think the fish tipped him off.
@@ -123,10 +128,21 @@ main.no_hurry = No hurry. It has waited since before you were born.
 main.give_up = Never mind. I shall ask again when you have forgotten that you said no.
 main.night.greet = Quiet out on the water tonight. There is a dry bunk in the rorbu if you want to wait for morning.
 main.sleep.offer = There is a dry bunk in the rorbu by the quay, and a blanket on the bench. Rest here until morning?
+main.sleep.offer.boats = There is a dry bunk in the rorbu. And if you miss a boat: the night fisher is up anyway. He can have it here by morning. Rest until then?
 main.sleep.soup = There is a dry bunk in the rorbu, but that soup will not stay hot till morning. Deliver it tonight, or let it go cold?
 main.sleep.caption [64] = A warm bunk in the rorbu. Waves lap softly under the planks.
 main.sleep.morning = Good morning! Fresh coffee on the stove, and the sound looks calm today. Fair winds.
 main.sleep.morning_cold = Good morning! Coffee is on the stove, and the sound looks calm. Your soup went cold in the night, mind.
+
+# The morning after the night fisher has sailed one of the player's boats over. {1} is its name
+main.brought.name [23] = Your own boat
+main.brought.own = Good morning! Your own boat is here. The night fisher set out in it when you lay down. He got in just now. He has had time to think.
+main.brought.fishing = Good morning! HALV FEM is at the quay. The night fisher had set aside all night for it. It took eleven minutes. He seemed a little lost.
+main.brought.plan_b = Good morning! PLAN B is at the quay. The night fisher sailed her over. He was asked in. He said that he was not visiting, he was parking.
+main.brought.plan_a = Good morning! PLAN A is at the quay. The night fisher brought her, with both hands on the wheel. We have got one of them loose.
+main.brought.again.1 [140] = Good morning! {1} is at the quay. The night fisher came with it, and left at once. Somebody might think that he was visiting.
+main.brought.again.2 [140] = Good morning! {1} is at the quay. That was the night fisher. How he gets home again we do not know. We did not like to ask.
+main.brought.party [140] = Good morning! {1} is at the quay. The night fisher came in for coffee. He takes it with the lamp off.
 
 # Who is speaking
 who.tore [23] = TORE, FISHERMAN
@@ -1330,6 +1346,10 @@ manners.sore.3 = That big boat of yours has a big wave behind it. You never see 
 manners.thanks.1 = You slow down for people. We noticed. We sat very still so that you would not see us notice.
 manners.thanks.2 = Nobody here has spilled any coffee because of you. That is the nicest thing we say about anyone.
 manners.thanks.3 = A big boat and a small wave. My mother said that such people existed. I owe her a letter.
+
+# Pip, when a leap has shaken the cake or the cod: the first time, and when it has gone to pieces
+gentle.warned [64] = The parcel did not like that leap. Ease off in the swell.
+gentle.broken [64] = That was a leap. I heard the parcel land after us.
 
 # Pip, when he can steer: {1} is the village. The game says the first ones, so they need not be in the Lua
 wheel.offer [64] = {1}? I know the way. Press 1 and I steer.

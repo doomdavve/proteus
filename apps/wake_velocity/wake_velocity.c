@@ -1751,6 +1751,7 @@ static bool apply_night_midpoint(WakePlay *play, WakeControls *controls, WakeFra
                 return authority_error("Single player stopped", play->local->local.failure);
         }
 #endif
+        wake_village_boat_lie_by_morning(play->village_boat, play->calls, session);
         boat_calls_keep(play->calls_save, play->calls);
     }
     return true;

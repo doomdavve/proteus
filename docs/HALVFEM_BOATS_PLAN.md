@@ -1,9 +1,9 @@
 # Boats worth earning in HALVFEM
 
 **State** — Agreed 2027-01-01 ("Let's do all of these suggestions"). In progress on `feat/halvfem-boats`.
-**Open** — HB4 and HB5 below; then the user's play of each boat.
+**Open** — HB5 below; then the user's play of each boat.
 **Done when** — Each new boat feels like a big step at the helm, every boat lies in one place, and the user finds going by boat exciting.
-**Next** — HB4.
+**Next** — HB5.
 
 ## What the user found
 
@@ -50,7 +50,7 @@ One commit each, with the tests and documents that it touches.
 | HB1 | HALV FEM planes at about 30 kn; camera and lens per boat | Done 2027-01-01, [results](#hb1); the user's play is owed |
 | HB2 | One boat, one place: state, drawing, chart, notebook, old saves, party | Done 2027-01-01, [results](#hb2); the user's play is owed |
 | HB3 | PLAN B has weight; PLAN A is added, with its words in both languages | Done 2027-01-01, [results](#hb3); the user's play is owed |
-| HB4 | A boat sailed over by morning; the costs of speed | Pending |
+| HB4 | A boat sailed over by morning; the costs of speed | Done 2027-01-02, [results](#hb4); the user's play is owed |
 | HB5 | Close: full suite, GPU look at every boat, contracts moved to the specs | Pending |
 
 ## HB1
@@ -136,6 +136,56 @@ HB1 has 18% in the air for HALV FEM, from other headings and places; only figure
 - **Looked at**: GPU stills of PLAN A at rest, at full speed with the gauges, and with PLAN B ahead and astern of her at Gjestehavn. For full speed
   Pip was made to hurry in a build that was thrown away.
 - **Not looked at**: her parcel, which by its measures clears the skipper's back. All boats still have the same engine sound.
+
+## HB4
+
+Implemented and measured 2027-01-02 on macOS Debug. The rules are in the package; the game tells it how far a boat flew
+([`boat.leapt`](PLUGIN_API.md#places-and-the-quay-menu)) and has a berth ready when the night is over.
+
+**Overnight.** **STAY THE NIGHT** has a row for each of the player's boats that lies elsewhere, at most three. The night fisher sails her over, and
+somebody says in the morning how it went: a line for each boat, two to take turns after that, and another after the party.
+
+- The boat has her new place in the same step as the night begins, so that whoever quits in the middle of it finds her in one place.
+- The favour in hand goes on. Changing boat still waits until it is done.
+- No rows while there is hot soup (the choice is already soup or sleep), for HALV FEM before they have had her, or when nothing lies elsewhere. On the evening
+  of the party nobody stays the night, as before. Without room at the quay she is not drawn but can be taken, as in [HB2](#hb2).
+
+**Soup** is hot for 270 s, 420 before. Grytholmen to Skjærvik with a hand at the wheel, 2,514 m from cast-off until tied up (`village_pilot.soup`):
+
+| | Full throttle | To spare | Dawdling |
+| --- | ---: | ---: | ---: |
+| HALV FEM | 193 s | 77 s | 277 s at half throttle, 370 s at 30%: cold |
+| PLAN B | 241 s | 29 s | 291 s at 70%: cold |
+| PLAN A | 128 s | 142 s | 235 s at 30% |
+| Dinghy | 554 s | Cold | |
+
+**Leaps** spoil the cake and the cod again. What counts is metres flown, not seconds: in a big swell HALV FEM is off the water for 1.7 s at 11 knots too, which would have left
+no way to be careful. Pip warns of the first leap of 8 m. From 10 s later one of 15 m spoils the parcel. A wreck within 1.5 s of the
+landing is no leap, and a capsize costs nothing where there is rescue.
+
+Runs of up to 1 km over open swell, from 16 headings, six each, without easing after the warning. Spoiled of 96:
+
+| Swell | HALV FEM, full | 17 kn | PLAN A, full | 21 kn | PLAN B, full |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1.0, the highest | 40 | 5 | 59 | 21 | 7 |
+| 0.8 | 19 | 0 | 46 | 1 | 0 |
+| 0.67 | 22 | 0 | 48 | 3 | 1 |
+| 0.55 | 6 | 0 | 31 | 0 | 0 |
+
+- Nearly all of them are against the swell. In the highest, HALV FEM lost 34 of 36 from the six headings against it, and none with it.
+- `village_pilot.cake` runs the package itself against the swell: at full throttle 5 of 6 cakes in HALV FEM and 6 of 6 in PLAN A are lower. Eased to a quarter and an eighth of the throttle when
+  Pip warns, none of 12 is.
+- The sheltered way from Kirkevik to Havnholmen has no leaps in HALV FEM at full throttle. The cod goes 288 m in sheltered water.
+
+**Wakes** are fair as they are. Boats that came in to each of the twelve quays at full speed and slowed down 90 m off (HALV FEM, PLAN B) or 130 m off (PLAN A) rocked nobody. Those that
+waited until 60 m, or 90 m in PLAN A, rocked one person, at Seilhavn.
+
+- **Checked**: `boat_calls.overnight` (each boat to a player in each of the others, reloads, cargo, refusals, one place), `favours` and `carried` (warned first, ordinary parcels, capsizes,
+  an old save with the cake aboard), `village_boat.overnight` (a berth at all twelve quays), `village_pilot.soup` and `cake`.
+  204 of 204 targeted tests passed; the full suite waits for HB5.
+- **Looked at**: GPU stills of the menu, the night, the morning's words and PLAN B at the quay in Skjærvik, from a throwaway build that chose the rows itself.
+- **Known limits**: in the highest swell even 21 knots in PLAN A spoils one parcel in five. Pip's warning is dropped if he has just spoken; then
+  he warns of the next leap, and nothing is spoiled before he has.
 
 ## Defers
 

@@ -78,6 +78,9 @@ bool wake_village_boat_update(WakeVillageBoat *v, BoatCalls *calls, const BoatSe
 // Let the player's other boats lie where CALLS has them, and make a player who comes to a taken
 // berth tie up next to them. Once a frame, after the update.
 void wake_village_boat_lie(WakeVillageBoat *v, BoatCalls *calls, const BoatSession *session);
+// The same while the night hides it: whatever somebody has sailed over lies there at once.
+void wake_village_boat_lie_by_morning(
+    WakeVillageBoat *v, BoatCalls *calls, const BoatSession *session);
 // The boat ID that is not in use ("": the player's own) if it lies anywhere near, or NULL.
 const WakeLeftBoat *wake_village_boat_left(const WakeVillageBoat *v, const char *id);
 WakeTransferHull wake_village_boat_hull(const WakeVillageBoat *v, const BoatCargoWorkboat *boat);

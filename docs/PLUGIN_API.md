@@ -464,11 +464,11 @@ farther out.
 | `boat.near` | The ID of a cast boat whose `boat.show` requested a proximity event |
 | `wake.rocked` | Somebody of `cast.people` ashore, or one of `cast.boats`, whom the player's own wake has reached with 0.3 m or more; once each time the player comes by |
 | `wake.spared` | As above: the player went by within 35 m at more than 1.5 m/s, and no such wave came in the 18 seconds after |
-| `boat.leapt` | `aboard`: the boat was clear of the water for 0.4 s, once per leap |
-| `boat.capsized` | `aboard`: the boat went over |
+| `boat.leapt` | `aboard`: the boat has been clear of the water for 0.4 s or more, and `metres` is how far she flew, from 1. Told 1.5 s after she came down; of several in that time, the longest. Nothing is told of a leap if she goes over before that |
+| `boat.capsized` | `aboard`: the boat went over. Not where there is rescue, as in the local HALVFEM story: a wreck costs no parcel there |
 | `boat.refused` | The `id` of the `boat.take` that was not possible |
 
-`boat.leapt` and `boat.capsized` only come while something lies aboard. Local HALVFEM rescue suppresses both events. Unlike a job or a voyage, the package is only called when
+`boat.leapt` and `boat.capsized` only come while something lies aboard. Unlike a job or a voyage, the package is only called when
 one of these happens, on the next multiple of 12 ticks. `context.tick` counts play in this world, over all sessions.
 
 Those whom one wave reaches at once are in one batch. Whoever is rocked, ashore or aboard a rocked cast boat, shakes a fist for six
@@ -515,7 +515,7 @@ which boat, and when. The bundled package asks for it only at a quay with nothin
 **Where boats lie.** The package keeps in its state where each boat is that the player can have, and tells the game with
 `boat.lies`: nine at most, those of `free.boats` and `own`. The game does not remember it. Tell it again on `world.opened`, as with
 `place.set`, and after every `boat.take`, for the boat that was left and the one that was taken. A boat that somebody else has sailed
-over needs no more than another `place`. What is told for the boat that the player is in is ignored.
+over needs no more than another `place`; told together with a `day.sleep`, she lies there when it gets light. What is told for the boat that the player is in is ignored.
 
 Within 600 m of the player the game finds each of them a berth of its own, and keeps it until they are 700 m away: along the wall of the
 visitors' quay, ahead of the berth in the middle or astern, or else outside one of the others, or else at anchor close by. The middle is kept

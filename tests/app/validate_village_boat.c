@@ -523,6 +523,54 @@ static int whole_fleet(const BoatVisitorQuay *q)
     return 0;
 }
 
+// The player sleeps at Q in each boat, and in the night one of the others is sailed over. She has
+// her berth there when it gets light, and none anywhere else, and they have not been moved.
+static int sailed_over(const BoatVisitorQuay *q)
+{
+    static const char *const ids[] = { "", "plan_b", "fishing", "plan_a" };
+    const char *name = calls.places[q->place].name;
+    const BoatCalls kept = calls;
+    const Boat boat = session.boat;
+    for (int mine = 0; mine < 4; ++mine) {
+        const int one = (mine + 1 + (int)(q - calls.quays) % 3) % 4; // All pairs, over the quays.
+        calls.objective.berth_count = 0;
+        village.left_count = 0;
+        village.lent = mine;
+        if (mine)
+            village.boat = boat_cargo_workboat_from(&revision.free.boats[mine - 1]);
+        village.handling = mine ? boat_cargo_handling(&village.boat) : village.own;
+        for (int i = 0; i < 4; ++i)
+            if (i != mine)
+                leave(id_of(ids[i]), i == one ? "GJESTEHAVN" : name);
+        if (!strcmp(name, "GJESTEHAVN"))
+            leave(id_of(ids[one]), "SEILHAVN");
+        calls.moor = BOAT_MOOR_TIED;
+        calls.moored_quay = (int)(q - calls.quays);
+        CHECK(boat_quay_berth_pose(q, &session.world, &village.handling, q->heading,
+            boat_session_time(&session), &calls.moor_pos, &calls.moor_heading));
+        session.boat.position = calls.moor_pos;
+        wake_village_boat_lie(&village, &calls, &session);
+        const BoatVec2 seat = calls.moor_pos;
+        const WakeLeftBoat *before = wake_village_boat_left(&village, ids[one]);
+        CHECK(!before || before->quay != calls.moored_quay);
+        leave(id_of(ids[one]), name);
+        wake_village_boat_lie_by_morning(&village, &calls, &session);
+        const WakeLeftBoat *b = wake_village_boat_left(&village, ids[one]);
+        CHECK(b && b->lying && b->quay == calls.moored_quay && village.left_count == 3);
+        CHECK(boat_vec2_dist(seat, calls.moor_pos) == 0);
+        const BoatLyingHull own = boat_quay_kept_berth(q, &village.handling);
+        CHECK(boat_convoy_gap(b->position, b->heading, b->boat.visual.length, b->boat.visual.beam,
+                  seat, calls.moor_heading, own.length, own.beam)
+            > .3f);
+        calls = kept;
+    }
+    session.boat = boat;
+    village.lent = false;
+    village.handling = village.own;
+    village.left_count = 0;
+    return 0;
+}
+
 // The dinghy stays at the quay after cast-off. Coming back, HALV FEM ties up next to it. Out of
 // sight it is moved clear of the middle, where the next one comes in.
 static int return_to_taken_berth(const BoatVisitorQuay *q)
@@ -557,6 +605,24 @@ static int return_to_taken_berth(const BoatVisitorQuay *q)
               middle.heading, middle.length, middle.beam)
         > .3f);
     session.boat.position = boat;
+    return 0;
+}
+
+static int overnight(void)
+{
+    static BoatWorldPack pack;
+    CHECK(
+        boat_world_pack_load(&pack, PROTEUS_SOURCE_DIR "/assets/worlds/lofoten/world.pack", NULL));
+    CHECK(prepare(&pack.resources) == 0);
+    calls.rescue = true;
+    boat_calls_begin(&calls);
+    wake_village_boat_open_dinghy(&village, &session);
+    CHECK(boat_calls_bind_world(&calls, &session.world) == 12);
+    for (unsigned i = 0; i < calls.quay_count; ++i)
+        CHECK(sailed_over(&calls.quays[i]) == 0);
+    boat_session_destroy(&session);
+    boat_plugin_revision_release(&revision);
+    CHECK(boat_world_pack_leave(&pack));
     return 0;
 }
 
@@ -1386,11 +1452,11 @@ static int sailing_sv(void) { return round_trip("sv"); }
 
 int main(int argc, char **argv)
 {
-    static const TestCase cases[]
-        = { { "change", change, false }, { "fishing", fishing, false }, { "racer", racer, false },
-              { "camera", camera, false }, { "swell", swell, false }, { "mooring", mooring, false },
-              { "spray", spray, false }, SLOW_CASE(sailing_en), SLOW_CASE(pilot_dinghy),
-              SLOW_CASE(pilot_plan_b), SLOW_CASE(pilot_plan_a), SLOW_CASE(sailing_sv) };
+    static const TestCase cases[] = { { "change", change, false }, { "fishing", fishing, false },
+        { "racer", racer, false }, { "camera", camera, false }, { "swell", swell, false },
+        { "mooring", mooring, false }, { "spray", spray, false }, SLOW_CASE(overnight),
+        SLOW_CASE(sailing_en), SLOW_CASE(pilot_dinghy), SLOW_CASE(pilot_plan_b),
+        SLOW_CASE(pilot_plan_a), SLOW_CASE(sailing_sv) };
     int result = test_cases_main(cases, sizeof(cases) / sizeof(cases[0]), argc, argv);
     test_worlds_close();
     return result;

@@ -18,6 +18,7 @@ have only the names of the lines, such as `"people.saltvika.hello"`: which line 
   `since` gives other words, in a small favour too, once some other story has been told. `never_after` names a story that makes the question pointless.
   `requires` names a story that must be done first. In Halvfem, taking the clock to Båtvik opens the trip back with the key.
   Only PLAN B gets `big` stories and `bulky` favours.
+  `warm` is how many seconds the soup stays hot, and `gentle` parcels do not take a leap: `leapt` in `main.lua` has how long one may be, and when Pip warns.
   What is asked must say what to do and when it is done. One that makes rounds says so again in `how` when it is accepted,
   because any village will do.
 - `modules/boats.lua` describes PLAN B, HALV FEM, PLAN A, Liv's Lark and Odd's Sprat. In the daytime story,
@@ -56,7 +57,8 @@ have only the names of the lines, such as `"people.saltvika.hello"`: which line 
 - `modules/fleet.lua` has where each boat lies, in `lies` of the state, and when it can be had: HALV FEM in Saltvika after two favours (`EARLY`), PLAN B in
   Gjestehavn after five (`EARNED`), or in a world without those villages where most people live. PLAN A lies where PLAN B did, for
   somebody who has PLAN B, once the cod is in Gjestehavn, or after eight (`LATE`) in a world where it never comes. `waiting` is the one to ask the harbour master about. `settle` runs at every update and gives a boat
-  without a place its home, which is also what an old save gets. To have somebody sail a boat over, put another place in `lies`.
+  without a place its home, which is also what an old save gets. To have somebody sail a boat over, put another place in `lies`. That is what `bring` does when the
+  player sleeps and has asked for one of `elsewhere`; `brought` in `main.lua` has what is said in the morning.
   `show` in `main.lua` tells the game with `boat.lies`. A new boat needs an entry in `boats.lua`, and here in `all`, `rows`, `HOME`, `NTH`, `is_there` and `may`. `wake_village_pilot_cruise` has how fast Pip goes in it.
 - A place without residents has a note on its door.
 

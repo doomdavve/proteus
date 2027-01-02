@@ -188,7 +188,9 @@ again when something has happened. What you do for people can be seen on their q
 
 **Do a favour.** Ask **CAN I HELP?** and somebody has something to be fetched, carried or found out. They tell you the
 village and roughly which way it lies; finding it is up to you. The notebook (**J**), on the left beside the chart (**N**), has what you carry or
-promised, and a parcel lies in the boat. Some things go cold. Outside Halvfem, a leap can also break fragile parcels. **WHERE WAS I GOING?**, in any village,
+promised, and a parcel lies in the boat. Some things go cold, and a wedding cake does
+not like to fly: Pip warns you at the first real leap with one aboard, and a long one after that spoils it. Ease off where the swell is high, or
+go in the lee. A capsize does not hurt it. **WHERE WAS I GOING?**, in any village,
 points the way from there and tells you what to look for. The notebook keeps the latest directions, such as NORTH-EAST
 OF SALTVIKA, so ask in a second village and you have two bearings on the same place. You have one favour at a time, and whoever asked can take it back. The studs on the talk's
 frame show how well a village likes you. Where they know you, people wave from farther off, Pip says so on the way in,
@@ -219,8 +221,8 @@ were. Pip's voice only knows English, so in Swedish he is read, not heard, when 
 **Boat choices.** For two short trips in Halvfem, ask **CAN I HELP?** in Saltvika. Take the clock to Båtvik,
 then ask there for the key to bring back. Before taking lunch aboard in Saltvika, choose
 **TAKE HALV FEM** (**TA HALV FEM** in Swedish). This light wooden boat has far too
-much engine: about 30 knots, on the plane in two seconds and off the top of the swells. The soup from Grytholmen stays hot for seven
-minutes. Skjærvik will still take it cold.
+much engine: about 30 knots, on the plane in two seconds and off the top of the swells. The soup from Grytholmen stays hot for four
+and a half minutes: enough in HALV FEM with a mistake on the way, and in PLAN B if nothing goes wrong. Skjærvik will still take it cold.
 
 On a daytime clock run, Liv may pass you in her red skiff. Look for Odd's net floats
 near the bend. He shifts his nets for the trip home. Give him room if you like.
@@ -235,12 +237,14 @@ When you have PLAN B and the cod has come to Gjestehavn, look along the quay the
 harbour master **ABOUT PLAN A...**. Where there is no cod to wait for, she is there after eight favours. She leaves the water
 at every swell, and carries what fits beside you: no cows.
 
-**Each boat is in one place.** The one you change from stays at that quay until you come back for it, and the chart has
+**Each boat is in one place.** The one you change from stays at that quay, and the chart has
 a small boat in its colour beside the place. To change, sail there, finish or return your current favour, and choose
 **TAKE HALV FEM**, **TAKE PLAN B**, **TAKE PLAN A** or **MY OWN BOAT, PLEASE**; with two to choose from there, **ANOTHER BOAT, PLEASE** comes first.
 Where the children greet you, **CALL TORE** or **CALL HARBOUR MASTER**. The conversation closes so you can see
 Pip being carried over. Press **E** to read the reply or **F** to cast off. When somebody has a heavy thing and PLAN B
 lies elsewhere, they say where.
+If she lies far off, choose **STAY THE NIGHT** and then **SLEEP, FETCH** with her name: the night fisher sails her over, and she is at your quay in the morning.
+You can ask with something aboard, but only for one boat a night, and not while you carry hot soup or on the evening of the party.
 When the menu fills up, look under **I WANTED TO ASK...** for news or, when a story choice is showing, for the other boat.
 In a game saved before boats stayed where they were left, those that you are not in are back where you got them.
 

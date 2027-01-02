@@ -758,7 +758,7 @@ void boat_calls_return(
         return;
     if (calls->revision && calls->at >= 0)
         dispatch(calls, "place.left", calls->places[calls->at].name);
-    calls->wreck = calls->still = 0;
+    calls->wreck = calls->still = calls->air = calls->flown = calls->leap = calls->down = 0;
     calls->call_again = false;
     calls->near = calls->at = -1;
     calls->open = calls->returned = false;
@@ -805,17 +805,37 @@ void boat_calls_return(
     }
 }
 
-// What the boat does to a parcel. Without one nobody asks.
-static void handle(BoatCalls *calls, BoatMotionState motion, double seconds)
+// What the boat does to a parcel. Without one nobody asks. A leap is told once she lies the right
+// way up again: a wreck is no leap, and where there is rescue it costs nothing.
+static void handle(BoatCalls *calls, BoatMotionState motion, double speed, double seconds)
 {
-    const bool capsized = motion == BOAT_CAPSIZED, told = calls->air < 0;
-    calls->air = motion != BOAT_AIRBORNE ? 0 : told ? -1 : calls->air + seconds;
-    const bool over = capsized && !calls->capsized, leapt = calls->air >= BOAT_CALLS_LEAP;
+    const bool capsized = motion == BOAT_CAPSIZED, over = capsized && !calls->capsized;
     calls->capsized = capsized;
+    if (capsized)
+        calls->air = calls->flown = calls->leap = calls->down = 0;
+    else if (motion == BOAT_AIRBORNE) {
+        calls->air += seconds;
+        calls->flown += speed * seconds;
+    } else {
+        if (calls->air >= BOAT_CALLS_LEAP)
+            calls->leap = fmax(calls->leap, fmax(1, calls->flown));
+        calls->air = calls->flown = 0;
+    }
+    if (calls->leap > 0)
+        calls->down += seconds;
+    const bool leapt = calls->down >= BOAT_CALLS_SETTLE;
+    const double leap = calls->leap;
     if (leapt)
-        calls->air = -1;
-    if ((over || leapt) && boat_calls_aboard(calls))
-        dispatch(calls, over ? "boat.capsized" : "boat.leapt", BOAT_CALLS_ABOARD);
+        calls->leap = calls->down = 0;
+    if (!boat_calls_aboard(calls))
+        return;
+    if (over && !calls->rescue)
+        dispatch(calls, "boat.capsized", BOAT_CALLS_ABOARD);
+    else if (leapt) {
+        add_event(calls, "boat.leapt", BOAT_CALLS_ABOARD);
+        calls->events[calls->event_count - 1].metres = (int64_t)llround(leap);
+        tell(calls);
+    }
 }
 
 static void cast_off(BoatCalls *calls)
@@ -949,8 +969,7 @@ void boat_calls_update(BoatCalls *calls, BoatVec2 position, float speed, BoatMot
     if (!calls->revision)
         return;
     calls->seconds += seconds;
-    if (!calls->rescue)
-        handle(calls, motion, seconds);
+    handle(calls, motion, speed, seconds);
     if (!calls->revision)
         return;
     come_and_go(calls, position);
@@ -975,8 +994,7 @@ void boat_calls_update_pose(BoatCalls *calls, const Boat *boat, const BoatHandli
     if (!calls->revision)
         return;
     calls->seconds += seconds;
-    if (!calls->rescue)
-        handle(calls, boat->motion_state, seconds);
+    handle(calls, boat->motion_state, boat_vec2_len(boat->velocity), seconds);
     if (!calls->revision)
         return;
     come_and_go(calls, boat->position);

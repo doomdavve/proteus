@@ -988,6 +988,8 @@ static int transition(lua_State *L)
             integer_field(L, "load", event->load);
         if (event->crew)
             integer_field(L, "crew", event->crew);
+        if (event->metres)
+            integer_field(L, "metres", event->metres);
         string_field(L, "kind", event->kind);
         string_field(L, "id", event->id);
         lua_rawseti(L, -2, i + 1);

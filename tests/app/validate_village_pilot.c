@@ -538,6 +538,182 @@ static int story_trip(void)
     return 0;
 }
 
+static BoatVec2 on_track(float metres)
+{
+    unsigned k = 1;
+    while (k + 1 < pilot.count && pilot.along[k] < metres)
+        ++k;
+    return boat_vec2_lerp(pilot.track[k - 1], pilot.track[k],
+        (metres - pilot.along[k - 1]) / (pilot.along[k] - pilot.along[k - 1]));
+}
+
+// Like a player with a hurry and a chart: THROTTLE along the track to the gate, and then slowly in.
+// SECONDS go by from the cast-off until the boat lies still beside the quay.
+static int by_hand(
+    const char *from, const char *to, const char *boat, float throttle, double *seconds)
+{
+    CHECK(begin(boat) == 0);
+    const BoatVisitorQuay *q = quay_at(to);
+    double time = 400;
+    Boat b;
+    CHECK(tied_up(quay_at(from), false, time, &b) == 0);
+    memset(known.seen, 0xFF, sizeof(known.seen));
+    CHECK(boat_pilot_survey(&pilot, b.position) && boat_pilot_lay(&pilot, gate_of(q, time)));
+    boat_pilot_start(&pilot, &b, session.handling, wake_village_pilot_cruise(boat),
+        wake_village_boat_shown(&village)->visual.length, time);
+    const BoatVec2 wall = boat_vec2_add(q->wall, boat_vec2_scale(q->outward, 4));
+    const double start = time;
+    float done = 0;
+    for (bool there = false; !there;) {
+        CHECK(time - start < 900 && b.motion_state != BOAT_CAPSIZED);
+        const float speed = boat_vec2_len(b.velocity), left = pilot.length - done;
+        BoatInput in;
+        if (pilot.active) { // He takes her off the quay.
+            (void)boat_pilot_haul(&pilot, &b, &village.handling, BOAT_TICK_SECONDS);
+            in = boat_pilot_helm(&pilot, &b, time);
+            done = pilot.done;
+            pilot.active = done < 40;
+        } else {
+            BoatVec2 on = wall;
+            for (float next = done; next < fminf(pilot.length, done + 20); ++next)
+                if (boat_vec2_dist(on_track(next), b.position) < 14)
+                    done = next;
+            if (left > 6)
+                on = on_track(fminf(pilot.length, done + 6 + 1.1f * speed));
+            const BoatVec2 d = boat_vec2_sub(on, b.position);
+            const float error = remainderf(atan2f(d.x, -d.y) - b.heading, 2 * BOAT_PI);
+            const float target = left > 6 ? fminf(5, 1.3f + .1f * left)
+                                          : boat_clamp(.15f * boat_vec2_len(d), 1, 2);
+            const float gas = left > 60
+                ? throttle
+                : fminf(throttle, boat_clamp(.08f * target + .6f * (target - speed), 0, 1));
+            in = boat_helm_input(
+                &b, (BoatInput) { 0 }, gas, boat_clamp(3 * error - .7f * b.yaw_velocity, -1, 1));
+            there = left <= 6 && boat_vec2_dist(wall, b.position) < 8 && speed < 1.5f;
+        }
+        boat_step_handling(&b, &session.world, time, in, session.handling);
+        time += BOAT_TICK_SECONDS;
+    }
+    *seconds = time - start + 4; // And the lines, and somebody to come down.
+    printf("%s in %s at %.0f%%: %.0f m in %.0f s\n", to, boat[0] ? boat : "dinghy", 100 * throttle,
+        pilot.length, *seconds);
+    end();
+    return 0;
+}
+
+// The soup stays hot for as long as `warm` in modules/favours.lua says: a mistake or a way round
+// is allowed in HALV FEM, PLAN B makes it when sailed well, and nobody does who dawdles.
+static int soup(void)
+{
+    const double hot = 270;
+    double s = 0;
+    CHECK(by_hand("GRYTHOLMEN", "SKJÆRVIK", "fishing", 1, &s) == 0 && s < hot - 60);
+    CHECK(by_hand("GRYTHOLMEN", "SKJÆRVIK", "fishing", .3f, &s) == 0 && s > hot);
+    CHECK(by_hand("GRYTHOLMEN", "SKJÆRVIK", "plan_b", 1, &s) == 0 && s < hot - 15);
+    CHECK(by_hand("GRYTHOLMEN", "SKJÆRVIK", "plan_a", 1, &s) == 0 && s < hot - 60);
+    CHECK(by_hand("GRYTHOLMEN", "SKJÆRVIK", "", 1, &s) == 0 && s > hot + 120);
+    return 0;
+}
+
+static bool answer(const char *id)
+{
+    const BoatPluginQuay *q = boat_calls_quay(&calls);
+    for (unsigned i = 0; calls.open && q && i <= q->row_count; ++i) {
+        if (calls.selected < q->row_count && !strcmp(q->rows[calls.selected].id, id)) {
+            (void)boat_calls_input(&calls, (BoatCallsInput) { .confirm = true });
+            boat_calls_update(
+                &calls, lofoten.world.places[0].position, 0, BOAT_WATERBORNE, NULL, 0);
+            return true;
+        }
+        (void)boat_calls_input(&calls, (BoatCallsInput) { .down = true });
+    }
+    return false;
+}
+
+// Runs against the open swell with the wedding cake, each up to 800 m long: at FULL all the
+// way, and then at EASED from when Pip has warned. How many cakes are lower afterwards?
+static int against_the_swell(const char *boat, float throttle, bool eases, float eased, int *broken)
+{
+    static const BoatVec2 open_sea[] = { { 5170, -1850 }, { 3864, -1044 } };
+    static const float headings[2][3] = { { 180, 202.5f, 270 }, { 180, 225, 270 } };
+    *broken = 0;
+    CHECK(begin(boat) == 0);
+    const BoatHandling handling = *session.handling;
+    const BoatVisitorQuay quay = calls.quays[0];
+    for (int run = 0; run < 6; ++run) {
+        const double set_out = 400 + run * 71;
+        double time = set_out;
+        Boat b;
+        CHECK(tied_up(&quay, false, time, &b) == 0);
+        // The same people, but out at sea rather than at a quay that one has to tie up at.
+        CHECK(boat_calls_start(&calls, &revision, &lofoten.world, NULL));
+        calls.rescue = calls.eager = true;
+        const BoatArchipelagoPlace *home = NULL;
+        for (size_t i = 0; i < lofoten.world.place_count; ++i)
+            if (!strcmp(lofoten.world.places[i].name, "KIRKEVIK"))
+                home = &lofoten.world.places[i];
+        CHECK(home);
+        for (int i = 0; i < 20; ++i)
+            boat_calls_update(&calls, home->position, 0, BOAT_WATERBORNE, NULL, .1);
+        CHECK(answer("help") && answer("yes") && answer("bye"));
+        CHECK(
+            boat_calls_aboard(&calls) && !strcmp(boat_calls_aboard(&calls)->label, "WEDDING CAKE"));
+        char line[BOAT_PLUGIN_RADIO_TEXT];
+
+        const int spot = run % 2;
+        const float heading = headings[spot][run / 2] * BOAT_DEG2RAD;
+        const BoatVec2 dir = { sinf(heading), -cosf(heading) };
+        b.position = open_sea[spot];
+        for (int back = 0; back < 100; ++back) {
+            const BoatVec2 p = boat_vec2_sub(b.position, boat_vec2_scale(dir, 5));
+            if (!boat_map_water(&lofoten.resources.map, p, 14))
+                break;
+            b.position = p;
+        }
+        b.heading = heading;
+        b.velocity = boat_vec2_scale(dir, 5);
+        b.height = boat_water_query_borrowed(&session.world.water, b.position, time).height;
+        const BoatVec2 start = b.position;
+        boat_calls_update(&calls, b.position, 20, BOAT_WATERBORNE, NULL, 15);
+        (void)boat_calls_radio(&calls, line);
+        bool warned = false, told = false;
+        unsigned ticks = 0;
+        for (float gas = throttle; boat_vec2_dist(start, b.position) < 800 && time < set_out + 200
+            && boat_map_water(&lofoten.resources.map, b.position, 12);) {
+            boat_step_handling(&b, &session.world, time,
+                boat_helm_input(&b, (BoatInput) { 0 }, gas, 0), &handling);
+            time += BOAT_TICK_SECONDS;
+            if (++ticks % 2)
+                continue; // Once a frame, as in the game.
+            boat_calls_update(&calls, b.position, boat_vec2_len(b.velocity), b.motion_state, NULL,
+                2 * BOAT_TICK_SECONDS);
+            const bool lower = strcmp(boat_calls_aboard(&calls)->label, "WEDDING CAKE");
+            if (boat_calls_radio(&calls, line)) {
+                warned |= strstr(line, "Ease off") != NULL;
+                told |= strstr(line, "land after us") != NULL;
+                gas = eases && warned ? eased : gas;
+            }
+            CHECK(!lower || warned); // Never without a word before.
+            CHECK(!told || lower);
+        }
+        *broken += strcmp(boat_calls_aboard(&calls)->label, "WEDDING CAKE") != 0;
+    }
+    end();
+    printf("%s at %.0f%%%s: %d of 6 cakes lower\n", boat, 100 * throttle, eases ? ", eased" : "",
+        *broken);
+    return 0;
+}
+
+static int cake(void)
+{
+    int broken = 0;
+    CHECK(against_the_swell("fishing", 1, false, 1, &broken) == 0 && broken >= 4);
+    CHECK(against_the_swell("plan_a", 1, false, 1, &broken) == 0 && broken >= 4);
+    CHECK(against_the_swell("fishing", 1, true, .25f, &broken) == 0 && broken <= 1);
+    CHECK(against_the_swell("plan_a", 1, true, .12f, &broken) == 0 && broken <= 1);
+    return 0;
+}
+
 static int short_dinghy(void) { return short_trip(""); }
 static int short_fishing(void) { return short_trip("fishing"); }
 static int short_plan_b(void) { return short_trip("plan_b"); }
@@ -550,9 +726,9 @@ static int rough_plan_a(void) { return rough("plan_a", 0, 1, 24); }
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = { SLOW_CASE(learned), SLOW_CASE(hands_over),
-        SLOW_CASE(story_trip), SLOW_CASE(short_dinghy), SLOW_CASE(short_fishing),
-        SLOW_CASE(short_plan_b), SLOW_CASE(short_plan_a), SLOW_CASE(rough_dinghy),
-        SLOW_CASE(rough_plan_b), SLOW_CASE(rough_plan_a) };
+        SLOW_CASE(story_trip), SLOW_CASE(soup), SLOW_CASE(cake), SLOW_CASE(short_dinghy),
+        SLOW_CASE(short_fishing), SLOW_CASE(short_plan_b), SLOW_CASE(short_plan_a),
+        SLOW_CASE(rough_dinghy), SLOW_CASE(rough_plan_b), SLOW_CASE(rough_plan_a) };
     const char *boat = argc > 1 && strcmp(argv[1], "dinghy") ? argv[1] : "";
     if (argc == 5 && !strcmp(argv[4], "rough"))
         return rough(boat, atoi(argv[2]), atoi(argv[3]), 384);

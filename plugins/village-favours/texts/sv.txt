@@ -35,6 +35,10 @@ row.stay_night = STANNA ÖVER NATTEN
 row.sleep_yes = SOV TILL MORGONEN
 row.sleep_cold = SOV (KALL SOPPA)
 row.sail_on = SEGLA VIDARE
+row.fetch.own = SOV, HÄMTA MIN BÅT
+row.fetch.fishing = SOV, HÄMTA HALV FEM
+row.fetch.plan_b = SOV, HÄMTA PLAN B
+row.fetch.plan_a = SOV, HÄMTA PLAN A
 
 # Somebody who says nothing
 silence = ...
@@ -91,9 +95,10 @@ main.boat.offer = Alla talar om dig. Alltså: en båt! PLAN B. Rum för en ko. F
 main.boat.tore = Tore här. Barnen säger att du vill byta båt. Gör det innan de ber om nycklarna.
 main.boat.host = Hamnkaptenen här. PLAN B, alltså? Barnen undrade om hon har en tuta. Jag sa nej. Låt dem gärna tro det.
 main.boat.host.last = Hamnkaptenen här. Så du frågade ändå. Barnen undrar hur fort hon går. Jag sa: inte särskilt. Visa dem inte, är du snäll.
-main.boat.which = Vilken då? De ligger där du lämnade dem. Jag har kontrollerat. Det gick fort.
+main.boat.which = Vilken då? Alla är här. Jag har räknat dem. Det gick fort.
 main.boat.fishing = HALV FEM. Trettio knop. Ja, jo: motorn var tänkt till något mycket större. Det har hon inte märkt. Din egen båt blir kvar här.
 main.boat.fishing.again = HALV FEM. Precis där du lämnade henne. Tanken är full. Ingen vill säga vem som gjorde det.
+main.boat.fishing.brought = HALV FEM. Tanken är full. Ingen vill säga vem som gjorde det. Han vill inte att det pratas om det.
 passage.wave = Liv i röda båten. Till och med brödet hinner före oss.
 passage.nets = Odd drar nät. Ge de röda flötena lite plats.
 passage.moved = Odd har flyttat näten. Fisken måste ha skvallrat.
@@ -122,10 +127,21 @@ main.no_hurry = Ingen brådska. Det har väntat sedan före din födsel.
 main.give_up = Det gör inget. Jag frågar igen när du har glömt att du sa nej.
 main.night.greet = Tyst ute på vattnet i natt. Det finns en torr koj i rorbun om du vill vänta till morgonen.
 main.sleep.offer = Det finns en torr koj i rorbun vid kajen och en filt på bänken. Vila här till morgonen?
+main.sleep.offer.boats = Det finns en torr koj i rorbun. Och om du saknar en båt: nattfiskaren är ändå uppe. Han kan ha den här till morgonen. Vila till dess?
 main.sleep.soup = Det finns en torr koj i rorbun, men soppan håller sig inte varm till morgonen. Lämna den i kväll, eller låt den kallna?
 main.sleep.caption = En varm koj i rorbun. Vågorna kluckar stilla under plankorna.
 main.sleep.morning = God morgon! Färskt kaffe på spisen, och sundet ser lugnt ut i dag. God vind.
 main.sleep.morning_cold = God morgon! Kaffet står på spisen och sundet är lugnt. Soppan kallnade under natten, tyvärr.
+
+# The morning after the night fisher has sailed one of the player's boats over. {1} is its name
+main.brought.name = Din egen båt
+main.brought.own = God morgon! Din egen båt är här. Nattfiskaren gav sig av i den när du la dig. Han kom fram alldeles nyss. Han har hunnit tänka.
+main.brought.fishing = God morgon! HALV FEM ligger vid kajen. Nattfiskaren hade avsatt hela natten. Det tog elva minuter. Han verkade lite vilsen.
+main.brought.plan_b = God morgon! PLAN B ligger vid kajen. Nattfiskaren seglade hit henne. Vi bad honom komma in. Han sa att han inte var på besök, han parkerade.
+main.brought.plan_a = God morgon! PLAN A ligger vid kajen. Nattfiskaren kom med henne, med båda händerna på ratten. Vi har fått loss den ena.
+main.brought.again.1 = God morgon! {1} ligger vid kajen. Nattfiskaren kom med den och gick genast. Någon kunde ju tro att han var på besök.
+main.brought.again.2 = God morgon! {1} ligger vid kajen. Det var nattfiskaren. Hur han tar sig hem igen vet vi inte. Vi ville inte fråga.
+main.brought.party = God morgon! {1} ligger vid kajen. Nattfiskaren kom in på kaffe. Han dricker det med lampan släckt.
 
 # Who is speaking
 who.tore = TORE, FISKARE
@@ -1329,6 +1345,10 @@ manners.sore.3 = Din stora båt har en stor våg efter sig. Du ser den aldrig. D
 manners.thanks.1 = Du saktar in för folk. Vi märkte det. Vi satt alldeles stilla så att du inte skulle se det.
 manners.thanks.2 = Ingen här har spillt kaffe för din skull. Finare än så säger vi inte om någon.
 manners.thanks.3 = Stor båt och litet svall. Mor sa att det fanns sådana människor. Jag är skyldig henne ett brev.
+
+# Pip, when a leap has shaken the cake or the cod: the first time, and when it has gone to pieces
+gentle.warned = Lasten tyckte inte om det hoppet. Sakta ner i dyningen.
+gentle.broken = Det var ett hopp. Jag hörde lasten landa efter oss.
 
 wheel.offer = {1}? Dit hittar jag. Tryck 1 så styr jag.
 wheel.hint = En del här känner jag till. Tryck 2 så säger jag en by.

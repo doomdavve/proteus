@@ -217,7 +217,8 @@ trigger rescue. Both endpoints restart at the last clear landing, preserving the
 loan and cargo. Without a usable landing the launch stands. FAV2 adds position and heading
 to FAV1 saves when a landing is recorded. Loading checks the village and hull clearance.
 An explicit start overrides the saved position on load. Press E to visit after returning.
-The host suppresses leap and capsize events here so gentle deliveries stay intact.
+A capsize here leaves gentle deliveries intact. The host suppressed leaps too, until
+[HB4](HALVFEM_BOATS_PLAN.md#hb4) brought them back.
 
 On macOS Debug the 19 boat_calls and village_boat cases passed, including a wedding cake
 through a wreck and reload, a corrupt position, launch fallback and both local endpoints.
@@ -334,8 +335,8 @@ master in Gjestehavn offers PLAN B after five. The fast vintage cruiser can wait
 ### DW5 crossings
 
 The English and Swedish openings send a clock from Saltvika to Båtvik and bring its key
-back before lunch. Saves past lunch skip the new opening. Seven minutes for soup gives
-HALV FEM time for the crossing on a direct run. Cold soup still counts.
+back before lunch. Saves past lunch skip the new opening. The soup stays hot for four and a
+half minutes since [HB4](HALVFEM_BOATS_PLAN.md#hb4), seven before. Cold soup still counts.
 
 On 2026-12-30 on macOS, the native route search on the shipped mesh used coordinates
 scaled by three for a finer grid, with about 5 m of shore clearance. Distances run

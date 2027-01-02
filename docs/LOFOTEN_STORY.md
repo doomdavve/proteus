@@ -425,6 +425,8 @@ and Gjestehavn's many jetties. All the favours of LE3 and LE5 fit into chapters 
 - The herring is the longest chain, so the postman's bait is common knowledge early: several villages mention it, and that
   he lives in Sildvik, long before there is a hole to explain. Nobody draws the conclusion for the player. Pip only asks.
 - Things travel, and people do not: no village's boat is seen at another village's quay before the second party.
+  The night fisher is the exception that is none: he sails the player's own boat over while they sleep, will not come in, and is gone by the
+  time anybody could call it a visit. After the party he has coffee. Nobody knows how he gets home, and nobody says who it is.
 - Halvard never says anything that is not true. He is blunt about harmless things from the first visit on, so that players
   have learned it before the question about the cod matters. Others call him old; he never does.
 - PLAN A is offered before anybody has told of the wheel. The harbour master says only that she met a rock; "You know why"

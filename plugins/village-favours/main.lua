@@ -1,6 +1,6 @@
 -- Who you meet when you call at a place in a generated world, what they say and what they ask for.
 -- The game reports world.opened, place.called, place.left, quay.select, boat.near, boat.refused, wake.rocked,
--- wake.spared, and boat.leapt or boat.capsized with something aboard. modules/people.lua, modules/favours.lua and
+-- wake.spared, and with something aboard boat.leapt and boat.capsized. modules/people.lua, modules/favours.lua and
 -- modules/talk.lua say who says what, and modules/cast.lua what there is to see. modules/fleet.lua
 -- knows where the player's boats lie. modules/tale.lua is
 -- the long story, which goes on beside the favours, and modules/party.lua how it ends.
@@ -265,6 +265,17 @@ end
 
 local function can_sleep(t)
   return t.c.hour ~= nil and not (t.tale and party.hour(t.s))
+end
+
+-- What the night fisher has sailed over is told in the morning by whoever lives there: once for each
+-- boat, and then in other words. He does not come in, as people have not visited each other for years;
+-- after the party he does.
+local NAMES = { [OWN] = "main.brought.name", [FISHING] = "HALV FEM", [BIG] = "PLAN B", [LAST] = "PLAN A" }
+local function brought(s, id)
+  local n = s.ferried[id]
+  if n == 1 then return "main.brought." .. id end
+  if s.done.party and n % 2 == 0 then return { "main.brought.party", NAMES[id] } end
+  return { "main.brought.again." .. n // (s.done.party and 2 or 1) % 2 + 1, NAMES[id] }
 end
 
 local function has_hot_soup(s)
@@ -782,6 +793,24 @@ local function passing(t, id)
   end
 end
 
+-- GENTLE parcels, the cake and the cod, do not take a leap. METRES is how far she flew. The seconds in
+-- the air say less: a slow boat can be off a big swell for just as long, but does not throw things
+-- about. Pip warns of the first of WARNS, however long, and there is time to EASE off before one counts.
+-- One of BREAKS takes speed: docs/HALVFEM_BOATS_PLAN.md, HB4, has the measurements. Just after something
+-- else that Pip said he would not be heard, and then he warns of the next one.
+local WARNS, BREAKS, EASE, QUIET = 8, 15, 10 * SECOND, 11 * SECOND
+local function leapt(t, metres)
+  local s, job, now = t.s, t.s.job, t.c.tick
+  if not job or job.spoiled or not favour(s, job).gentle or metres < WARNS then return end
+  if not job.warned then
+    if s.spoke and now - s.spoke < QUIET then return end
+    job.warned, t.radio = now, "gentle.warned"
+  elseif metres >= BREAKS and now - job.warned > EASE then
+    job.spoiled, t.radio = true, "gentle.broken"
+    hud(t, "aboard", favour(s, job).hurt_label)
+  end
+end
+
 -- Let the scene and the radio know how we stand, where that has changed. SHOWN is what they know. The
 -- menu needs the last places of a batch; what finds no room is told the next time.
 local ROOM = 64 - 8
@@ -926,7 +955,7 @@ local function swap(t, id)
     return
   end
   local line = id == BIG and "main.boat.big" or id == LAST and "main.boat.last" or id == OWN and "main.boat.little"
-    or s.halvfem and "main.boat.fishing.again" or "main.boat.fishing"
+    or s.brought and s.brought[id] and "main.boat.fishing.brought" or s.halvfem and "main.boat.fishing.again" or "main.boat.fishing"
   pip_says(t, id == FISHING and "main.boat.fishing.pip" or id == OWN and "main.boat.little.pip")
   change_boat(t, id, line)
 end
@@ -970,6 +999,19 @@ local function called(t, name)
   local message = not s.recalled and not s.party and summons(t)
   if party.phase(s) then write_tale(t) end
   if message then say(t, message) else greet(t) end
+end
+
+-- Ashore until morning. With ID, that boat lies here by then: from this very moment, so that it is in
+-- one place whenever the game is left.
+local function sleep(t, id)
+  local s, c = t.s, t.c
+  local cooled = has_hot_soup(s)
+  if cooled then s.job.spoiled = true end
+  t.out[#t.out + 1] = { kind = "day.sleep", generation = c.generation, hour = 7.5,
+                        caption = shown_as(c, "main.sleep.caption", 64) }
+  t.morning = true
+  if id then fleet.bring(s, id, s.at) end
+  say(t, id and brought(s, id) or cooled and "main.sleep.morning_cold" or "main.sleep.morning")
 end
 
 -- Whether they have a story here that only PLAN B can carry, and have not said so yet.
@@ -1067,17 +1109,18 @@ local function selected(t, id)
     if has_hot_soup(s) then
       say(t, "main.sleep.soup",
         { { id = "stay_night_confirm", label = "row.sleep_cold" }, { id = "no", label = "row.sail_on" } })
-    else
-      say(t, "main.sleep.offer",
-        { { id = "stay_night_confirm", label = "row.sleep_yes" }, { id = "no", label = "row.sail_on" } })
+    else -- At most three boats lie elsewhere, so there is a row for each.
+      local away, rows = fleet.elsewhere(s, s.at), { { id = "stay_night_confirm", label = "row.sleep_yes" } }
+      for _, boat in ipairs(away) do rows[#rows + 1] = { id = "fetch_" .. boat, label = "row.fetch." .. boat } end
+      rows[#rows + 1] = { id = "no", label = "row.sail_on" }
+      say(t, #away > 0 and "main.sleep.offer.boats" or "main.sleep.offer", rows)
     end
   elseif id == "stay_night_confirm" and can_sleep(t) then
-    local cooled = has_hot_soup(s)
-    if cooled then s.job.spoiled = true end
-    t.out[#t.out + 1] = { kind = "day.sleep", generation = c.generation, hour = 7.5,
-                          caption = shown_as(c, "main.sleep.caption", 64) }
-    t.morning = true
-    say(t, cooled and "main.sleep.morning_cold" or "main.sleep.morning")
+    sleep(t)
+  elseif id:sub(1, 6) == "fetch_" and can_sleep(t) and not has_hot_soup(s) then
+    for _, boat in ipairs(fleet.elsewhere(s, s.at)) do
+      if id == "fetch_" .. boat then return sleep(t, boat) end
+    end
   elseif id == "yes" and s.offer then
     accept(t)
   elseif id == "no" then
@@ -1157,7 +1200,7 @@ return {
   -- OFFER, and the place the boat is AT. CALLS counts visits, RECALL holds what a place will say of
   -- the last favour (RECALLED while it does), SEEK is the place in the notebook, LOOK whether they
   -- have never seen it, BEARING how it lay from where, and SHOWN what place.set has told.
-  -- LANGUAGE is what the notebook is written in. SUMMONED: they know of the bigger boat; FLEET: they have her; BOAT: the
+  -- A gentle JOB was WARNED at that tick: see leapt. LANGUAGE is what the notebook is written in. SUMMONED: they know of the bigger boat; FLEET: they have her; BOAT: the
   -- one they are in, nil for their own, and BEFORE the one before that by its ID. KNOWS: the topics heard of;
   -- ASKED: how often each was asked about, by village; TOLD: which answer a story got; BROKE: the
   -- stories whose parcel arrived cold or in pieces; OUT: what thing.show has brought out. TALE and
@@ -1166,7 +1209,8 @@ return {
   -- PARTY, WAITING, DAWN and AFTER are in modules/party.lua, and HELD is the hour that the light is
   -- kept at, in hundredths; WHEEL: why Pip does not steer.
   -- PLAN_A: they have her; HINTED: they have heard of her; ASIDE: his wife has still a word to say about her.
-  -- LIES: the place where each boat is that they are not in (modules/fleet.lua). HALVFEM: they have
+  -- LIES: the place where each boat is that they are not in, and BROUGHT and FERRIED: who sailed it
+  -- there (modules/fleet.lua). SPOKE: when Pip last said something for us. HALVFEM: they have
   -- had HALV FEM, and EXPECTED: they have heard where she waits; HEAVY: the story
   -- that they were last told needs PLAN B.
   -- MANNERS and RUDE are what the wakes of the player's boat have led to: see rocked.
@@ -1235,8 +1279,9 @@ return {
         selected(t, e.id)
       elseif e.kind == "wake.rocked" or e.kind == "wake.spared" then
         rocked(t, e.id, e.kind == "wake.rocked")
-      elseif (e.kind == "boat.leapt" or e.kind == "boat.capsized")
-        and s.job and favour(s, s.job).gentle and not s.job.spoiled then
+      elseif e.kind == "boat.leapt" then
+        leapt(t, e.metres or 0)
+      elseif e.kind == "boat.capsized" and s.job and favour(s, s.job).gentle and not s.job.spoiled then
         s.job.spoiled = true
         hud(t, "aboard", favour(s, s.job).hurt_label)
       end
@@ -1247,6 +1292,9 @@ return {
     end
     if t.radio then
       t.out[#t.out + 1] = { kind = "radio.say", generation = c.generation, text = shown_as(c, t.radio, 64) }
+    end
+    for _, o in ipairs(t.out) do
+      if o.kind == "radio.say" then s.spoke = c.tick end
     end
     show(t)
     if closed and not s.at then

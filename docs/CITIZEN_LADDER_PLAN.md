@@ -441,7 +441,8 @@ the user has not played it, that was so when the step was written. What else eac
 ### Story sailing
 
 In HALVFEM solo, the [DW5 opening](DANGEROUS_WATERS_PLAN.md#dw5-crossings) adds a clock
-to Båtvik and a key back to Saltvika before lunch. Soup stays hot for seven minutes.
+to Båtvik and a key back to Saltvika before lunch. Soup stays hot for four and a half minutes since
+[HB4](HALVFEM_BOATS_PLAN.md#hb4).
 Quay rescue preserves the delivery, and waves no longer spoil fragile parcels here.
 
 Across village worlds, any two finished favours let the player borrow HALV FEM at any

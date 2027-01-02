@@ -16,7 +16,8 @@
 #define BOAT_CALLS_STILL 1.0f // Metres a second or less...
 #define BOAT_CALLS_SECONDS 1.0 // ...for this long.
 #define BOAT_CALLS_RESCUE_SECONDS 3.0
-#define BOAT_CALLS_LEAP .4 // Seconds clear of the water that a parcel notices.
+#define BOAT_CALLS_LEAP .4 // Seconds clear of the water that the package hears of...
+#define BOAT_CALLS_SETTLE 1.5 // ...so long after she came down, unless she has gone over by then.
 #define BOAT_CALLS_ABOARD "aboard" // The HUD row of what lies in the boat.
 #define BOAT_CALLS_BYTES (BOAT_PLUGIN_STATE_BYTES + 4096)
 #define BOAT_CALLS_QUAY 25.0f // Metres from where the residents walk that are beside the place.
@@ -50,7 +51,9 @@ typedef struct {
     unsigned event_count;
     int64_t sequence;
     double seconds, still; // Played, and lain still beside NEAR.
-    double air; // Seconds since the boat left the water; negative once told.
+    double air, flown; // Seconds and metres since the boat left the water.
+    double leap; // Metres of the longest leap yet to be told...
+    double down; // ...and seconds since she came down from it.
     bool capsized;
     bool rescue, anchored, returned; // Local story, a safe landing, and waiting to sail again.
     bool call_again; // Explicit request to go ashore after returning.

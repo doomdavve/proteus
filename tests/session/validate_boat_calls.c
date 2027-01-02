@@ -211,6 +211,20 @@ static BoatPlaceStanding standing(int place)
     return s.places[place];
 }
 
+static void sail_for(double seconds)
+{
+    for (double t = 0; t < seconds - .01; t += .1)
+        boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 9, BOAT_WATERBORNE, chart, .1);
+}
+
+// METRES clear of the water at 20 m/s, and down again.
+static void fly(double metres)
+{
+    for (double on = 0; on < metres - .01; on += 2)
+        boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 20, BOAT_AIRBORNE, chart, .1);
+    boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 20, BOAT_LANDING, chart, .1);
+}
+
 // Quit and come back.
 static void sleep_on_it(void)
 {
@@ -227,6 +241,8 @@ static void sleep_on_it(void)
     CHECK(calls.revision && calls.changes == changes);
     calls.eager = true;
 }
+
+static void open_old(const char *state, unsigned version);
 
 static void check_favours(void)
 {
@@ -277,7 +293,7 @@ static void check_favours(void)
         CHECK(boat_calls_start(&calls, &revision, &all, NULL));
         calls.eager = true;
         take(GRYTHOLMEN);
-        for (int i = 0; i < (late ? 4210 : 4100); ++i)
+        for (int i = 0; i < (late ? 2710 : 2600); ++i)
             boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 9, BOAT_WATERBORNE, &explored, .1);
         go(SKJAERVIK);
         choose("business");
@@ -286,39 +302,98 @@ static void check_favours(void)
         CHECK(quay->regard == (late ? 1u : 2u));
     }
 
-    // Gently: a hop does nothing, a leap once is enough.
+    // Gently: a hop does nothing, the first leap is a warning, and another one later is enough.
     take(KIRKEVIK);
-    for (int i = 0; i < 3; ++i) {
-        boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 9, BOAT_AIRBORNE, &explored, .3);
-        boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 9, BOAT_LANDING, &explored, .1);
-    }
+    for (int i = 0; i < 9; ++i)
+        fly(6);
+    sail_for(3);
+    char radio[BOAT_PLUGIN_RADIO_TEXT];
+    boat_calls_radio(&calls, radio); // What was said at Kirkevik.
     CHECK(!strcmp(aboard(), "WEDDING CAKE"));
     CHECK(strstr(boat_calls_pilot_held(&calls), "that cake")); // Pip will not, until it is broken.
+    sail_for(12);
+    // However long she hangs there, a slow boat throws nothing about.
+    for (int i = 0; i < 20; ++i)
+        boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 3, BOAT_AIRBORNE, &explored, .1);
+    sail_for(3);
+    CHECK(!boat_calls_radio(&calls, radio));
     const int64_t told = calls.sequence;
-    for (int i = 0; i < 9; ++i)
-        boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 9, BOAT_AIRBORNE, &explored, .1);
-    CHECK(!strcmp(aboard(), "WEDDING CAKE, LOWER") && calls.sequence == told + 1);
+    fly(24);
+    CHECK(calls.sequence == told);
+    sail_for(2);
+    CHECK(!strcmp(aboard(), "WEDDING CAKE") && calls.sequence == told + 1);
+    CHECK(boat_calls_radio(&calls, radio) && strstr(radio, "Ease off"));
+    fly(24); // Nobody can slow down that soon.
+    sail_for(2);
+    CHECK(!strcmp(aboard(), "WEDDING CAKE") && calls.sequence == told + 2);
+    sail_for(12);
+    sleep_on_it(); // It is remembered that they have been warned.
+    sail_for(12); // The clock of a save stands where something last happened.
+    fly(14); // Somebody who has eased off.
+    sail_for(2);
+    CHECK(!strcmp(aboard(), "WEDDING CAKE") && !boat_calls_radio(&calls, radio));
+    fly(16);
+    sail_for(2);
+    CHECK(!strcmp(aboard(), "WEDDING CAKE, LOWER"));
+    CHECK(boat_calls_radio(&calls, radio) && strstr(radio, "land after us"));
     CHECK(!boat_calls_pilot_held(&calls));
+    const int64_t broken = calls.sequence;
     for (int i = 0; i < 9; ++i)
         boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 0, BOAT_CAPSIZED, &explored, .1);
-    CHECK(calls.sequence == told + 2);
+    CHECK(calls.sequence == broken + 1);
     go(HAVNHOLMEN);
     choose("business");
     CHECK(strstr(quay->text, "bungalow"));
 
-    // With quay rescue even a full leap followed by a wreck and reload keeps one intact cake.
+    // Where there is no rescue, going over breaks it at once. Nothing else minds a leap.
+    CHECK(boat_calls_start(&calls, &revision, &all, NULL));
+    calls.eager = true;
+    take(KIRKEVIK);
+    boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 0, BOAT_CAPSIZED, &explored, .1);
+    CHECK(!strcmp(aboard(), "WEDDING CAKE, LOWER"));
+    CHECK(boat_calls_start(&calls, &revision, &all, NULL));
+    calls.eager = true;
+    take(SALTVIKA);
+    sail_for(20);
+    boat_calls_radio(&calls, radio);
+    for (int i = 0; i < 4; ++i) {
+        fly(40);
+        sail_for(12);
+    }
+    CHECK(!strcmp(aboard(), "LUNCH FOR GRYTHOLMEN") && !boat_calls_radio(&calls, radio));
+
+    // An old save with the cake aboard, taken when nobody counted leaps: a warning comes first.
+    open_old("{ heard = {}, count = 6, regard = {}, done = {}, boat = 'fishing', "
+             "job = { id = 'cake', from = 'KIRKEVIK', to = 'HAVNHOLMEN', since = 0, visited = {}, "
+             "calls = 0 }, language = 'none' }", // So that the notebook is written anew.
+        2);
+    CHECK(!strcmp(aboard(), "WEDDING CAKE"));
+    sail_for(12);
+    fly(24);
+    sail_for(12);
+    CHECK(boat_calls_radio(&calls, radio) && strstr(radio, "Ease off"));
+    fly(24);
+    sail_for(2);
+    CHECK(boat_calls_radio(&calls, radio) && strstr(radio, "land after us"));
+
+    // With quay rescue a leap that ends in a wreck costs nothing, over a reload too: one intact
+    // cake. But a leap that she comes down from does.
     CHECK(boat_calls_start(&calls, &revision, &all, NULL));
     calls.rescue = calls.eager = true;
     take(KIRKEVIK);
+    sail_for(12);
+    fly(24);
+    sail_for(12);
+    CHECK(boat_calls_radio(&calls, radio) && strstr(radio, "Ease off"));
     calls.anchored = true;
     calls.anchor = every[KIRKEVIK].position;
     calls.heading = 1.25f;
     const BoatVec2 away = { 0, 5000 };
-    boat_calls_update(&calls, away, 9, BOAT_WATERBORNE, NULL, .1);
     const int64_t left = calls.sequence;
-    boat_calls_update(&calls, away, 9, BOAT_AIRBORNE, NULL, .7);
-    boat_calls_update(&calls, every[HAVNHOLMEN].position, 0, BOAT_CAPSIZED, NULL, 2);
-    boat_calls_update(&calls, every[HAVNHOLMEN].position, 0, BOAT_CAPSIZED, NULL, 1);
+    fly(24);
+    sail_for(.3);
+    boat_calls_update(&calls, away, 0, BOAT_CAPSIZED, NULL, 2);
+    boat_calls_update(&calls, away, 0, BOAT_CAPSIZED, NULL, 1);
     CHECK(calls.wreck == BOAT_CALLS_RESCUE_SECONDS && calls.sequence == left && calls.at < 0);
     CHECK(!strcmp(aboard(), "WEDDING CAKE"));
     sleep_on_it();
@@ -648,8 +723,11 @@ static void check_carried(void)
         choose("give_up");
         CHECK(cod_is("home") && !boat_calls_pilot_held(&calls));
         take(NORDVAAG);
-        for (int i = 0; broken && i < 9; ++i)
-            boat_calls_update(&calls, (BoatVec2) { 0, 5000 }, 9, BOAT_AIRBORNE, &explored, .1);
+        sail_for(12);
+        for (int i = 0; broken && i < 2; ++i) {
+            fly(20);
+            sail_for(12);
+        }
         sleep_on_it();
         CHECK(cod_is("away"));
         go(NORDVAAG); // Nobody is asked to admire what is not there.
@@ -2042,6 +2120,142 @@ static void check_night_rhythm(void)
         && stayed == night_tick);
 }
 
+// The night fisher sails one of the player's other boats over while they sleep.
+static void evening(int place)
+{
+    boat_calls_set_world_tick(&calls, 13 * BOAT_HOUR_TICKS, false); // 22:00
+    go(place);
+}
+
+static void bring(const char *id, const char *said, const char *in_swedish)
+{
+    char row[BOAT_PLUGIN_TEXT];
+    snprintf(row, sizeof(row), "fetch_%s", id);
+    choose("stay_night");
+    CHECK(offered("stay_night_confirm") && offered("no") && offered(row));
+    CHECK(strstr(calls.objective.quay.text, "night fisher")
+        && strstr(twin_quay.text, "nattfiskaren"));
+    calls.sleep = (BoatPluginSleep) { 0 };
+    choose(row);
+    BoatPluginSleep sleep = { 0 };
+    CHECK(boat_calls_take_sleep(&calls, &sleep) && sleep.hour == BOAT_MORNING_HOUR);
+    CHECK(!calls.open && strstr(calls.objective.quay.text, "Good morning")
+        && strstr(calls.objective.quay.text, said) && strstr(twin_quay.text, in_swedish));
+    CHECK(fleet_lies(&calls, id, boat_calls_place(&calls)) && fleet_charted(&calls, id));
+}
+
+static void check_overnight(void)
+{
+    const BoatPluginQuay *quay = &calls.objective.quay;
+    static const char *const ids[] = { "own", "fishing", "plan_b", "plan_a" };
+    static const char *const said[]
+        = { "time to think", "eleven minutes", "he was parking", "both hands" };
+    static const char *const sagt[]
+        = { "hunnit t\xc3\xa4nka", "elva minuter", "han parkerade", "nderna p\xc3\xa5 ratten" };
+    // Each of them, to somebody who is in each of the others, with a reload at every turn.
+    for (int in = 0; in < 4; ++in) {
+        char state[600];
+        static const char *const homes[] = { "SALTVIKA", "KIRKEVIK", "GJESTEHAVN", "NORDVÅG" };
+        size_t n = (size_t)snprintf(state, sizeof(state),
+            "{ heard = {}, count = 12, regard = {}, done = {}, fleet = true, plan_a = true, "
+            "halvfem = true, %s%s%s lies = {",
+            in ? "boat = '" : "", in ? ids[in] : "", in ? "'," : "");
+        for (int id = 0; id < 4; ++id)
+            if (id != in)
+                n += (size_t)snprintf(
+                    state + n, sizeof(state) - n, " %s = '%s',", ids[id], homes[id]);
+        snprintf(state + n, sizeof(state) - n, " } }");
+        open_old(state, 2);
+        for (int id = 0; id < 4; ++id) {
+            if (id == in)
+                continue;
+            evening(SKJAERVIK);
+            bring(ids[id], said[id], sagt[id]);
+            sleep_on_it(); // Left in the middle of the night.
+            CHECK(fleet_lies(&calls, ids[id], "SKJÆRVIK"));
+            fleet_check(&calls);
+        }
+        // All are here now: no more rows than before, and the old words.
+        evening(SKJAERVIK);
+        choose("stay_night");
+        CHECK(quay->row_count == 2 && !strstr(quay->text, "night fisher"));
+        choose("stay_night_confirm");
+        CHECK(strstr(quay->text, "Fresh coffee"));
+        calls.open = true; // As the game does in the morning.
+        choose("boats");
+        CHECK(quay->row_count == 4 && !strstr(quay->text, "left them"));
+        choose(ids[in == 1 ? 2 : 1]);
+        CHECK(!strstr(quay->text, "where you left"));
+    }
+    // The second time in other words, and when people call on each other again he comes in.
+    open_old("{ heard = {}, count = 12, regard = {}, done = {}, fleet = true, halvfem = true }", 2);
+    evening(KIRKEVIK);
+    bring("plan_b", "he was parking", "han parkerade");
+    evening(NORDVAAG);
+    bring("plan_b", "left at once", "gick genast");
+    CHECK(strstr(quay->text, "PLAN B") && strstr(twin_quay.text, "PLAN B"));
+    evening(KIRKEVIK);
+    bring("plan_b", "did not like to ask", "ville inte fr\xc3\xa5ga");
+    evening(NORDVAAG);
+    bring("plan_b", "left at once", "gick genast");
+    open_old("{ heard = {}, count = 20, regard = {}, fleet = true, halvfem = true, "
+             "done = { ready = true, rung = true, party = true }, ferried = { own = 1 } }",
+        2);
+    lie((BoatVec2) { 0, 5000 }, 20, 1);
+    evening(KIRKEVIK);
+    bring("fishing", "eleven minutes", "elva minuter");
+
+    // With something aboard the favour goes on, and boats are not changed until it is done.
+    open_old("{ heard = {}, count = 6, regard = {}, done = { bell = true }, boat = 'fishing', "
+             "fleet = true }",
+        2);
+    take(KIRKEVIK);
+    CHECK(!strcmp(aboard(), "WEDDING CAKE"));
+    evening(NORDVAAG);
+    bring("plan_b", "he was parking", "han parkerade");
+    CHECK(!strcmp(aboard(), "WEDDING CAKE") && standing(HAVNHOLMEN).goal);
+    CHECK(!offered("plan_b") && !offered("swap") && !offered("boats"));
+    sleep_on_it();
+    CHECK(!strcmp(aboard(), "WEDDING CAKE") && fleet_lies(&calls, "plan_b", "NORDVÅG"));
+    go(HAVNHOLMEN);
+    choose("business");
+    CHECK(!strstr(quay->text, "bungalow") && !aboard()[0]);
+    go(NORDVAAG);
+    choose("plan_b");
+    CHECK(!strcmp(calls.objective.boat, "plan_b") && fleet_lies(&calls, "fishing", "NORDVÅG"));
+
+    // Nobody asks the night fisher while there is hot soup: it is that or the night. Cold, he
+    // sails.
+    open_old(
+        "{ heard = {}, count = 6, regard = {}, done = {}, boat = 'fishing', fleet = true }", 2);
+    take(GRYTHOLMEN);
+    evening(KIRKEVIK);
+    choose("stay_night");
+    CHECK(quay->row_count == 2 && strstr(quay->text, "soup") && !offered("fetch_plan_b"));
+    choose("stay_night_confirm");
+    evening(KIRKEVIK);
+    bring("plan_b", "he was parking", "han parkerade");
+
+    // Nor for a boat that is not theirs yet, or that nobody else dares to start.
+    open_old("{ heard = {}, count = 6, regard = {}, done = {} }", 2);
+    evening(KIRKEVIK);
+    choose("stay_night");
+    CHECK(quay->row_count == 2);
+    // A row that is out of date moves nothing.
+    open_old("{ heard = {}, count = 9, regard = {}, done = {}, fleet = true }", 2);
+    evening(KIRKEVIK);
+    choose("stay_night");
+    CHECK(offered("fetch_plan_b") && !offered("fetch_fishing") && !offered("fetch_plan_a"));
+    choose("no");
+    CHECK(fleet_lies(&calls, "plan_b", "GJESTEHAVN"));
+    // On the evening of the party nobody sleeps.
+    open_old("{ heard = {}, count = 20, regard = {}, fleet = true, halvfem = true, "
+             "tale = { seen = {}, asked = {} }, done = { ready = true, rung = true } }",
+        2);
+    evening(KIRKEVIK);
+    CHECK(calls.objective.hour.held && !offered("stay_night"));
+}
+
 static const char *folder;
 #define CASE(name, ...)                                                                            \
     static int name(void)                                                                          \
@@ -2067,17 +2281,18 @@ CASE(last_boat, check_last_boat())
 CASE(crowded_quay, check_crowded_quay())
 CASE(other_world, check_other_world())
 CASE(night_rhythm, check_night_rhythm())
+CASE(overnight, check_overnight())
 
 // The first argument is a folder to write in; the rest is that of support/boat_test_cases.h.
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = { TEST_CASE(calling), TEST_CASE(talk), TEST_CASE(older_saves),
         TEST_CASE(file), TEST_CASE(old_fleets), TEST_CASE(last_boat), TEST_CASE(crowded_quay),
-        TEST_CASE(other_world), TEST_CASE(night_rhythm), SLOW_CASE(everyone), SLOW_CASE(questions),
-        SLOW_CASE(postman), SLOW_CASE(carried), SLOW_CASE(story), SLOW_CASE(story_late),
-        SLOW_CASE(letters_cod), SLOW_CASE(letters_lamp), SLOW_CASE(letters_way),
-        SLOW_CASE(letters_since), SLOW_CASE(letters_wander), SLOW_CASE(favours),
-        SLOW_CASE(bigger_boat), SLOW_CASE(crowd) };
+        TEST_CASE(other_world), TEST_CASE(night_rhythm), SLOW_CASE(overnight), SLOW_CASE(everyone),
+        SLOW_CASE(questions), SLOW_CASE(postman), SLOW_CASE(carried), SLOW_CASE(story),
+        SLOW_CASE(story_late), SLOW_CASE(letters_cod), SLOW_CASE(letters_lamp),
+        SLOW_CASE(letters_way), SLOW_CASE(letters_since), SLOW_CASE(letters_wander),
+        SLOW_CASE(favours), SLOW_CASE(bigger_boat), SLOW_CASE(crowd) };
     CHECK(argc >= 2);
     folder = argv[1];
     world = (BoatGeneratedWorld) { .places = places,

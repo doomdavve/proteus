@@ -1,5 +1,5 @@
 -- What people ask. A favour in STORIES is asked once, and only in a world that has its villages.
---   Carry:  to, aboard; warm = seconds until it is cold, or gentle = true for no leaps.
+--   Carry:  to, aboard; warm = seconds until it is cold, or gentle = true for no leaps (see leapt in main.lua).
 --   Ask:    to, note, question, answers: what the player reports decides who is pleased.
 --   Rounds: rounds = how many other villages to call at, and then home again. HOW says so once
 --           it is accepted: any village will do.
@@ -36,7 +36,7 @@ return {
         after = { SALTVIKA = "favour.lunch.since.after.saltvika",
           GRYTHOLMEN = "favour.lunch.since.after.grytholmen" } } },
 
-    { id = "soup", from = "GRYTHOLMEN", to = "SKJÆRVIK", aboard = "favour.soup.aboard", warm = 420,
+    { id = "soup", from = "GRYTHOLMEN", to = "SKJÆRVIK", aboard = "favour.soup.aboard", warm = 270,
       ask = "favour.soup.ask",
       row = "favour.soup.row",
       done = "favour.soup.done",

@@ -1,5 +1,6 @@
 -- Where the boats that the player can have lie. Each of them is in one place: the player is in it
--- (s.boat), or it lies where s.lies says until the player comes for it. Nobody brings it anywhere.
+-- (s.boat), or it lies where s.lies says until the player comes for it, or has it brought while they
+-- sleep.
 --
 -- A boat that is to lie somewhere else, whoever sailed it, is only a new place in s.lies: main.lua
 -- tells the game, which finds it a berth there.
@@ -67,6 +68,7 @@ end
 function fleet.step(s, id)
   s.before, s.lies[fleet.now(s)] = fleet.now(s), s.at
   s.boat, s.lies[id] = id ~= OWN and id or nil, nil
+  if s.brought then s.brought[id] = nil end
 end
 
 -- The game had no room for that: back as it was.
@@ -83,6 +85,24 @@ function fleet.at(s, at)
     if s.lies and s.lies[id] == at and fleet.may(s, id) then ids[#ids + 1] = id end
   end
   return ids
+end
+
+-- Those that the night fisher can bring to the quay AT while the player sleeps: what lies elsewhere
+-- and is theirs. HALV FEM is one of them only when they have had her, for nobody else dares to start her.
+function fleet.elsewhere(s, at)
+  local ids = {}
+  for _, id in ipairs(fleet.all) do
+    if s.lies[id] and s.lies[id] ~= at and fleet.may(s, id) and (id ~= FAST or s.halvfem) then ids[#ids + 1] = id end
+  end
+  return ids
+end
+
+-- He has: now ID lies there, and nowhere else. BROUGHT until they step into it, and FERRIED is how
+-- often he has brought each.
+function fleet.bring(s, id, at)
+  s.lies[id] = at
+  s.brought, s.ferried = s.brought or {}, s.ferried or {}
+  s.brought[id], s.ferried[id] = true, (s.ferried[id] or 0) + 1
 end
 
 -- The one that waits for them to come and ask the harbour master: PLAN B first, and then PLAN A. Or nil.
