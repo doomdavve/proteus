@@ -14,6 +14,8 @@ BoatCargoWorkboat wake_village_boat_feel(BoatCargoWorkboat boat, WakeBoatFeel fe
     h->response = 2;
     if (feel == WAKE_FEEL_FAST) { // Thrust and drag meet at 1.5 times the speed.
         h->thrust *= 1.5f;
+        // A wider turn that keeps her speed: as long for 90 degrees as with SHARP.
+        h->max_engine_angle = .58f * (h->max_engine_angle > 0 ? h->max_engine_angle : .55f);
         h->drag_quadratic = (h->drag_quadratic > 0 ? h->drag_quadratic : .025f) / 1.5f;
     }
     return boat;

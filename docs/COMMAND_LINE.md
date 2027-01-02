@@ -263,7 +263,7 @@ window, and reads and writes no saves. The keys are the same as in play.
 other. The dinghy, the sea, the people and the clock stay as they are. It goes with a story as well as with `--pilot-trial`.
 
 - `sharp`: the wheel, the engine and the turn take half the time; the top speed is the same.
-- `fast`: as `sharp`, and half as fast again.
+- `fast`: half as fast again, and as quick at the helm as `sharp`, in a wider turn.
 
 ```sh
 ./build/wake_velocity --world lofoten --pilot-trial fishing --boat-feel sharp --start 5170,-1850,-70

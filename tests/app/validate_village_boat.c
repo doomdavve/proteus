@@ -464,8 +464,9 @@ static int swell(void)
 }
 
 typedef struct {
-    float top; // m/s
-    double quick, lock, turn; // Seconds to 10 m/s, to full wheel, and for 90 degrees at speed.
+    float top, left; // m/s, and what is left of it after the turn.
+    // Seconds to 10 m/s, to full wheel, and for 90 degrees at speed and from rest at low throttle.
+    double quick, lock, turn, berth;
 } Answer;
 
 static int answer(const BoatWorldResources *world, int at, WakeBoatFeel feel, Answer *a)
@@ -499,10 +500,21 @@ static int answer(const BoatWorldResources *world, int at, WakeBoatFeel feel, An
         if (fabsf(remainderf(b->heading - from, 2 * BOAT_PI)) >= BOAT_PI / 2)
             a->turn = boat_tick_seconds(tick + 1);
     }
+    a->left = boat_vec2_len(b->velocity);
+    boat_session_restart(&session, (BoatWater) { 0 });
+    const float rest = b->heading;
+    for (int tick = 0; tick < 20 * BOAT_TICK_HZ && !a->berth; ++tick) {
+        b->throttle = .25f;
+        CHECK(boat_session_step(&session, (BoatInput) { .steering_rate = 1 }));
+        if (fabsf(remainderf(b->heading - rest, 2 * BOAT_PI)) >= BOAT_PI / 2)
+            a->berth = boat_tick_seconds(tick + 1);
+    }
+    printf("feel: %s %d: from rest at a quarter throttle, 90 degrees in %.1f s\n",
+        revision.free.boats[at].id, feel, a->berth);
     printf("feel: %s %d: %.1f knots, 10 m/s in %.2f s, wheel over in %.2f s, 90 degrees in %.2f s, "
            "%.1f knots after\n",
         revision.free.boats[at].id, feel, a->top * 1.94384449f, a->quick, a->lock, a->turn,
-        boat_vec2_len(b->velocity) * 1.94384449f);
+        a->left * 1.94384449f);
     return 0;
 }
 
@@ -524,7 +536,8 @@ static int feel(void)
             fabsf(sharp.top / normal.top - 1) < .03f && fabsf(fast.top / normal.top - 1.5f) < .06f);
         CHECK(sharp.quick < .7 * normal.quick && fast.quick < sharp.quick);
         CHECK(fabs(sharp.lock / normal.lock - .5) < .02 && sharp.turn < .55 * normal.turn);
-        CHECK(fast.turn < .75 * normal.turn);
+        CHECK(fabs(fast.turn / sharp.turn - 1) < .1);
+        CHECK(fast.berth <= normal.berth && sharp.berth < normal.berth);
     }
     // The choice outlives opening and resuming, and never reaches the dinghy.
     village = (WakeVillageBoat) { .feel = WAKE_FEEL_SHARP };

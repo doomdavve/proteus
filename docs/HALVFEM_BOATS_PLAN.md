@@ -217,10 +217,11 @@ the same course on a smaller scale. Measured in calm open sea off Badehus with `
 | --- | ---: | ---: | ---: | ---: | ---: |
 | `normal` | 31 kn | 2.4 s | 1.0 s | 2.1 s | 2.1 min |
 | `sharp` | 31 kn | 1.3 s | 0.5 s | 1.1 s | 2.1 min |
-| `fast` | 47 kn | 0.8 s | 0.5 s | 0.8 s | 1.4 min |
+| `fast` | 47 kn | 0.8 s | 0.5 s | 1.1 s | 1.4 min |
 
 In open swell none of the three boats capsized with either (six headings of 18 s each, flat out and hard over).
-Open: which one the user wants, and for which boats; then it moves into the package's handling, and the soup, the leaps, the
+`fast` first came round in 0.8 s; the user asked for 1.1 s, so she has 0.58 of the rudder angle and keeps about 38 knots in the turn
+rather than 31. Open: which one the user wants, and for which boats; then it moves into the package's handling, and the soup, the leaps, the
 knots on the gauge and Pip's helm are looked at again. The day is still 24 minutes.
 
 ## Defers
