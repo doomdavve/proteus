@@ -370,7 +370,7 @@ static const char *const WORK_BERTH[] = { "left", "right", "front", "back", NULL
 static const char *const WORK_HANDLING[]
     = { "thrust", "yaw_inertia", "support_fore", "support_across", "pitch_inertia", "roll_inertia",
           "engine_arm", "drag_linear", "drag_quadratic", "planing", "lateral_grip",
-          "max_engine_angle", "wake_scale", "precision_speed", NULL };
+          "max_engine_angle", "wake_scale", "response", "precision_speed", NULL };
 static const char *const WORK_PLANING[] = { "enter", "exit", NULL };
 static const char *const NOTICES[] = { "delivered", "built", "supplied", "returned", NULL };
 static const char *const WORK_SITE[]
@@ -1578,6 +1578,7 @@ static bool work_boats(lua_State *L, Vm *vm, int owner, const char *parent,
                 || !optional_positive(L, vm, h, sub_at, "lateral_grip", &b->lateral_grip)
                 || !optional_positive(L, vm, h, sub_at, "max_engine_angle", &b->max_engine_angle)
                 || !optional_positive(L, vm, h, sub_at, "wake_scale", &b->wake_scale)
+                || !optional_positive(L, vm, h, sub_at, "response", &b->response)
                 || !optional_positive(L, vm, h, sub_at, "precision_speed", &b->precision_speed))
                 return false;
             char planing_at[64];

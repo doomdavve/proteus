@@ -355,6 +355,7 @@ static void work_boat_wire(Wire *w, BoatSceneWorkBoat *b)
     b->max_engine_angle = (float)number(w, b->max_engine_angle);
     b->wake_scale = (float)number(w, b->wake_scale);
     b->precision_speed = (float)number(w, b->precision_speed);
+    b->response = (float)number(w, b->response);
 }
 
 static void scene_wire(Wire *w, BoatSceneDefinition *s)

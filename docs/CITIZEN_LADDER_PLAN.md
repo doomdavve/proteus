@@ -445,8 +445,8 @@ the user has not played it, that was so when the step was written. What else eac
 ### Story sailing
 
 In HALVFEM solo, the [DW5 opening](DANGEROUS_WATERS_PLAN.md#dw5-crossings) adds a clock
-to Båtvik and a key back to Saltvika before lunch. Soup stays hot for four and a half minutes since
-[HB4](HALVFEM_BOATS_PLAN.md#hb4).
+to Båtvik and a key back to Saltvika before lunch. Soup stays hot for three and a quarter minutes since
+[HB6](HALVFEM_BOATS_PLAN.md#hb6).
 Quay rescue preserves the delivery, and waves no longer spoil fragile parcels here.
 
 Across village worlds, any two finished favours let the player borrow HALV FEM at any
@@ -660,7 +660,7 @@ Validated native `handling` ranges (`src/core/boat.c` / `src/core/boat_scene_def
 | `drag_quadratic` | `0.005 .. 0.25` | `0.025` | `0.032` | `0.025` |
 | `planing` | boolean or `{ enter, exit }` (`2.5..20.0`, `exit < enter`) | `true` (`6.5 / 5.0`) | `false` (displacement) | `false` |
 | `lateral_grip` | `0.3 .. 3.0` | `1.0` | `0.85` | `1.0` |
-| `max_engine_angle` | `0.25 .. 0.85` rad | `0.55` | `0.68` (tight quay pivot) | `0.55` |
+| `max_engine_angle` | `0.2 .. 0.85` rad | `0.55` | `0.68` (tight quay pivot) | `0.55` |
 | `wake_scale` | `0.1 .. 2.0` | `1.0` | `0.35` (weak skiff wake) | `0.75` |
 | `precision_speed` | `0.5 .. 4.0` m/s (optional; S4 hook) | `0` (inactive) | `1.8` m/s | `1.8` m/s |
 

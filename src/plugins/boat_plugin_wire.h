@@ -9,8 +9,8 @@
 #include "plugins/boat_plugin_decode.h"
 #include "plugins/boat_plugin_revision.h"
 
-// PSTD: PSTC plus music bank assets and validated music packages.
-#define BOAT_PLUGIN_WIRE_VERSION 0x50535444u
+// PSTE: PSTD plus how fast a boat answers.
+#define BOAT_PLUGIN_WIRE_VERSION 0x50535445u
 
 typedef struct {
     BoatPluginKind kind;

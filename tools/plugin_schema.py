@@ -280,9 +280,24 @@ def schema():
     # A race, free or match definition may carry the same authored scene envelope.
     race = object_schema({**race["properties"], "scene": scene}, required=race["required"])
     free = object_schema({**free["properties"], "scene": scene}, required=("version",))
+    boat_handling = object_schema({
+        "thrust": number(.5, 25), "yaw_inertia": number(.8, 40),
+        "support_fore": number(.6, 8, "metres; at most .48 of the length"),
+        "support_across": number(.3, 3, "metres; at most .48 of the beam"),
+        "pitch_inertia": number(.5, 40), "roll_inertia": number(.15, 15),
+        "engine_arm": number(.8, 8, "metres; within the stern"),
+        "drag_linear": number(.08, 1), "drag_quadratic": number(.005, .25),
+        "planing": {"anyOf": [{"type": "boolean"},
+                              record({"enter": number(2.5, 20, "metres/second"),
+                                      "exit": number(1.5, 19.5, "metres/second; below enter")})]},
+        "lateral_grip": number(.3, 3), "max_engine_angle": number(.2, .85, "radians"),
+        "wake_scale": number(.1, 2),
+        "response": number(.5, 2.5, "times as quick at the helm and throttle; 1 when absent"),
+        "precision_speed": number(.5, 4, "metres/second")}, required=())
     free["properties"]["boats"] = {
         "type": "array", "minItems": 1, "maxItems": 8,
-        "items": {"type": "object", "required": ["id", "model"]},
+        "items": {"type": "object", "required": ["id", "model"],
+                  "properties": {"handling": boat_handling}},
         "description": "Entries as in scene.work.boats; needs objective.places"}
     free["properties"]["cast"] = {
         "type": "object", "additionalProperties": False,

@@ -109,6 +109,7 @@ BoatCargoWorkboat boat_cargo_workboat_from(const BoatSceneWorkBoat *src)
             .lateral_grip = src->lateral_grip,
             .max_engine_angle = src->max_engine_angle,
             .wake_scale = src->wake_scale,
+            .response = src->response,
             .precision_speed = src->precision_speed,
             .displacement = src->planing_mode == BOAT_SCENE_PLANING_DISPLACEMENT,
         },

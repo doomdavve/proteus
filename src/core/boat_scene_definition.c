@@ -426,14 +426,17 @@ bool boat_scene_work_boats_validate(const BoatSceneWorkBoat *boats, unsigned cou
         if (b->lateral_grip != 0 && !finite_in(b->lateral_grip, 0.3f, 3.0f))
             return fail(diagnostic, path, "must be between 0.3 and 3.0");
         indexed(path, sizeof(path), list, i + 1, ".handling.max_engine_angle");
-        if (b->max_engine_angle != 0 && !finite_in(b->max_engine_angle, 0.25f, 0.85f))
-            return fail(diagnostic, path, "must be between 0.25 and 0.85 rad");
+        if (b->max_engine_angle != 0 && !finite_in(b->max_engine_angle, 0.2f, 0.85f))
+            return fail(diagnostic, path, "must be between 0.2 and 0.85 rad");
         indexed(path, sizeof(path), list, i + 1, ".handling.wake_scale");
         if (b->wake_scale != 0 && !finite_in(b->wake_scale, 0.1f, 2.0f))
             return fail(diagnostic, path, "must be between 0.1 and 2.0");
         indexed(path, sizeof(path), list, i + 1, ".handling.precision_speed");
         if (b->precision_speed != 0 && !finite_in(b->precision_speed, 0.5f, 4.0f))
             return fail(diagnostic, path, "must be between 0.5 and 4.0 m/s");
+        indexed(path, sizeof(path), list, i + 1, ".handling.response");
+        if (b->response != 0 && !finite_in(b->response, 0.5f, 2.5f))
+            return fail(diagnostic, path, "must be between 0.5 and 2.5");
     }
     return true;
 }
@@ -720,6 +723,7 @@ static void fold_boats(
         value(hash, "wb.ma", b->max_engine_angle);
         value(hash, "wb.ws", b->wake_scale);
         value(hash, "wb.ps", b->precision_speed);
+        value(hash, "wb.re", b->response);
     }
 }
 
