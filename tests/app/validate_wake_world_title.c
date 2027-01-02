@@ -173,33 +173,43 @@ static int launch_options(void)
     session.handling = &boat_handling_speedboat;
     WakePlay play = { .options = &options, .village_boat = &hull };
     wake_village_boat_open_dinghy(&hull, &session);
-    adjust_boat_camera(&play, (BoatVec2) { 0 });
-    CHECK(options.camera_default.dinghy && options.camera_settings.dinghy
+    const BoatCamera own = options.camera_default;
+    CHECK(!own.close && own.distance == options.location->camera_distance);
+    adjust_boat_camera(&play);
+    CHECK(options.camera_default.close && options.camera_settings.close
         && options.camera_settings.distance == BOAT_DINGHY_DISTANCE);
+    // PLAN B's view, from as much farther off as the player had the last one.
+    options.camera_settings.distance += 3;
     hull.lent = true;
     hull.boat.visual.length = 9.4f;
-    BoatVec2 offset = wake_village_boat_camera(&hull);
-    adjust_boat_camera(&play, (BoatVec2) { 0 });
-    CHECK(!options.camera_settings.dinghy && !options.camera_default.dinghy
-        && options.camera_default.distance == options.location->camera_distance + offset.x);
+    hull.boat.handling.thrust = 5.5f;
+    adjust_boat_camera(&play);
+    const float plan_b = options.camera_default.distance;
+    CHECK(options.camera_settings.close && plan_b > BOAT_DINGHY_DISTANCE && plan_b < own.distance
+        && fabsf(options.camera_settings.distance - plan_b - 3) < 1e-4f);
+    options.camera_settings.fixed_fov = true;
     hull.lent = false;
     options.camera_height_set = true;
     options.camera_settings.height = 9;
-    adjust_boat_camera(&play, offset);
-    CHECK(options.camera_default.dinghy && options.camera_settings.dinghy
+    adjust_boat_camera(&play);
+    CHECK(options.camera_default.close && options.camera_settings.fixed_fov
         && options.camera_default.height == BOAT_DINGHY_HEIGHT
         && options.camera_settings.height == 9);
+    // A player whose own boat is not the dinghy gets the usual view back.
+    hull.own.hull = NULL;
+    adjust_boat_camera(&play);
+    CHECK(!options.camera_settings.close && options.camera_default.distance == own.distance);
 
     char *trial[] = { "game", "--world", "lofoten", "--wave-trial", "A" };
     CHECK(wake_launch_parse(&options, 5, trial) == WAKE_LAUNCH_SESSION);
     CHECK(options.trial.throttle == 1 && !options.trial.plan_b && options.start_set);
-    CHECK(options.camera_settings.dinghy && options.camera_settings.distance == BOAT_DINGHY_DISTANCE
+    CHECK(options.camera_settings.close && options.camera_settings.distance == BOAT_DINGHY_DISTANCE
         && options.camera_settings.height == BOAT_DINGHY_HEIGHT);
     char *custom[] = { "game", "--world", "lofoten", "--wave-trial", "D", "--camera-distance", "14",
         "--camera-height", "6" };
     WakeLaunchOptions camera;
     CHECK(wake_launch_parse(&camera, 9, custom) == WAKE_LAUNCH_SESSION);
-    CHECK(camera.camera_settings.dinghy && camera.camera_settings.distance == 14
+    CHECK(camera.camera_settings.close && camera.camera_settings.distance == 14
         && camera.camera_settings.height == 6
         && camera.camera_default.distance == BOAT_DINGHY_DISTANCE);
     BoatWater water = session_water(&options);
@@ -208,7 +218,7 @@ static int launch_options(void)
     char *swell[] = { "game", "--trial-boat", "plan-b", "--wave-trial", "B", "--world", "lofoten",
         "--start", "5170,-1850,-50", "--trial-throttle", "0.4", "--demo", "--trial-scale", "1.5" };
     CHECK(wake_launch_parse(&options, 14, swell) == WAKE_LAUNCH_SESSION);
-    CHECK(!options.camera_settings.dinghy);
+    CHECK(!options.camera_settings.close);
     CHECK(options.trial.plan_b && options.trial.throttle == .4f && options.start.z == -50);
     water = session_water(&options);
     CHECK(!water.storm.height && !water.crossing[0].amplitude && water.wavelength == 40);
@@ -265,6 +275,9 @@ static int launch_options(void)
     CHECK(wake_launch_parse(&options, 8, pilot) == WAKE_LAUNCH_SESSION);
     CHECK(!strcmp(options.pilot.boat, "plan_b") && !strcmp(options.pilot.go, "KIRKEVIK")
         && options.pilot.cut);
+    pilot[4] = "plan-a";
+    CHECK(wake_launch_parse(&options, 7, pilot) == WAKE_LAUNCH_SESSION);
+    CHECK(!strcmp(options.pilot.boat, "plan_a"));
     pilot[2] = "archipelago"; // Only HALVFEM has the two villages.
     CHECK(wake_launch_parse(&options, 7, pilot) != WAKE_LAUNCH_SESSION);
     char *no_pilot[] = { "game", "--world", "lofoten", "--pilot-go", "KIRKEVIK" };
@@ -286,7 +299,7 @@ static int launch_options(void)
     trial[4] = "dinghy";
     CHECK(wake_launch_parse(&options, 5, trial) == WAKE_LAUNCH_ERROR);
     CHECK(wake_launch_parse(&options, 3, trial) == WAKE_LAUNCH_SESSION);
-    CHECK(!options.trial.sea && !options.camera_settings.dinghy && !options.start_set
+    CHECK(!options.trial.sea && !options.camera_settings.close && !options.start_set
         && !boat_water_displaced(session_water(&options)));
 
     char *trace[] = { "game", "--world", "lofoten", "--harbour-trace", "10" };

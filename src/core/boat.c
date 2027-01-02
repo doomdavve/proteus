@@ -479,6 +479,11 @@ bool boat_handling_clear(
     return !hull_contact(boat, hull_of(handling), world, time, &contact);
 }
 
+float boat_handling_wake(const BoatHandling *handling)
+{
+    return handling && handling->wake_scale > 0 ? handling->wake_scale : 1;
+}
+
 static float handling_support_fore(const BoatHandling *handling)
 {
     return handling && handling->support_fore > 0 ? handling->support_fore : 1.4f;
@@ -728,8 +733,15 @@ void boat_step(Boat *boat, BoatWorld *world, double now, BoatInput input)
     boat_step_handling(boat, world, now, input, &boat_handling_speedboat);
 }
 
+static float handling_response(const BoatHandling *handling)
+{
+    return handling && handling->response > 0 ? handling->response : 1;
+}
+
 static void helm_step(Boat *boat, BoatInput input, const BoatHandling *handling)
 {
+    // Time at the helm passes this much faster.
+    const float step = BOAT_STEP * handling_response(handling);
     float wheel_change = input.steering_rate;
     float throttle_change = input.throttle_rate;
     float max_angle = handling && handling->max_engine_angle > 0 ? handling->max_engine_angle
@@ -746,7 +758,7 @@ static void helm_step(Boat *boat, BoatInput input, const BoatHandling *handling)
     // Splitting at centre keeps the faster rate from overshooting into the new turn.
     if (wheel_change != 0) {
         float rate = boat_clamp(wheel_change, -1, 1);
-        float remaining = BOAT_STEP;
+        float remaining = step;
         if (rate * boat->wheel < 0) {
             float unwind = fminf(remaining, fabsf(boat->wheel / rate) / BOAT_WHEEL_UNWIND_RATE);
             boat->wheel += rate * BOAT_WHEEL_UNWIND_RATE * unwind;
@@ -754,7 +766,7 @@ static void helm_step(Boat *boat, BoatInput input, const BoatHandling *handling)
         }
         boat->wheel = boat_clamp(boat->wheel + rate * remaining, -1, 1);
     } else {
-        boat->wheel *= expf(-WHEEL_RETURN_RATE * BOAT_STEP);
+        boat->wheel *= expf(-WHEEL_RETURN_RATE * step);
         if (fabsf(boat->wheel) < 0.001f)
             boat->wheel = 0;
     }
@@ -764,11 +776,10 @@ static void helm_step(Boat *boat, BoatInput input, const BoatHandling *handling)
         -1, 1);
     float engine_target = boat->throttle;
     boat->engine_response += boat_clamp(engine_target - boat->engine_response,
-        -ENGINE_RESPONSE_RATE * BOAT_STEP, ENGINE_RESPONSE_RATE * BOAT_STEP);
+        -ENGINE_RESPONSE_RATE * step, ENGINE_RESPONSE_RATE * step);
     // The outboard follows the wheel as it turns or springs back to centre.
     float target_angle = boat->wheel * max_angle;
-    boat->engine_angle
-        += boat_clamp(target_angle - boat->engine_angle, -2 * BOAT_STEP, 2 * BOAT_STEP);
+    boat->engine_angle += boat_clamp(target_angle - boat->engine_angle, -2 * step, 2 * step);
 }
 
 static void planing_step(Boat *boat, const BoatHandling *handling, float wet, float along)
@@ -802,6 +813,7 @@ typedef struct {
     float wet;
     float engine_arm;
     float propulsion;
+    float yaw; // As the water meets it: a hull of twice the response turns twice as fast for it.
 } HullFlow;
 
 static HullLoads engine_loads(const Boat *boat, const BoatHandling *handling, HullFlow flow)
@@ -846,7 +858,7 @@ static void add_hull_resistance(HullLoads *loads, const Boat *boat, const BoatWo
         BoatVec2 station = boat_vec2_add(boat->position, boat_vec2_scale(forward, arm));
         BoatVec2 flow = boat_water_current(world->water, station);
         float lateral_speed
-            = boat_vec2_dot(boat_vec2_sub(boat->velocity, flow), right) + boat->yaw_velocity * arm;
+            = boat_vec2_dot(boat_vec2_sub(boat->velocity, flow), right) + water.yaw * arm;
         float grip = 0.7f + 0.055f * fabsf(along) + 0.10f * fabsf(lateral_speed);
         grip *= boat_lerp(1, PLANING_LATERAL_GRIP_MULTIPLIER, boat->planing);
         if (handling && handling->lateral_grip > 0)
@@ -871,7 +883,7 @@ static void add_skeg_resistance(
         boat_vec2_sub(boat->velocity,
             boat_water_current(
                 world->water, boat_vec2_sub(boat->position, boat_vec2_scale(forward, engine_arm)))),
-        boat_vec2_scale(right, engine_arm * boat->yaw_velocity));
+        boat_vec2_scale(right, engine_arm * flow.yaw));
     BoatVec2 skeg_normal = boat_vec2_add(boat_vec2_scale(right, cosf(boat->engine_angle)),
         boat_vec2_scale(forward, sinf(boat->engine_angle)));
     float cross_flow = boat_vec2_dot(stern_velocity, skeg_normal);
@@ -899,10 +911,11 @@ static float turn_roll_step(
         * boat_clamp((boat_pose_up(boat) - .5f) / .25f, 0, 1);
 }
 
-static void integrate_velocity(Boat *boat, const BoatHull *hull, HullLoads loads, float wet)
+static void integrate_velocity(
+    Boat *boat, const BoatHull *hull, HullLoads loads, float wet, float response)
 {
     float torque = loads.torque;
-    torque -= 0.45f * boat->yaw_velocity * wet;
+    torque -= 0.45f * response * boat->yaw_velocity * wet;
     // Modest air yaw, .3 rad/s² at full wheel, without air thrust or hydrodynamic forces.
     // Object-wake flight also has the separate attitude controller in buoyancy_step().
     if (boat->motion_state != BOAT_CAPSIZED)
@@ -1013,10 +1026,12 @@ void boat_step_handling(
     const BoatHull *hull = hull_of(handling);
     float support_fore = handling_support_fore(handling);
     float support_across = handling_support_across(handling);
+    const float response = handling_response(handling);
     HullFlow flow = {
         .forward = { sinf(boat->heading), -cosf(boat->heading) },
         .right = { cosf(boat->heading), sinf(boat->heading) },
         .engine_arm = handling_engine_arm(handling),
+        .yaw = boat->yaw_velocity / response,
         .wet = hull_wet(boat, world, now, support_fore, support_across) > 0 ? 1 : 0,
     };
     motion_step(boat, flow.wet);
@@ -1035,10 +1050,16 @@ void boat_step_handling(
     HullLoads loads = engine_loads(boat, handling, flow);
     add_hull_resistance(&loads, boat, world, handling, flow);
     add_skeg_resistance(&loads, boat, world, flow);
+    // The same course at the same speed, on a scale so many times smaller: she gathers way, and
+    // comes round, that much sooner.
+    if (response != 1) {
+        loads.force = boat_vec2_scale(loads.force, response);
+        loads.torque *= response * response;
+    }
     float turn_moment = turn_roll_step(boat, flow.along, loads.side_load, support_across, flow.wet);
 
     BoatVec2 previous = boat->position;
-    integrate_velocity(boat, hull, loads, flow.wet);
+    integrate_velocity(boat, hull, loads, flow.wet, response);
     move_hull(boat, hull, handling, world, now);
     buoyancy_step(boat, hull, handling, world, now, turn_moment);
     // Offset both ends of the wake segment using the heading at tick start.

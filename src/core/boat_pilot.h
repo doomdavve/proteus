@@ -45,6 +45,7 @@ typedef struct {
     // of its speed it keeps.
     float aside, side, pace;
     float off; // Radians off its course, for a steep sea.
+    float look; // Metres that it looks ahead along the track.
     float heavy; // Seconds until the last of those counts as past.
     double looked; // When it last looked out.
     const BoatHandling *handling; // Borrowed.

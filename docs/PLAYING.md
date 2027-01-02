@@ -188,7 +188,9 @@ again when something has happened. What you do for people can be seen on their q
 
 **Do a favour.** Ask **CAN I HELP?** and somebody has something to be fetched, carried or found out. They tell you the
 village and roughly which way it lies; finding it is up to you. The notebook (**J**), on the left beside the chart (**N**), has what you carry or
-promised, and a parcel lies in the boat. Some things go cold. Outside Halvfem, a leap can also break fragile parcels. **WHERE WAS I GOING?**, in any village,
+promised, and a parcel lies in the boat. Some things go cold, and a wedding cake does
+not like to fly: Pip warns you at the first real leap with one aboard, and a long one after that spoils it. Ease off where the swell is high, above all against it, or
+go in the lee. A capsize does not hurt it. **WHERE WAS I GOING?**, in any village,
 points the way from there and tells you what to look for. The notebook keeps the latest directions, such as NORTH-EAST
 OF SALTVIKA, so ask in a second village and you have two bearings on the same place. You have one favour at a time, and whoever asked can take it back. The studs on the talk's
 frame show how well a village likes you. Where they know you, people wave from farther off, Pip says so on the way in,
@@ -218,29 +220,32 @@ were. Pip's voice only knows English, so in Swedish he is read, not heard, when 
 
 **Boat choices.** For two short trips in Halvfem, ask **CAN I HELP?** in Saltvika. Take the clock to Båtvik,
 then ask there for the key to bring back. Before taking lunch aboard in Saltvika, choose
-**TAKE HALV FEM** (**TA HALV FEM** in Swedish). This wooden fishing boat makes about
-16 knots, handy for the longer crossings. The soup from Grytholmen stays hot for seven
-minutes. Skjærvik will still take it cold.
+**TAKE HALV FEM** (**TA HALV FEM** in Swedish). This light wooden boat has far too
+much engine: about 47 knots, on the plane in under two seconds and off the top of the swells. The soup from Grytholmen stays hot for three
+and a quarter minutes: enough in HALV FEM with a mistake on the way, and in PLAN B if nothing goes wrong. Skjærvik will still take it cold.
 
 On a daytime clock run, Liv may pass you in her red skiff. Look for Odd's net floats
 near the bend. He shifts his nets for the trip home. Give him room if you like.
 You can miss both boats and still finish the favours.
 
-Any two completed favours unlock HALV FEM at any village. After five, ask the harbour
-master in Gjestehavn for **PLAN B**. In worlds without Gjestehavn, ask where you have
-friends. Only PLAN B can carry heavy loads and lead the party.
+After two completed favours Tore has a boat for you: **HALV FEM**, in Saltvika. After five, ask the harbour master in
+Gjestehavn for **PLAN B**. PLAN B is the slowest of them to gather way and makes 37 knots, but she stays flatter where HALV FEM jumps, and her wake is huge: go past
+people gently. In worlds without those villages they lie in the ones with the most people. Only PLAN B can
+carry heavy loads and lead the party.
 
-To switch, lie still with room for the boat and finish or return your current favour.
-If the children greet you, choose **CALL TORE** for HALV FEM or **CALL HARBOUR MASTER**
-for PLAN B. Choose the boat once the lender answers. When you change boats at a
-visitors' quay, the conversation closes so you can see the handover and read Pip's
-captions. The next boat is tied up beside yours. You carry Pip over to it, and the boat you
-leave stays at the quay until you are well away. Press **E** to read the reply or **F** to
-cast off.
-**MY OLD BOAT, PLEASE** brings back your starting boat. **MY BIG BOAT, PLEASE** brings
-back PLAN B once earned. The game remembers your choice. During the party HALV FEM
-stays at the quay. When the menu fills up, look under **I WANTED TO ASK...** for
-news or, when a story choice is showing, the option to switch to or from HALV FEM.
+When you have PLAN B and the cod has come to Gjestehavn, look along the quay there for something long and low: **PLAN A**, 75 knots. Ask the
+harbour master **ABOUT PLAN A...**. Where there is no cod to wait for, she is there after eight favours. She leaves the water
+at every swell, and carries what fits beside you: no cows.
+
+**Each boat is in one place.** The one you change from stays at that quay, and the chart has
+a small boat in its colour beside the place. To change, sail there, finish or return your current favour, and choose
+**TAKE HALV FEM**, **TAKE PLAN B**, **TAKE PLAN A** or **MY OWN BOAT, PLEASE**; with two to choose from there, **ANOTHER BOAT, PLEASE** comes first.
+Where the children greet you, **CALL TORE** or **CALL HARBOUR MASTER**. The conversation closes so you can see
+Pip being carried over. Press **E** to read the reply or **F** to cast off. When somebody has a heavy thing and PLAN B
+lies elsewhere, they say where.
+If she lies far off, choose **STAY THE NIGHT** and then **SLEEP, FETCH** with her name: the night fisher sails her over, and she is at your quay in the morning.
+You can ask with something aboard, but only for one boat a night, and not while you carry hot soup or on the evening of the party.
+When the menu fills up, look under **I WANTED TO ASK...** for news or, when a story choice is showing, for the other boat.
 
 **Follow the story.** In Halvfem one of the heavy things leads to something longer. It has a line of its own in the notebook, goes
 on beside the favours and never runs out. **WHERE SHOULD I GO?** and **WHERE WAS I GOING?** help with both: ask again,
@@ -380,7 +385,7 @@ is also listed under the pause menu's CONTROLS (or `?`).
 | Space | Brake at the helm |
 | J | Choose the next site to steer toward (a marker and distance show it) |
 | P or Escape | Menu, which pauses and saves: RETURN CRATE, RESTART JOB |
-| C, N | Reset the camera, cycle the minimap (as in the rest of the game) |
+| C, N | Reset the camera, open or close the chart (as in the rest of the game) |
 
 Backspace-hold reset is off in the working harbour; the menu restarts the job. Creative/progression worlds, boat trading,
 paid jobs and fuel costs remain planned.

@@ -45,6 +45,21 @@ static void sail(float from, float to, float speed)
     }
 }
 
+// The highest piece of wake behind a boat of SCALE that has gone SPEED for a while.
+static float crest(float speed, float scale)
+{
+    CHECK(boat_wake_objects_init(&wakes, BOAT_OBJECT_LIFE_TICKS, BOAT_OBJECT_DEFAULT_HEIGHT));
+    for (int i = 0; i < 6 * 120; ++i) {
+        boat_wake_objects_advance(&wakes);
+        const BoatVec2 at = { (float)i * speed / 120, 0 };
+        CHECK(boat_wake_objects_track_scaled(&wakes, 0, at, speed, 1, scale));
+    }
+    float most = 0;
+    for (unsigned i = 0; i < BOAT_OBJECT_PER_BOAT; ++i)
+        most = fmaxf(most, wakes.objects[i].amplitude);
+    return most;
+}
+
 static void forget(void) { wet = spared = cross = 0; }
 
 int main(void)
@@ -81,6 +96,12 @@ int main(void)
     BoatCastView none = { 0 };
     BoatRockedNews news[BOAT_ROCKED_NEWS];
     CHECK(!boat_rocked_update(&rocked, &none, &wakes, (BoatVec2) { 0 }, 9, 1, news));
+    // A heavy boat is minded from a lower speed, and a light one from a higher.
+    CHECK(crest(5.5f, 1.6f) > BOAT_ROCKED_CREST && crest(5.5f, 1) < BOAT_ROCKED_CREST);
+    CHECK(crest(6.5f, 1) > BOAT_ROCKED_CREST && crest(6.5f, .8f) < BOAT_ROCKED_CREST);
+    CHECK(fabsf(crest(20, 1.6f) - 1.6f * BOAT_OBJECT_DEFAULT_HEIGHT) < .05f);
+    wakes.crest_height = 2.5f;
+    CHECK(!boat_wake_objects_track_scaled(&wakes, 1, (BoatVec2) { 0 }, 9, 1, 0));
     puts("rocked: once a visit, spared by the slow, aboard with the boat");
     return 0;
 }

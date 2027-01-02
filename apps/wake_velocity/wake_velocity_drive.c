@@ -39,12 +39,12 @@ const Boat *object_study_other(const ObjectStudy *study)
     return study->crossing ? &study->fleet.state.slots[1].boat : NULL;
 }
 
-static void object_track(
-    ObjectStudy *study, const Boat *boat, const BoatWorld *world, double time, unsigned id)
+static void object_track(ObjectStudy *study, const Boat *boat, const BoatHandling *handling,
+    const BoatWorld *world, double time, unsigned id)
 {
     BoatWakeStern s = boat_wake_stern(boat, world, time);
-    if (!boat_wake_objects_track(&study->wakes, id, (BoatVec2) { (float)s.x, (float)s.z },
-            (float)hypot(s.vx, s.vz), (float)s.wet)) {
+    if (!boat_wake_objects_track_scaled(&study->wakes, id, (BoatVec2) { (float)s.x, (float)s.z },
+            (float)hypot(s.vx, s.vz), (float)s.wet, boat_handling_wake(handling))) {
         fprintf(stderr, "Wake object emission contract failed.\n");
         exit(1);
     }
@@ -119,7 +119,7 @@ void timed_boat_step(
         boat_session_step(session, input);
         double now = boat_session_time(session);
         if (objects)
-            object_track(objects, boat, &session->world, now, 0);
+            object_track(objects, boat, session->handling, &session->world, now, 0);
     }
     float elapsed = (float)((host_clock_now() - started) * 1000.0);
     if (metrics) {

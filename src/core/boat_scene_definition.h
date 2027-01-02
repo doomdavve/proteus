@@ -175,6 +175,7 @@ typedef struct {
     float planing_enter, planing_exit;
     float lateral_grip, max_engine_angle;
     float wake_scale, precision_speed;
+    float response;
     unsigned char planing_mode; // BoatScenePlaningMode
 } BoatSceneWorkBoat;
 // F3: the job's feedback lines. Each key is an optional template; absent keeps the native text.

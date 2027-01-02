@@ -6,8 +6,9 @@
 --   ready   nobody likes to go first. The cook can ring.
 --   rung    (a story DONE) It has been heard. The harbour master has a boat, and guests to receive.
 --   out     PLAN B leads the way, with his wife aboard. The villages are fetched in any order.
---   off     the player has taken the little boat in the middle of it. Everybody has gone home, and
---           comes along again as soon as PLAN B is taken out: no village is asked twice.
+--   off     the player has stepped into another boat in the middle of it, and PLAN B waits at that
+--           quay. Everybody has gone home, and comes along again as soon as she is taken out: no
+--           village is asked twice.
 --   table   the evening in Gjestehavn, one panel of feast.evening after another
 --   over    (a story DONE, "party") Every quay has its people again.
 -- s.party = { GOT = the villages that were fetched, STEP = the panel of the evening, STAYED = how
@@ -19,13 +20,13 @@
 -- count of favours when that last happened, ROUNDS = how often, GOT = who has had theirs, or nil when
 -- nobody is asked; AWAY: the player has called somewhere else; ASKED: they have said that they could
 -- do it themselves now; and by its name each favour that only one village asks for, once it has }.
-local words, known = require("feast"), require("known")
+local words, known, renamed = require("feast"), require("known"), require("renamed")
 local HOST, COOK, ROD = "GJESTEHAVN", "GRYTHOLMEN", "SILDVIK"
 local WIFE = "who.wife"
 local SEVEN = { "SALTVIKA", "HAVNHOLMEN", "KIRKEVIK", "NORDVÅG", COOK, "SKJÆRVIK", "FISKEVÆR" }
 local BYE = { id = "bye", label = "row.bye" }
 local WHERE = { id = "where", label = "row.where" }
-local OLD = { id = "boat", label = "row.old_boat" }
+local OTHER = { id = "swap" } -- A boat of theirs that lies here, if there is one.
 
 local steps = {}
 for i, panel in ipairs(words.evening) do steps[panel[1]] = i end
@@ -110,7 +111,7 @@ function party.scene(s, at)
     local note = words.notes_on_doors
     return { note[at] or note[2], { { id = "bye", label = words.leave_note } }, note[1] }
   elseif phase == "out" then
-    local fetch, rows = words.fetch[at], { WHERE, OLD, BYE }
+    local fetch, rows = words.fetch[at], { WHERE, OTHER, BYE }
     if fetch and s.party.got[at] then
       if at == "SKJÆRVIK" then return { words.not_yet, rows } end
       return { words.seen[(s.calls and s.calls[at] or 0) % #words.seen + 1], rows, WIFE }
@@ -139,6 +140,11 @@ function party.left(s)
   known.left(s)
   if s.party and s.party.taking then s.party = nil end
   s.dawn = nil
+end
+
+-- Whether PLAN B is where they set out, for the harbour master to cast off.
+local function she_is_here(s)
+  return s.boat == "plan_b" or s.lies.plan_b == HOST
 end
 
 function party.row(s, at)
@@ -200,6 +206,9 @@ function party.choose(s, at, id)
     return scene, ring == 4
   elseif phase == "rung" and at == COOK and ring == 5 then -- They hear it to the end.
     return line(s, words.ringing, "ring", 5)
+  elseif phase == "rung" and at == HOST and go and not she_is_here(s) then -- Without her it cannot begin.
+    return { { words.elsewhere, renamed.shown(s.lies.plan_b) },
+      { WHERE, { id = "swap" }, { id = "bye", label = "row.on_my_way" } } }
   elseif phase == "rung" and at == HOST and go then
     local scene = line(s, words.going, "go", go)
     if go == 3 then
@@ -272,9 +281,10 @@ function party.goals(s)
   if phase == "ready" then
     return { { names = {}, hint = hints.nobody }, { names = { COOK }, hint = hints.ready } }
   elseif phase == "rung" then
+    if not she_is_here(s) then return { { names = { s.lies.plan_b }, hint = hints.fetch } } end
     return { { names = { HOST }, hint = hints.go } }
   elseif phase == "off" then
-    return { { names = {}, hint = hints.off } }
+    return { { names = { s.lies.plan_b }, hint = hints.off } }
   elseif phase == "table" then
     return { { names = { HOST }, hint = hints.table } }
   elseif phase == "over" and s.after and s.after.got then

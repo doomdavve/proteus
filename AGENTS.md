@@ -164,6 +164,8 @@ xcrun xctrace record --template 'Time Profiler' --output build/outer.trace \
 
 ## Conventions
 
+- While the version is 0.0.x, do no work for backwards compatibility: no migrations, fallbacks or tests for old saves,
+  plugin packages from earlier versions or other formats of earlier versions (the user, 2027-01-02).
 - Qualify project includes by their owner, even within a module (`"core/boat.h"`,
   `"wake_velocity/wake_velocity_app.h"`, `"support/boat_test_world.h"`). Module CMake files own
   targets; `tests/<module>/tests.cmake` owns registration. `module_includes` enforces the

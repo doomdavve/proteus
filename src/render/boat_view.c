@@ -181,9 +181,13 @@ View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
     // Ground speed matches scenery passing the camera; reverse/docking retain the base lens.
     BoatVec2 forward = { sinf(boat->heading), -cosf(boat->heading) };
     float speed = boat_vec2_dot(boat->velocity, forward);
+    const float full_speed
+        = camera_settings.lens_speed > 0 ? camera_settings.lens_speed : CAMERA_SPEED_FULL;
+    const float lens
+        = camera_settings.lens > 0 ? camera_settings.lens * BOAT_DEG2RAD : CAMERA_SPEED_FOV;
     float travel = camera_settings.fixed_fov
         ? 0
-        : boat_clamp((speed - CAMERA_SPEED_START) / (CAMERA_SPEED_FULL - CAMERA_SPEED_START), 0, 1);
+        : boat_clamp((speed - CAMERA_SPEED_START) / (full_speed - CAMERA_SPEED_START), 0, 1);
     travel = travel * travel * (3 - 2 * travel);
     BoatVec3 boat_position = { -boat->position.x - camera_settings.aside.x, 0,
         boat->position.y + camera_settings.aside.y };
@@ -224,7 +228,7 @@ View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
     BoatVec3 look_at = boat_vec3_add(boat_position, boat_vec3_scale(follow, 5));
     look_at.y = 0.6f;
     const float close
-        = camera_settings.dinghy ? 1 - camera_settings.unsettled : camera_settings.unsettled;
+        = camera_settings.close ? 1 - camera_settings.unsettled : camera_settings.unsettled;
     if (close > 0) {
         const float eye_y = eye.y;
         const BoatVec3 aim = look_at;
@@ -248,7 +252,7 @@ View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
     return (View3D) { .position = eye,
         .target = look_at,
         .up = { 0, 1, 0 },
-        .vertical_fov = CAMERA_BASE_FOV + CAMERA_SPEED_FOV * travel,
+        .vertical_fov = CAMERA_BASE_FOV + lens * travel,
         .near_plane = 0.3f,
         .far_plane = definition->far_plane };
 }

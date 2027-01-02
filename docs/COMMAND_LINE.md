@@ -155,8 +155,7 @@ stops the launch. Omit the patch on the original pack to see the old skyline.
 ### HALVFEM story sailing
 
 Native solo `--world lofoten` with village calls starts in the crewed dinghy on coastal swell
-from trial D at scale 1. Returning players resume in their saved boat, including HALV FEM
-or PLAN B. The title's **WAVES** switch can calm this sea. Explicit command-line
+from trial D at scale 1. Returning players resume in the boat that they were in. The title's **WAVES** switch can calm this sea. Explicit command-line
 `--skin`, `--waves`, `--current` or `--crossing-wake` keeps the standard free-boating setup
 without story rescue. Harbour inspection and `--demo` also keep their own setup.
 
@@ -246,7 +245,7 @@ an unfinished recovery and `capsized=1` an overturned boat.
 
 ### Pip at the wheel, a trial
 
-`--world lofoten --pilot-trial dinghy|fishing|plan-b` begins the HALVFEM story in that boat, with a whole chart and with Pip
+`--world lofoten --pilot-trial dinghy|fishing|plan-b|plan-a` begins the HALVFEM story in that boat, with a whole chart and with Pip
 [knowing all the water](PLAYING.md#pip-steers). It is for trying how he steers ([plan](PIP_TAKES_THE_WHEEL_PLAN.md)). It needs a
 window, and reads and writes no saves. The keys are the same as in play.
 
@@ -715,7 +714,8 @@ session light as well as the world because both use fixed ticks.
 
 Camera distance accepts 8–48 units, height 4–36. The default height is 5 everywhere, and the default
 distance 20 in the basin and 12 elsewhere. Grodan adds 12 and 4.
-`--fixed-fov` holds 55° instead of widening with speed.
+`--fixed-fov` holds 55° instead of widening with speed. In HALVFEM the camera follows low and close by the length of
+each boat, and the lens widens by 7 to 18° over that boat's own range of speed; a distance or height given here still holds.
 `--fps sync` (default) requests display sync during native gameplay. `--fps 60` and
 `--fps 120` pace to the requested target. `--fps uncapped` disables the frame pacer.
 All three request immediate presentation, falling back to mailbox and then sync

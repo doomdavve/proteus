@@ -92,6 +92,15 @@ static bool clear_at(const BoatPilot *p, BoatVec2 at, float room)
         && !moored_near(life_of(p->world), at, room);
 }
 
+static bool clear_between(const BoatPilot *p, BoatVec2 from, BoatVec2 to)
+{
+    const float off = boat_vec2_dist(from, to);
+    for (float way = 3; way < off; way += 3)
+        if (!clear_at(p, plus(from, boat_vec2_sub(to, from), way / off), BETWEEN))
+            return false;
+    return true;
+}
+
 // The room in CELL, whether or not anybody has been there.
 static int room_in(BoatPilot *p, int cell)
 {
@@ -767,10 +776,7 @@ static void rejoin(BoatPilot *p, BoatVec2 position)
     for (float on = p->done + 4; on < fminf(p->done + 250, p->length); on += 4) {
         const BoatVec2 to = at(p, on, NULL);
         const float off = boat_vec2_dist(to, position);
-        bool clear = off < least;
-        for (float way = 3; way < off && clear; way += 3)
-            clear = clear_at(p, plus(position, boat_vec2_sub(to, position), way / off), BETWEEN);
-        if (clear)
+        if (off < least && clear_between(p, position, to))
             least = off, found = on;
     }
     p->done = found;
@@ -800,7 +806,13 @@ BoatInput boat_pilot_helm(BoatPilot *p, const Boat *b, double time)
             p->patience = 2.5f;
     }
     const float left = boat_pilot_left(p);
-    const float look = fminf(p->length, p->done + 6 + 1.6f * speed);
+    const float far = 6 + 1.6f * speed;
+    if (glance) // A corner is not cut over the land inside it.
+        for (p->look = far; p->look > 8; p->look -= 4)
+            if (clear_between(
+                    p, b->position, beside(p, fminf(p->length, p->done + p->look), p->side)))
+                break;
+    const float look = fminf(p->length, p->done + fminf(far, p->look));
     const BoatVec2 d = boat_vec2_sub(beside(p, look, p->side), b->position);
     const float course = atan2f(d.x, -d.y);
     if (glance)

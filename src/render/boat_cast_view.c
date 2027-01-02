@@ -283,42 +283,6 @@ static void boats(const BoatCastView *view, BoatWater water, double time, BoatVe
                 boat_mat4_rotate_xyz(pose.rotation)));
         harbor->boats[slot] = pose;
         trail(a, &b->look, water, time, &frame->traffic);
-        // Parked HALV FEM at Saltvika's main wharf: two bollards on the planks and taut tie lines.
-        if (!strcmp(b->id, "halv fem") && a->speed < .1f && !far_off(middle, player, 420)) {
-            static const BoatColor iron_dark = { 54, 58, 66, 255 };
-            static const BoatColor iron_mid = { 74, 78, 86, 255 };
-            static const BoatColor brass = { 206, 168, 76, 255 };
-            const BoatVec3 posts[2] = { { 20.83f, 1.6f, 63.84f }, { 20.12f, 1.6f, 58.89f } };
-            const BoatVec3 ties[2] = { { 20.83f, 2.04f, 63.84f }, { 20.12f, 2.04f, 58.89f } };
-            for (int p = 0; p < 2; ++p) {
-                boat_figure_part(frame, posts[p], 0, (BoatVec3) { 0, .05f, 0 },
-                    (BoatVec3) { .42f, .10f, .42f }, iron_dark, 0);
-                boat_figure_part(frame, posts[p], 0, (BoatVec3) { 0, .30f, 0 },
-                    (BoatVec3) { .24f, .46f, .24f }, iron_mid, 0);
-                boat_figure_part(frame, posts[p], 0, (BoatVec3) { 0, .56f, 0 },
-                    (BoatVec3) { .36f, .11f, .36f }, brass, 0);
-            }
-            const BoatVec3 mid_tie = boat_vec3_lerp(ties[0], ties[1], .5f);
-            const BoatVec3 local_q = boat_vec3_transform(
-                boat_vec3_sub(mid_tie, pose.position), boat_mat4_rotate_y(-a->heading));
-            const float gx = copysignf(b->look.beam * .45f, local_q.x);
-            const BoatVec3 cleats[2] = { boat_model_point(pose, (BoatVec3) { gx, .72f, -1.85f }),
-                boat_model_point(pose, (BoatVec3) { gx, .64f, 1.85f }) };
-            const bool swap
-                = boat_vec3_dist_sqr(cleats[0], ties[1]) < boat_vec3_dist_sqr(cleats[0], ties[0]);
-            for (int end = 0; end < 2 && harbor->line_count < WATERFRONT_HARBOR_LINES; ++end) {
-                const BoatVec3 tie = ties[swap ? 1 - end : end];
-                const BoatVec3 delta = boat_vec3_sub(tie, cleats[end]);
-                const float length = boat_vec3_len(delta);
-                if (length > .05f && length < 20.0f) {
-                    harbor->lines[harbor->line_count++]
-                        = (Transform3D) { .position = boat_vec3_lerp(cleats[end], tie, .5f),
-                              .rotation = { atan2f(-delta.y, delta.z),
-                                  atan2f(delta.x, hypotf(delta.y, delta.z)), 0 },
-                              .scale = { .055f, .055f, length } };
-                }
-            }
-        }
         if (far_off(middle, player, 600))
             continue;
         const int first = frame->scenery_count;

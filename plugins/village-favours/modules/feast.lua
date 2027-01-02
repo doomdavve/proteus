@@ -36,6 +36,7 @@ return {
   },
 
   -- The villages: { what they say, row, what they answer when she has said it, row, Pip }.
+  elsewhere = "feast.elsewhere", -- PLAN B, when it has rung.
   well = "feast.well",
   pause = "silence",
   fetch = {
@@ -123,6 +124,7 @@ return {
     go = "feast.hints.go",
     all = "feast.hints.all",
     off = "feast.hints.off",
+    fetch = "feast.hints.fetch",
     table = "feast.hints.table",
     back = "feast.hints.back"
   },

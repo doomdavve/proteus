@@ -650,7 +650,7 @@ bool boat_quay_berth_pose(const BoatVisitorQuay *quay, const BoatWorld *world,
     return false;
 }
 
-// Whether a boat of HANDLING can lie at POS for as long as it likes.
+// Whether a boat of HANDLING can lie at POS, for all but what comes by on the timetable.
 static bool lies_clear(const BoatWorld *world, const BoatCast *cast, const BoatHandling *handling,
     BoatVec2 pos, float heading, double time)
 {
@@ -668,40 +668,191 @@ static bool lies_clear(const BoatWorld *world, const BoatCast *cast, const BoatH
                 < BERTH_CAST_GAP)
                 return false;
         }
-    for (int t = 0; t <= 2400; t += 4) // As quay_clear_all samples the timetable.
-        if (!traffic_free_at(world, pos, heading, handling, (double)t))
-            return false;
     return true;
 }
 
-bool boat_quay_beside_pose(const BoatVisitorQuay *quay, const BoatWorld *world,
-    const BoatCast *cast, const BoatHandling *handling, const BoatHandling *beside, BoatVec2 at,
-    float heading, double time, BoatVec2 *out_position)
+bool boat_quay_timetable_clear(const BoatWorld *world, const BoatHandling *handling, BoatVec2 pos,
+    float heading, int *second, int samples)
 {
-    if (!quay || !quay->valid || !world || !world->resources || !out_position)
-        return false;
+    for (; samples > 0 && *second <= BOAT_QUAY_TIMETABLE; --samples) {
+        if (!traffic_free_at(world, pos, heading, handling, (double)*second))
+            return false;
+        *second += 4; // As quay_clear_all samples it.
+    }
+    return true;
+}
+
+static float segment_distance(BoatVec2 p, BoatVec2 a, BoatVec2 b)
+{
+    const BoatVec2 way = boat_vec2_sub(b, a);
+    const float square = boat_vec2_len_sqr(way);
+    const float t
+        = square > 0 ? boat_clamp(boat_vec2_dot(boat_vec2_sub(p, a), way) / square, 0, 1) : 0;
+    return boat_vec2_dist(p, boat_vec2_add(a, boat_vec2_scale(way, t)));
+}
+
+// Whether a boat of HANDLING at POS would lie where a boat of CAST comes by, on its route or on the
+// way in to a berth.
+static bool in_the_way(
+    const BoatCast *cast, const BoatHandling *handling, BoatVec2 pos, float heading)
+{
     const BoatVec2 forward = { sinf(heading), -cosf(heading) };
-    const float along = boat_vec2_dot(boat_vec2_sub(at, quay->wall), forward);
-    const float gap = handling_half_beam(handling) + BERTH_FENDER_GAP;
-    const float ends[] = { handling_bow(beside) + handling_stern(handling) + BESIDE_GAP,
-        -(handling_stern(beside) + handling_bow(handling) + BESIDE_GAP) };
-    for (int end = 0; end < 2; ++end)
-        for (float extra = 0; extra <= 1.2f; extra += .3f) {
-            const BoatVec2 pos = boat_vec2_add(
-                boat_vec2_add(quay->wall, boat_vec2_scale(forward, along + ends[end])),
-                boat_vec2_scale(quay->outward, gap + extra));
-            if (lies_clear(world, cast, handling, pos, heading, time)) {
-                *out_position = pos;
+    const float ends[] = { handling_bow(handling), 0, -handling_stern(handling) };
+    for (unsigned i = 0; cast && i < cast->boat_count; ++i) {
+        const BoatCastBoat *b = &cast->boats[i];
+        const float room = handling_half_beam(handling) + b->look.beam * .5f + BERTH_CAST_GAP;
+        for (int e = 0; e < 3; ++e) {
+            const BoatVec2 p = boat_vec2_add(pos, boat_vec2_scale(forward, ends[e]));
+            for (unsigned k = 1; k < b->route.count; ++k)
+                if (segment_distance(p, b->route.points[k - 1], b->route.points[k]) < room)
+                    return true;
+            for (unsigned k = 0; k < b->berth_count; ++k)
+                if (b->berths[k].round
+                    && segment_distance(p, b->berths[k].by, b->berths[k].position) < room)
+                    return true;
+        }
+    }
+    return false;
+}
+
+// Whether POS lies along QUAY's wall, or what goes on from it, and not off the end.
+static bool along_wall(const BoatVisitorQuay *quay, const BoatWorld *world,
+    const BoatHandling *handling, BoatVec2 pos, float heading)
+{
+    const BoatVec2 forward = { sinf(heading), -cosf(heading) };
+    const float in = handling_half_beam(handling) + BERTH_FENDER_GAP + 2.4f;
+    for (int at = -1; at <= 1; ++at) {
+        const BoatVec2 p = boat_vec2_sub(
+            boat_vec2_add(pos, boat_vec2_scale(forward, at * .5f * handling_bow(handling))),
+            boat_vec2_scale(quay->outward, in));
+        if (!boat_map_physical_water(&world->resources->map, p, .05f))
+            return true;
+    }
+    return false;
+}
+
+BoatLyingHull boat_quay_kept_berth(const BoatVisitorQuay *quay, const BoatHandling *handling)
+{
+    const float half = handling_half_beam(handling);
+    return (BoatLyingHull) { .position
+        = boat_vec2_add(quay->wall, boat_vec2_scale(quay->outward, half + BERTH_FENDER_GAP)),
+        .heading = quay->heading,
+        .length = handling_bow(handling) + handling_stern(handling),
+        .beam = 2 * half };
+}
+
+typedef struct {
+    const BoatWorld *world;
+    const BoatCast *cast;
+    const BoatHandling *handling;
+    const BoatLyingHull *there;
+    unsigned count;
+    float heading;
+    double time;
+} Berthing;
+
+static bool fits(const Berthing *b, BoatVec2 pos, bool strict)
+{
+    const float length = handling_bow(b->handling) + handling_stern(b->handling);
+    for (unsigned i = 0; i < b->count; ++i) // The cheapest first.
+        if (boat_convoy_gap(pos, b->heading, length, 2 * handling_half_beam(b->handling),
+                b->there[i].position, b->there[i].heading, b->there[i].length, b->there[i].beam)
+            < BESIDE_GAP * .5f - .05f)
+            return false;
+    return !(strict && in_the_way(b->cast, b->handling, pos, b->heading))
+        && lies_clear(b->world, b->cast, b->handling, pos, b->heading, b->time);
+}
+
+// At anchor round POINT. QUAY, or NULL, is the one whose way in must stay free.
+static bool anchored(
+    const Berthing *b, const BoatVisitorQuay *quay, BoatVec2 point, bool strict, BoatVec2 *out)
+{
+    for (int away = 6; away <= 78; away += 4)
+        for (int n = 0; n < 16; ++n) {
+            const float a = n * BOAT_PI / 8;
+            const BoatVec2 pos
+                = { point.x + (float)away * cosf(a), point.y + (float)away * sinf(a) };
+            const BoatVec2 in = quay ? boat_vec2_sub(pos, quay->wall) : (BoatVec2) { 0 };
+            if (quay && fabsf(boat_vec2_dot(in, quay->tangent)) < 12)
+                continue;
+            if (fits(b, pos, strict)) {
+                *out = pos;
                 return true;
             }
         }
-    const BoatVec2 pos = boat_vec2_add(at,
-        boat_vec2_scale(quay->outward,
-            handling_half_beam(beside) + handling_half_beam(handling) + BESIDE_GAP * .5f));
-    if (!lies_clear(world, cast, handling, pos, heading, time))
+    return false;
+}
+
+bool boat_quay_anchored_pose(BoatVec2 point, float heading, const BoatWorld *world,
+    const BoatCast *cast, const BoatHandling *handling, const BoatLyingHull *there, unsigned count,
+    double time, BoatVec2 *out_position)
+{
+    if (!world || !world->resources || !out_position || (count && !there))
         return false;
-    *out_position = pos;
+    const Berthing b = { world, cast, handling, there, count, heading, time };
+    return anchored(&b, NULL, point, true, out_position)
+        || anchored(&b, NULL, point, false, out_position);
+}
+
+static bool outside_of(const Berthing *b, const BoatVisitorQuay *quay, const BoatLyingHull *other,
+    bool strict, BoatVec2 *out)
+{
+    const BoatVec2 pos = boat_vec2_add(other->position,
+        boat_vec2_scale(
+            quay->outward, other->beam * .5f + handling_half_beam(b->handling) + BESIDE_GAP * .5f));
+    if (!fits(b, pos, strict))
+        return false;
+    *out = pos;
     return true;
+}
+
+// Along the wall of QUAY, ahead of the first boat or astern of it, or up to FARTHER metres on.
+static bool in_line(
+    const Berthing *b, const BoatVisitorQuay *quay, float farther, bool strict, BoatVec2 *out)
+{
+    const BoatVec2 forward = { sinf(b->heading), -cosf(b->heading) };
+    const BoatLyingHull *first = b->there;
+    const float length = handling_bow(b->handling) + handling_stern(b->handling);
+    const float gap = handling_half_beam(b->handling) + BERTH_FENDER_GAP;
+    const float along = boat_vec2_dot(boat_vec2_sub(first->position, quay->wall), forward);
+    for (float more = 0; more <= farther; more += 1)
+        for (int end = 0; end < 2; ++end) {
+            const float off = (first->length + length) * .5f + BESIDE_GAP + more;
+            for (float extra = 0; extra <= 1.2f; extra += .3f) {
+                const BoatVec2 pos = boat_vec2_add(
+                    boat_vec2_add(quay->wall, boat_vec2_scale(forward, along + (end ? -off : off))),
+                    boat_vec2_scale(quay->outward, gap + extra));
+                if ((!more || along_wall(quay, b->world, b->handling, pos, b->heading))
+                    && fits(b, pos, strict)) {
+                    *out = pos;
+                    return true;
+                }
+            }
+        }
+    return false;
+}
+
+bool boat_quay_lying_pose(const BoatVisitorQuay *quay, const BoatWorld *world, const BoatCast *cast,
+    const BoatHandling *handling, const BoatLyingHull *there, unsigned count, bool outside,
+    double time, BoatVec2 *out_position)
+{
+    if (!quay || !quay->valid || !world || !world->resources || !out_position || !there || !count)
+        return false;
+    const Berthing b = { world, cast, handling, there, count, there[0].heading, time };
+    for (int pass = 0; pass < 2; ++pass) {
+        const bool strict = !pass;
+        if (in_line(&b, quay, 0, strict, out_position)
+            || (outside && outside_of(&b, quay, &there[0], strict, out_position))
+            || in_line(&b, quay, 24, strict, out_position))
+            return true;
+        for (unsigned i = 1; i < count; ++i)
+            if (outside_of(&b, quay, &there[i], strict, out_position))
+                return true;
+        if (anchored(&b, quay, boat_vec2_add(quay->wall, boat_vec2_scale(quay->outward, 8)), strict,
+                out_position))
+            return true;
+    }
+    return outside_of(&b, quay, &there[0], false, out_position);
 }
 
 bool boat_quay_approach(const BoatVisitorQuay *quay, const BoatWorld *world, const Boat *boat,

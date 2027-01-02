@@ -97,6 +97,9 @@ Generated worlds, such as Lofoten, Skerry Reach and the worlds you make, have a 
 - What you have not been within 800 m of is blank parchment with a torn edge. Places and names appear when you
   find them, and boats show only on water that you have seen. The chart remembers from trip to trip
   ([its file](PROCEDURAL_WORLD.md#the-players-chart)). Some blank water carries an old chart maker's guess.
+- Your other boats lie beside the place where you left them, each in its own colour, if you know of them and have seen the
+  place. They are 7 by 4 pixels at every zoom, move with the chart, and go off its edge with the place. They keep off the names, the
+  houses, each other and the arrow, and on water where there is room. `BoatMinimap.boats` has them, and every composition draws them anew.
 - The orange arrow is you, with a yellow track of where you have been on this trip. Off the chart it waits at the edge.
 - The large chart names every village and marina, and small landings where there is room: the nearest in yellow, the
   others in white. Each name has one place beside its house, worked out for all of them together when the chart is made, so
@@ -233,8 +236,8 @@ no numeric readouts or units:
   One hold triggers once until released. The Escape menu also offers RESET BOAT, RESTART RUN,
   RECOVER BOAT (solo `outer`: back to the last shelter) or REQUEST RESET. Rooms retain authority restrictions; inactive room controls neutralize.
 - **Speed:** a needle shows planar ground-speed magnitude, including lateral/reverse motion.
-  Its internal display range remains 0..60 knots, saturating above that range, without
-  displaying units or numbers. This is not signed forward speed or speed through water.
+  Its display range is 0..60 knots, saturating above that range, without displaying units or
+  numbers. In PLAN A, which makes 75, it is 0..80; a mark is 5 knots in both. This is not signed forward speed or speed through water.
 - **Steering:** the spring-centred wheel setting, with port/starboard endpoints and a needle.
   This shows `Boat.wheel`, not heading, turn rate or engine deflection. Press M to toggle
   keyboard/mouse steering, or use `--mouse-steering`; the title's SETTINGS > STEERING row

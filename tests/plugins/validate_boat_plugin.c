@@ -2980,6 +2980,17 @@ static int work_sites(void)
           "  handling = { thrust = 3.1, planing = { enter = 7.0, exit = 5.5 } } }"
           "}, sites = {" WORK_SITE("a", 10, 245) "} }";
     CHECK(load_work(WORK_MANIFEST("outer"), boats_work, &free, &d) == BOAT_PLUGIN_OK);
+    CHECK(free.scene.work_boats[0].response == 0);
+    BoatSceneDefinition quick = free.scene;
+    quick.work_boats[0].response = 2;
+    CHECK(boat_scene_work_digest(&quick) != boat_scene_work_digest(&free.scene));
+    BoatPluginFree answers;
+    CHECK(load_work(WORK_MANIFEST("outer"),
+              "{ boats = { { id = 'a', model = 'skiff', handling = { response = 2,"
+              " max_engine_angle = .2 } } }, sites = {" WORK_SITE("a", 10, 245) "} }",
+              &answers, &d)
+        == BOAT_PLUGIN_OK);
+    CHECK(answers.scene.work_boats[0].response == 2);
     CHECK(free.scene.work_boat_count == 2 && free.scene.work_boat_start == 0);
     CHECK(!strcmp(free.scene.work_boats[0].id, "skiff")
         && free.scene.work_boats[0].model == BOAT_SCENE_WORK_MODEL_SKIFF
@@ -3054,6 +3065,12 @@ static int work_sites(void)
         { "{ boats = { { id = 'a', model = 'skiff', handling = { precision_speed = 9 } } },"
           " sites = {" WORK_SITE("a", 10, 245) "} }",
             "scene.work.boats[1].handling.precision_speed" },
+        { "{ boats = { { id = 'a', model = 'skiff', handling = { response = 3 } } },"
+          " sites = {" WORK_SITE("a", 10, 245) "} }",
+            "scene.work.boats[1].handling.response" },
+        { "{ boats = { { id = 'a', model = 'skiff', handling = { max_engine_angle = .19 } } },"
+          " sites = {" WORK_SITE("a", 10, 245) "} }",
+            "scene.work.boats[1].handling.max_engine_angle" },
         { "{ boats = { { id = 'a', model = 'skiff', cargo_deck = { x = 1.5, y = 0.7, z = 1.0 } } },"
           " sites = {" WORK_SITE("a", 10, 245) "} }",
             "scene.work.boats[1].cargo_deck.x" },
@@ -4119,7 +4136,7 @@ static int music_assets_and_wire(void)
     key_copy.asset[0] = ' ';
     CHECK(boat_plugin_read_key(BOAT_PLUGIN_OK, &key_copy, NULL) != k1);
 
-    // PSTD wire round-trip of music package + asset payload, and parity with standalone decoder.
+    // PSTE wire round-trip of music package + asset payload, and parity with standalone decoder.
     BoatMusicPackage *direct = calloc(1, sizeof(*direct));
     BoatPluginDecoded *decoded = calloc(1, sizeof(*decoded));
     BoatPluginDecoded *back = calloc(1, sizeof(*back));
@@ -4150,7 +4167,7 @@ static int music_assets_and_wire(void)
     size_t written = 0;
     CHECK(wire && boat_plugin_wire_encode(decoded, wire, wire_size, &written)
         && written == wire_size);
-    CHECK(wire[0] == 'P' && wire[1] == 'S' && wire[2] == 'T' && wire[3] == 'D');
+    CHECK(wire[0] == 'P' && wire[1] == 'S' && wire[2] == 'T' && wire[3] == 'E');
     CHECK(boat_plugin_wire_decode(wire, wire_size, back, &d));
     CHECK(back->has_music && back->asset_size == files.asset_size
         && !memcmp(back->asset, files.asset, files.asset_size));

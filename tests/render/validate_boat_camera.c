@@ -127,8 +127,7 @@ int main(void)
     // surface at eye.xz (or just ahead toward the near plane) and rises smoothly.
     BoatWorld rough = without_land;
     rough.water = (BoatWater) { .swell_scale = 1.5f };
-    BoatCamera dinghy
-        = { .distance = BOAT_DINGHY_DISTANCE, .height = BOAT_DINGHY_HEIGHT, .dinghy = true };
+    BoatCamera dinghy = BOAT_CAMERA_DINGHY;
     BoatCamera rear = { .rear_view = true };
     float worst_margin = INFINITY, max_step = 0, prev_y = NAN;
     int lifted = 0;

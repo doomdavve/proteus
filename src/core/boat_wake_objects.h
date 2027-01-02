@@ -11,6 +11,7 @@
 #define BOAT_OBJECT_EMIT_TICKS 60
 #define BOAT_OBJECT_LIFE_TICKS 1920
 #define BOAT_OBJECT_DEFAULT_HEIGHT 1.2f
+#define BOAT_OBJECT_MAX_HEIGHT 3.0f
 
 typedef struct {
     BoatVec2 position, direction;
@@ -44,6 +45,9 @@ bool boat_wake_objects_init(BoatWakeObjects *world, unsigned life_ticks, float c
 void boat_wake_objects_advance(BoatWakeObjects *world);
 bool boat_wake_objects_track(
     BoatWakeObjects *world, unsigned boat, BoatVec2 stern, float speed, float wet);
+// The same for a boat whose waves are SCALE times as high as the pool's (BoatHandling.wake_scale).
+bool boat_wake_objects_track_scaled(
+    BoatWakeObjects *world, unsigned boat, BoatVec2 stern, float speed, float wet, float scale);
 // Add to SAMPLE what one piece raises at POSITION, CLOCK seconds after it was born, of LIFE.
 void boat_wake_object_add(const BoatWakeObject *piece, float life, float clock, BoatVec2 position,
     BoatWakeObjectSample *sample);

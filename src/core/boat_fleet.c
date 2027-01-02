@@ -345,9 +345,10 @@ bool boat_fleet_step(BoatFleet *fleet, const BoatInput inputs[BOAT_FLEET_SLOTS])
         }
     for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i)
         if (active[i]
-            && !boat_wake_objects_track(&s->wakes, i,
+            && !boat_wake_objects_track_scaled(&s->wakes, i,
                 (BoatVec2) { (float)sterns[i].x, (float)sterns[i].z },
-                (float)hypot(sterns[i].vx, sterns[i].vz), (float)sterns[i].wet))
+                (float)hypot(sterns[i].vx, sterns[i].vz), (float)sterns[i].wet,
+                boat_handling_wake(fleet->handling[i])))
             ++fleet->stats.emission_failures;
     boat_combat_hits(fleet, before);
     return true;

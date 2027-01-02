@@ -429,17 +429,30 @@ void boat_cargo_view_fishing(BoatModel *m, const Boat *boat, double time, bool p
 
 void boat_cargo_view_moored(BoatModel *m, const Boat *boat, const BoatCargoWorkboat *workboat)
 {
-    static BoatModel hull; // Large; view evaluation is single-threaded.
-    static BoatModelSpec made;
-    if (!hull.mesh.triangle_count || !boat_model_spec_equal(&made, &workboat->visual)) {
-        boat_model_generate(&hull, workboat->visual);
-        made = workboat->visual;
+    // As made, one for each boat that a package can lend, as they may all lie at one quay. Large;
+    // view evaluation is single-threaded.
+    static struct {
+        BoatModel hull;
+        BoatModelSpec spec;
+    } made[BOAT_SCENE_WORK_BOATS];
+    static unsigned count, next;
+    unsigned at = 0;
+    while (at < count && !boat_model_spec_equal(&made[at].spec, &workboat->visual))
+        ++at;
+    if (at == count) {
+        at = next;
+        next = (next + 1) % BOAT_SCENE_WORK_BOATS;
+        count += count < BOAT_SCENE_WORK_BOATS;
+        // The picture is mirrored, so her name is too.
+        boat_model_generate_oriented(&made[at].hull, workboat->visual, true);
+        made[at].spec = workboat->visual;
     }
-    for (size_t i = 0; i < hull.mesh.triangle_count; ++i) {
-        const Triangle3D t = hull.mesh.triangles[i];
-        boat_model_triangle(m, boat_pose_attachment(boat, hull.vertices[t.vertices[0]]),
-            boat_pose_attachment(boat, hull.vertices[t.vertices[1]]),
-            boat_pose_attachment(boat, hull.vertices[t.vertices[2]]), t.color);
+    const BoatModel *hull = &made[at].hull;
+    for (size_t i = 0; i < hull->mesh.triangle_count; ++i) {
+        const Triangle3D t = hull->mesh.triangles[i];
+        boat_model_triangle(m, boat_pose_attachment(boat, hull->vertices[t.vertices[0]]),
+            boat_pose_attachment(boat, hull->vertices[t.vertices[1]]),
+            boat_pose_attachment(boat, hull->vertices[t.vertices[2]]), t.color);
     }
 }
 

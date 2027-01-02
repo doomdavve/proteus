@@ -30,7 +30,7 @@ sail between the villages of the bundled world from the first day.
   meetings (up to 19% at one crest); without it, in none, with at most 42° of tilt.
 
 - The dinghy raises no wake, so nobody minds or thanks it. HALV FEM (after two favours) disturbs people above about 6 m/s and
-  PLAN B above about 5: 0.3 m is the least wave that anybody minds.
+  PLAN B above about 5 (since HB3 by `wake_scale`; PLAN A above about 7): 0.3 m is the least wave that anybody minds.
 - A grumble costs no regard, so that nobody can be locked out of the story. During the party nobody minds.
 - No working boat comes into the sound between Saltvika and Båtvik, which the opening trip keeps quiet on purpose.
 - Boats on a route keep to starboard of it where there is room. One held up for 20 seconds out of the player's sight goes on

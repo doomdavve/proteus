@@ -728,7 +728,7 @@ static int quay_menu(void)
           " if c.tick==12 then local p=c.places[2];"
           "  assert(#c.places==2 and p.name=='B' and p.east==-5 and p.north==7 and p.people==3"
           "   and p.seen and not c.places[1].seen);"
-          "  local b=row('b') b.boat='own' return s,{row('a'),say('Hm.'),b} end;"
+          "  return s,{row('a'),say('Hm.'),row('b')} end;"
           " if c.tick==24 then return s,{} end;"
           " if c.tick==36 then return s,{say(('x'):rep(160))} end;"
           " return s,{{kind='quay.close',generation=g}} end}";
@@ -745,7 +745,6 @@ static int quay_menu(void)
         if (tick <= 24) // It stays until something else is said.
             CHECK(o.quay.regard == 4 && !strcmp(o.quay.who, "AGDA") && !strcmp(o.quay.text, "Hm.")
                 && o.quay.row_count == 2 && !strcmp(o.quay.rows[1].id, "b")
-                && !o.quay.rows[0].boat[0] && !strcmp(o.quay.rows[1].boat, "own")
                 && boat_plugin_objective_digest(&o) != empty);
         else
             CHECK(!o.quay.row_count && strlen(o.quay.text) == (tick == 36 ? 160 : 0));
@@ -767,7 +766,7 @@ static int quay_menu(void)
         "{kind='quay.say',generation=c.generation,who='A',text='x',id='y'}",
         "{kind='quay.say',generation=c.generation+1,who='A',text='x'}",
         "{kind='quay.row',generation=c.generation,id='a'}",
-        "{kind='quay.row',generation=c.generation,id='a',label='A',boat=''}",
+        "{kind='quay.row',generation=c.generation,id='a',label='A',boat='own'}",
         "{kind='quay.say',generation=c.generation,who='A',text='x',boat='b'}",
         "{kind='quay.row',generation=c.generation,id='a',label='A'},"
         "{kind='quay.row',generation=c.generation,id='a',label='B'}",
@@ -1123,6 +1122,80 @@ static int village_boat(void)
     return 0;
 }
 
+static BoatPluginStatus berth_step(
+    BoatPluginObjective *o, const char *source, BoatPluginTransition action, int64_t tick)
+{
+    static const BoatPluginPlace places[]
+        = { { "NORTH QUAY", 1, 2, 12, true }, { "EAST QUAY", -5, 7, 3, true } };
+    return boat_plugin_objective_step_places(
+        o, source, strlen(source), action, tick, NULL, 0, places, 2, NULL, &diagnostic);
+}
+
+// boat.lies tells where the boats lie that the player is not in, each in one place or nowhere.
+static int boat_berths(void)
+{
+    static const char script[]
+        = "return {init=function(c) return {}, {} end,update=function(c,s)"
+          " local function lies(id,place,mark) return {kind='boat.lies',generation=c.generation,"
+          "id=id,place=place,mark=mark} end"
+          " if c.tick==12 then return s,{lies('own','NORTH QUAY',true),lies('plan_b','EAST QUAY')}"
+          " elseif c.tick==24 then return s,{lies('own','EAST QUAY')}"
+          " elseif c.tick==36 then return s,{lies('own')} end return s,{} end}";
+    BoatPluginObjective o = fresh();
+    o.state_version = 1;
+    o.places_enabled = true;
+    CHECK(berth_step(&o, script, BOAT_PLUGIN_OBJECTIVE_INIT, 0) == BOAT_PLUGIN_OK);
+    CHECK(!o.berth_count);
+    CHECK(berth_step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 12) == BOAT_PLUGIN_OK);
+    CHECK(o.berth_count == 2 && !strcmp(o.berths[0].id, "own") && o.berths[0].mark
+        && !strcmp(o.berths[0].place, "NORTH QUAY") && !strcmp(o.berths[1].id, "plan_b")
+        && !strcmp(o.berths[1].place, "EAST QUAY") && !o.berths[1].mark);
+    const uint64_t digest = boat_plugin_objective_digest(&o);
+    o.berths[1].mark = true;
+    CHECK(boat_plugin_objective_digest(&o) != digest);
+    o.berths[1].mark = false;
+    CHECK(boat_plugin_objective_digest(&o) == digest);
+    CHECK(berth_step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 24) == BOAT_PLUGIN_OK);
+    CHECK(o.berth_count == 2 && !strcmp(o.berths[0].place, "EAST QUAY") && !o.berths[0].mark);
+    CHECK(berth_step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 36) == BOAT_PLUGIN_OK);
+    CHECK(o.berth_count == 1 && !strcmp(o.berths[0].id, "plan_b"));
+    CHECK(berth_step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 48) == BOAT_PLUGIN_OK);
+    CHECK(o.berth_count == 1); // Until told otherwise.
+
+    static const char *const wrong[] = { "", "id=1", "id='a',place='NOWHERE'", "id='a',place=1",
+        "id='a',place='EAST QUAY',mark=1", "id='a',place='EAST QUAY',at=1",
+        "id='a',place='EAST QUAY'},{kind='boat.lies',generation=c.generation,id='a'",
+        "id='a',place='EAST QUAY'" };
+    for (unsigned i = 0; i < 8; ++i) {
+        char source[512];
+        snprintf(source, sizeof(source),
+            "return {init=function(c) return {}, {{kind='boat.lies',generation=c.generation,%s}} "
+            "end,update=function(c,s) return s,{} end}",
+            wrong[i]);
+        o = fresh();
+        o.places_enabled = i < 7; // The last one is right, but not granted.
+        CHECK(berth_step(&o, source, BOAT_PLUGIN_OBJECTIVE_INIT, 0) == BOAT_PLUGIN_SCHEMA);
+        CHECK(!o.berth_count);
+    }
+    CHECK(strstr(diagnostic.message, "objective.places"));
+
+    // All of free.boats and their own have a place, and no more.
+    for (int more = 0; more < 2; ++more) {
+        char source[512];
+        snprintf(source, sizeof(source),
+            "return {init=function(c) local t={} for i=1,%d do t[i]={kind='boat.lies',"
+            "generation=c.generation,id='b'..i,place='EAST QUAY'} end return {},t end,"
+            "update=function(c,s) return s,{} end}",
+            BOAT_PLUGIN_BERTHS + more);
+        o = fresh();
+        o.places_enabled = true;
+        CHECK(berth_step(&o, source, BOAT_PLUGIN_OBJECTIVE_INIT, 0)
+            == (more ? BOAT_PLUGIN_SCHEMA : BOAT_PLUGIN_OK));
+        CHECK(o.berth_count == (more ? 0 : BOAT_PLUGIN_BERTHS));
+    }
+    return 0;
+}
+
 static int music_requests(void)
 {
     static const char cue31[] = "c234567890123456789012345678901";
@@ -1252,6 +1325,7 @@ static const TestCase cases[] = {
     TEST_CASE(quay_menu),
     TEST_CASE(place_standing),
     TEST_CASE(village_boat),
+    TEST_CASE(boat_berths),
     TEST_CASE(village_things),
     TEST_CASE(village_fleet),
     TEST_CASE(village_radio),

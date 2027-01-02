@@ -9,6 +9,7 @@
 #include "core/boat_generated_world.h"
 
 #define BOAT_QUAYS_MAX 32
+#define BOAT_QUAY_LEFT 9 // As many boats as a package may lend, and the player's own.
 
 // One validated physical visitors' quay for an inhabited place.
 typedef struct {
@@ -38,11 +39,13 @@ typedef struct {
     BoatVec2 pin_position; // Target moored centre (simulation X/Z).
     float pin_heading; // Target moored heading (radians).
     float hull_length, hull_beam, hull_freeboard; // Active player boat geometry for rope cleats.
-    // The boat next to the player's (WakeMooredBoat), which stays tied up at BESIDE_QUAY for a
-    // while after the player has left. BESIDE_LENGTH 0: none.
-    int beside_quay;
-    Boat beside;
-    float beside_length, beside_beam;
+    // The player's other boats, those that are tied up at a quay near enough to be seen.
+    struct {
+        int quay; // Index into QUAYS.
+        Boat boat;
+        float length, beam;
+    } left[BOAT_QUAY_LEFT];
+    unsigned left_count;
     bool greeter_active;
     float greeter_progress; // 0..1 walk from greet_start to greet_stand.
     int greeter_cast_index; // Index into BoatCast.people when a named person greets, else -1.
@@ -64,12 +67,37 @@ bool boat_quay_berth_pose(const BoatVisitorQuay *quay, const BoatWorld *world,
     const BoatHandling *handling, float preferred_heading, double time, BoatVec2 *out_position,
     float *out_heading);
 
-// Where a boat of HANDLING can lie at QUAY next to one of BESIDE at AT: ahead of it, so that the
-// way out stays free, else astern, else outside it. Clear of land, of the whole timetable and of
-// every berth of CAST (or NULL). False, writing nothing, when there is no room.
-bool boat_quay_beside_pose(const BoatVisitorQuay *quay, const BoatWorld *world,
-    const BoatCast *cast, const BoatHandling *handling, const BoatHandling *beside, BoatVec2 at,
-    float heading, double time, BoatVec2 *out_position);
+// A boat that already lies somewhere.
+typedef struct {
+    BoatVec2 position;
+    float heading, length, beam;
+} BoatLyingHull;
+
+// The berth in the middle of QUAY, for a boat of HANDLING: kept free for the one that the player
+// comes in.
+BoatLyingHull boat_quay_kept_berth(const BoatVisitorQuay *quay, const BoatHandling *handling);
+
+// Where a boat of HANDLING can lie at QUAY with the COUNT boats of THERE, the first of which is the
+// one to lie close to: ahead of it, so that the way out stays free, else astern, else farther along
+// the wall, else outside one of the others, else at anchor beside the way in. Nothing lies outside
+// the first but when OUTSIDE allows it, or there is no other room at all. Clear of all of them, of
+// land and of every berth of CAST (or NULL), and where that can be had also of the ways that CAST's
+// boats sail. False, writing nothing, when there is no room. boat_quay_timetable_clear has the
+// rest.
+bool boat_quay_lying_pose(const BoatVisitorQuay *quay, const BoatWorld *world, const BoatCast *cast,
+    const BoatHandling *handling, const BoatLyingHull *there, unsigned count, bool outside,
+    double time, BoatVec2 *out_position);
+// At anchor as near as there is room to POINT, for a place without a quay. Otherwise as above.
+bool boat_quay_anchored_pose(BoatVec2 point, float heading, const BoatWorld *world,
+    const BoatCast *cast, const BoatHandling *handling, const BoatLyingHull *there, unsigned count,
+    double time, BoatVec2 *out_position);
+
+// Whether nothing on the timetable comes by a boat of HANDLING that lies at POS, in SAMPLES steps
+// from *SECOND, which moves on: past BOAT_QUAY_TIMETABLE all of it is known. A step takes some 60
+// microseconds, so a caller that draws spreads them over its frames.
+#define BOAT_QUAY_TIMETABLE 2400
+bool boat_quay_timetable_clear(const BoatWorld *world, const BoatHandling *handling, BoatVec2 pos,
+    float heading, int *second, int samples);
 
 // True when BOAT is approaching QUAY slowly alongside within generous position and angle
 // tolerances (in either direction) and the berth is dynamically clear at TIME. Writes the target

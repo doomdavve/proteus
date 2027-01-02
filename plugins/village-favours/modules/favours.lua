@@ -1,11 +1,12 @@
 -- What people ask. A favour in STORIES is asked once, and only in a world that has its villages.
---   Carry:  to, aboard; warm = seconds until it is cold, or gentle = true for no leaps.
+--   Carry:  to, aboard; warm = seconds until it is cold, or gentle = true for no leaps (see leapt in main.lua).
 --   Ask:    to, note, question, answers: what the player reports decides who is pleased.
 --   Rounds: rounds = how many other villages to call at, and then home again. HOW says so once
 --           it is accepted: any village will do.
 -- AFTER, SPOILED_AFTER: what they say of it the next time we call, by village. PIP is the radio's
 -- remark on arriving with it, at most 64 characters. SINCE another STORY has been told, these take
 -- the place of its other words; it may be a list, in the order of the story. NEVER_AFTER is one after which nobody asks for it any more.
+-- MOVED takes the place of DONE once HALV FEM does not lie there for the first time.
 -- BIG ones need the bigger boat, and are asked only of somebody who has come in her.
 -- NEVER is a village that has nothing to do with it, neither as the one that asks nor as the other.
 -- FROM and TO are the only villages that it is for, and AFTER the story after which it is asked: one
@@ -20,7 +21,7 @@ return {
 
     { id = "key", from = "BÅTVIK", to = "SALTVIKA", requires = "clock",
       aboard = "favour.key.aboard", ask = "favour.key.ask", row = "favour.key.row",
-      done = "favour.key.done", pip = "favour.key.pip" },
+      done = "favour.key.done", moved = "favour.key.moved", pip = "favour.key.pip" },
 
     { id = "lunch", from = "SALTVIKA", to = "GRYTHOLMEN", aboard = "favour.lunch.aboard",
       ask = "favour.lunch.ask",
@@ -35,7 +36,7 @@ return {
         after = { SALTVIKA = "favour.lunch.since.after.saltvika",
           GRYTHOLMEN = "favour.lunch.since.after.grytholmen" } } },
 
-    { id = "soup", from = "GRYTHOLMEN", to = "SKJÆRVIK", aboard = "favour.soup.aboard", warm = 420,
+    { id = "soup", from = "GRYTHOLMEN", to = "SKJÆRVIK", aboard = "favour.soup.aboard", warm = 195,
       ask = "favour.soup.ask",
       row = "favour.soup.row",
       done = "favour.soup.done",

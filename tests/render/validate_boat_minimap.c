@@ -269,6 +269,124 @@ static int close_up(BoatMinimap *minimap, const BoatGeneratedWorld *world)
     return 0;
 }
 
+// The pixels of COLOUR, and their middle.
+static int coloured(const BoatImage *image, BoatColor colour, BoatVec2 *middle)
+{
+    int count = 0;
+    *middle = (BoatVec2) { 0 };
+    for (int y = 0; y < image->height; ++y)
+        for (int x = 0; x < image->width; ++x)
+            if (same(pixel(image, (BoatVec2) { (float)x, (float)y }), colour)) {
+                ++count;
+                middle->x += (float)x;
+                middle->y += (float)y;
+            }
+    if (count)
+        *middle = (BoatVec2) { middle->x / (float)count, middle->y / (float)count };
+    return count;
+}
+
+static const BoatColor hulls[] = { { 251, 1, 2, 255 }, { 1, 252, 3, 255 }, { 2, 3, 253, 255 } };
+enum { HULLS = 3, HULL = 10 }; // Pixels of a whole mark in its own colour.
+
+// Put PLACE RIGHT and DOWN pixels from the middle of the chart at ZOOM, and compose it with the
+// player at BOAT.
+static const BoatImage *panned(
+    BoatMinimap *minimap, float zoom, BoatVec2 place, float right, float down, BoatVec2 boat)
+{
+    const float scale = minimap->layers[BOAT_MINIMAP_CHART].scale * zoom;
+    minimap->zoom = zoom;
+    minimap->pinned = true;
+    minimap->focus = (BoatVec2) { place.x + right / scale, place.y + down / scale };
+    return boat_minimap_compose(minimap, BOAT_MINIMAP_CLOSE, NULL, boat, .7f);
+}
+
+// The player's other boats: each whole beside the next, in its colour and by its place, at every
+// zoom and pan, under no name and no arrow; and cut by the frame when their place goes off it.
+static int other_boats(BoatMinimap *minimap, const BoatGeneratedWorld *world)
+{
+    static const float zooms[] = { 1, 1.4f, 1.8f, 2, 2.7f, 3.5f, 4 };
+    const BoatRect frame = boat_minimap_bounds(minimap, BOAT_MINIMAP_CLOSE);
+    const BoatVec2 away = { minimap->extent.x, minimap->extent.y };
+    BoatMinimapBoat boats[HULLS];
+    BoatVec2 m, first[HULLS];
+    int moved = 0, cuts = 0;
+    minimap->boats = boats;
+    for (size_t n = 0; n < world->place_count; ++n) {
+        const BoatVec2 place = world->places[n].position;
+        for (int i = 0; i < HULLS; ++i)
+            boats[i] = (BoatMinimapBoat) { place, hulls[i] };
+        minimap->boat_count = HULLS;
+        // The whole world, as N opens it, and following the boat, as Z does.
+        for (int mode = BOAT_MINIMAP_CHART; mode <= BOAT_MINIMAP_CLOSE; ++mode) {
+            minimap->zoom = mode == BOAT_MINIMAP_CLOSE ? BOAT_MINIMAP_CLOSER : 1;
+            minimap->pinned = false;
+            const BoatImage *now = boat_minimap_compose(minimap, mode, NULL, place, .7f);
+            const BoatVec2 p = boat_minimap_project(minimap, mode, place);
+            for (int i = 0; i < HULLS; ++i) {
+                CHECK(coloured(now, hulls[i], &m) == HULL);
+                CHECK(fabsf(m.x - p.x) < 22 && fabsf(m.y - p.y) < 20);
+            }
+        }
+        for (unsigned z = 0; z < sizeof(zooms) / sizeof(zooms[0]); ++z) {
+            const BoatImage *now = panned(minimap, zooms[z], place, 0, 0, away);
+            BoatVec2 p = boat_minimap_project(minimap, BOAT_MINIMAP_CLOSE, place);
+            for (int i = 0; i < HULLS; ++i) {
+                CHECK(coloured(now, hulls[i], &m) == HULL);
+                CHECK(fabsf(m.x - p.x) < 22 && fabsf(m.y - p.y) < 20);
+                first[i] = (BoatVec2) { m.x - floorf(p.x), m.y - floorf(p.y) };
+            }
+            // They move with the chart, and make way only for a name that comes in at its edge.
+            static const BoatVec2 pans[] = { { 7, 5 }, { -13.4f, 9.7f }, { 11.5f, -14.2f } };
+            for (int k = 0; k < 3; ++k) {
+                now = panned(minimap, zooms[z], place, pans[k].x, pans[k].y, away);
+                p = boat_minimap_project(minimap, BOAT_MINIMAP_CLOSE, place);
+                for (int i = 0; i < HULLS; ++i) {
+                    CHECK(coloured(now, hulls[i], &m) == HULL);
+                    moved += fabsf(m.x - floorf(p.x) - first[i].x) > .01f
+                        || fabsf(m.y - floorf(p.y) - first[i].y) > .01f;
+                }
+            }
+            // Off the left edge, and the upper: as the place goes the marks go, and none stays.
+            for (int side = 0; side < 2; ++side) {
+                const float half = (side ? frame.height : frame.width) * .5f;
+                int cut = 0;
+                for (float off = -10; off < 24; off += 4) {
+                    now = panned(minimap, zooms[z], place, side ? 0 : -half - off,
+                        side ? -half - off : 0, away);
+                    p = boat_minimap_project(minimap, BOAT_MINIMAP_CLOSE, place);
+                    const float in = (side ? p.y : p.x) - TRIM;
+                    for (int i = 0; i < HULLS; ++i) {
+                        const int count = coloured(now, hulls[i], &m);
+                        cut += count > 0 && count < HULL;
+                        CHECK(count <= HULL && (in > -24 || !count));
+                    }
+                }
+                cuts += cut > 0;
+            }
+        }
+        minimap->boat_count = 0;
+        CHECK(!coloured(panned(minimap, 1.8f, place, 0, 0, away), hulls[0], &m));
+    }
+    CHECK(moved <= 4 && cuts > 100);
+    // Where nobody has been there are none, and a boat that is moved is not left behind.
+    static BoatExplored nowhere;
+    CHECK(boat_explored_init(&nowhere, minimap->extent));
+    boats[0].place = world->places[0].position;
+    minimap->boat_count = 1;
+    minimap->explored = &nowhere;
+    CHECK(!coloured(panned(minimap, 1, boats[0].place, 0, 0, away), hulls[0], &m));
+    minimap->explored = NULL;
+    CHECK(coloured(panned(minimap, 4, boats[0].place, 0, 0, away), hulls[0], &m) == HULL);
+    boats[0].place = world->places[1].position;
+    CHECK(!coloured(panned(minimap, 4, world->places[0].position, 0, 0, away), hulls[0], &m));
+    minimap->boats = NULL;
+    minimap->boat_count = 0;
+    minimap->zoom = 0;
+    minimap->pinned = false;
+    return 0;
+}
+
 // A generated world's chart: clear of the radio's caption, framed, and alive.
 static int cartoon(const char *path)
 {
@@ -301,6 +419,7 @@ static int cartoon(const char *path)
         }
     }
     CHECK(close_up(&minimap, world) == 0);
+    CHECK(other_boats(&minimap, world) == 0);
     for (int mode = BOAT_MINIMAP_CHART; mode <= BOAT_MINIMAP_CLOSE; ++mode) {
         BoatImage rest = { 0 }, was = { 0 };
         minimap.trail_count = 0;

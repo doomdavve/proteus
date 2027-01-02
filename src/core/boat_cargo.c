@@ -65,6 +65,7 @@ bool boat_cargo_workboat_equal(const BoatCargoWorkboat *a, const BoatCargoWorkbo
         && a->handling.lateral_grip == b->handling.lateral_grip
         && a->handling.max_engine_angle == b->handling.max_engine_angle
         && a->handling.wake_scale == b->handling.wake_scale
+        && a->handling.response == b->handling.response
         && a->handling.precision_speed == b->handling.precision_speed
         && a->handling.displacement == b->handling.displacement
         && a->handling.precision_active == b->handling.precision_active
@@ -108,6 +109,7 @@ BoatCargoWorkboat boat_cargo_workboat_from(const BoatSceneWorkBoat *src)
             .lateral_grip = src->lateral_grip,
             .max_engine_angle = src->max_engine_angle,
             .wake_scale = src->wake_scale,
+            .response = src->response,
             .precision_speed = src->precision_speed,
             .displacement = src->planing_mode == BOAT_SCENE_PLANING_DISPLACEMENT,
         },

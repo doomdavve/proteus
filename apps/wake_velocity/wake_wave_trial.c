@@ -79,7 +79,6 @@ void wake_wave_boat(WakeVillageBoat *v, BoatSession *session, WakeWaveTrial tria
         .engine_arm = 3.9f,
         .lateral_grip = .8f,
         .max_engine_angle = .62f,
-        .wake_scale = 1.3f,
         .planing_enter = 7.5f,
         .planing_exit = 6 };
     wake_village_boat_open(v, session);

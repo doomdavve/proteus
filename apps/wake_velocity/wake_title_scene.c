@@ -394,7 +394,6 @@ bool wake_title_scene_render(WakeTitleSceneState *state, const WakeTitleScene *s
             .hull_length = 3.2f,
             .hull_beam = 1.5f,
             .hull_freeboard = 0.38f,
-            .beside_quay = -1,
             .greeter_cast_index = -1,
         },
     };
