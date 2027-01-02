@@ -271,7 +271,7 @@ Implemented and measured 2027-01-02 on macOS Debug. `fast` is how the three boat
 - **Words**: Tore says forty-seven knots and the harbour master seventy-five. The radio reads any speed.
 - **Looked at**: GPU stills of HALV FEM and PLAN A at full speed with the gauges and without them, PLAN A also turning, from a throwaway build.
 - **Full suite**: 820 of 820 tests passed in Debug with `ctest --preset full`.
-- **Known limit: capsizes.** In the runs above, flat out with nobody at the wheel, HALV FEM went over in 21 of 96 in the highest swell (4 with the handling of HB3), PLAN A in
+- **Capsizes are meant to be possible** (the user, 2027-01-02, on going flat out in big seas: "Yes! There should be a cost to that!"). The boat is back at a quay and the cargo is whole. In the runs above, flat out with nobody at the wheel, HALV FEM went over in 21 of 96 in the highest swell (4 with the handling of HB3), PLAN A in
   31 (19) and PLAN B in 18 (8), mostly against the swell and some 6 to 30 s out. At 0.67 it was 5 for HALV FEM and 9 for PLAN A. The shorter runs in
   the open sea off Badehus (`village_boat.swell`) have none.
 
