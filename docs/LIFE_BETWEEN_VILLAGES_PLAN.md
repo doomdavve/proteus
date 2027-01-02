@@ -3,6 +3,7 @@
 **State** — LV1–LV4 merged in #294. LV5 sails both legs in both languages. First play exposed a confusing handover. The lender, Pip's caption and the move between two moored boats are addressed locally.
 **Next** — The player tries the revised handover by hand.
 **Open** — Review audio, daylight retry and sailing on at night, then review the specs and close LV5.
+**Replaced** — Since 2027-01-02 every boat lies in one place and HALV FEM is a boat like the others: [boats worth earning](HALVFEM_BOATS_PLAN.md). What the log below says of the parked cast boat, of boats on offer in every village and of an old boat that is gone after 250 m is history.
 **Done when** — The player enjoys a calm out-and-back, understands the boat offer and can retry in daylight without losing progress. Verify the rest of the story remains reachable.
 
 ## Resume here

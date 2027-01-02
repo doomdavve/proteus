@@ -6,7 +6,8 @@ that remember you, LE5, a bigger boat for enough favours, and LS1, the first thr
 and merged (#287, 2026-12-29). LS2 to LS6, the rest of the story, are merged too (#288): LS2, a look for everybody and what was carried, LS3, the newspaper and the
 herring, LS4, the seven letters and the confessions, LS5, the second party, and LS6, afterwards. The villagers' words are in files of their own, in English and
 [Swedish](#words-in-files-and-in-swedish-2026-12-30), merged (#290). [DW5](#story-sailing) adds a fishing boat. CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
-**Open** — The user's play of LS1 to LS6 (about half of it so far), their reading of the Swedish, and a verdict on LE4 and LE5, which they have gone on from.
+**Open** — The user's play of LS1 to LS6 (about half of it so far), their reading of the Swedish, and a verdict on LE4. LE5 is replaced by
+[boats worth earning](HALVFEM_BOATS_PLAN.md).
 **Done when** — In Lofoten a player finds villages, does favours, is known there and earns a better boat; all of it
 survives quitting; and the user finds it fun.
 **Next** — The user's play of LS2 to LS6, [the rest of the story](#ls2-to-ls6-the-rest-of-the-story); then LE6, the closing step.
@@ -36,7 +37,7 @@ favours until the first boat is earned, switching boats at a quay, plugin conten
 | LE2 | Lie still at a village dock and a small menu opens. Pack worlds, which refuse packages today, run one | Events for calling, leaving and choosing; commands for the menu's rows | Done; the user played it on 2026-12-28: "Works!" |
 | LE3 | Five or six favours with a reason and a joke, parcels aboard, and standing per village, saved | A notebook, a parcel aboard, what the boat does to it, regard, and saved state | Done; the user played it on 2026-12-28: "I tested village favours and it works" |
 | LE4 | Villages remember you: people wave sooner and Pip mentions it | `place.set`: standing that the scene and the radio can read | Implemented 2026-12-28; the user's play is open |
-| LE5 | Enough favours earn a bigger boat; change boats at a quay | `free.boats` with the fields of CL1a's catalogue, `boat.take` and `boat.refused` | Implemented 2026-12-28; the user's play is open |
+| LE5 | Enough favours earn a bigger boat; change boats at a quay | `free.boats` with the fields of CL1a's catalogue, `boat.take` and `boat.refused` | Implemented 2026-12-28. The user found HALV FEM too little faster, and boats in every port senseless: replaced 2027-01-02 by [boats worth earning](HALVFEM_BOATS_PLAN.md) |
 | LS1 | The story's first people: Halvard, the cook and Ingrid have looks and villages of their own, and one can ask about what one has heard | `free.cast`: people and things made of boxes; `thing.show` and `thing.hide`; portraits in the talk | Implemented 2026-12-29; the user's play is open |
 | LS2 | Everybody has a look of their own, and what was carried stays where it was left | More people and things; a way to take the cod out of Nordvåg | Implemented 2026-12-29, [see below](#ls2-people-and-what-was-carried) |
 | LS3 | Chapter 6: the newspaper, the question about the letters, the herring, and the postman in Sildvik | `radio.say`; people who can be `hidden`, as things can | Implemented 2026-12-29, [see below](#ls3-the-newspaper-and-the-herring) |
@@ -149,9 +150,12 @@ notebook in Hamnholm. Windows, Linux and the browser build were not run.
 
 ### LE5: a bigger boat
 
+History: how it was in December 2026. Which boats there are now, where they lie and how to change is in
+[Playing](PLAYING.md) and the [Plugin API](PLUGIN_API.md#where-boats-lie), and why in [the boats plan](HALVFEM_BOATS_PLAN.md).
+
 - **Earning her.** After five favours the next village has a message: the harbour master in Gasthamn has a boat. She is
   free, as decided. In a world without a Gasthamn, any village where the player has a friend offers her.
-- **PLAN B** is a 9.4 m working boat at about 24 knots (29 in fact until [HB3](HALVFEM_BOATS_PLAN.md#hb3)), against about 40 for the speedboat. She turns like the
+- **PLAN B** is a 9.4 m working boat at about 24 knots, as was thought (29 in fact), against about 40 for the speedboat. She turns like the
   cabin boat. The parcel is tied behind her wheelhouse and is larger there.
 - **What she is for** is carrying: a piano, a cow, a church bell and the plaster cod, and after those an endless supply of
   sofas and half houses. The stories for the small boat wait until it is taken out again.

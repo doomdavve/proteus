@@ -155,8 +155,7 @@ stops the launch. Omit the patch on the original pack to see the old skyline.
 ### HALVFEM story sailing
 
 Native solo `--world lofoten` with village calls starts in the crewed dinghy on coastal swell
-from trial D at scale 1. Returning players resume in their saved boat, including HALV FEM
-or PLAN B. The title's **WAVES** switch can calm this sea. Explicit command-line
+from trial D at scale 1. Returning players resume in the boat that they were in. The title's **WAVES** switch can calm this sea. Explicit command-line
 `--skin`, `--waves`, `--current` or `--crossing-wake` keeps the standard free-boating setup
 without story rescue. Harbour inspection and `--demo` also keep their own setup.
 

@@ -24,7 +24,7 @@ shortest ways, so treat the figures as a picture and not as a measurement of pla
 | The party | 10 | 26 km | 84% | 100% |
 | **All** | **55** | **144 km** | **53%** | **84%** |
 
-"Already sailed" is within 120 m of an earlier track; within 60 m it is 81%. At HALV FEM's 16 knots all of it is nearly
+"Already sailed" is within 120 m of an earlier track; within 60 m it is 81%. At the 16 knots that HALV FEM made then, all of it is nearly
 five hours at the helm, and about four of them go over known water.
 
 So **"this route has been completed" is the wrong test**. The villages are joined in ever new pairs, and a player would

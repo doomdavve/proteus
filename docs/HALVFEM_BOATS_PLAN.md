@@ -1,9 +1,10 @@
 # Boats worth earning in HALVFEM
 
-**State** — Agreed 2027-01-01 ("Let's do all of these suggestions"). In progress on `feat/halvfem-boats`.
-**Open** — HB5 below; then the user's play of each boat.
+**State** — Agreed 2027-01-01 ("Let's do all of these suggestions"). HB1 to HB5 are implemented and verified, local on
+`feat/halvfem-boats`. How it is now is in [Playing](PLAYING.md), the [Plugin API](PLUGIN_API.md#where-boats-lie) and the [chart](BOAT_HUD.md).
+**Open** — The user's play of each boat. The user has not approved a pull request yet.
 **Done when** — Each new boat feels like a big step at the helm, every boat lies in one place, and the user finds going by boat exciting.
-**Next** — HB5.
+**Next** — The user plays; then the pull request, if they approve it.
 
 ## What the user found
 
@@ -51,7 +52,7 @@ One commit each, with the tests and documents that it touches.
 | HB2 | One boat, one place: state, drawing, chart, notebook, old saves, party | Done 2027-01-01, [results](#hb2); the user's play is owed |
 | HB3 | PLAN B has weight; PLAN A is added, with its words in both languages | Done 2027-01-01, [results](#hb3); the user's play is owed |
 | HB4 | A boat sailed over by morning; the costs of speed | Done 2027-01-02, [results](#hb4); the user's play is owed |
-| HB5 | Close: full suite, GPU look at every boat, contracts moved to the specs | Pending |
+| HB5 | Close: full suite, GPU look at every boat, contracts moved to the specs | Done 2027-01-02, [results](#hb5); the user's play is owed |
 
 ## HB1
 
@@ -186,6 +187,22 @@ waited until 60 m, or 90 m in PLAN A, rocked one person, at Seilhavn.
 - **Looked at**: GPU stills of the menu, the night, the morning's words and PLAN B at the quay in Skjærvik, from a throwaway build that chose the rows itself.
 - **Known limits**: in the highest swell even 21 knots in PLAN A spoils one parcel in five. Pip's warning is dropped if he has just spoken; then
   he warns of the next leap, and nothing is spoiled before he has.
+
+## HB5
+
+Reviewed and measured 2027-01-02 on macOS (M1 Max).
+
+- **Found and fixed**: the name on a boat that a package lends was painted for a picture that is not mirrored, so PLAN B read backwards at the quay, as she had since
+  LE5 (`story_dinghy`). Ten validator cases of 0.15 to 13 s were labelled `quick`, `village_boat.mooring` among them: it takes
+  as long on `main` (13.5 s), so this work did not slow it.
+- **Frame cost**, Release, GPU, 900 frames off Saltvika with three boats at the quay, against `main`: showing boats 0.11 ms a frame (0.02),
+  the chart 0.72 (0.69), at 2.5× 0.76 (0.69). Looking for berths takes at most 2.5 ms a frame, for some 60 frames. The
+  frame keeps to the display's 8.3 ms in both, with the same 99th percentile (9.4 ms). A start takes 39 ms more, before the first picture.
+- **Looked at**: GPU stills, with the gauges, of each boat under way at full throttle in the open sea; HALV FEM, PLAN B and PLAN A at the quays of Gjestehavn and
+  Saltvika; and the chart with its marks at 1×, 2.5× and 4×.
+- **Full suite**: 816 of 816 tests passed in Debug with `ctest --preset full`. The generator is unchanged, so its lane was not run.
+- **Known limits**: `quay.row` had an optional `boat` in v0.0.35 and v0.0.36, which is gone: a package of somebody else's that sends it is stopped.
+  Coming back to a quay where a boat has the middle costs one look through the timetable, about 39 ms, as tying up did before.
 
 ## Defers
 
